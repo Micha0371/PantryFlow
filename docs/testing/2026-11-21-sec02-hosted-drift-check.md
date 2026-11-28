@@ -35,3 +35,23 @@ The [read-only hosted catalog comparison](hosted-verification.md#read-only-hoste
 3. **Platform event trigger `issue_pg_graphql_access`** (owner `supabase_admin`, function `extensions.grant_pg_graphql_access`) fires on `CREATE FUNCTION` on hosted, on `CREATE EXTENSION` locally. This is managed by the Supabase platform outside the application schema and reflects platform-version differences; not previously recorded. **No action;** it is noted here so later comparisons recognize it.
 
 No drift needs a fix. No migration, repair or data change was made.
+
+## For the next check (added 2026-11-28)
+
+Not part of the 2026-11-21 result above. These came up afterwards, and the next SEC-02 check covers them.
+
+**Supabase advisors on hosted, from the owner's dashboard screenshots on 2026-11-28:**
+
+| Advisor finding | Disposition |
+|---|---|
+| Security, 6 warnings: "Public Can Execute" and "Signed-In Users Can Execute SECURITY DEFINER Function", on `handle_new_user()`, `handle_new_profile()` and `rls_auto_enable()` | The grants recorded in the KAN-31 comparison. The two trigger functions are not offered by the API (a local call returned `PGRST202`, function not found), and Postgres runs a trigger function only as a trigger. Hardening for the two app functions: KAN-133 (SEC-07). `rls_auto_enable()` stays the documented exception (item 1 above) |
+| Security, 1 warning: leaked password protection disabled | Pro plan only; no leaked-password check for the beta (KAN-81 decision). Recorded in [the hosted Auth record](2026-11-28-hosted-auth-password-15.md). No action |
+| Performance, 12 warnings: "Auth RLS Initialization Plan" on `profiles`, `pantry_households`, `pantry_household_members`, `pantry_items` and `pantry_shopping_items` | The policies call `auth.uid()` once per row. Negligible at household size; rewrite before public release: KAN-134 (SEC-08) |
+| Performance, 6 info suggestions | Not seen yet (not in the screenshots). Read them in the next check |
+| Query Performance: `SELECT name FROM pg_timezone_names` (role `authenticator`) and `pg_is_in_recovery()` (role `supabase_admin`) | Issued by the platform, not by any app query. No action |
+
+**Also check:**
+- **PostgREST parity:** hosted reports PostgREST 14.18; the local stack from CLI 3.2.0 runs a PostgREST 16 image. Compare the behaviour the app relies on ([hosted Auth record](2026-11-28-hosted-auth-password-15.md)).
+- **Postgres version:** the hosted Auth record of 2026-11-28 lists Postgres 17.11.0.003, so item 2 above (17.6) may be resolved. Confirm it.
+- **Tooling:** this check used CLI 2.122.1 with `--linked`. The next one uses CLI 3 and [its hosted procedure](hosted-cli3.md): `--remote=<ref> --read-only` for queries.
+- **After KAN-133 or KAN-134 reach hosted,** the reference ACLs and policy definitions change. Compare against the migrations that are merged at that time.
