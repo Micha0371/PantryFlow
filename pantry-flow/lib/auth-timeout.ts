@@ -37,6 +37,13 @@ export function withRequestTimeouts(
     const timer = setTimeout(() => controller.abort(), ms);
     try {
       return await fetcher(input, { ...init, signal: controller.signal });
+    } catch (error) {
+      // expo/fetch, the phone's global fetch since Expo 58, rejects an aborted request with a plain
+      // FetchError. postgrest-js retries a GET on any rejection except an AbortError, so each of four
+      // attempts waited the full timeout: about 90 s instead of 20 (phone check 2026-11-28). A request
+      // this timeout ended therefore rejects as the AbortError it is; other failures pass unchanged.
+      if (controller.signal.aborted) throw Object.assign(new Error('The request timed out.', { cause: error }), { name: 'AbortError' });
+      throw error;
     } finally {
       clearTimeout(timer);
     }
