@@ -1,6 +1,6 @@
 # OPS-01 comparison note: crash and error reporting for the supervised Android beta (B2, KAN-104)
 
-**Status:** decision brief, 2026-11-29. **Nothing is integrated.** No vendor account, SDK, key or upload exists. The owner selects (decision record [§3](2026-11-19-slice-3-decision-record.md#3-s3-q6--ops-01--crash-and-error-reporting-conditional-approval), S3-Q6); integration starts only after that, under KAN-104's acceptance criteria. Not legal advice: the DPA and the transfers need the same legal review as the privacy notice (B5).
+**Status:** decision brief, 2026-11-29. **Owner decision 2026-11-29: option A, Sentry with EU storage, selected.** The selection does not authorize the integration: it needs the owner's separate approval (critical-path step 6 in the [beta checklist](../release-readiness/2026-11-21-beta-entry-checklist.md#critical-path-and-approval-gates-2026-11-29)). **Nothing is integrated.** No vendor account, SDK, key or upload exists. The owner selects (decision record [§3](2026-11-19-slice-3-decision-record.md#3-s3-q6--ops-01--crash-and-error-reporting-conditional-approval), S3-Q6); integration starts only after that, under KAN-104's acceptance criteria. Not legal advice: the DPA and the transfers need the same legal review as the privacy notice (B5).
 
 **Sources:** the vendors' own pages, read on 2026-11-29. Each fact used for the decision was read on the vendor page itself, and checked a second time on that page. Facts that could not be confirmed are marked **unverified**.
 
