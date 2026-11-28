@@ -148,14 +148,12 @@ function EditShoppingItemContent() {
             onPress={() => router.back()}
             variant="secondary"
             disabled={busy}
-            style={{ flex: 1 }}
             testID="shopping-edit-cancel"
           />
           <Button
             label={t('item_save_button')}
             onPress={onSave}
             loading={busy}
-            style={{ flex: 1 }}
             testID="shopping-edit-save"
           />
         </FormFooter>
