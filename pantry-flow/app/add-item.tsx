@@ -167,7 +167,6 @@ function AddItemModalContent() {
             onPress={() => router.back()}
             variant="secondary"
             disabled={busy}
-            style={{ flex: 1 }}
             testID="add-item-cancel"
           />
           <Button
@@ -175,7 +174,6 @@ function AddItemModalContent() {
             onPress={() => onSave('close')}
             loading={busy}
             disabled={loading || !householdId || !!loadError}
-            style={{ flex: 1 }}
             testID="add-item-save"
           />
         </FormFooter>

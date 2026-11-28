@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useContext } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,6 +8,7 @@ import {
   ViewStyle,
 } from 'react-native';
 import { colors, radii, spacing, typography } from '@/lib/theme';
+import { FooterFitContext } from './footer-fit';
 
 type Variant = 'primary' | 'secondary' | 'danger';
 
@@ -42,6 +43,8 @@ export function Button({
   testID,
 }: Props) {
   const isDisabled = disabled || loading;
+  // Inside a form footer the label reports whether it needs more than one line (KAN-44).
+  const reportFit = useContext(FooterFitContext);
 
   const bg = BACKGROUND[variant];
   const fg =
@@ -64,7 +67,12 @@ export function Button({
         {loading ? (
           <ActivityIndicator color={fg} />
         ) : (
-          <Text style={[styles.label, { color: fg }]}>{label}</Text>
+          <Text
+            style={[styles.label, { color: fg }]}
+            onTextLayout={reportFit ? event => reportFit(event.nativeEvent.lines.length > 1) : undefined}
+          >
+            {label}
+          </Text>
         )}
       </View>
     </Pressable>
