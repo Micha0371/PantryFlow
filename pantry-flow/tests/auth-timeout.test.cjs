@@ -11,12 +11,17 @@ const { load } = require('./helpers.cjs');
 const { withRequestTimeouts, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } = load('lib/auth-timeout.ts');
 const { signInErrorKey } = load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') });
 
-// A server that accepts the request and never answers; only an abort ends it.
-function hanging(seen = []) {
+// A server that accepts the request and never answers; only an abort ends it. `aborted` is what the
+// platform's fetch rejects with on abort: Node's fetch rejects with an AbortError.
+const nodeAborted = () => new DOMException('The operation was aborted.', 'AbortError');
+// expo/fetch, which Expo 58 installs as the phone's global fetch, rejects an aborted request with a
+// plain FetchError (name "Error"), not an AbortError (expo/src/winter/fetch; phone check 2026-11-28).
+const expoAborted = () => new Error('fetch failed: Fetch request has been canceled');
+function hanging(seen = [], aborted = nodeAborted) {
   return (input, init = {}) => {
     seen.push({ url: String(input), signal: init.signal });
     return new Promise((_, reject) => {
-      init.signal?.addEventListener('abort', () => reject(new DOMException('The operation was aborted.', 'AbortError')));
+      init.signal?.addEventListener('abort', () => reject(aborted()));
     });
   };
 }
@@ -67,6 +72,32 @@ test('a data read that never answers ends after the data timeout with an error a
   assert.equal(data, null);
   assert.equal(status, 0);
   assert.equal(error.code, '', 'an aborted request carries no database error code');
+});
+
+test('a data read the timeout ends is sent once, also where the platform fetch reports the abort as a plain error', async () => {
+  // postgrest-js retries a failed GET three times (after 1, 2 and 4 s) unless the rejection is an
+  // AbortError. On the phone each retry got a fresh 20 s: about 90 s instead of 20 (2026-11-28).
+  const seen = [];
+  const { data, error, status } = await within(client(withRequestTimeouts(hanging(seen, expoAborted), { dataMs: 50 })).from('pantry_items').select('*'),
+    'a read the data timeout ended must not be retried', 900);
+  assert.equal(seen.length, 1, 'the read was sent once');
+  assert.equal(data, null);
+  assert.equal(status, 0);
+  assert.ok(error);
+});
+
+test('a request the timeout ends rejects with an AbortError, whatever the platform fetch rejects with', async () => {
+  for (const url of ['http://x/rest/v1/pantry_items?select=*', 'http://x/auth/v1/token?grant_type=password']) {
+    const timed = withRequestTimeouts(hanging([], expoAborted), { formMs: 50, dataMs: 50 });
+    await assert.rejects(within(timed(url, { method: 'GET' }), 'the timeout must end the request'),
+      error => error.name === 'AbortError', url);
+  }
+});
+
+test('a failure the timeout did not cause passes through unchanged, so a dropped connection is still retried', async () => {
+  const failure = new TypeError('Network request failed');
+  const timed = withRequestTimeouts(async () => { throw failure; }, { dataMs: 50 });
+  await assert.rejects(timed('http://x/rest/v1/pantry_items?select=*', { method: 'GET' }), error => error === failure);
 });
 
 test('a data write that never answers ends after the data timeout with an uncoded error', async () => {

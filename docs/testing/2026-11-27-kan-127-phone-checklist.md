@@ -1,6 +1,6 @@
 # Phone session checklist: KAN-127 (DATA-TO-PHONE)
 
-**Status:** prepared 2026-11-27, not run. Closes the DATA-TO-PHONE row of the [coverage matrix](coverage-matrix.md) (KAN-127 section). PR #86 (KAN-127) is merged; build from main once the household-lookup fix (DATA-TO-09) is merged too, so observation 4.1 checks it.
+**Status:** prepared 2026-11-27; run 2026-11-28 in two rounds (results in DATA-TO-PHONE). Closes the DATA-TO-PHONE row of the [coverage matrix](coverage-matrix.md) (KAN-127 section). PR #86 (KAN-127) is merged; build from main once the household-lookup fix (DATA-TO-09) is merged too, so observation 4.1 checks it.
 
 **Ticket:** KAN-127 (UX-10: End hung data requests with a connection error instead of waiting forever). Beta line B13 needs it.
 
