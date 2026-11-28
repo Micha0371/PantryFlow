@@ -2,7 +2,7 @@
 
 **Status:** draft, 2026-11-29. Not sent to anyone. It turns the [B9 proposals](2026-11-21-beta-entry-checklist.md#proposals-for-b9-owner-to-confirm-or-change-at-sign-off) into the text testers would receive, and names the feedback channel (B8). Before use it needs:
 - the **owner's confirmation** of every item marked *proposed*, and of the placeholders `[…]`;
-- the **B2 decision** (crash reporting): the paragraph "Crash reports" has one variant per option; the unused one is removed;
+- the **crash-reporting configuration** actually integrated and verified under KAN-104 (the owner selected Sentry with EU storage on 2026-11-29; the paragraph "Crash reports" describes that selection and is checked against the real configuration before use);
 - the **B10/B11 decisions** (how the app is installed, and what a security warning means);
 - consistency with the **privacy notice (B5)**, which stays subject to legal review; this pack does not replace it;
 - a **German version**, translated once the English content is confirmed, so it is reviewed only once.
@@ -49,10 +49,11 @@ Helpful to include:
 
 Please don't send passwords, and don't forward the confirmation emails or their links.
 
-## Crash reports (depends on B2; keep one variant)
+## Crash reports
 
-- **If crash reporting is active (B2 options A or B):** "When the app crashes or hits an unexpected error, it sends a technical error report to `[service]`. The report contains the error, the app version and technical details about your phone, but not your pantry or shopping items, your email address or your name. Reports are stored in the EU (`[location]`) and deleted after `[30]` days. Details are in the privacy notice."
-- **If not (option D):** "The app sends no crash reports. If something goes wrong, please tell us by email; your description is the only way we learn about it."
+When the app crashes or hits an unexpected error, it sends a technical error report to Sentry, the error-reporting service we use. The report contains the error, the app version and technical details about your phone (model, Android version), but not your pantry or shopping items, your email address or your name. Reports are stored in the EU (Frankfurt, Germany) and deleted after 30 days. Details, including what Sentry stores in the USA, are in the privacy notice.
+
+If something goes wrong, please still tell us by email: a report shows us the error, but not what you were trying to do.
 
 ## Your data during the beta
 

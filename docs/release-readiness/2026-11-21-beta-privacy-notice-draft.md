@@ -12,7 +12,7 @@
 - the [interim support runbook](2026-11-21-interim-reset-deletion-runbook.md);
 - the owner's Free-plan decision.
 
-**Pending the B2 decision (added 2026-11-29):** the sentence on crash reporting under "What we don't do" is a placeholder until the owner selects an option in the [OPS-01 comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md). The wording for each option is at the end of this draft, in both languages. The final text must describe the configuration that is actually integrated and tested (KAN-104), and goes through the same legal review.
+**Crash reporting (added 2026-11-29):** the owner selected **option A, Sentry with EU storage**, on 2026-11-29. The sentence on crash reporting under "What we don't do" stays a placeholder until the integration (KAN-104) is done and verified; it is then replaced by the option A wording below, adjusted to the verified configuration. Options are in the [OPS-01 comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md). The wording for each option is at the end of this draft, in both languages. The final text must describe the configuration that is actually integrated and tested (KAN-104), and goes through the same legal review.
 
 **Placeholders to fill:**
 - `[Email provider]`: **filled 2026-11-26 with Resend.** The owner configured Resend as the custom SMTP sender ([2026-11-09 record](2026-11-09.md)); the [sender check of 2026-11-10](2026-11-10-email-authentication.md) shows its DKIM selector `resend`. **The owner confirmed on 2026-11-26** that Resend is still the sender. Still open: **legal review** of where Resend processes data and how long it keeps delivery records.
@@ -101,7 +101,7 @@ Bitte trage keine sensiblen persönlichen Informationen in Artikelnamen ein.
 
 ---
 
-## Crash-reporting variants (B2; draft 2026-11-29, keep one)
+## Crash-reporting variants (B2; draft 2026-11-29; **option A selected by the owner on 2026-11-29**)
 
 These replace the placeholder above. Brackets are filled from the integrated configuration (KAN-104); nothing here is integrated yet. Under option A or B, the "Where your data is processed" list also gets the service as a processor, and "How long we keep it" gets the event retention.
 
@@ -109,8 +109,8 @@ These replace the placeholder above. Brackets are filled from the integrated con
 - EN: "**Crash reports.** When the app crashes or hits an unexpected error, it sends a technical error report to **Sentry** (Functional Software, Inc., USA) as our processor. A report contains the error and where in the app it happened, the app version and technical details of your phone (model, Android version). It does not contain your pantry or shopping items, your email address or your name, and we have set the service not to store your IP address. Reports are stored in the **EU (Frankfurt, Germany)** and deleted after **30 days**. Account and project information of our Sentry organization is stored in the USA; transfers to the USA are covered by the EU-US Data Privacy Framework, with standard contractual clauses as a fallback. We use the reports to find and fix errors; this is our legitimate interest (Art. 6(1)(f) GDPR). Crash reports are not linked to your account, so we cannot find or delete a specific tester's reports on request; they are deleted automatically after 30 days."
 - DE: "**Absturzberichte.** Wenn die App abstürzt oder auf einen unerwarteten Fehler stößt, sendet sie einen technischen Fehlerbericht an **Sentry** (Functional Software, Inc., USA) als unseren Auftragsverarbeiter. Ein Bericht enthält den Fehler und die Stelle in der App, an der er auftrat, die App-Version und technische Angaben zu deinem Handy (Modell, Android-Version). Er enthält nicht deine Vorräte oder Einkaufsliste, deine E-Mail-Adresse oder deinen Namen, und wir haben den Dienst so eingestellt, dass er deine IP-Adresse nicht speichert. Berichte werden in der **EU (Frankfurt, Deutschland)** gespeichert und nach **30 Tagen** gelöscht. Konto- und Projektangaben unserer Sentry-Organisation werden in den USA gespeichert; Übermittlungen in die USA stützen sich auf das EU-US Data Privacy Framework, ersatzweise auf Standardvertragsklauseln. Wir nutzen die Berichte, um Fehler zu finden und zu beheben; das ist unser berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO). Absturzberichte sind nicht mit deinem Konto verknüpft, daher können wir die Berichte eines bestimmten Testers nicht auf Anfrage finden oder löschen; sie werden nach 30 Tagen automatisch gelöscht."
 
-**Option B, GlitchTip hosted EU:** as option A, with "**GlitchTip** (Burke Software and Consulting LLC, USA)", storage "in the EU (Frankfurt, Germany)", retention "[30] days", and the transfer sentence replaced by: "Some processing, such as network routing and support, happens outside the EU; these transfers are covered by standard contractual clauses." (DE accordingly.) The company name and the DPA terms are to be confirmed before use.
+**Option B, GlitchTip hosted EU** (not selected; kept as the fallback): as option A, with "**GlitchTip** (Burke Software and Consulting LLC, USA)", storage "in the EU (Frankfurt, Germany)", retention "[30] days", and the transfer sentence replaced by: "Some processing, such as network routing and support, happens outside the EU; these transfers are covered by standard contractual clauses." (DE accordingly.) The company name and the DPA terms are to be confirmed before use.
 
-**Option D, no crash reporting**
+**Option D, no crash reporting** (not selected)
 - EN: "The beta has no crash reporting. If that changes, we tell you first."
 - DE: "Die Beta hat keine Absturzberichte. Ändert sich das, sagen wir es dir vorher."
