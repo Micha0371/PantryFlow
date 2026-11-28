@@ -36,9 +36,11 @@ function render(kind, os = 'android', opts = {}) {
   const AppState = { addEventListener: () => ({ remove: () => {} }) };
   const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Pressable',
     ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: os },
-    Alert: { alert: () => {} }, Keyboard, AppState, StyleSheet: { create: s => s, hairlineWidth: 1 } };
+    Alert: { alert: () => {} }, Keyboard, AppState, StyleSheet: { create: s => s, hairlineWidth: 1 },
+    useWindowDimensions: () => ({ width: 360, height: 800, fontScale: 1, scale: 3 }) };
   const useKeyboardOverlap = load('hooks/useKeyboardOverlap.ts', { 'react-native': native });
-  const FormFooter = load('components/FormFooter.tsx', { 'react-native': native, '@/lib/theme': theme,
+  const footerFit = load('components/footer-fit.ts');
+  const FormFooter = load('components/FormFooter.tsx', { 'react-native': native, '@/lib/theme': theme, './footer-fit': footerFit,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: opts.inset || 0 }) } });
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } });
   const { default: Screen } = load(SCREENS[kind].file, {

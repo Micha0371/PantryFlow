@@ -222,14 +222,12 @@ function EditItemModalContent() {
             onPress={() => router.back()}
             variant="secondary"
             disabled={busy && !prompting}
-            style={{ flex: 1 }}
             testID="edit-item-cancel"
           />
           <Button
             label={t('item_save_button')}
             onPress={onSave}
             loading={busy}
-            style={{ flex: 1 }}
             testID="edit-item-save"
           />
         </FormFooter>

@@ -8,7 +8,7 @@ const { load } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
 const { Button } = load('components/Button.tsx', {
   'react-native': { ActivityIndicator: 'Spinner', Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s } },
-  '@/lib/theme': theme,
+  '@/lib/theme': theme, './footer-fit': load('components/footer-fit.ts'),
 });
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 const { colors } = theme;
