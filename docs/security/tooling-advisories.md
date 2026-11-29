@@ -1,6 +1,37 @@
 # Tooling advisory register
 
-Owner: repository maintainer **Micha0371**. Last assessed: **2026-11-29, interim** (B6; see below). Previous full assessment: 2026-11-18 (SEC-01, KAN-102). Next review: **2026-12-01**, then the first day of every month. **Final reassessment required** against the final dependency baseline before the beta release: after the crash-reporting integration (B2, KAN-104) and before the final release-candidate build (B10). Also reassess on each trigger listed below. The owner records the date, audit counts and decision in this register.
+Owner: repository maintainer **Micha0371**. Last assessed: **2026-11-29, final** against the final dependency baseline (B6, main `a546416`; see below), after the interim reassessment of the same day. Previous full assessment: 2026-11-18 (SEC-01, KAN-102). Next review: **2026-12-01**, then the first day of every month. A further reassessment is required if the lockfile changes before the final release-candidate build (B10), and at sign-off. Also reassess on each trigger listed below. The owner records the date, audit counts and decision in this register.
+
+## Final reassessment 2026-11-29 (B6)
+
+**Why now:** the crash-reporting integration (B2, KAN-104; PRs #109 and #110) added the dependencies the interim reassessment below waited for. No further dependency change is planned before the final release-candidate build. Any later lockfile change is a trigger again.
+
+**Audit facts:**
+- **Date and commit:** 2026-11-29 (UTC 17:29), main `a546416`.
+- **Lockfile:** `pantry-flow/package-lock.json`, blob `a0eb52d`.
+- **Environment:** Windows, Node 26.10.0, npm 11.18.0, a fresh `npm ci --ignore-scripts` in a separate worktree, then the Expo Windows patch for the export. No certificate workaround.
+- **Evidence:** ignored local files in `pantry-flow/.verification/sec01-20261129-final/` (`audit.json`, `npm-ls-all.txt`, `npm-ls-glob-minimatch.txt`, `env.txt`, `npm-ci.log`, `export.log`, `bundle-check.txt`). No tokens, DSN or registry credentials: the worktree had no `.env`.
+
+**Lockfile change since the interim baseline `2ef4d51`** (compared package by package):
+- **added: 42 packages, all from `@sentry/react-native` ~8.28.1** (the root's only new dependency). They are the SDK (`@sentry/react-native`, `core`, `react`, `browser`, `browser-utils`, `replay`, `replay-canvas`, `feedback`, `conventions`), the build-time upload tooling (`@sentry/bundler-plugins` 10.75.2, `@sentry/expo-upload-sourcemaps`, `@sentry/cli` 3.8.0 and a nested 2.58.6, each with its platform binaries) and their helpers (`dotenv`, `magic-string`, `node-fetch` with `tr46`, `webidl-conversions` and `whatwg-url`, `undici` 6.29.1, `proxy-from-env`, and nested `agent-base`, `https-proxy-agent`, `find-up`, `locate-path` and `p-locate`);
+- nothing removed, and no other version changed.
+
+**Locked audit: 24 moderate, zero low, high or critical**, from the **same two root advisories**: glob GHSA-3g3m-2fjr-6pw4 and minimatch GHSA-g3hv-75wg-m249.
+- **The two new entries** are `@sentry/react-native` and `@sentry/bundler-plugins`. They are reported only because `@sentry/bundler-plugins` depends on the already installed `glob` 13.0.7, which uses `minimatch` 10.2.6 (deduped). No new installed version is affected.
+- **No advisory** is reported for any other added package, including `undici`, `node-fetch` and the Sentry CLI binaries.
+- **picomatch** GHSA-fc5q-39xc-vjpf is still withdrawn (GitHub, record updated 2026-11-19). picomatch 4.0.7 and 2.3.2 are still installed.
+- **Upstream** (registry, 2026-11-29): `jest-config` and `@jest/reporters` 30.5.2 and `test-exclude` 8.0.0 still require `glob` `^13.0.6`, and `@expo/fingerprint` 0.22.0 still requires `minimatch` `^10.2.6`. The latest `@sentry/bundler-plugins` (11.20.0) requires the fixed `glob` `^14.0.3`. But even the newest `@sentry/react-native` (8.37.0) pins `@sentry/bundler-plugins` 10.78.0, which still requires `^13.0.6`. So no Sentry SDK update removes the entry yet.
+
+**Exposure of the new path:** build time only, and the vulnerable code isn't loaded. The SDK's Metro configuration loads only the package's Babel plugin (`@sentry/bundler-plugins/babel-plugin`, from `@sentry/react-native/dist/js/tools/sentryBabelTransformerUtils.js`). Within `@sentry/bundler-plugins` 10.75.2, `glob` is required only by its `core/glob.js` helper, which only the Rollup integration (`rollup/index.js`) imports. The app's uploads run in the Gradle build, through the Sentry CLI and the Sentry Android Gradle plugin. So the path falls under the same disposition as the existing Expo and Jest paths.
+
+**Production bundle** (`expo export --platform android --dump-sourcemap`, 2,309 sources):
+- **No tooling code:** no picomatch, micromatch, anymatch, glob, minimatch, fdir, tinyglobby or watcher code.
+- **No Sentry build tooling:** no `@sentry/bundler-plugins`, `@sentry/cli` or `@sentry/expo-upload-sourcemaps`.
+- **No helpers:** no `undici`, `node-fetch`, `dotenv`, `https-proxy-agent` or `magic-string`.
+- **What ships:** the SDK, as expected: `@sentry/react-native` with 142 sources and `@sentry/core` with 236. The code of `@sentry/replay`, `replay-canvas` and `feedback` is part of the SDK's bundle, although the app turns their integrations off (`lib/crash-reporting.ts`).
+- **As in the interim:** the only `@expo/cli` file is Metro's module loader, and the two "jest" paths are react-native-reanimated's own `jestUtils`.
+
+**Decision (proposed, final for this baseline):** the 2026-11-18 dispositions stand unchanged for glob and minimatch, now including the `@sentry/bundler-plugins` path: accepted for tooling exposure, owner Micha0371, review on **2026-12-01**. No remediation is available without a cross-major override, which needs a separate, owner-approved dependency change. The picomatch acceptance needs no action while the advisory stays withdrawn. Re-check at sign-off, and reassess on any lockfile change before it.
 
 ## Interim reassessment 2026-11-29 (B6)
 
