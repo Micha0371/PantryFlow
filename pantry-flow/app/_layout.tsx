@@ -10,6 +10,20 @@ import { HouseholdProvider } from '@/hooks/household-scope';
 import { AuthProvider } from '@/lib/auth';
 import { LanguageSync } from '@/components/LanguageSync';
 import { colors } from '@/lib/theme';
+import * as Sentry from '@sentry/react-native';
+import { Linking } from 'react-native';
+import { initCrashReporting } from '@/lib/crash-reporting';
+import { registerCrashVerification } from '@/lib/crash-verification';
+
+// KAN-104: crash and error reporting, before anything renders. Literal process.env accesses, so Expo
+// inlines the build's values: test builds have no DSN and report nothing; only the separate
+// verification build has the forced-crash trigger.
+const crashEnv = {
+  EXPO_PUBLIC_SENTRY_DSN: process.env.EXPO_PUBLIC_SENTRY_DSN,
+  EXPO_PUBLIC_SENTRY_ENVIRONMENT: process.env.EXPO_PUBLIC_SENTRY_ENVIRONMENT,
+  EXPO_PUBLIC_SENTRY_VERIFICATION: process.env.EXPO_PUBLIC_SENTRY_VERIFICATION,
+};
+if (initCrashReporting(Sentry, crashEnv)) registerCrashVerification(crashEnv, { Linking, Sentry });
 
 export default function RootLayout() {
   return (

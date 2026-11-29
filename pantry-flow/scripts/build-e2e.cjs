@@ -4,6 +4,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { applyWindowsNativePaths } = require('./windows-native-paths.cjs');
 const { APP_FOLDERS } = require('./release-config.cjs');
+const { e2eSentryEnv } = require('./sentry-build-env.cjs');
 // Metro fails to resolve through the node_modules junction when its target has a
 // lowercase drive letter (a cwd of c:\...), so normalize the drive letter.
 const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
@@ -32,7 +33,13 @@ config.expo.android.package = 'com.pantryflow.test';
 config.expo.android.usesCleartextTraffic = true;
 fs.writeFileSync(path.join(work, 'app.json'), JSON.stringify(config));
 if (!fs.existsSync(path.join(work, 'node_modules'))) fs.symlinkSync(path.join(root, 'node_modules'), path.join(work, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
-const env = { ...process.env, ...publicEnv, EXPO_NO_DOTENV: '1', CI: '1' };
+// KAN-104: test builds report nothing to Sentry; only PANTRY_SENTRY_VERIFICATION=1 makes the separate
+// verification build (DSN from PANTRY_SENTRY_DSN, environment "verification", forced-crash trigger).
+const verification = process.env.PANTRY_SENTRY_VERIFICATION === '1';
+const sentryEnv = e2eSentryEnv({ verification, dsn: process.env.PANTRY_SENTRY_DSN });
+// Inlined EXPO_PUBLIC_ values live in Metro's cache: clear it so a previous build's DSN cannot remain.
+fs.rmSync(path.join(require('node:os').tmpdir(), 'metro-cache'), { recursive: true, force: true });
+const env = { ...process.env, ...publicEnv, EXPO_NO_DOTENV: '1', CI: '1', ...sentryEnv };
 execFileSync(process.execPath, [path.join(root, 'node_modules/expo/bin/cli'), 'prebuild', '--platform', 'android', '--no-install'], { cwd: work, env, stdio: 'inherit' });
 const linked = JSON.parse(execFileSync(process.execPath, [path.join(root, 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking'),
   'resolve', '--platform', 'android', '--json'], { cwd: work, env, encoding: 'utf8' }));
@@ -56,7 +63,12 @@ const gradle = process.platform === 'win32' ? path.join(work, 'android/gradlew.b
 execFileSync(gradle, [':app:assembleRelease', `-PreactNativeArchitectures=${architectures}`, '--max-workers=2', '--no-daemon'], {
   cwd: path.join(work, 'android'), env, stdio: 'inherit', shell: process.platform === 'win32',
 });
-const apkName = architectures === 'x86_64' ? 'pantryflow-test.apk' : `pantryflow-test-${architectures.replace(',', '-')}.apk`;
+// The bundle must match the build kind: no Sentry DSN in a test build, the EU DSN in a verification build.
+const bundle = path.join(work, 'android/app/build/generated/assets/react/release/index.android.bundle');
+const hasDsn = fs.readFileSync(bundle).includes('ingest.de.sentry.io');
+if (hasDsn !== verification) throw new Error(verification ? 'Verification build: the bundle has no Sentry DSN' : 'Test build: the bundle contains a Sentry DSN');
+const base = verification ? 'pantryflow-sentry-verification' : 'pantryflow-test';
+const apkName = architectures === 'x86_64' ? `${base}.apk` : `${base}-${architectures.replace(',', '-')}.apk`;
 fs.copyFileSync(path.join(work, 'android/app/build/outputs/apk/release/app-release.apk'), path.join(root, '.verification', apkName));
 
 } catch (error) {

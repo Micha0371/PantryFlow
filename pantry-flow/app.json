@@ -30,7 +30,8 @@
     "plugins": [
       "expo-router",
       "expo-localization",
-      "./plugins/with-backup-exclusion.cjs"
+      "./plugins/with-backup-exclusion.cjs",
+      ["@sentry/react-native/expo", { "url": "https://sentry.io/", "organization": "mw-software-solutions", "project": "pantryflow" }]
     ]
   }
 }

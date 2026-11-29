@@ -51,6 +51,8 @@ test('root layout mounts ShoppingProvider inside the household scope and around 
     '@/hooks/household-scope': { HouseholdProvider: host('HouseholdProvider') },
     '@/lib/auth': { AuthProvider: host('AuthProvider') },
     '@/components/LanguageSync': { LanguageSync: host('LanguageSync') },
+    '@sentry/react-native': {}, 'react-native': { Linking: {} },
+    '@/lib/crash-reporting': { initCrashReporting: () => false }, '@/lib/crash-verification': { registerCrashVerification: () => false },
     '@/lib/theme': { colors: {} },
   });
   let renderer;

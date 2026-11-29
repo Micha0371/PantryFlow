@@ -283,7 +283,9 @@ function preflight(root, repo) {
   const { parseEnv } = require('node:util');
   const dotenv = path.join(root, '.env');
   const publicEnv = fs.existsSync(dotenv) ? parseEnv(fs.readFileSync(dotenv, 'utf8')) : {};
-  const envProblems = releaseEnvProblems(publicEnv);
+  // KAN-104: the release reports crashes to the EU ingest of project pantryflow.
+  const { sentryDsnProblems } = require('./sentry-build-env.cjs');
+  const envProblems = [...releaseEnvProblems(publicEnv), ...sentryDsnProblems(publicEnv.EXPO_PUBLIC_SENTRY_DSN)];
   if (envProblems.length) throw new Error(`Release environment: ${envProblems.join('; ')}`);
   if (!fs.existsSync(UPLOAD_KEYSTORE)) throw new Error(`Upload keystore not found at ${UPLOAD_KEYSTORE}`);
   const config = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
@@ -313,6 +315,7 @@ function buildBundle(root, repo, { publicEnv, trialArchitecture }) {
     ...prebuildEnv,
     EXPO_PUBLIC_SUPABASE_URL: publicEnv.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_SUPABASE_ANON_KEY: publicEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+    ...require('./sentry-build-env.cjs').releaseSentryEnv(publicEnv.EXPO_PUBLIC_SENTRY_DSN),
     PANTRYFLOW_UPLOAD_STORE: UPLOAD_KEYSTORE,
     PANTRYFLOW_UPLOAD_PASSWORD: password,
   };
