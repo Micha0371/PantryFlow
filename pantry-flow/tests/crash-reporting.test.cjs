@@ -149,6 +149,16 @@ test('build values: test builds report nothing; the verification build reports t
   assert.deepEqual(buildEnv.releaseSentryEnv(DSN), { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
 });
 
+test('the bundle check finds a complete EU DSN for the project, not a loose host name', () => {
+  assert.equal(buildEnv.bundleHasSentryDsn(`var a="${DSN}";`), true);
+  assert.equal(buildEnv.bundleHasSentryDsn('see https://docs.example/ingest.de.sentry.io/ for hosts'), false, 'a host name alone is not a DSN');
+  assert.equal(buildEnv.bundleHasSentryDsn(DSN.replace('.de.sentry.io', '.us.sentry.io')), false, 'not the EU ingest');
+  assert.equal(buildEnv.bundleHasSentryDsn(DSN.replace('/4512512546177104', '/1')), false, 'another project');
+  assert.equal(buildEnv.bundleHasSentryDsn(Buffer.from(`x${DSN}x`)), true, 'accepts the bundle bytes');
+  const e2e = fs.readFileSync(path.join(root, 'scripts/build-e2e.cjs'), 'utf8');
+  assert.match(e2e, /bundleHasSentryDsn\(/, 'the e2e build uses it');
+});
+
 test('the DSN check accepts only the EU ingest of project pantryflow', () => {
   assert.deepEqual(buildEnv.sentryDsnProblems(DSN), []);
   assert.ok(buildEnv.sentryDsnProblems('').some(p => /missing/.test(p)));

@@ -22,6 +22,14 @@ function sentryDsnProblems(dsn) {
   return problems;
 }
 
+// The complete DSN of this project on the EU ingest, as Expo inlines it into the bundle: public key,
+// organization ingest host and project id. A host name alone does not count.
+const BUNDLED_DSN = new RegExp(`https://[0-9a-f]{32}@o\\d+\\.ingest\\.de\\.sentry\\.io/${SENTRY_PROJECT_ID}(?![0-9])`);
+
+function bundleHasSentryDsn(bundle) {
+  return BUNDLED_DSN.test(Buffer.isBuffer(bundle) ? bundle.toString('latin1') : String(bundle));
+}
+
 function e2eSentryEnv({ verification, dsn }) {
   if (!verification) {
     return { EXPO_PUBLIC_SENTRY_DSN: '', EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' };
@@ -35,4 +43,4 @@ function releaseSentryEnv(dsn) {
   return { EXPO_PUBLIC_SENTRY_DSN: dsn, EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' };
 }
 
-module.exports = { SENTRY_PROJECT_ID, sentryDsnProblems, e2eSentryEnv, releaseSentryEnv };
+module.exports = { SENTRY_PROJECT_ID, sentryDsnProblems, bundleHasSentryDsn, e2eSentryEnv, releaseSentryEnv };

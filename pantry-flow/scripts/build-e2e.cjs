@@ -4,7 +4,7 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { applyWindowsNativePaths } = require('./windows-native-paths.cjs');
 const { APP_FOLDERS } = require('./release-config.cjs');
-const { e2eSentryEnv } = require('./sentry-build-env.cjs');
+const { e2eSentryEnv, bundleHasSentryDsn } = require('./sentry-build-env.cjs');
 // Metro fails to resolve through the node_modules junction when its target has a
 // lowercase drive letter (a cwd of c:\...), so normalize the drive letter.
 const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
@@ -65,7 +65,7 @@ execFileSync(gradle, [':app:assembleRelease', `-PreactNativeArchitectures=${arch
 });
 // The bundle must match the build kind: no Sentry DSN in a test build, the EU DSN in a verification build.
 const bundle = path.join(work, 'android/app/build/generated/assets/react/release/index.android.bundle');
-const hasDsn = fs.readFileSync(bundle).includes('ingest.de.sentry.io');
+const hasDsn = bundleHasSentryDsn(fs.readFileSync(bundle));
 if (hasDsn !== verification) throw new Error(verification ? 'Verification build: the bundle has no Sentry DSN' : 'Test build: the bundle contains a Sentry DSN');
 const base = verification ? 'pantryflow-sentry-verification' : 'pantryflow-test';
 const apkName = architectures === 'x86_64' ? `${base}.apk` : `${base}-${architectures.replace(',', '-')}.apk`;
