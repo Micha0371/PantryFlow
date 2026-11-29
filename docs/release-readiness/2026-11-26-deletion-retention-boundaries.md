@@ -68,4 +68,4 @@ The owner accepted the remaining retention limits for the supervised beta on 202
 
 **Class 8, crash events** (added with item d): error reports from the app to Sentry (EU storage, Frankfurt), once integrated under KAN-104: the error, the app version, the device model and Android version; scrubbed of pantry and shopping contents, email addresses, names and tokens; no IP address stored. Not removed by an account deletion; deleted by the service after 30 days (Developer plan). Organization and project metadata are stored in the USA ([OPS-01 comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md)).
 
-With these decisions, beta line B4 counts as met with conditions (2026-11-29).
+With these decisions, beta line B4 is **conditionally accepted** (2026-11-29). It does not count as met at sign-off until the open conditions are resolved: the flow-state observation (item b), the legal review of the support-record retention (item a) and Resend's terms in the published privacy notice (item c).
