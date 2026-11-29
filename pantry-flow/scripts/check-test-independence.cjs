@@ -579,9 +579,11 @@ function findViolations(files) {
 
 // CLI ------------------------------------------------------------------------------------------
 
-function listFiles(dir, out = []) {
+// skipDot drops the dot entries of this folder only (the root's .verification, .expo, .git): they hold no
+// targets, are large, and tests create and delete temp folders there while the scan runs.
+function listFiles(dir, out = [], skipDot = false) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name === 'node_modules') continue;
+    if (entry.name === 'node_modules' || (skipDot && entry.name.startsWith('.'))) continue;
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) listFiles(full, out);
     else out.push(full);
@@ -605,7 +607,7 @@ const SCRIPT_RULES = ['invisible-whitespace'];
 
 function collectTargets(root) {
   const relative = full => path.relative(root, full).split(path.sep).join('/');
-  const all = listFiles(root).filter(f => !relative(f).startsWith('.')).map(relative);
+  const all = listFiles(root, [], true).map(relative);
   const targets = new Set(all.filter(f => f.startsWith('tests/') && /\.(cjs|js|ts|tsx)$/.test(f)));
   const jestConfig = path.join(root, 'jest.config.cjs');
   if (fs.existsSync(jestConfig)) {
