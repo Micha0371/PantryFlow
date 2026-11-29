@@ -22,6 +22,9 @@ const BLOCKED_PERMISSIONS = [
 const ALLOWED_PERMISSIONS = [
   'android.permission.INTERNET',
   'android.permission.VIBRATE',
+  // From the Sentry SDK's Android module (KAN-104): the connection type and network events in crash reports.
+  // Install-time (normal) permission, no prompt; accepted by the owner on 2026-11-29 and disclosed in B5.
+  'android.permission.ACCESS_NETWORK_STATE',
 ];
 // The app's own AndroidX permission (androidx.core, for receivers registered as not exported);
 // accepted only while it is declared at signature level, so other apps cannot hold it.
@@ -190,10 +193,17 @@ function prepareReleaseProject(root) {
   return { work, env };
 }
 
+// Since the Sentry Gradle plugin (KAN-104, #110), merging the release manifest also runs Sentry's upload
+// task. The inspection uploads nothing and never gets the token, like the test builds.
+function manifestMergeEnv(env) {
+  return { ...env, SENTRY_DISABLE_AUTO_UPLOAD: 'true', SENTRY_AUTH_TOKEN: '' };
+}
+
 // Returns the merged release manifest and the generated backup rules of that project.
 function mergeReleaseManifest(root) {
   const { execFileSync } = require('node:child_process');
-  const { work, env } = prepareReleaseProject(root);
+  const { work, env: prebuildEnv } = prepareReleaseProject(root);
+  const env = manifestMergeEnv(prebuildEnv);
   const gradle = process.platform === 'win32' ? path.join(work, 'android/gradlew.bat') : './gradlew';
   execFileSync(gradle, [':app:processReleaseMainManifest', '--max-workers=2', '--no-daemon'], {
     cwd: path.join(work, 'android'), env, stdio: 'inherit', shell: process.platform === 'win32',
@@ -244,6 +254,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, prepareReleaseProject, APP_FOLDERS, APP_FILES,
+  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, prepareReleaseProject, manifestMergeEnv, APP_FOLDERS, APP_FILES,
   BLOCKED_PERMISSIONS, ALLOWED_PERMISSIONS, SIGNATURE_PERMISSIONS, ALLOWED_EXPORTED, MIN_TARGET_SDK,
 };

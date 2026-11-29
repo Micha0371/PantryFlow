@@ -173,6 +173,42 @@ test('the AndroidX entries are reported once their protection is gone', async ()
   }
 });
 
+// The Sentry SDK's Android module (KAN-104) adds ACCESS_NETWORK_STATE for the connection type in crash
+// reports; the owner accepted it on 2026-11-29. Any other new permission is still reported.
+test('ACCESS_NETWORK_STATE from the Sentry SDK is reviewed; another new permission is not', async () => {
+  const withNetworkState = androidxManifest.replace('<uses-permission android:name="android.permission.INTERNET" />',
+    '<uses-permission android:name="android.permission.INTERNET" />\n  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />');
+  assert.notEqual(withNetworkState, androidxManifest);
+  assert.deepEqual(await manifestProblems(withNetworkState, releaseExpectations(appJson())), []);
+  const withWifiState = withNetworkState.replace('android.permission.ACCESS_NETWORK_STATE', 'android.permission.ACCESS_WIFI_STATE');
+  assert.deepEqual(await manifestProblems(withWifiState, releaseExpectations(appJson())), ['permission android.permission.ACCESS_WIFI_STATE is not reviewed']);
+});
+
+// The permission above reached main unnoticed (#109): only the local release build inspected the real merged
+// manifest. CI now runs the same inspection for every Android-relevant change (owner, 2026-11-29).
+test('CI inspects the real merged release manifest for every Android-relevant change', () => {
+  const workflow = fs.readFileSync(path.join(root, '..', '.github/workflows/pantryflow-tests.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const start = workflow.indexOf('\n  release-manifest:\n');
+  assert.ok(start >= 0, 'the release-manifest job exists');
+  const rest = workflow.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  const job = next >= 0 ? rest.slice(0, next + 1) : rest;
+  assert.match(job, /needs: \[changes\]/);
+  assert.match(job, /needs\.changes\.outputs\.android == 'true'/, 'gated like the Android job');
+  assert.match(job, /^\s+- run: node scripts\/release-config\.cjs inspect$/m, 'runs the inspection itself');
+  assert.doesNotMatch(job, /continue-on-error/, 'a problem fails the job');
+});
+
+// Since the Sentry Gradle plugin (#110), merging the release manifest also runs Sentry's upload task; the
+// inspection uploads nothing and never gets the token, like the test builds.
+test('the manifest inspection runs with Sentry uploads off and without the token', () => {
+  const { manifestMergeEnv } = require('../scripts/release-config.cjs');
+  const env = manifestMergeEnv({ PATH: 'p', SENTRY_AUTH_TOKEN: 'sntrys_from_the_caller', SENTRY_DISABLE_AUTO_UPLOAD: 'false' });
+  assert.equal(env.SENTRY_DISABLE_AUTO_UPLOAD, 'true');
+  assert.equal(env.SENTRY_AUTH_TOKEN, '');
+  assert.equal(env.PATH, 'p');
+});
+
 test('release expectations come from app.json', () => {
   const config = appJson();
   const expected = releaseExpectations(config);

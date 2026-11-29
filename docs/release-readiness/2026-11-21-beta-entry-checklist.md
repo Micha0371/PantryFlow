@@ -94,9 +94,9 @@ Owner instruction of 2026-11-29: no rebuild or re-check that a later step would 
 2. **B2 selection:** done; the owner selected option A, Sentry with EU storage, on 2026-11-29 ([comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md)).
 3. **In parallel, drafts:** B5 (privacy notice; its crash-reporting paragraph follows the B2 choice; legal review), B8 (feedback channel) and B9 (tester pack). *Gate: owner review; B5 also legal review.*
 4. **B4 acceptance:** done; the owner accepted the remaining retention limits on 2026-11-29, including the crash-event class, with the conditions listed in B4.
-5. **Preliminary build validation (KAN-77):** a signed 4-ABI build of a current commit, inspected, not distributed; it validates the build path and gives B11 an artifact to start on. *Gate: build approval.*
+5. **Preliminary build validation (KAN-77):** a signed 4-ABI build of a current commit, inspected, not distributed; it validates the build path and gives B11 an artifact to start on. *Gate: build approval.* Done on 2026-11-29 from main `a546416` (owner GO): [record](2026-11-29-kan-77-preliminary-build.md), SHA-256 `d6474db1…`. Its inspection found the Sentry SDK's `ACCESS_NETWORK_STATE`, which the owner accepted; CI now inspects the release manifest.
 6. **B2 integration (KAN-104):** SDK, scrubbing with tests, separate environments, payload inspection. *Gate: integration approval; no vendor account or key before it.* Done on 2026-11-29 (PRs #109 and #110); the B5 paragraph follows the verified payload.
-7. **B6 final reassessment** against the final dependency baseline.
+7. **B6 final reassessment** against the final dependency baseline. Done on 2026-11-29 ([register](../security/tooling-advisories.md#final-reassessment-2026-11-29-b6), PR #113).
 8. **Final release candidate (KAN-77):** built from the commit to be signed off. *Gate: its own build approval.*
 9. **B11 record** on the final release candidate.
 10. **Upload** of the final release candidate. *Gate: separate upload approval.*
