@@ -40,6 +40,8 @@ const SOURCE_FOLDERS = ['app', 'components', 'hooks', 'lib', 'plugins'];
 // Copied into the generated build workspaces: the source folders plus the brand images that app.json
 // points to (KAN-129), so `expo prebuild` finds the launcher icons.
 const APP_FOLDERS = [...SOURCE_FOLDERS, 'assets'];
+// Files copied into the build workspaces; metro.config.js carries Sentry's serializer (debug IDs, KAN-104).
+const APP_FILES = ['app.json', 'package.json', 'babel.config.js', 'tsconfig.json', 'metro.config.js'];
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|cjs|mjs)$/;
 const SOURCE_PATTERNS = [
   [/\blocalhost\b/, 'local address (localhost)'],
@@ -177,7 +179,7 @@ function prepareReleaseProject(root) {
   fs.mkdirSync(work, { recursive: true });
   for (const name of [...APP_FOLDERS, 'android']) fs.rmSync(path.join(work, name), { recursive: true, force: true });
   for (const name of APP_FOLDERS) fs.cpSync(path.join(root, name), path.join(work, name), { recursive: true });
-  for (const name of ['app.json', 'package.json', 'babel.config.js', 'tsconfig.json']) fs.copyFileSync(path.join(root, name), path.join(work, name));
+  for (const name of APP_FILES) fs.copyFileSync(path.join(root, name), path.join(work, name));
   if (!fs.existsSync(path.join(work, 'node_modules'))) {
     fs.symlinkSync(path.join(root, 'node_modules'), path.join(work, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
   }
@@ -242,6 +244,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, prepareReleaseProject, APP_FOLDERS,
+  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, prepareReleaseProject, APP_FOLDERS, APP_FILES,
   BLOCKED_PERMISSIONS, ALLOWED_PERMISSIONS, SIGNATURE_PERMISSIONS, ALLOWED_EXPORTED, MIN_TARGET_SDK,
 };
