@@ -307,8 +307,10 @@ loopback proxy and `adb reverse`. The owner operated TalkBack.
   Maestro's driver app.
 
 An antivirus app on the phone (AVG) flagged the sideloaded test APK as
-suspicious and offered to uninstall it; it was dismissed. Screenshots stay in
-ignored `.verification`.
+suspicious and offered to uninstall it; it was dismissed. The screenshots were
+lost with their worktree. A copy of the warning screenshot was recovered from
+the session transcript on 2026-11-30; see the
+[DIST-01 original-warning record](../release-readiness/2026-11-30-dist-01-original-warning.md).
 
 ### KAN-27 quality cleanup (no behavior change)
 
