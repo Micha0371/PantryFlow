@@ -1,0 +1,185 @@
+'use strict';
+// KAN-104: crash and error reporting with Sentry (owner decisions 2026-11-29: Sentry with EU event
+// storage, project "pantryflow", errors only, nothing from test builds). These tests pin the scrubbing,
+// the init options, the verification trigger and which build gets which Sentry values.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load } = require('./helpers.cjs');
+
+const root = path.resolve(__dirname, '..');
+const scrub = load('lib/crash-scrub.ts');
+const reporting = load('lib/crash-reporting.ts', { './crash-scrub': scrub });
+const verification = load('lib/crash-verification.ts');
+const buildEnv = require('../scripts/sentry-build-env.cjs');
+
+const DSN = 'https://0123456789abcdef0123456789abcdef@o4512512545980416.ingest.de.sentry.io/4512512546177104';
+const JWT = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';
+const ITEM_ID = '9b2f6a1e-3c4d-4e5f-8a9b-0c1d2e3f4a5b';
+
+test('text: e-mail addresses, JWTs, Supabase keys and quoted database values are masked', () => {
+  assert.equal(scrub.scrubText('sign-in failed for pf.test.alice@example.com'), 'sign-in failed for [email]');
+  assert.equal(scrub.scrubText(`Bearer ${JWT}`), 'Bearer [jwt]');
+  assert.equal(scrub.scrubText('key sb_secret_AbCdEf012345 and sb_publishable_XyZ987abc'), 'key [key] and [key]');
+  assert.equal(scrub.scrubText('Key (household_id, lower(name))=(9b2f6a1e, oat milk) already exists.'),
+    'Key ([redacted]) already exists.');
+  assert.equal(scrub.scrubText('plain message'), 'plain message');
+});
+
+test('URLs keep origin and path, lose query and fragment, and item ids become :id', () => {
+  assert.equal(scrub.scrubUrl(`https://x.supabase.co/rest/v1/pantry_items?name=eq.Oat%20milk&household_id=eq.${ITEM_ID}#frag`),
+    'https://x.supabase.co/rest/v1/pantry_items');
+  assert.equal(scrub.scrubUrl(`/edit-item/${ITEM_ID}`), '/edit-item/:id');
+  assert.equal(scrub.scrubUrl(undefined), undefined);
+});
+
+test('breadcrumbs: only navigation and lifecycle survive, scrubbed; console, HTTP and touch are dropped', () => {
+  for (const category of ['console', 'xhr', 'fetch', 'http', 'touch', 'ui.click', 'ui.input']) {
+    assert.equal(scrub.scrubBreadcrumb({ category, message: 'x' }), null, category);
+  }
+  const nav = scrub.scrubBreadcrumb({ category: 'navigation', message: `to /edit-item/${ITEM_ID}`,
+    data: { from: '/', to: `/edit-item/${ITEM_ID}?name=Oat`, params: { id: ITEM_ID, name: 'Oat milk' } } });
+  assert.deepEqual(nav.data, { from: '/', to: '/edit-item/:id' }, 'route params (item names) are dropped');
+  assert.equal(nav.message, 'to /edit-item/:id');
+  assert.deepEqual(scrub.scrubBreadcrumb({ category: 'app.lifecycle', message: 'foreground' }),
+    { category: 'app.lifecycle', message: 'foreground' });
+});
+
+test('events: no user, request body, cookies, headers, query, extra data or unknown contexts; texts scrubbed', () => {
+  const event = {
+    message: 'failed for pf.test.alice@example.com',
+    user: { id: 'u1', email: 'pf.test.alice@example.com', ip_address: '{{auto}}' },
+    request: { url: 'https://x.supabase.co/rest/v1/pantry_items?name=eq.Oat', data: { name: 'Oat milk' },
+      cookies: { a: 'b' }, headers: { Authorization: `Bearer ${JWT}` }, query_string: 'name=eq.Oat' },
+    exception: { values: [{ type: 'Error', value: `duplicate: Key (household_id, lower(name))=(1, oat milk) already exists. ${JWT}` }] },
+    extra: { details: 'Key (name)=(oat milk)', hint: 'x' },
+    contexts: { app: { app_version: '0.1.0' }, device: { model: 'POCO X6' }, os: { name: 'Android' },
+      runtime: { name: 'Hermes' }, Error: { details: 'oat milk' }, state: { form: 'Oat milk' } },
+    breadcrumbs: [{ category: 'console', message: 'Oat milk' }, { category: 'navigation', data: { to: '/' } }],
+    server_name: 'my-phone',
+    tags: { environment: 'production-beta' },
+  };
+  const out = scrub.scrubEvent(event);
+  assert.equal(out.user, undefined);
+  assert.deepEqual(out.request, { url: 'https://x.supabase.co/rest/v1/pantry_items' });
+  assert.equal(out.message, 'failed for [email]');
+  assert.equal(out.exception.values[0].value, 'duplicate: Key ([redacted]) already exists. [jwt]');
+  assert.equal(out.extra, undefined);
+  assert.deepEqual(Object.keys(out.contexts).sort(), ['app', 'device', 'os', 'runtime']);
+  assert.deepEqual(out.breadcrumbs, [{ category: 'navigation', data: { to: '/' } }]);
+  assert.equal(out.server_name, undefined);
+  assert.deepEqual(out.tags, { environment: 'production-beta' });
+});
+
+test('init options: off without a DSN; errors only with one', () => {
+  assert.equal(reporting.crashReportingOptions({}), null);
+  assert.equal(reporting.crashReportingOptions({ EXPO_PUBLIC_SENTRY_DSN: '' }), null);
+  const options = reporting.crashReportingOptions({ EXPO_PUBLIC_SENTRY_DSN: DSN });
+  assert.equal(options.dsn, DSN);
+  assert.equal(options.environment, 'production-beta');
+  assert.equal(options.sendDefaultPii, false);
+  assert.equal(options.enableAutoSessionTracking, false);
+  assert.equal(options.attachScreenshot, false);
+  assert.equal(options.attachViewHierarchy, false);
+  assert.equal(options.enableCaptureFailedRequests, false);
+  assert.equal(options.enableLogs, false);
+  for (const off of ['enableAppStartTracking', 'enableNativeFramesTracking', 'enableStallTracking', 'enableUserInteractionTracing']) {
+    assert.equal(options[off], false, off);
+  }
+  assert.equal(options.tracesSampleRate, undefined, 'no tracing');
+  assert.equal(options.profilesSampleRate, undefined, 'no profiling');
+  assert.equal(options.replaysSessionSampleRate, undefined, 'no replay');
+  assert.equal(options.replaysOnErrorSampleRate, undefined, 'no replay on error');
+  assert.equal(options.beforeSend, scrub.scrubEvent);
+  assert.equal(options.beforeBreadcrumb, scrub.scrubBreadcrumb);
+  const kept = options.integrations([{ name: 'ReactNativeErrorHandlers' }, { name: 'ReactNativeTracing' }, { name: 'MobileReplay' },
+    { name: 'Feedback' }, { name: 'HttpClient' }, { name: 'Screenshot' }, { name: 'ViewHierarchy' }, { name: 'NativeFrames' },
+    { name: 'StallTracking' }, { name: 'AppStart' }, { name: 'ReactNavigation' }, { name: 'Breadcrumbs' }]);
+  assert.deepEqual(kept.map(i => i.name), ['ReactNativeErrorHandlers', 'Breadcrumbs']);
+  assert.equal(reporting.crashReportingOptions({ EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: 'verification' }).environment, 'verification');
+  assert.equal(reporting.crashReportingOptions({ EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: 'anything' }).environment, 'production-beta');
+});
+
+test('initCrashReporting calls the SDK only when a DSN is configured', () => {
+  const calls = [];
+  const sdk = { init: options => calls.push(options) };
+  assert.equal(reporting.initCrashReporting(sdk, {}), false);
+  assert.equal(calls.length, 0);
+  assert.equal(reporting.initCrashReporting(sdk, { EXPO_PUBLIC_SENTRY_DSN: DSN }), true);
+  assert.equal(calls.length, 1);
+});
+
+test('the verification trigger exists only with the build flag, and fires only for its own links', async () => {
+  const listeners = [];
+  const linking = { addEventListener: (type, cb) => { listeners.push(cb); return { remove() {} }; }, getInitialURL: async () => null };
+  const crashes = [];
+  const sdk = { nativeCrash: () => crashes.push('native') };
+  const thrown = [];
+  const schedule = fn => { try { fn(); } catch (error) { thrown.push(error); } };
+  assert.equal(verification.registerCrashVerification({}, { Linking: linking, Sentry: sdk, schedule }), false);
+  assert.equal(verification.registerCrashVerification({ EXPO_PUBLIC_SENTRY_VERIFICATION: 'true' }, { Linking: linking, Sentry: sdk, schedule }), false);
+  assert.equal(listeners.length, 0, 'without the flag nothing is registered');
+  assert.equal(verification.registerCrashVerification({ EXPO_PUBLIC_SENTRY_VERIFICATION: '1' }, { Linking: linking, Sentry: sdk, schedule }), true);
+  assert.equal(listeners.length, 1);
+  listeners[0]({ url: 'pantryflowtest://edit-item/1' });
+  assert.equal(thrown.length + crashes.length, 0, 'other links do nothing');
+  listeners[0]({ url: 'pantryflowtest://sentry-verify/js' });
+  assert.equal(thrown.length, 1);
+  assert.match(thrown[0].message, /^PantryFlow Sentry verification \d+$/);
+  listeners[0]({ url: 'pantryflowtest://sentry-verify/native' });
+  assert.deepEqual(crashes, ['native']);
+});
+
+test('the root layout reads the Sentry values with literal process.env accesses, so Expo inlines them', () => {
+  const layout = fs.readFileSync(path.join(root, 'app/_layout.tsx'), 'utf8');
+  for (const name of ['EXPO_PUBLIC_SENTRY_DSN', 'EXPO_PUBLIC_SENTRY_ENVIRONMENT', 'EXPO_PUBLIC_SENTRY_VERIFICATION']) {
+    assert.match(layout, new RegExp(`process\\.env\\.${name}\\b`), name);
+  }
+  assert.match(layout, /initCrashReporting\(/);
+  assert.match(layout, /registerCrashVerification\(/);
+});
+
+test('build values: test builds report nothing; the verification build reports to "verification"; uploads stay off', () => {
+  const plain = buildEnv.e2eSentryEnv({ verification: false, dsn: DSN });
+  assert.deepEqual(plain, { EXPO_PUBLIC_SENTRY_DSN: '', EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+  const verify = buildEnv.e2eSentryEnv({ verification: true, dsn: DSN });
+  assert.deepEqual(verify, { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: 'verification', EXPO_PUBLIC_SENTRY_VERIFICATION: '1', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+  assert.throws(() => buildEnv.e2eSentryEnv({ verification: true, dsn: '' }), /DSN/);
+  assert.deepEqual(buildEnv.releaseSentryEnv(DSN), { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+});
+
+test('the bundle check finds a complete EU DSN for the project, not a loose host name', () => {
+  assert.equal(buildEnv.bundleHasSentryDsn(`var a="${DSN}";`), true);
+  assert.equal(buildEnv.bundleHasSentryDsn('see https://docs.example/ingest.de.sentry.io/ for hosts'), false, 'a host name alone is not a DSN');
+  assert.equal(buildEnv.bundleHasSentryDsn(DSN.replace('.de.sentry.io', '.us.sentry.io')), false, 'not the EU ingest');
+  assert.equal(buildEnv.bundleHasSentryDsn(DSN.replace('/4512512546177104', '/1')), false, 'another project');
+  assert.equal(buildEnv.bundleHasSentryDsn(Buffer.from(`x${DSN}x`)), true, 'accepts the bundle bytes');
+  const e2e = fs.readFileSync(path.join(root, 'scripts/build-e2e.cjs'), 'utf8');
+  assert.match(e2e, /bundleHasSentryDsn\(/, 'the e2e build uses it');
+});
+
+test('the DSN check accepts only the EU ingest of project pantryflow', () => {
+  assert.deepEqual(buildEnv.sentryDsnProblems(DSN), []);
+  assert.ok(buildEnv.sentryDsnProblems('').some(p => /missing/.test(p)));
+  assert.ok(buildEnv.sentryDsnProblems(DSN.replace('.de.sentry.io', '.us.sentry.io')).some(p => /EU/.test(p)));
+  assert.ok(buildEnv.sentryDsnProblems(DSN.replace('/4512512546177104', '/1')).some(p => /project/.test(p)));
+  assert.ok(buildEnv.sentryDsnProblems('http://k@o1.ingest.de.sentry.io/4512512546177104').some(p => /https/.test(p)));
+});
+
+test('build scripts use these values: the e2e build always, the release build with the DSN check', () => {
+  const e2e = fs.readFileSync(path.join(root, 'scripts/build-e2e.cjs'), 'utf8');
+  assert.match(e2e, /e2eSentryEnv\(/);
+  const release = fs.readFileSync(path.join(root, 'scripts/build-release.cjs'), 'utf8');
+  assert.match(release, /releaseSentryEnv\(/);
+  assert.match(release, /sentryDsnProblems\(/);
+});
+
+test('app.json: the Sentry Expo plugin for organization mw-software-solutions and project pantryflow', () => {
+  const plugins = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8')).expo.plugins;
+  const entry = plugins.find(p => Array.isArray(p) && p[0] === '@sentry/react-native/expo');
+  assert.ok(entry, 'plugin configured');
+  assert.equal(entry[1].organization, 'mw-software-solutions');
+  assert.equal(entry[1].project, 'pantryflow');
+  assert.equal(JSON.stringify(entry).includes('authToken'), false, 'no auth token in app.json');
+});
