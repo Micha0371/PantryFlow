@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "Pantry Flow",
+    "name": "PantryFlow",
+    "icon": "./assets/brand/icon.png",
     "slug": "pantry-flow",
     "version": "0.1.0",
     "orientation": "portrait",
@@ -20,7 +21,9 @@
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#F6F5F1"
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "monochromeImage": "./assets/brand/adaptive-monochrome.png",
+        "backgroundColor": "#5B8C6A"
       }
     },
     "plugins": [
