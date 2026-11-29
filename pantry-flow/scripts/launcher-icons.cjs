@@ -11,7 +11,8 @@ const zlib = require('node:zlib');
 const BRAND = {
   name: 'PantryFlow',                 // owner decision 2026-11-29 (was "Pantry Flow")
   background: '#5B8C6A',              // lib/theme.ts colors.primary
-  icon: './assets/brand/icon.png',
+  icon: './assets/brand/icon.png',  // full bleed: also the future iOS icon
+  legacy: './assets/brand/icon-android-legacy.png',  // Android 7 legacy icons: rounded (KAN-131 F1)
   foreground: './assets/brand/adaptive-foreground.png',
   monochrome: './assets/brand/adaptive-monochrome.png',
   play: './assets/brand/play-store-icon.png',
@@ -93,7 +94,7 @@ function iconConfigProblems(config, root) {
   const problems = [];
   if (expo.name !== BRAND.name) problems.push(`name is ${JSON.stringify(expo.name)}, expected ${JSON.stringify(BRAND.name)}`);
   if (adaptive.backgroundColor !== BRAND.background) problems.push(`android.adaptiveIcon.backgroundColor is ${adaptive.backgroundColor}, expected ${BRAND.background}`);
-  const refs = [['icon', expo.icon, BRAND.icon], ['android.adaptiveIcon.foregroundImage', adaptive.foregroundImage, BRAND.foreground],
+  const refs = [['icon', expo.icon, BRAND.icon], ['android.icon', expo.android?.icon, BRAND.legacy], ['android.adaptiveIcon.foregroundImage', adaptive.foregroundImage, BRAND.foreground],
     ['android.adaptiveIcon.monochromeImage', adaptive.monochromeImage, BRAND.monochrome]];
   for (const [key, value, expected] of refs) if (value !== expected) problems.push(`${key} is ${value}, expected ${expected}`);
   const load = rel => {
@@ -104,6 +105,21 @@ function iconConfigProblems(config, root) {
   const icon = load(BRAND.icon);
   if (icon && !opaque(icon)) problems.push('icon: the legacy icon must be fully opaque');
   if (icon && icon.width !== icon.height) problems.push('icon: must be square');
+  // Expo makes the Android legacy square and round icons from android.icon. Rounded corners on the
+  // square; the round one is cut as the inscribed circle, which must be fully covered.
+  const legacy = load(BRAND.legacy);
+  if (legacy) {
+    const last = legacy.width - 1;
+    const corners = [[0, 0], [last, 0], [0, last], [last, last]].map(([x, y]) => legacy.at(x, y)[3]);
+    if (legacy.width !== legacy.height) problems.push('android legacy icon: must be square');
+    if (corners.some(alpha => alpha > 0)) problems.push('android legacy icon: corners must be transparent (rounded corners)');
+    let gaps = 0;
+    const radius = legacy.width / 2 - 1;
+    scan(legacy, (x, y, [, , , alpha]) => {
+      if (Math.hypot(x + 0.5 - legacy.width / 2, y + 0.5 - legacy.height / 2) <= radius && alpha < 255) gaps++;
+    });
+    if (gaps) problems.push(`android legacy icon: ${gaps} pixels inside the inscribed circle are not opaque, so the round icon would have gaps`);
+  }
   const foreground = load(BRAND.foreground);
   if (foreground) {
     const r = furthestVisible(foreground);

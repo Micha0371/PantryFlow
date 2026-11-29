@@ -45,15 +45,22 @@ const disc = (size, radiusUnits, colour) => png(size, size, (x, y) => {
   return Math.hypot(x + 0.5 - size / 2, y + 0.5 - size / 2) / unit <= radiusUnits ? colour : transparent;
 });
 
-function brandFixture({ name = 'PantryFlow', background = '#5B8C6A', foreground, monochrome, icon, play } = {}) {
+// A rounded square over the whole canvas (corner radius 22 of 108 units), transparent outside it.
+const roundedTile = size => png(size, size, (x, y) => {
+  const u = size / 108, r = 22 * u, cx = Math.min(Math.max(x + 0.5, r), size - r), cy = Math.min(Math.max(y + 0.5, r), size - r);
+  return Math.hypot(x + 0.5 - cx, y + 0.5 - cy) <= r ? [91, 140, 106, 255] : transparent;
+});
+
+function brandFixture({ name = 'PantryFlow', background = '#5B8C6A', foreground, monochrome, icon, legacy, play } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-icons-'));
   fs.mkdirSync(path.join(dir, 'assets/brand'), { recursive: true });
   const write = (file, data) => fs.writeFileSync(path.join(dir, 'assets/brand', file), data);
   write('icon.png', icon ?? png(64, 64, () => [91, 140, 106, 255]));
+  write('icon-android-legacy.png', legacy ?? roundedTile(108));
   write('adaptive-foreground.png', foreground ?? disc(108, 30, [246, 245, 241, 255]));
   write('adaptive-monochrome.png', monochrome ?? disc(108, 30, [255, 255, 255, 255]));
   write('play-store-icon.png', play ?? png(512, 512, () => [91, 140, 106, 255]));
-  const config = { expo: { name, icon: './assets/brand/icon.png', android: { adaptiveIcon: {
+  const config = { expo: { name, icon: './assets/brand/icon.png', android: { icon: './assets/brand/icon-android-legacy.png', adaptiveIcon: {
     foregroundImage: './assets/brand/adaptive-foreground.png', monochromeImage: './assets/brand/adaptive-monochrome.png',
     backgroundColor: background } } } };
   return { dir, config };
@@ -82,11 +89,18 @@ test('a correct fixture passes; each defect is reported', () => {
     [brandFixture({ monochrome: disc(108, 40, [255, 255, 255, 255]) }), /monochrome.*safe/],
     [brandFixture({ icon: disc(64, 50, [91, 140, 106, 255]) }), /icon.*opaque/],
     [brandFixture({ play: png(500, 500, () => [91, 140, 106, 255]) }), /play.*512/],
+    // F1 (KAN-131, owner 2026-11-29): the Android legacy icon has rounded corners, and its round variant is a full circle.
+    [brandFixture({ legacy: png(108, 108, () => [91, 140, 106, 255]) }), /legacy.*corners/],
+    [brandFixture({ legacy: disc(108, 50, [91, 140, 106, 255]) }), /legacy.*circle/],
   ];
   for (const [fixture, expected] of cases) {
     const problems = icons.iconConfigProblems(fixture.config, fixture.dir);
     assert.ok(problems.some(problem => expected.test(problem)), `${expected}: ${JSON.stringify(problems)}`);
   }
+  // Without android.icon, Expo falls back to the full-bleed icon for the legacy icons (F1 again).
+  const noLegacyRef = brandFixture();
+  delete noLegacyRef.config.expo.android.icon;
+  assert.ok(icons.iconConfigProblems(noLegacyRef.config, noLegacyRef.dir).some(p => /android\.icon/.test(p)), 'android.icon must be set');
   const missing = brandFixture();
   fs.rmSync(path.join(missing.dir, 'assets/brand/adaptive-monochrome.png'));
   assert.ok(icons.iconConfigProblems(missing.config, missing.dir).some(p => /adaptive-monochrome\.png.*missing/.test(p)));
