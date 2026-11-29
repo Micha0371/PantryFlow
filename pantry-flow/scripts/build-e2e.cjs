@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { applyWindowsNativePaths } = require('./windows-native-paths.cjs');
+const { APP_FOLDERS } = require('./release-config.cjs');
 // Metro fails to resolve through the node_modules junction when its target has a
 // lowercase drive letter (a cwd of c:\...), so normalize the drive letter.
 const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
@@ -15,7 +16,8 @@ if (!['http://10.0.2.2:54329', 'http://127.0.0.1:54329'].includes(publicEnv.EXPO
 const architectures = process.env.PANTRY_TEST_ARCHITECTURES || 'x86_64';
 if (!['x86_64', 'arm64-v8a', 'x86_64,arm64-v8a'].includes(architectures)) throw new Error('Unsupported test APK architectures');
 fs.mkdirSync(work, { recursive: true });
-for (const name of ['app', 'components', 'hooks', 'lib', 'plugins']) {
+// The same folders as the release workspace, including the brand images (KAN-129).
+for (const name of APP_FOLDERS) {
   const target = path.resolve(work, name);
   if (!target.startsWith(path.resolve(root, '.verification') + path.sep)) throw new Error('Unsafe generated-source target');
   fs.rmSync(target, { recursive: true, force: true });

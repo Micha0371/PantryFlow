@@ -37,6 +37,9 @@ const ALLOWED_EXPORTED = appPackage => [
 // (developer.android.com/google/play/requirements/target-sdk, checked 2026-11-27).
 const MIN_TARGET_SDK = 36;
 const SOURCE_FOLDERS = ['app', 'components', 'hooks', 'lib', 'plugins'];
+// Copied into the generated build workspaces: the source folders plus the brand images that app.json
+// points to (KAN-129), so `expo prebuild` finds the launcher icons.
+const APP_FOLDERS = [...SOURCE_FOLDERS, 'assets'];
 const SOURCE_FILE = /\.(ts|tsx|js|jsx|cjs|mjs)$/;
 const SOURCE_PATTERNS = [
   [/\blocalhost\b/, 'local address (localhost)'],
@@ -172,8 +175,8 @@ function prepareReleaseProject(root) {
   const work = path.join(root, '.verification/release-app');
   if (!work.startsWith(path.resolve(root, '.verification') + path.sep)) throw new Error('Unsafe release workspace');
   fs.mkdirSync(work, { recursive: true });
-  for (const name of [...SOURCE_FOLDERS, 'android']) fs.rmSync(path.join(work, name), { recursive: true, force: true });
-  for (const name of SOURCE_FOLDERS) fs.cpSync(path.join(root, name), path.join(work, name), { recursive: true });
+  for (const name of [...APP_FOLDERS, 'android']) fs.rmSync(path.join(work, name), { recursive: true, force: true });
+  for (const name of APP_FOLDERS) fs.cpSync(path.join(root, name), path.join(work, name), { recursive: true });
   for (const name of ['app.json', 'package.json', 'babel.config.js', 'tsconfig.json']) fs.copyFileSync(path.join(root, name), path.join(work, name));
   if (!fs.existsSync(path.join(work, 'node_modules'))) {
     fs.symlinkSync(path.join(root, 'node_modules'), path.join(work, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -219,9 +222,12 @@ async function summarize(xml) {
 async function inspect() {
   const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
   const config = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-  const problems = [...appConfigProblems(config), ...sourceProblems(root)];
+  const { iconConfigProblems, iconResourceProblems } = require('./launcher-icons.cjs');
+  const problems = [...appConfigProblems(config), ...sourceProblems(root), ...iconConfigProblems(config, root)];
   const { manifest, rules } = mergeReleaseManifest(root);
   problems.push(...rulesProblems(rules), ...await manifestProblems(manifest, releaseExpectations(config)));
+  // The launcher icons and app name that prebuild generated in the release workspace (KAN-129).
+  problems.push(...iconResourceProblems(path.join(root, '.verification/release-app/android')));
   console.log(JSON.stringify({ merged: await summarize(manifest), problems }, null, 2));
   if (problems.length) process.exitCode = 1;
 }
@@ -236,6 +242,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, prepareReleaseProject,
+  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, prepareReleaseProject, APP_FOLDERS,
   BLOCKED_PERMISSIONS, ALLOWED_PERMISSIONS, SIGNATURE_PERMISSIONS, ALLOWED_EXPORTED, MIN_TARGET_SDK,
 };
