@@ -54,3 +54,18 @@ The support path deletes the Auth user in the Supabase dashboard ([runbook](2026
 - **OD-B7, flow states:** accept until hosted cleanup is confirmed, or delete the user's `auth.flow_state` rows as a reviewed extra step (a hosted write, needing its own authorization).
 - **OD-B4 / R-8:** retention of support records.
 - **Email provider:** Resend, confirmed by the owner on 2026-11-26; its retention still needs recording.
+
+## Owner decisions 2026-11-29 (B4 acceptance)
+
+The owner accepted the remaining retention limits for the supervised beta on 2026-11-29, as presented item by item:
+
+| Item | Record | Accepted as |
+|---|---|---|
+| **a** | Supabase provider logs (class 4); support correspondence (class 6); the tester's phone (session and settings until sign-out or uninstall; the release configuration excludes the saved session from device backups, other app data in Android backups unverified, SP-9); the manual deletion process (owner in the dashboard, per the runbook, with the single-member check) | Accepted as stated. Support correspondence: 90 days after case closure, **still subject to legal review** and any documented legal hold |
+| **b** | Auth flow states (class 3), retention unknown on hosted | Accepted as an **interim** limit, on condition that the flow-state observation in the hosted smoke test (critical-path step 11) shows whether the cleanup runs. If the rows persist, the owner decides then between a reviewed hosted deletion step (its own authorization) and asking Supabase. Indefinite retention stays not accepted as the final disposition (decision of 2026-11-26) |
+| **c** | Resend delivery records (class 5), retention unverified | Accepted on condition that Resend's terms are obtained and reflected in the privacy notice **before it is published** (B5) |
+| **d** | Crash events (new class 8, since the owner selected Sentry with EU storage for B2 on 2026-11-29) | Accepted: kept 30 days by the service; not linked to an account, so a specific tester's events cannot be found or deleted on request |
+
+**Class 8, crash events** (added with item d): error reports from the app to Sentry (EU storage, Frankfurt), once integrated under KAN-104: the error, the app version, the device model and Android version; scrubbed of pantry and shopping contents, email addresses, names and tokens; no IP address stored. Not removed by an account deletion; deleted by the service after 30 days (Developer plan). Organization and project metadata are stored in the USA ([OPS-01 comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md)).
+
+With these decisions, beta line B4 is **conditionally accepted** (2026-11-29). It does not count as met at sign-off until the open conditions are resolved: the flow-state observation (item b), the legal review of the support-record retention (item a) and Resend's terms in the published privacy notice (item c).

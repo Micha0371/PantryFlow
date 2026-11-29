@@ -1,8 +1,35 @@
 # Tooling advisory register
 
-Owner: repository maintainer **Micha0371**. Last assessed: **2026-11-18** (SEC-01, KAN-102). Next review: **2026-12-01**, then the first day of every month. **Reassessment due:** the lockfile changed on 2026-11-22 and 2026-11-23 (KAN-61, KAN-121), after this assessment. Also reassess on each trigger listed below. The owner records the date, audit counts and decision in this register.
+Owner: repository maintainer **Micha0371**. Last assessed: **2026-11-29, interim** (B6; see below). Previous full assessment: 2026-11-18 (SEC-01, KAN-102). Next review: **2026-12-01**, then the first day of every month. **Final reassessment required** against the final dependency baseline before the beta release: after the crash-reporting integration (B2, KAN-104) and before the final release-candidate build (B10). Also reassess on each trigger listed below. The owner records the date, audit counts and decision in this register.
 
-## Current audit
+## Interim reassessment 2026-11-29 (B6)
+
+**Why interim:** the dependency baseline is not final. The crash-reporting SDK (B2, KAN-104), if the owner selects one, adds dependencies, and that is a trigger in its own right. Repeat this procedure against the final baseline, before the final release-candidate build.
+
+**Trigger:** the lockfile changed after the 2026-11-18 assessment (`f082e67` KAN-61, `c8d0c5d` and `bc3b00b` KAN-121, `36f2188` the Supabase CLI 3.2.0 pin).
+
+**Audit facts:**
+- **Date and commit:** 2026-11-29 (UTC 2026-11-28 23:42), main `2ef4d51`.
+- **Lockfile:** `pantry-flow/package-lock.json`, blob `b3c62d7`.
+- **Environment:** Windows, Node 26.10.0, npm 11.18.0, a fresh `npm ci --ignore-scripts` in a separate worktree, then the Expo Windows patch for the export. No certificate workaround.
+- **Evidence:** ignored local files in `pantry-flow/.verification/sec01-20261129/` (`audit.json`, `npm-ls-all.txt`, `env.txt`, `npm-ci.log`, `export.log`, `bundle-check.txt`). No tokens or registry credentials.
+
+**Lockfile change since 2026-11-18** (compared package by package):
+- **added:** `expo-localization` 58.0.5 and `rtl-detect` 1.1.2 (production dependencies);
+- **changed:** `supabase` and its eight platform binaries, 2.122.1 → 3.2.0 (development CLI);
+- **changed:** the root `engines` entry (Node `^24.16.0 || ^26.1.0 || >=27.0.0`);
+- nothing removed, and no other version changed.
+
+**Locked audit: 22 moderate, zero low, high or critical**, from **two root advisories**: glob GHSA-3g3m-2fjr-6pw4 and minimatch GHSA-g3hv-75wg-m249.
+- **picomatch** GHSA-fc5q-39xc-vjpf is no longer reported. GitHub still lists it as withdrawn (2026-11-18 15:38 UTC; record updated 2026-11-19). picomatch 4.0.7 and 2.3.2 are still installed, so the entry returns if the advisory is reinstated.
+- **glob and minimatch:** the same installed versions and paths as on 2026-11-18 (glob 13.0.7, 10.5.0 and the out-of-range 7.2.3; minimatch 10.2.6, 9.0.9 and the out-of-range 3.1.5). Upstream still has not adopted the fixes: the latest `jest-config` and `@jest/reporters` (30.5.2) and `test-exclude` (8.0.0) require `glob` `^13.0.6`, and the latest `@expo/fingerprint` (0.22.0) requires `minimatch` `^10.2.6` (registry, 2026-11-29).
+- **New packages:** no advisory reported for `expo-localization`, `rtl-detect` or the Supabase CLI 3.2.0 binaries.
+
+**Production bundle** (`expo export --platform android --dump-sourcemap`, 1,804 sources): no picomatch, micromatch, anymatch, glob, minimatch, fdir, tinyglobby or watcher code. The only `@expo/cli` file is again Metro's module loader `metro-require/require.js`. The two sources whose path contains "jest" are react-native-reanimated's own `jestUtils` files, not Jest. `expo-localization` ships, as expected; `rtl-detect` and the Supabase CLI do not.
+
+**Decision (proposed, interim):** the 2026-11-18 dispositions stand unchanged for glob and minimatch: accepted for tooling exposure, owner Micha0371, review on 2026-12-01. No remediation is available without a cross-major override, which needs a separate, owner-approved dependency change. The picomatch acceptance needs no action while the advisory stays withdrawn. **This interim result does not replace the final reassessment** against the final dependency baseline.
+
+## Audit 2026-11-18 (SEC-01)
 
 Audit facts:
 - **Date and commit:** 2026-11-18, commit `ed6b1b5` (main after PR #41).
