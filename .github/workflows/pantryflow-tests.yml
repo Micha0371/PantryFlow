@@ -150,6 +150,45 @@ jobs:
           esac
           git diff --name-only "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+  release-manifest:
+    # Generates the production Android project, lets Gradle merge the release manifest and checks it
+    # (`scripts/release-config.cjs inspect`): package, version, SDK levels, backup rules, launcher icons,
+    # exported components and every permission. A dependency that adds a permission fails here at PR
+    # time instead of in the local release build (#109 added ACCESS_NETWORK_STATE unnoticed). It builds
+    # no APK, signs nothing and needs no Supabase values; it runs beside the Android job.
+    if: >-
+      !cancelled() && (
+        github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' ||
+        needs.changes.outputs.android == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [changes]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: pantry-flow/package-lock.json
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      # Restore only: the Android job saves this cache.
+      - name: Restore the Gradle cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-${{ hashFiles('pantry-flow/package-lock.json') }}
+          restore-keys: android-gradle-
+      - run: npm ci --ignore-scripts
+      - run: node scripts/release-config.cjs inspect
   android:
     # Starts on its own for Android-relevant pull requests and pushes to main (see `changes`), and on
     # dispatch, the weekly schedule or a "[full-e2e]" push. It no longer waits for fast and database:
