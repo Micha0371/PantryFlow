@@ -12,7 +12,12 @@
 - the [interim support runbook](2026-11-21-interim-reset-deletion-runbook.md);
 - the owner's Free-plan decision.
 
-**Crash reporting (added 2026-11-29):** the owner selected **option A, Sentry with EU storage**, on 2026-11-29. The sentence on crash reporting under "What we don't do" stays a placeholder until the integration (KAN-104) is done and verified; it is then replaced by the option A wording below, adjusted to the verified configuration. Options are in the [OPS-01 comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md). The wording for each option is at the end of this draft, in both languages. The final text must describe the configuration that is actually integrated and tested (KAN-104), and goes through the same legal review.
+**Crash reporting (added 2026-11-29):** the owner selected **option A, Sentry with EU storage**, on 2026-11-29.
+- **Filled in 2026-11-29**, after the integration (KAN-104, PRs #109 and #110) was verified on the owner's phone ([coverage matrix](../testing/coverage-matrix.md) CRASH-PHONE). The "Crash reports" paragraph in both languages lists the fields the stored verification events actually contain: one JavaScript error and one native crash, read field by field through Sentry's API. The owner approved updating the paragraph to that payload.
+- **Retention corrected to "at most 90 days"** (owner decision 2026-11-29). Sentry's billing API for the organization shows a 14-day Business trial until 2026-12-13 and `retentionDays` 90 for the plan. The pricing page states only a "30-day lookback" for the Developer plan, which is how far back the data can be seen, not when it is deleted. No Sentry page found states whether events from the trial keep the longer retention.
+- **Not in the notice, recorded here:** the uploaded JS source maps contain the app's own source code, which is our code, not user data.
+
+The original placeholder text and the variant options are kept at the end of this draft. Options are in the [OPS-01 comparison note](../planning/2026-11-29-ops-01-crash-reporting-comparison.md). The wording for each option is at the end of this draft, in both languages. The final text must describe the configuration that is actually integrated and tested (KAN-104), and goes through the same legal review.
 
 **Placeholders to fill:**
 - `[Email provider]`: **filled 2026-11-26 with Resend.** The owner configured Resend as the custom SMTP sender ([2026-11-09 record](2026-11-09.md)); the [sender check of 2026-11-10](2026-11-10-email-authentication.md) shows its DKIM selector `resend`. **The owner confirmed on 2026-11-26** that Resend is still the sender. Still open: **legal review** of where Resend processes data and how long it keeps delivery records.
@@ -41,11 +46,20 @@ Reason: not every record is removed at once or at all. See the [retention bounda
 
 Please don't put sensitive personal information into item names.
 
-**What we don't do.** No advertising, no tracking, no analytics, no selling or sharing of your data. `[Crash reporting: one of the B2 variants below]`
+**What we don't do.** No advertising, no tracking, no analytics, no selling or sharing of your data. The app does send crash reports; see the next paragraph.
+
+**Crash reports.** When the app crashes or hits an unexpected error, it sends a technical error report to **Sentry** (Functional Software, Inc., USA), which processes it for us as our processor. A report contains:
+- the error, where in the app's code it happened, and the app version;
+- when the app was started, whether it was in the foreground, and which Android permissions the app holds (internet, network state, vibration);
+- technical details of your phone: manufacturer and model, Android version and build, whether the phone is rooted, processor, screen size, memory and storage size and how much is free, battery level, temperature and charging state, language, time zone, connection type, screen orientation and when the phone was last started;
+- after a crash in the app's Android part, also the last system events before it: network type, signal strength and bandwidth, whether a VPN is active, battery changes, and when the app's screen was opened or closed.
+
+A report does not contain your pantry or shopping items, your household, your email address, your name, or an identifier of your account or your phone. We have set the service not to store your IP address and to remove the location derived from it. Reports are stored in the **EU (Frankfurt, Germany)** and deleted by the service after **at most 90 days**. Account and project information of our Sentry organization is stored in the USA; transfers to the USA are covered by the EU-US Data Privacy Framework, with standard contractual clauses as a fallback. We use the reports to find and fix errors; this is our legitimate interest (Art. 6(1)(f) GDPR). Crash reports are not linked to your account, so we cannot find or delete a specific tester's reports on request; they are deleted automatically after at most 90 days.
 
 **Where your data is processed**
 - The app's database and sign-in run on **Supabase**, in the **EU region Frankfurt (Germany)**, as our processor. Supabase is a US company; some service and account metadata may be processed outside the EU under its data processing terms.
 - Confirmation emails are sent through **Resend**.
+- Crash reports go to **Sentry**, stored in the **EU (Frankfurt, Germany)**, as our processor (see "Crash reports").
 
 **Why we process it.** To provide the app you signed up for: your account, your household data and its synchronization. This is the performance of our agreement with you (Art. 6(1)(b) GDPR). The service provider keeps technical logs, such as sign-in events and IP addresses, to run and secure the service; this is our legitimate interest (Art. 6(1)(f) GDPR). On the current plan these logs are kept for about one day.
 
@@ -53,6 +67,7 @@ Please don't put sensitive personal information into item names.
 - Your data stays until you delete your account or the beta ends without the app being launched; we then delete the tester accounts.
 - **There are no backups during the beta.** Deleted data cannot be restored, and **data can be lost** if the service has a fault.
 - The beta runs on a free hosting plan and **may pause** after about a week without activity.
+- Crash reports are deleted by Sentry after at most 90 days; deleting your account doesn't delete them, because they aren't linked to it.
 
 **Deleting your account, or if you can't sign in**
 - Email **contact@mwsoftworks.com** from your registered address. We confirm by writing to that address, then delete your account with your profile, household, pantry items and shopping list, and confirm when done. Some technical records stay for a time after that, such as sign-in records and records of the emails we sent. We keep our correspondence about your request.
@@ -78,11 +93,20 @@ Please don't put sensitive personal information into item names.
 
 Bitte trage keine sensiblen persönlichen Informationen in Artikelnamen ein.
 
-**Was wir nicht tun.** Keine Werbung, kein Tracking, keine Analyse, kein Verkauf und keine Weitergabe deiner Daten. `[Absturzberichte: eine der B2-Varianten unten]`
+**Was wir nicht tun.** Keine Werbung, kein Tracking, keine Analyse, kein Verkauf und keine Weitergabe deiner Daten. Die App sendet aber Absturzberichte; siehe den nächsten Absatz.
+
+**Absturzberichte.** Wenn die App abstürzt oder auf einen unerwarteten Fehler stößt, sendet sie einen technischen Fehlerbericht an **Sentry** (Functional Software, Inc., USA), das ihn als unser Auftragsverarbeiter für uns verarbeitet. Ein Bericht enthält:
+- den Fehler, die Stelle im Code der App, an der er auftrat, und die App-Version;
+- wann die App gestartet wurde, ob sie im Vordergrund war und welche Android-Berechtigungen die App hat (Internet, Netzwerkstatus, Vibration);
+- technische Angaben zu deinem Handy: Hersteller und Modell, Android-Version und Build, ob das Handy gerootet ist, Prozessor, Bildschirmgröße, Größe und freier Platz von Arbeits- und Datenspeicher, Akkustand, Akkutemperatur und Ladezustand, Sprache, Zeitzone, Verbindungsart, Bildschirmausrichtung und wann das Handy zuletzt gestartet wurde;
+- nach einem Absturz im Android-Teil der App außerdem die letzten Systemereignisse davor: Netzwerktyp, Signalstärke und Bandbreite, ob ein VPN aktiv ist, Änderungen am Akku und wann der Bildschirm der App geöffnet oder geschlossen wurde.
+
+Ein Bericht enthält nicht deine Vorräte oder Einkaufsliste, deinen Haushalt, deine E-Mail-Adresse, deinen Namen und keine Kennung deines Kontos oder deines Handys. Wir haben den Dienst so eingestellt, dass er deine IP-Adresse nicht speichert und den daraus abgeleiteten Ort entfernt. Berichte werden in der **EU (Frankfurt, Deutschland)** gespeichert und vom Dienst nach **höchstens 90 Tagen** gelöscht. Konto- und Projektangaben unserer Sentry-Organisation werden in den USA gespeichert; Übermittlungen in die USA stützen sich auf das EU-US Data Privacy Framework, ersatzweise auf Standardvertragsklauseln. Wir nutzen die Berichte, um Fehler zu finden und zu beheben; das ist unser berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO). Absturzberichte sind nicht mit deinem Konto verknüpft, daher können wir die Berichte eines bestimmten Testers nicht auf Anfrage finden oder löschen; sie werden nach höchstens 90 Tagen automatisch gelöscht.
 
 **Wo deine Daten verarbeitet werden**
 - Datenbank und Anmeldung der App laufen bei **Supabase**, in der **EU-Region Frankfurt (Deutschland)**, als unser Auftragsverarbeiter. Supabase ist ein US-Unternehmen; einige Dienst- und Kontometadaten können nach dessen Auftragsverarbeitungsbedingungen außerhalb der EU verarbeitet werden.
 - Bestätigungs-E-Mails werden über **Resend** versendet.
+- Absturzberichte gehen an **Sentry**, gespeichert in der **EU (Frankfurt, Deutschland)**, als unseren Auftragsverarbeiter (siehe „Absturzberichte“).
 
 **Warum wir sie verarbeiten.** Um dir die App bereitzustellen, für die du dich registriert hast: dein Konto, deine Haushaltsdaten und deren Synchronisierung. Das ist die Erfüllung unserer Vereinbarung mit dir (Art. 6 Abs. 1 lit. b DSGVO). Der Dienstleister führt technische Protokolle, etwa Anmeldeereignisse und IP-Adressen, um den Dienst zu betreiben und abzusichern; das ist unser berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO). Im aktuellen Tarif werden diese Protokolle etwa einen Tag aufbewahrt.
 
@@ -90,6 +114,7 @@ Bitte trage keine sensiblen persönlichen Informationen in Artikelnamen ein.
 - Deine Daten bleiben, bis du dein Konto löschst oder die Beta endet, ohne dass die App veröffentlicht wird; dann löschen wir die Testerkonten.
 - **Während der Beta gibt es keine Sicherungen.** Gelöschte Daten lassen sich nicht wiederherstellen, und **Daten können verloren gehen**, wenn der Dienst einen Fehler hat.
 - Die Beta läuft auf einem kostenlosen Hosting-Tarif und **kann pausieren**, wenn sie etwa eine Woche nicht genutzt wird.
+- Absturzberichte löscht Sentry nach höchstens 90 Tagen; das Löschen deines Kontos löscht sie nicht, weil sie nicht damit verknüpft sind.
 
 **Konto löschen, oder wenn du dich nicht anmelden kannst**
 - Schreib an **contact@mwsoftworks.com** von deiner registrierten Adresse. Wir bestätigen per E-Mail an diese Adresse, löschen dann dein Konto mit deinem Profil, deinem Haushalt, deinen Vorräten und deiner Einkaufsliste und bestätigen, wenn es erledigt ist. Einige technische Aufzeichnungen bleiben danach noch eine Zeit lang bestehen, etwa Aufzeichnungen über Anmeldungen und über die versendeten E-Mails. Unseren Schriftverkehr zu deiner Anfrage bewahren wir auf.
@@ -103,7 +128,9 @@ Bitte trage keine sensiblen persönlichen Informationen in Artikelnamen ein.
 
 ## Crash-reporting variants (B2; draft 2026-11-29; **option A selected by the owner on 2026-11-29**)
 
-These replace the placeholder above. Brackets are filled from the integrated configuration (KAN-104); nothing here is integrated yet. Under option A or B, the "Where your data is processed" list also gets the service as a processor, and "How long we keep it" gets the event retention.
+**Superseded on 2026-11-29** by the "Crash reports" paragraph in the notice above, written from the verified payload. Kept as the record of the options; the option A text below is the pre-integration draft, whose "30 days" was corrected.
+
+These replaced the placeholders `[Crash reporting: one of the B2 variants below]` and `[Absturzberichte: eine der B2-Varianten unten]`. Brackets were to be filled from the integrated configuration (KAN-104). Under option A or B, the "Where your data is processed" list also gets the service as a processor, and "How long we keep it" gets the event retention.
 
 **Option A, Sentry with EU storage**
 - EN: "**Crash reports.** When the app crashes or hits an unexpected error, it sends a technical error report to **Sentry** (Functional Software, Inc., USA) as our processor. A report contains the error and where in the app it happened, the app version and technical details of your phone (model, Android version). It does not contain your pantry or shopping items, your email address or your name, and we have set the service not to store your IP address. Reports are stored in the **EU (Frankfurt, Germany)** and deleted after **30 days**. Account and project information of our Sentry organization is stored in the USA; transfers to the USA are covered by the EU-US Data Privacy Framework, with standard contractual clauses as a fallback. We use the reports to find and fix errors; this is our legitimate interest (Art. 6(1)(f) GDPR). Crash reports are not linked to your account, so we cannot find or delete a specific tester's reports on request; they are deleted automatically after 30 days."

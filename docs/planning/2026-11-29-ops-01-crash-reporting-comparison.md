@@ -32,6 +32,8 @@
 
 ## Recommendation
 
+**Correction 2026-11-29:** the "30-day retention" below comes from the pricing page's "30-day lookback", which says how far back the data can be seen, not when it is deleted. Sentry's billing API for the organization shows `retentionDays` 90 and a Business trial until 2026-12-13. B4 and B5 now say "at most 90 days" (owner decision 2026-11-29).
+
 **Option A, Sentry with EU storage, on the free Developer plan**, configured as below. It matches the decision record's preference and is the option where the vendor documents the most of the requirements above: EU event storage, no possible overage on the free plan, a DPA with a named transfer mechanism, and source-map and R8 upload without EAS. Its native Android coverage (Java/Kotlin and NDK) is not stated as a matrix, so the forced-crash test under KAN-104 has to show it. The 5k errors a month are far beyond what a handful of testers can produce; 30 days' retention is enough for a supervised beta and is the shortest of the options.
 
 **Residual points the owner accepts with A:**
