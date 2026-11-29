@@ -51,7 +51,7 @@ Please don't send passwords, and don't forward the confirmation emails or their 
 
 ## Crash reports
 
-When the app crashes or hits an unexpected error, it sends a technical error report to Sentry, the error-reporting service we use. The report contains the error, the app version and technical details about your phone (model, Android version), but not your pantry or shopping items, your email address or your name. Reports are stored in the EU (Frankfurt, Germany) and deleted after 30 days. Details, including what Sentry stores in the USA, are in the privacy notice.
+When the app crashes or hits an unexpected error, it sends a technical error report to Sentry, the error-reporting service we use. The report contains the error, the app version and technical details about your phone (such as model, Android version, memory, battery and connection type), but not your pantry or shopping items, your email address, your name or an identifier of your account or phone. Reports are stored in the EU (Frankfurt, Germany) and deleted after at most 90 days. Details, including what Sentry stores in the USA, are in the privacy notice.
 
 If something goes wrong, please still tell us by email: a report shows us the error, but not what you were trying to do.
 
