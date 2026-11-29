@@ -140,13 +140,37 @@ test('the root layout reads the Sentry values with literal process.env accesses,
   assert.match(layout, /registerCrashVerification\(/);
 });
 
-test('build values: test builds report nothing; the verification build reports to "verification"; uploads stay off', () => {
-  const plain = buildEnv.e2eSentryEnv({ verification: false, dsn: DSN });
-  assert.deepEqual(plain, { EXPO_PUBLIC_SENTRY_DSN: '', EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
-  const verify = buildEnv.e2eSentryEnv({ verification: true, dsn: DSN });
-  assert.deepEqual(verify, { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: 'verification', EXPO_PUBLIC_SENTRY_VERIFICATION: '1', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
-  assert.throws(() => buildEnv.e2eSentryEnv({ verification: true, dsn: '' }), /DSN/);
-  assert.deepEqual(buildEnv.releaseSentryEnv(DSN), { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' });
+const TOKEN = 'sntrys_eyJpYXQiOjF9_notarealsecret';
+
+test('build values: test builds report and upload nothing; verification and release builds upload with the token', () => {
+  const plain = buildEnv.e2eSentryEnv({ verification: false, dsn: DSN, token: TOKEN });
+  assert.deepEqual(plain, { EXPO_PUBLIC_SENTRY_DSN: '', EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_AUTH_TOKEN: '', SENTRY_DISABLE_AUTO_UPLOAD: 'true' },
+    'a test build never gets the token, even if one is passed');
+  const verify = buildEnv.e2eSentryEnv({ verification: true, dsn: DSN, token: TOKEN });
+  assert.deepEqual(verify, { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: 'verification', EXPO_PUBLIC_SENTRY_VERIFICATION: '1', SENTRY_AUTH_TOKEN: TOKEN, SENTRY_DISABLE_AUTO_UPLOAD: 'false' });
+  assert.throws(() => buildEnv.e2eSentryEnv({ verification: true, dsn: '', token: TOKEN }), /DSN/);
+  assert.throws(() => buildEnv.e2eSentryEnv({ verification: true, dsn: DSN, token: '' }), /token/);
+  assert.deepEqual(buildEnv.releaseSentryEnv(DSN, TOKEN), { EXPO_PUBLIC_SENTRY_DSN: DSN, EXPO_PUBLIC_SENTRY_ENVIRONMENT: '', EXPO_PUBLIC_SENTRY_VERIFICATION: '', SENTRY_AUTH_TOKEN: TOKEN, SENTRY_DISABLE_AUTO_UPLOAD: 'false' });
+  assert.throws(() => buildEnv.releaseSentryEnv(DSN, ''), /token/);
+  assert.throws(() => buildEnv.releaseSentryEnv(DSN, 'sntryu_personal'), /organization token/, 'only an organization token (fixed upload scope)');
+  assert.equal(buildEnv.SENTRY_TOKEN_CREDENTIAL, 'OWN/PANTRYFLOW_SENTRY_AUTH_TOKEN');
+});
+
+test('uploads: the token is read from Credential Manager in the release and verification builds only', () => {
+  const release = fs.readFileSync(path.join(root, 'scripts/build-release.cjs'), 'utf8');
+  assert.match(release, /readWindowsCredential\(SENTRY_TOKEN_CREDENTIAL\)/);
+  assert.match(release, /readWindowsCredential\(UPLOAD_CREDENTIAL\)/, 'the upload-key password uses the same reader');
+  const e2e = fs.readFileSync(path.join(root, 'scripts/build-e2e.cjs'), 'utf8');
+  assert.match(e2e, /verification \? readWindowsCredential\(SENTRY_TOKEN_CREDENTIAL\)/, 'only the verification build reads the token');
+});
+
+test('source maps: metro uses the Sentry serializer, and both build workspaces copy metro.config.js', () => {
+  const metro = fs.readFileSync(path.join(root, 'metro.config.js'), 'utf8');
+  assert.match(metro, /getSentryExpoConfig\(__dirname\)/);
+  const { APP_FILES } = require('../scripts/release-config.cjs');
+  assert.ok(APP_FILES.includes('metro.config.js'));
+  const e2e = fs.readFileSync(path.join(root, 'scripts/build-e2e.cjs'), 'utf8');
+  assert.match(e2e, /for \(const name of APP_FILES\)/);
 });
 
 test('the bundle check finds a complete EU DSN for the project, not a loose host name', () => {
@@ -155,6 +179,8 @@ test('the bundle check finds a complete EU DSN for the project, not a loose host
   assert.equal(buildEnv.bundleHasSentryDsn(DSN.replace('.de.sentry.io', '.us.sentry.io')), false, 'not the EU ingest');
   assert.equal(buildEnv.bundleHasSentryDsn(DSN.replace('/4512512546177104', '/1')), false, 'another project');
   assert.equal(buildEnv.bundleHasSentryDsn(Buffer.from(`x${DSN}x`)), true, 'accepts the bundle bytes');
+  // Hermes stores its strings back to back, so the next string can start with a digit right after the DSN.
+  assert.equal(buildEnv.bundleHasSentryDsn(Buffer.from(`g${DSN}0123abc`)), true, 'a DSN followed directly by the next Hermes string');
   const e2e = fs.readFileSync(path.join(root, 'scripts/build-e2e.cjs'), 'utf8');
   assert.match(e2e, /bundleHasSentryDsn\(/, 'the e2e build uses it');
 });
@@ -182,4 +208,6 @@ test('app.json: the Sentry Expo plugin for organization mw-software-solutions an
   assert.equal(entry[1].organization, 'mw-software-solutions');
   assert.equal(entry[1].project, 'pantryflow');
   assert.equal(JSON.stringify(entry).includes('authToken'), false, 'no auth token in app.json');
+  // The R8 mapping through Sentry's Android Gradle plugin; no source code uploaded, no tracing instrumentation.
+  assert.deepEqual(entry[1].experimental_android, { enableAndroidGradlePlugin: true, includeSourceContext: false, includeNativeSources: false });
 });

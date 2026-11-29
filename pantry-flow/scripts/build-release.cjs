@@ -234,38 +234,14 @@ function artifactName(versionName, versionCode, commit, trialArchitecture) {
 
 // Reads the upload-key password from Windows Credential Manager (UTF-8 blob) into memory.
 function readUploadPassword() {
-  const { spawnSync } = require('node:child_process');
-  const script = `$ErrorActionPreference = 'Stop'
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-public static class PfUploadCred {
-  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-  public struct CREDENTIAL { public int Flags; public int Type; public string TargetName; public string Comment;
-    public System.Runtime.InteropServices.ComTypes.FILETIME LastWritten; public int CredentialBlobSize; public IntPtr CredentialBlob;
-    public int Persist; public int AttributeCount; public IntPtr Attributes; public string TargetAlias; public string UserName; }
-  [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-  public static extern bool CredRead(string target, int type, int flags, out IntPtr cred);
-  [DllImport("advapi32.dll")] public static extern void CredFree(IntPtr cred);
-  public static string Read(string target) {
-    IntPtr p; if (!CredRead(target, 1, 0, out p)) return null;
-    try { var c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL));
-      var bytes = new byte[c.CredentialBlobSize]; Marshal.Copy(c.CredentialBlob, bytes, 0, bytes.Length);
-      // cmdkey stores UTF-16; other tools store UTF-8. A password has no NUL byte.
-      bool utf16 = Array.IndexOf(bytes, (byte)0) >= 0;
-      return (utf16 ? System.Text.Encoding.Unicode : System.Text.Encoding.UTF8).GetString(bytes); } finally { CredFree(p); }
-  }
+  const { readWindowsCredential } = require('./windows-credential.cjs');
+  return readWindowsCredential(UPLOAD_CREDENTIAL);
 }
-'@
-$value = [PfUploadCred]::Read('${UPLOAD_CREDENTIAL}')
-if (-not $value) { exit 3 }
-[Console]::Out.Write($value)`;
-  const powershell = path.join(process.env.SystemRoot || String.raw`C:\Windows`, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const result = spawnSync(powershell, ['-NoProfile', '-NonInteractive', '-Command', script], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-  });
-  if (result.status !== 0 || !result.stdout) throw new Error(`Credential ${UPLOAD_CREDENTIAL} could not be read (exit ${result.status})`);
-  return result.stdout;
+
+function readSentryToken() {
+  const { readWindowsCredential } = require('./windows-credential.cjs');
+  const { SENTRY_TOKEN_CREDENTIAL } = require('./sentry-build-env.cjs');
+  return readWindowsCredential(SENTRY_TOKEN_CREDENTIAL);
 }
 
 function run(command, args, options) {
@@ -315,7 +291,9 @@ function buildBundle(root, repo, { publicEnv, trialArchitecture }) {
     ...prebuildEnv,
     EXPO_PUBLIC_SUPABASE_URL: publicEnv.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_SUPABASE_ANON_KEY: publicEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-    ...require('./sentry-build-env.cjs').releaseSentryEnv(publicEnv.EXPO_PUBLIC_SENTRY_DSN),
+    // KAN-104: source maps and the R8 mapping are uploaded with the organization token, read like the
+    // upload-key password and never printed.
+    ...require('./sentry-build-env.cjs').releaseSentryEnv(publicEnv.EXPO_PUBLIC_SENTRY_DSN, readSentryToken()),
     PANTRYFLOW_UPLOAD_STORE: UPLOAD_KEYSTORE,
     PANTRYFLOW_UPLOAD_PASSWORD: password,
   };
@@ -327,6 +305,7 @@ function buildBundle(root, repo, { publicEnv, trialArchitecture }) {
   } finally {
     password = undefined;
     env.PANTRYFLOW_UPLOAD_PASSWORD = undefined;
+    env.SENTRY_AUTH_TOKEN = undefined;
   }
   return { android, built: path.join(android, 'app/build/outputs/bundle/release/app-release.aab') };
 }

@@ -3,8 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { applyWindowsNativePaths } = require('./windows-native-paths.cjs');
-const { APP_FOLDERS } = require('./release-config.cjs');
-const { e2eSentryEnv, bundleHasSentryDsn } = require('./sentry-build-env.cjs');
+const { APP_FOLDERS, APP_FILES } = require('./release-config.cjs');
+const { e2eSentryEnv, bundleHasSentryDsn, SENTRY_TOKEN_CREDENTIAL } = require('./sentry-build-env.cjs');
+const { readWindowsCredential } = require('./windows-credential.cjs');
 // Metro fails to resolve through the node_modules junction when its target has a
 // lowercase drive letter (a cwd of c:\...), so normalize the drive letter.
 const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
@@ -24,7 +25,8 @@ for (const name of APP_FOLDERS) {
   fs.rmSync(target, { recursive: true, force: true });
   fs.cpSync(path.join(root, name), target, { recursive: true, force: true });
 }
-for (const name of ['package.json', 'babel.config.js', 'tsconfig.json']) fs.copyFileSync(path.join(root, name), path.join(work, name));
+// app.json is copied too and rewritten for the test package below.
+for (const name of APP_FILES) fs.copyFileSync(path.join(root, name), path.join(work, name));
 const config = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
 config.expo.name = 'PantryFlow Tests';
 config.expo.scheme = 'pantryflowtest';
@@ -36,7 +38,9 @@ if (!fs.existsSync(path.join(work, 'node_modules'))) fs.symlinkSync(path.join(ro
 // KAN-104: test builds report nothing to Sentry; only PANTRY_SENTRY_VERIFICATION=1 makes the separate
 // verification build (DSN from PANTRY_SENTRY_DSN, environment "verification", forced-crash trigger).
 const verification = process.env.PANTRY_SENTRY_VERIFICATION === '1';
-const sentryEnv = e2eSentryEnv({ verification, dsn: process.env.PANTRY_SENTRY_DSN });
+// Only the verification build reads the upload token (Credential Manager), so its stack traces are readable.
+const token = verification ? readWindowsCredential(SENTRY_TOKEN_CREDENTIAL) : '';
+const sentryEnv = e2eSentryEnv({ verification, dsn: process.env.PANTRY_SENTRY_DSN, token });
 // Inlined EXPO_PUBLIC_ values live in Metro's cache: clear it so a previous build's DSN cannot remain.
 fs.rmSync(path.join(require('node:os').tmpdir(), 'metro-cache'), { recursive: true, force: true });
 const env = { ...process.env, ...publicEnv, EXPO_NO_DOTENV: '1', CI: '1', ...sentryEnv };
