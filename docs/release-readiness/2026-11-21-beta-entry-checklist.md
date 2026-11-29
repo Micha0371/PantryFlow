@@ -97,15 +97,27 @@ Owner instruction of 2026-11-29: no rebuild or re-check that a later step would 
 5. **Preliminary build validation (KAN-77):** a signed 4-ABI build of a current commit, inspected, not distributed; it validates the build path and gives B11 an artifact to start on. *Gate: build approval.* Done on 2026-11-29 from main `a546416` (owner GO): [record](2026-11-29-kan-77-preliminary-build.md), SHA-256 `d6474db1…`. Its inspection found the Sentry SDK's `ACCESS_NETWORK_STATE`, which the owner accepted; CI now inspects the release manifest.
 6. **B2 integration (KAN-104):** SDK, scrubbing with tests, separate environments, payload inspection. *Gate: integration approval; no vendor account or key before it.* Done on 2026-11-29 (PRs #109 and #110); the B5 paragraph follows the verified payload.
 7. **B6 final reassessment** against the final dependency baseline. Done on 2026-11-29 ([register](../security/tooling-advisories.md#final-reassessment-2026-11-29-b6), PR #113).
-8. **Final release candidate (KAN-77):** built from the commit to be signed off. *Gate: its own build approval.*
+8. **Final release candidate (KAN-77):** built from the commit to be signed off. *Gate: its own build approval.* Also check that its native libraries support 16 KB memory pages on 64-bit devices. Google Play requires this for updates from 2027-02-01, so it isn't a beta blocker.
 9. **B11 record** on the final release candidate.
 10. **Upload** of the final release candidate. *Gate: separate upload approval.*
+    **Google Play requirements for the internal test** (checked 2026-11-30 in Play Console Help: [internal test setup](https://support.google.com/googleplay/android-developer/answer/9845334?hl=en), [prepare a release](https://support.google.com/googleplay/android-developer/answer/9859348?hl=en), [Data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en), [User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en), [target API level](https://support.google.com/googleplay/android-developer/answer/11926878?hl=en)):
+    - **Setup and review:** an internal test can start before the app setup is complete. An app that is only on internal testing is exempt from the Data safety form, and internal tests "might not be" reviewed.
+    - **Play App Signing** is set up at the first release (owner decision at the upload). Google's app-signing key then signs the APKs testers receive, and the upload key only signs the upload. So the B11 record names both certificates.
+    - **Privacy policy:** Play's User Data policy expects every app to link a privacy policy in its store listing and inside the app. The help pages don't say whether an internal-only release is blocked without one. B5 is published before the invitations in any case (step 12).
+    - **Target API level:** new apps must target API level 36. The app does.
 11. **Hosted smoke test** on that artifact, including sign-up confirmation; with it the B3 re-registration rehearsal and the OD-B7 flow-state observation. *Gate: hosted approval for any hosted step beyond normal app use.*
     **Crash-reporting verification** (owner decision 2026-11-29). It uses a dedicated verification APK built from the exact release-candidate commit, with the verification-only crash trigger enabled. It confirms receipt of a JavaScript error and a native crash, readable stack traces, and the expected privacy scrubbing. The record names the source commit, the APK's SHA-256, the event evidence and the results.
     - **The production artifact is checked separately:** the release AAB contains the intended Sentry configuration and does not register or expose the verification crash trigger.
     - **No forced crash from the production build:** no trigger is added to it, and the check does not depend on an accidental production crash.
     - **The verification APK is not a distributable beta artifact.** A successful run doesn't certify the final signed AAB on its own.
 12. **Sign-off**, then the owner's separate authorization for invitations.
+    **Later, for the closed test** that production access needs: at least 12 testers opted in for 14 consecutive days, a requirement for new personal developer accounts ([testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)). Internal testing doesn't replace it. Play then also requires:
+    - the Data safety form;
+    - a public privacy-policy URL (an https page, not a PDF);
+    - because the app creates accounts, a web page where users can request deletion of their account and its data;
+    - sign-in instructions or a test account for Google's review, under App content.
+
+    B5's web page and its legal review feed the first three.
 
 **Gate classes** (owner instruction 2026-11-29): **met** (no open condition); **provisional** (met in substance, its evidence not yet merged); **conditionally accepted** (accepted by the owner with conditions still open; it does not count as met at sign-off until every condition is resolved). Lines this path does not touch: B1, B7, B12 and B13 are met. B7 was provisional until [PR #105](https://github.com/Micha0371/PantryFlow/pull/105) was merged with its required checks green; it was merged on 2026-11-29 after every check on its head `0d8770b` passed. B4 is conditionally accepted.
 
