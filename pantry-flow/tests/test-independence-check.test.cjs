@@ -344,3 +344,25 @@ test('the scan exits 0 for a clean scripts folder and ignores test-only rules th
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /Checked 2 files/);
 });
+
+// Top-level dot folders (.verification, .expo, .git) are never scanned; walking them was slow and raced
+// against tests that create and delete temp folders there (ENOENT on main, 2026-11-29).
+test('the scan does not walk top-level dot folders', t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'indep-dot-'));
+  try {
+    fs.mkdirSync(path.join(dir, 'tests'));
+    fs.writeFileSync(path.join(dir, 'tests', 'ok.test.cjs'), "test('a', () => {});\n");
+    fs.mkdirSync(path.join(dir, '.verification', 'jest-config-x'), { recursive: true });
+    const readdir = t.mock.method(fs, 'readdirSync');
+    const r = runScan(dir);
+    assert.equal(r.exitCode, 0, r.stdout.join('\n'));
+    const walked = readdir.mock.calls.map(c => path.relative(dir, String(c.arguments[0])));
+    assert.ok(walked.includes('tests'), walked.join(', '));
+    assert.deepEqual(walked.filter(p => p.startsWith('.')), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+});
