@@ -1,0 +1,11 @@
+[
+  {
+    "versionCode": 1,
+    "versionName": "0.1.0",
+    "sourceCommit": "a54641608304eac2bc992c6d1cc6c0dfa672ac5d",
+    "sha256": "d6474db13cdb4693da0a7c5162a7da51707d2cd67419197e35d4226f7f6816ae",
+    "artifact": "pantryflow-0.1.0-1-a546416.aab",
+    "builtAt": "2026-11-29T18:03:42.613Z",
+    "note": "Preliminary KAN-77 build validation; not uploaded, not distributed"
+  }
+]

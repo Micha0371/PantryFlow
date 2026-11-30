@@ -227,6 +227,38 @@ function signerProblems(printcert) {
     .map(sha => `signed by ${sha}, expected the upload key ${UPLOAD_CERT_SHA256}`);
 }
 
+// Every AAB build gets its own version code (owner rule 2026-11-30). The tracked ledger lists each
+// code the builder has produced an AAB for; a new build needs a code above all of them, which
+// Google Play also requires. Trials count too: they are AAB builds.
+const LEDGER_FILE = 'release-builds.json';
+
+function readBuildLedger(root) {
+  const file = path.join(root, LEDGER_FILE);
+  if (!fs.existsSync(file)) throw new Error(`${LEDGER_FILE} not found; it lists every version code already built`);
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function versionCodeProblems(versionCode, ledger) {
+  const valid = Array.isArray(ledger) && ledger.every(e => e && Number.isInteger(e.versionCode) && e.versionCode >= 1);
+  if (!valid) return [`${LEDGER_FILE} is malformed: it must be a list of builds, each with a positive integer versionCode`];
+  if (!ledger.length) return [];
+  const highest = Math.max(...ledger.map(e => e.versionCode));
+  return versionCode > highest ? []
+    : [`version code ${versionCode} is not higher than the highest code already built (${highest}); every AAB build needs a new code in app.json`];
+}
+
+function recordBuild(ledger, entry) {
+  if (ledger.some(e => e.versionCode === entry.versionCode)) throw new Error(`version code ${entry.versionCode} is already in ${LEDGER_FILE}`);
+  return [...ledger, entry];
+}
+
+// Written as soon as the AAB exists: the code is used up even if the inspection then fails.
+// The ledger change leaves the checkout dirty, so the next build waits until it is committed.
+function writeBuildLedger(root, entry) {
+  const ledger = recordBuild(readBuildLedger(root), entry);
+  fs.writeFileSync(path.join(root, LEDGER_FILE), `${JSON.stringify(ledger, null, 2)}\n`);
+}
+
 function artifactName(versionName, versionCode, commit, trialArchitecture) {
   const trial = trialArchitecture ? `-trial-${trialArchitecture}` : '';
   return `pantryflow-${versionName}-${versionCode}-${commit.slice(0, 7)}${trial}.aab`;
@@ -265,7 +297,10 @@ function preflight(root, repo) {
   if (envProblems.length) throw new Error(`Release environment: ${envProblems.join('; ')}`);
   if (!fs.existsSync(UPLOAD_KEYSTORE)) throw new Error(`Upload keystore not found at ${UPLOAD_KEYSTORE}`);
   const config = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-  const configProblems = [...appConfigProblems(config), ...sourceProblems(root)];
+  const configProblems = [
+    ...appConfigProblems(config), ...sourceProblems(root),
+    ...versionCodeProblems(config.expo.android.versionCode, readBuildLedger(root)),
+  ];
   if (configProblems.length) throw new Error(`Release configuration: ${configProblems.join('; ')}`);
   // A trial may build one ABI (faster); the release keeps the template's four.
   const trialArchitecture = process.env.PANTRYFLOW_RELEASE_ARCHITECTURES;
@@ -363,15 +398,20 @@ async function build() {
   fs.mkdirSync(outDir, { recursive: true });
   const artifact = path.join(outDir, name);
   fs.copyFileSync(built, artifact);
+  const bytes = fs.readFileSync(artifact);
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  writeBuildLedger(root, {
+    versionCode: config.expo.android.versionCode, versionName: config.expo.version, sourceCommit: commit, sha256,
+    artifact: name, builtAt: new Date().toISOString(), ...(trialArchitecture ? { trial: true } : {}),
+  });
   const { problems, manifestXml } = await inspectArtifact(android, artifact, config);
 
   // With entries missing there is no manifest; the record still lists the problems.
   const { manifest } = manifestXml ? await XML.parseXMLAsync(manifestXml) : { manifest: { $: {} } };
   const sdk = (manifest['uses-sdk'] || [])[0]?.$ || {};
-  const bytes = fs.readFileSync(artifact);
   const record = {
     artifact: name,
-    sha256: createHash('sha256').update(bytes).digest('hex'),
+    sha256,
     bytes: bytes.length,
     sourceCommit: commit,
     branch: checked.branch,
@@ -416,5 +456,6 @@ if (require.main === module) {
 
 module.exports = {
   releaseEnvProblems, patchReleaseSigning, bundleProblems, sourceMapProblems, signerProblems, artifactName,
+  versionCodeProblems, readBuildLedger, recordBuild, LEDGER_FILE,
   protoXmlToString, LIBRARY_ALLOWED, HOSTED_REF, UPLOAD_CERT_SHA256, UPLOAD_CREDENTIAL, UPLOAD_KEYSTORE,
 };

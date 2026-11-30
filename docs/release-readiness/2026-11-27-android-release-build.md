@@ -13,6 +13,7 @@ Building an artifact does not authorize uploading or distributing it. The Play u
   - its password in Windows Credential Manager as `OWN/PANTRYFLOW_UPLOAD_KEY`;
   - certificate SHA-256 `72:D9:1C:AC:86:55:2C:C8:28:4B:0A:8E:DC:4A:24:B2:50:08:69:DD:56:FC:C9:28:D8:AC:62:F9:FB:76:84:A2`.
 - **Java** from Android Studio: `JAVA_HOME` set to its `jbr` folder.
+- **A new version code** in `app.json` (`expo.android.versionCode`), higher than every code in `pantry-flow/release-builds.json`. **Every AAB build gets its own version code** (owner rule, 2026-11-30); Google Play also needs each upload's code to be higher than the last. Trials count as builds.
 
 The password is read from Credential Manager into memory and given to Gradle only through the environment. It is never printed, logged, written to a file or passed as a command argument.
 
@@ -25,10 +26,10 @@ node scripts/build-release.cjs
 ```
 
 The builder:
-1. Checks the clean tree, the `.env` values, the keystore and the release configuration (`app.json`, app source).
+1. Checks the clean tree, the `.env` values, the keystore and the release configuration (`app.json`, app source), and that the version code is higher than every code in `release-builds.json`.
 2. Generates the production Android project in the ignored `.verification/release-app` and switches release signing to the upload key. Debug builds keep the debug key.
 3. Builds the App Bundle with Gradle (`:app:bundleRelease`) for the four standard ABIs.
-4. Copies it to `.verification/release/pantryflow-<version>-<versionCode>-<commit>.aab` and inspects that exact file.
+4. Copies it to `.verification/release/pantryflow-<version>-<versionCode>-<commit>.aab`, **adds the build to `release-builds.json`** (version code, version, commit, SHA-256, file name, time; trials marked), and then inspects that exact file. The code is used up even if the inspection fails. The ledger change leaves the checkout dirty, so the next build can start only after it is committed (with the next version code).
 5. Writes a record next to it (`.json`, also printed): SHA-256, size, source commit, package, version, SDK levels, signer, permissions, ABIs and any problems. It exits non-zero on any problem.
 
 A full build takes long on this machine; close memory-hungry applications first.
