@@ -7,7 +7,7 @@ const { load } = require('./helpers.cjs');
 // failure, including an unreachable server. The errors below are produced by the real
 // supabase-js sign-in with only fetch replaced, so the mapping sees exactly what the
 // library throws for each server answer or transport failure.
-const authError = () => load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts'), './email-shape': load('lib/email-shape.ts') });
+const authError = () => load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') });
 const { signInErrorKey } = authError();
 
 const json = (status, body) => async () => new Response(JSON.stringify(body), {
@@ -89,43 +89,33 @@ for (const [name, fetch, password, expected] of [
   ['weak_password without reasons', json(422, { code: 'weak_password', msg: 'Password is too weak' }), 'a'.repeat(15), 'err_register_failed'],
   ['validation_failed with a submitted password over 72 bytes (73 ASCII)', json(400, { code: 'validation_failed', msg: 'whatever' }), 'a'.repeat(73), 'auth_password_too_long'],
   ['validation_failed with 37 umlauts (74 bytes)', json(400, { code: 'validation_failed', msg: 'whatever' }), '\u00e4'.repeat(37), 'auth_password_too_long'],
-  ['validation_failed with exactly 72 bytes', json(400, { code: 'validation_failed', msg: 'whatever' }), '\u00e4'.repeat(36), 'err_password_unusable'],
-  // Quality assessment 2026-11-30 (M-01): Auth answers a malformed email with the same plain validation_failed.
-  // With a well-formed submitted email the section 2.6 password message stays; see the email cases below.
-  ['validation_failed without that context, with a well-formed email', json(400, { code: 'validation_failed', msg: 'whatever' }), 'a'.repeat(20), 'err_password_unusable'],
+  // Section 2.6 amendment 2026-11-30 (assessment M-01, review of #129): at registration the password has passed
+  // the screen's checks (15 characters to 72 bytes), so a validation_failed without the 72-byte context is the
+  // email. Auth answers a malformed address, including ones the screen's loose shape check lets through
+  // (umlaut domains, double dots), with exactly this plain validation_failed.
+  ['validation_failed with exactly 72 bytes', json(400, { code: 'validation_failed', msg: 'whatever' }), '\u00e4'.repeat(36), 'err_email_invalid'],
+  ['validation_failed with Auth\'s invalid-email body', json(400, { code: 'validation_failed', msg: 'Unable to validate email address: invalid format' }), 'a'.repeat(20), 'err_email_invalid'],
   // Message text is never consulted: a body that talks about 72 characters, with a short password.
-  ['validation_failed whose text mentions 72 but the password is short', json(400, { code: 'validation_failed', msg: 'Password cannot be longer than 72 characters' }), 'a'.repeat(20), 'err_password_unusable'],
+  ['validation_failed whose text mentions 72 but the password is short', json(400, { code: 'validation_failed', msg: 'Password cannot be longer than 72 characters' }), 'a'.repeat(20), 'err_email_invalid'],
+  ['the invalid-email body with a password over 72 bytes: the password comes first', json(400, { code: 'validation_failed', msg: 'Unable to validate email address: invalid format' }), 'a'.repeat(73), 'auth_password_too_long'],
   ['a weak_password message that says "longer than 72" but reasons length', json(422, { code: 'weak_password', msg: 'Password cannot be longer than 72 characters', weak_password: { reasons: ['length'] } }), 'a'.repeat(5), 'err_password_length'],
   ['an unknown 4xx code', json(400, { code: 'something_else', msg: 'Password is too weak and too long' }), 'a'.repeat(80), 'err_register_failed'],
   ['an answer without a code', json(400, { msg: 'Password cannot be longer than 72 characters' }), 'a'.repeat(80), 'err_register_failed'],
 ]) {
   test(`registration: ${name} shows ${expected}`, async () => {
-    assert.equal(signUpErrorKey(await signUpError(fetch, password), password, 'a@example.com'), expected);
-  });
-}
-
-// M-01: a malformed email that reaches Auth (the screen checks the shape first) is named as the email's
-// problem, never as the password's. The body is Auth's own answer for an invalid address.
-for (const email of ['max mustermann@web.de', 'name@web,de', 'name@@example.com', 'name.example.com', '']) {
-  test(`registration: validation_failed for the malformed email ${JSON.stringify(email)} shows err_email_invalid`, async () => {
-    const error = await signUpError(json(400, { code: 'validation_failed', msg: 'Unable to validate email address: invalid format' }), 'a'.repeat(20));
-    assert.equal(signUpErrorKey(error, 'a'.repeat(20), email), 'err_email_invalid');
-  });
-  test(`registration: a password over 72 bytes still wins over the malformed email ${JSON.stringify(email)}`, async () => {
-    const error = await signUpError(json(400, { code: 'validation_failed', msg: 'whatever' }), 'a'.repeat(73));
-    assert.equal(signUpErrorKey(error, 'a'.repeat(73), email), 'auth_password_too_long');
+    assert.equal(signUpErrorKey(await signUpError(fetch, password), password), expected);
   });
 }
 
 test('registration: no provider message text reaches the result, only catalogue keys', async () => {
   const { en } = load('lib/i18n/en.ts');
   for (const fetch of [weak('length'), weak('pwned'), weak('characters'), json(400, { code: 'validation_failed', msg: 'raw provider text' })]) {
-    const key = signUpErrorKey(await signUpError(fetch, 'a'.repeat(20)), 'a'.repeat(20), 'a@example.com');
+    const key = signUpErrorKey(await signUpError(fetch, 'a'.repeat(20)), 'a'.repeat(20));
     assert.ok(Object.hasOwn(en, key), key);
     assert.doesNotMatch(en[key], /provider text/);
   }
 });
 
 test('registration: errors that do not come from Auth keep the registration message', () => {
-  for (const error of [new Error('Invalid name'), undefined, { status: 503 }]) assert.equal(signUpErrorKey(error, 'a'.repeat(80), 'a@example.com'), 'err_register_failed');
+  for (const error of [new Error('Invalid name'), undefined, { status: 503 }]) assert.equal(signUpErrorKey(error, 'a'.repeat(80)), 'err_register_failed');
 });

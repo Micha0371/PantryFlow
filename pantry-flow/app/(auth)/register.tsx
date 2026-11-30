@@ -38,6 +38,8 @@ export default function RegisterScreen() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { error, failures, setError } = useFormError();
+  // The email's own message sits on the email field (review of #129), not on the password field.
+  const emailForm = useFormError();
   const submitLock = useRef(false);
 
   const onSubmit = async () => {
@@ -45,9 +47,11 @@ export default function RegisterScreen() {
     // A malformed email would come back from Auth as a plain validation_failed (assessment M-01): say so here.
     const address = email.trim();
     if (!isEmailShape(address)) {
-      setError(t('err_email_invalid'));
+      setError(null);
+      emailForm.setError(t('err_email_invalid'));
       return;
     }
+    emailForm.setError(null);
     // Section 2.6: a refused submit shows the status line's text as the error and sends nothing. The
     // password itself is sent exactly as typed (no trimming, truncation or normalization).
     const evaluation = evaluateNewPassword(password);
@@ -63,7 +67,9 @@ export default function RegisterScreen() {
       if (outcome === 'signed_in') router.replace('/(tabs)');
       else setConfirmation(true);
     } catch (cause) {
-      setError(t(signUpErrorKey(cause, password, address)));
+      const key = signUpErrorKey(cause, password);
+      if (key === 'err_email_invalid') emailForm.setError(t(key));
+      else setError(t(key));
     } finally {
       submitLock.current = false;
       setSubmitting(false);
@@ -107,8 +113,11 @@ export default function RegisterScreen() {
             autoComplete="email"
             keyboardType="email-address"
             value={email}
-            onChangeText={setEmail}
+            // Typing again clears the email's message, like the password field's.
+            onChangeText={value => { setEmail(value); if (emailForm.error) emailForm.setError(null); }}
             testID="register-email"
+            error={emailForm.error}
+            announceKey={emailForm.failures}
           />
           <NewPasswordField
             label={t('auth_password')}
