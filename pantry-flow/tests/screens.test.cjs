@@ -20,7 +20,7 @@ const shared = { 'react-native': native, '@/lib/theme': theme,
   '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' },
   '@/hooks/useErrorAnnouncement': announcement, '@/components/InlineError': inlineError,
   '@/hooks/useFormError': load('hooks/useFormError.ts'),
-  '@/lib/auth-error': load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts'), './email-shape': load('lib/email-shape.ts') }),
+  '@/lib/auth-error': load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') }),
   '@/lib/email-shape': load('lib/email-shape.ts'),
   '@/lib/password-policy': load('lib/password-policy.ts'),
   '@/components/NewPasswordField': load('components/NewPasswordField.tsx', { 'react-native': native, '@/lib/theme': theme,
@@ -405,7 +405,8 @@ for (const [file, fill, failing] of [
     act(() => { renderer = create(React.createElement(Screen)); });
     try {
       act(() => fill(renderer.root.findAllByType('Input')));
-      const field = () => renderer.root.findAllByType('Input').find(i => 'error' in i.props);
+      // The form error sits on the password field, the last field with an error prop (registration's email field has its own).
+      const field = () => renderer.root.findAllByType('Input').filter(i => 'error' in i.props).at(-1);
       const before = field().props.announceKey;
       await act(async () => renderer.root.findByType('Button').props.onPress());
       const first = field().props.announceKey;
@@ -458,7 +459,8 @@ test('registration shows the connection message for an unreachable server and it
     const shown = async error => {
       failure = error;
       await act(async () => renderer.root.findByType('Button').props.onPress());
-      return renderer.root.findAllByType('Input').find(i => 'error' in i.props).props.error;
+      // The form error sits on the password field, the last field with an error prop (the email field has its own).
+      return renderer.root.findAllByType('Input').filter(i => 'error' in i.props).at(-1).props.error;
     };
     assert.equal(await shown(new AuthRetryableFetchError('Network request failed', 0)), 'err_auth_connection');
     assert.equal(await shown(new AuthApiError('Password is too weak', 422, 'weak_password')), 'err_register_failed');
@@ -559,7 +561,8 @@ function passwordScreen(file, auth, extra = {}) {
   act(() => { renderer = create(React.createElement(Screen)); });
   const inputs = () => renderer.root.findAllByType('Input');
   const password = () => inputs().find(i => String(i.props.testID).endsWith('password'));
-  return { renderer, inputs, password, error: () => inputs().find(i => 'error' in i.props).props.error,
+  const email = () => inputs().find(i => String(i.props.testID).endsWith('email'));
+  return { renderer, inputs, password, email, error: () => password().props.error, emailError: () => email().props.error,
     fill: value => act(() => { inputs()[0].props.onChangeText('Alice'); inputs()[1].props.onChangeText('a@example.com'); password().props.onChangeText(value); }),
     submit: () => act(async () => renderer.root.findByType('Button').props.onPress()) };
 }
@@ -574,14 +577,33 @@ test('M-01: registration refuses a malformed email with the email message and se
       s.fill('milk and eggs on tuesday');
       act(() => { s.inputs()[1].props.onChangeText(email); });
       await s.submit();
-      assert.equal(s.error(), 'Enter a valid email address, like name@example.com.', email);
+      // Review of #129: the email's message sits on the email field, not on the password field.
+      assert.equal(s.emailError(), 'Enter a valid email address, like name@example.com.', email);
+      assert.equal(s.error() ?? null, null, 'the password field shows no error for an email problem');
     }
+    act(() => { s.inputs()[1].props.onChangeText('alice@example'); });
+    assert.equal(s.emailError() ?? null, null, 'typing in the email field clears its error');
     assert.deepEqual(sent, [], 'nothing is sent while the email is malformed');
     s.fill('milk and eggs on tuesday');
     act(() => { s.inputs()[1].props.onChangeText('  alice@example.com  '); });
     await s.submit();
     assert.equal(sent.length, 1, 'a well-formed email (surrounding spaces trimmed) is sent');
     assert.equal(sent[0][1], 'alice@example.com');
+  } finally { act(() => s.renderer.unmount()); }
+});
+
+test('M-01 review: a server validation_failed for the email shows on the email field and clears when the email changes', async () => {
+  const { AuthApiError } = require('@supabase/supabase-js');
+  const s = passwordScreen('app/(auth)/register.tsx', { signUp: async () => { throw new AuthApiError('Unable to validate email address: invalid format', 400, 'validation_failed'); } });
+  try {
+    // An address the loose shape check lets through, which Auth refuses.
+    s.fill('milk and eggs on tuesday');
+    act(() => { s.inputs()[1].props.onChangeText('info@m\u00fcller.de'); });
+    await s.submit();
+    assert.equal(s.emailError(), 'Enter a valid email address, like name@example.com.');
+    assert.equal(s.error() ?? null, null, 'the password field is not blamed');
+    act(() => { s.inputs()[1].props.onChangeText('info@mueller.de'); });
+    assert.equal(s.emailError() ?? null, null);
   } finally { act(() => s.renderer.unmount()); }
 });
 
@@ -655,7 +677,6 @@ test('P16: a client-valid password rejected by the server shows the mapped messa
       [new AuthWeakPasswordError('x', 422, ['pwned']), english.err_password_pwned],
       [new AuthWeakPasswordError('x', 422, ['length']), english.err_password_length],
       [new AuthWeakPasswordError('x', 422, ['characters']), english.err_password_characters],
-      [new AuthApiError('Password cannot be longer than 72 characters', 400, 'validation_failed'), english.err_password_unusable],
     ]) {
       failure = error;
       await s.submit();

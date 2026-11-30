@@ -215,8 +215,8 @@ The value is evaluated exactly as given: never trimmed, normalized or truncated.
 | 422 `weak_password`, reason `characters` (only if a composition rule were ever configured; not planned) | "This password doesn't meet the requirements." |
 | 422 `weak_password`, reason `pwned` | "This password has appeared in a data breach. Choose a different one." |
 | 400 `validation_failed` **and** the submitted value's UTF-8 length exceeds 72 bytes (client-side context) | The §2.6 too-long message |
-| 400 `validation_failed` at registration, **and** the submitted email is not well-formed (amendment 2026-11-30, quality assessment M-01: Auth answers a malformed email with the same plain `validation_failed`) | "Enter a valid email address, like name@example.com." The registration screen also checks the email's shape before sending, so this row is a fallback |
-| 400 `validation_failed` without that context | "This password can't be used. Check the requirements above." |
+| 400 `validation_failed` at **registration** without the over-72-byte context (amendment 2026-11-30, quality assessment M-01 and its review). The password has passed the screen's checks (15 characters to 72 bytes) before it is sent, so Auth's remaining `validation_failed` is the email, which Auth answers exactly this way for a malformed address | "Enter a valid email address, like name@example.com.", shown on the **email** field. The screen also checks the email's shape before sending; that check is deliberately loose (it never blocks a valid address), so this row covers the addresses it lets through, such as umlaut domains or double dots |
+| 400 `validation_failed` in a **password change or reset**, without the over-72-byte context | "This password can't be used. Check the requirements above." |
 | 422 `same_password` | "Choose a password different from your current one." |
 | `current_password_required`, `current_password_invalid`, `current_password_mismatch` | "Current password is incorrect." |
 | `reauthentication_needed` (recovery) | "This reset session has expired. Request a new link." |
@@ -226,7 +226,7 @@ The value is evaluated exactly as given: never trimmed, normalized or truncated.
 | Any other 4xx code (a definitive rejection) | "Something went wrong. Your password was not changed." |
 | Any other or unknown outcome where a commit can't be excluded | FinalSignOut `unknown` and its message, never "not changed". The code goes to a scrubbed diagnostic only; no message text, password or token. |
 
-Unit test P17 checks the mapping for every row. It covers raw provider fixtures **and** the SDK-normalized errors (`AuthWeakPasswordError` with its `reasons`, `AuthApiError.code`, `AuthRetryableFetchError`), multiple weakness reasons at once, and the ambiguous cases (5xx or timeout after send, an unknown 4xx, `validation_failed` with and without the over-72-byte context).
+Unit test P17 checks the mapping for every row. It covers raw provider fixtures **and** the SDK-normalized errors (`AuthWeakPasswordError` with its `reasons`, `AuthApiError.code`, `AuthRetryableFetchError`), multiple weakness reasons at once, and the ambiguous cases (5xx or timeout after send, an unknown 4xx, `validation_failed` with and without the over-72-byte context, including the registration case that names the email).
 
 **Replaces the current hint.** Today both the sign-in and registration password fields show the placeholder "At least 6 characters" (`auth_password_placeholder`). Registration also blocks submit with `password.length < 6`, which counts UTF-16 units. Those match today's server minimum of 6 but not this policy:
 - a placeholder disappears on the first keystroke;

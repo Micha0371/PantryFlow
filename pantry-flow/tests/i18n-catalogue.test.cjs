@@ -44,6 +44,11 @@ test('every translation key literal used in the app exists in the English catalo
 
 // Decision S3-Q3 (KAN-72): app text describes only delivered functionality. Households can't be shared
 // before Slice 4, so no text may say an action affects everyone in the household (assessment L-04).
+test('the German removal dialog says Artikel in its title and message (owner wording 2026-11-30)', () => {
+  assert.equal(de.shopping_remove_confirm_title, 'Artikel entfernen?');
+  assert.equal(de.shopping_remove_confirm_message, 'Der Artikel wird von deiner Einkaufsliste entfernt.');
+});
+
 test('no text promises household sharing before it is delivered', () => {
   const sharing = [/everyone in (your|the) household/i, /für alle (in deinem|im) Haushalt/i];
   for (const [language, catalogue] of [['en', en], ['de', de]]) {
