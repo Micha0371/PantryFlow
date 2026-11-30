@@ -26,6 +26,7 @@ function fixture({ user = { id: 'u1' }, save = async () => {} } = {}) {
     'expo-router': { useRouter: () => ({ replace() {} }) },
     '@/components/Button': { Button: 'Button' }, '@/components/InlineError': { InlineError },
     '@/components/OptionChips': { OptionChips },
+    '@/components/LegalLinks': { LegalLinks: 'LegalLinks' },
     '@/lib/auth': { useAuth: () => ({ user, signOut: async () => {} }) },
     '@/lib/i18n': { useTranslation: () => ({ locale, t: k => catalogue[k] ?? k, setLocale: l => { calls.push(['setLocale', l]); locale = l; } }) },
     '@/lib/profile-language': profile,

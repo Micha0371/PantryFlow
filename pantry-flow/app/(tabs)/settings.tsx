@@ -10,6 +10,7 @@ import { isLocale, type Locale } from '@/lib/language';
 import { clearPendingLanguage, noteLanguageChoice, saveProfileLanguage, setPendingLanguage } from '@/lib/profile-language';
 import { colors, spacing, typography } from '@/lib/theme';
 import { InlineError } from '@/components/InlineError';
+import { LegalLinks } from '@/components/LegalLinks';
 
 export default function SettingsScreen() {
   const { locale, setLocale, t } = useTranslation();
@@ -115,6 +116,7 @@ export default function SettingsScreen() {
             />
           ) : null}
         </View>
+        <LegalLinks />
         <Button
           label={t('auth_logout')}
           onPress={onSignOut}
