@@ -74,7 +74,7 @@ The base URL is `https://householdkit.app` (owner decision 2026-11-30). The path
 
 **Decided by the owner on 2026-11-30:** `householdkit.app` on Cloudflare Pages. No Pages project exists yet. `mwsoftworks.com` stays on Squarespace as the company website.
 - **Separate repository:** deploy from a small repository of its own (for example `householdkit-site`), as KAN-72 asks ("the selected independent website repository"). This keeps website changes out of the app's CI. The pages in this repository stay the reviewed drafts until then.
-- **Owner decisions still open:** the repository's name and whether it is public.
+- **Repository, decided by the owner on 2026-11-30:** `householdkit-site`, **public**. It doesn't exist yet; creating it is a separate step.
 - **Separate authorization:** creating the Pages project, connecting the domain (a DNS change) and the first deployment each need their own. KAN-48 excludes DNS and hosting changes until they are explicitly authorized.
 - **Company website on Squarespace:** a separate, later project. It needs a paid plan, its own Impressum and privacy notice, because Squarespace sets cookies, and the same reviewed business details as `/impressum`. It doesn't block B5.
 
@@ -88,7 +88,9 @@ The base URL is `https://householdkit.app` (owner decision 2026-11-30). The path
 | Cookies, scripts, tracking | None | None by default; depends on the integrations added |
 | Later marketing site | Can move to a generator later; the paths stay the same | Ready for templates and more pages |
 
-**Recommendation:** plain HTML for the beta, since it's the smallest thing that meets B5 and Google Play. Revisit Astro when the site grows beyond the legal pages. The owner confirms this choice under KAN-71.
+**Decided by the owner on 2026-11-30 (KAN-71):** plain HTML, as recommended. It's the smallest thing that meets B5 and Google Play. Astro is revisited if the site grows beyond the legal pages.
+
+**Feedback, decided by the owner on 2026-11-30 (KAN-71):** "Send feedback" in Settings is **deferred**. During the beta, feedback goes to the B8 email. The ticket is **KAN-73** ("Implement approved Settings feedback with diagnostic consent", under KAN-48, Backlog). Its first criterion reads "Blocked until feedback behavior is approved; otherwise retain as explicitly deferred", so it stays in Backlog as explicitly deferred.
 
 ## 4. Page drafts: what changed against the B5 draft
 
@@ -273,10 +275,12 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 ## 9. Owner decisions
 
 1. **Domain and hosting: decided on 2026-11-30.** `householdkit.app` on Cloudflare Pages, with separate English and German pages.
-2. **Website repository and stack (KAN-71):**
-   - the repository's name, and whether it is public;
-   - plain HTML now, Astro later (recommended), or Astro now;
-   - "Send feedback" in Settings: defer it (recommended; feedback stays on the B8 email for the beta), or approve it.
+2. **Website repository, stack and feedback (KAN-71): decided on 2026-11-30.**
+   - the repository is `householdkit-site`, public;
+   - plain HTML;
+   - "Send feedback" in Settings is deferred, so the B8 email is the beta's feedback channel.
+   
+   Creating the repository, the Pages project, the domain connection and the deployment remain separate steps, each needing its own authorization.
 3. **Impressum facts:**
    - phone number or another second channel;
    - VAT ID or business ID status;
@@ -296,16 +300,15 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 
 | Criterion | State | Where |
 |---|---|---|
-| A decision brief confirms or rejects the stack, repository, hosting costs and feedback mechanism before implementation | **Partly decided.** Hosting and domain decided, at no cost (Cloudflare Pages free plan). Open: the stack (plain HTML recommended over Astro), the repository, and feedback (B8 email for the beta; Settings feedback recommended for deferral) | Section 3; section 9 item 2 |
+| A decision brief confirms or rejects the stack, repository, hosting costs and feedback mechanism before implementation | **Decided (owner, 2026-11-30).** Plain HTML; the public repository `householdkit-site`; Cloudflare Pages on `householdkit.app` at no cost (free plan); feedback through the B8 email, with "Send feedback" in Settings deferred | Section 3; section 9 item 2 |
 | The required content has an owner and a review status, with URLs usable before public release | **Drafted.** Owner review and legal review pending; the reviewer isn't named yet. URLs proposed | Sections 2, 4, 6 |
 | The external deletion request route is genuine, secure and testable, not a broken mailto or an empty form | **Designed.** The route is an email to the monitored mailbox, confirmed with the registered address before deletion (runbook), with the hosted deletion rehearsed on 2026-11-26. **Not yet tested:** the round trip (a fixture account sends the request, gets the confirmation, and is deleted). That involves a hosted deletion and needs its own authorization | Section 5; matrix rows 13–15 |
-| Settings distinguishes feedback types, if "Send feedback" is approved | **Not in scope.** Decision pending (section 9 item 2) | — |
+| Settings distinguishes feedback types, if "Send feedback" is approved | **Not applicable for now.** Deferred by the owner on 2026-11-30; KAN-73 stays in Backlog as explicitly deferred | — |
 | No DNS, SMTP, infrastructure, account or hosting change until authorized | **Met.** None made | — |
 
 **KAN-71 (architecture, repository, feedback scope):**
 - **Comparison with the budget and the existing domain and mail setup:** done (section 3).
-- **Hosting:** chosen by the owner.
-- **Repository and feedback channel:** open.
+- **Hosting, repository, stack and feedback channel:** all chosen by the owner on 2026-11-30: Cloudflare Pages on `householdkit.app`, the public repository `householdkit-site`, plain HTML, and the B8 email, with "Send feedback" deferred. **KAN-71's acceptance criteria are met by these decisions.** Its status changes only with the owner's per-ticket approval.
 - **Essential public information:**
   - the Impressum;
   - the privacy policy (EN/DE);
@@ -319,7 +322,7 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
   - the company website on `mwsoftworks.com`.
 
 **KAN-72 (content and the deletion request path):**
-- **Build in the independent repository:** after KAN-71's repository decision.
+- **Build in the independent repository:** `householdkit-site`, once it is created (a separate authorization). The drafts here move there.
 - **Content matches the app's collection and retention:** drafted from verified sources (section 5). Review ownership pending.
 - **Verify the public URLs, accessibility and routing before release:** pending deployment.
   - **Draft-level checks done:** links and anchors resolve, there are no external resources, the pages use `lang` attributes and semantic headings, keyboard focus is visible, and the pages render at phone width.
