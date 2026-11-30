@@ -1,27 +1,7 @@
-# B5 website drafts
+# B5 website (moved)
 
-**Draft, not published.** These are the reviewable drafts of the public pages for the supervised beta (B5) and Google Play. The analysis, the hosting recommendation, the legal-review checklist and the acceptance matrix are in the [B5 website and legal readiness](../2026-11-30-b5-website-legal-readiness.md) record.
+**Published on 2026-11-30** at `https://householdkit.app`. The pages live in the public repository [`Micha0371/householdkit-site`](https://github.com/Micha0371/householdkit-site) (`site/`), which Cloudflare Pages deploys on every merge to `main`. That repository is the one source of the page text.
 
-**Decided 2026-11-30:** `https://householdkit.app` on Cloudflare Pages (no project yet), with separate English and German pages, built as plain HTML in the public repository `householdkit-site` (not created yet). The paths below are proposals, not live pages.
+The drafts reviewed in this folder (PR #121) were copied there unchanged (site PR #1, byte-identical) and finished there: final wording (site PR #2), developer name (site PR #3), publication (site PR #4, `ee4b5c9`). Their history stays in this repository's Git log.
 
-| File | Proposed path |
-|---|---|
-| `index.html` | `/` (HouseholdKit) |
-| `pantryflow/index.html` | `/pantryflow` |
-| `pantryflow/de.html` | `/pantryflow/de` |
-| `impressum.html` | `/impressum` |
-| `pantryflow/privacy.html` | `/pantryflow/privacy` |
-| `pantryflow/datenschutz.html` | `/pantryflow/datenschutz` |
-| `pantryflow/delete-account.html` | `/pantryflow/delete-account` |
-| `pantryflow/konto-loeschen.html` | `/pantryflow/konto-loeschen` |
-| `styles.css` | `/styles.css` |
-
-**Source of the text:** the [B5 privacy notice draft](../2026-11-21-beta-privacy-notice-draft.md). The pages add the items listed in section 4 of the readiness record. If the reviewed text changes, change both, the notice draft and these pages.
-
-**Open the drafts locally:** open `index.html` in a browser. The pages need no server and load nothing from the internet.
-
-**Before publication:**
-- fill or remove every highlighted placeholder (`class="placeholder"`);
-- remove the draft box (`class="draft"`) and `<meta name="robots" content="noindex">` from every page;
-- set the publication date;
-- after deployment, check that the live site sends no `Set-Cookie` header and loads no third-party resource.
+The analysis, the decisions and the publication record are in the [B5 website and legal readiness](../2026-11-30-b5-website-legal-readiness.md) record.

@@ -1,5 +1,7 @@
 # PantryFlow supervised beta — privacy notice (draft, beta line B5)
 
+**Superseded on 2026-11-30 by the published pages** at `https://householdkit.app/pantryflow/privacy` and `/pantryflow/datenschutz` (source: [`householdkit-site`](https://github.com/Micha0371/householdkit-site)). The published text includes the additions listed below and the approved final wording; for example, it states that Resend stores data in the USA. This draft stays as the record of how the text came about; the [readiness record](2026-11-30-b5-website-legal-readiness.md) section 11 has the publication.
+
 **Status:** draft, 2026-11-21; deletion and retention wording corrected 2026-11-26. Not published. Before publication it needs:
 - **owner review** and a **legal check**: KAN-72 requires privacy content to match the app's actual collection and retention and to have review ownership. Nothing here is legal advice;
 - the **placeholders** marked `[…]` filled in;

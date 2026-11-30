@@ -4,6 +4,8 @@
 
 **Jira:** this is the website workstream **KAN-48** ("Decide and prepare HouseholdKit website and privacy-safe feedback"). Its children are **KAN-71** (architecture, repository and feedback scope; section 3 is its decision brief) and **KAN-72** (approved public content and the deletion request path; sections 2, 4 and 7). The mapping is in section 10. All three tickets stay in Backlog; no status was changed.
 
+**Published on 2026-11-30** at `https://householdkit.app` (owner decision; section 11). The legal review is replaced, for the supervised beta, by the owner's documented risk acceptance; the review is due before Google Play's closed test.
+
 **Owner decisions 2026-11-30:**
 - **`householdkit.app` on Cloudflare Pages** is PantryFlow's canonical product and legal website. **No Pages project exists yet.**
 - **`mwsoftworks.com` stays on Squarespace** as the company website. Today it is only a parking page (section 1).
@@ -29,13 +31,13 @@
 | Website | **None** (owner, 2026-11-30). `mwsoftworks.com` shows a Squarespace "Coming Soon" parking page on every path, including `/impressum` and `/privacy` | HTTP requests |
 | `mwsoftworks.com` | DNS at **Squarespace** (`nsc1–4.squarespacedns.com`); mail at **Google Workspace** (MX `smtp.google.com`, SPF `include:_spf.google.com`). So the support mailbox `contact@mwsoftworks.com` is hosted by Google | Public DNS |
 | `householdkit.app` | DNS at **Cloudflare** (`keira`/`sri.ns.cloudflare.com`), no website (no A record for the apex or `www`). Its subdomain `auth.householdkit.app` is the email sender | Public DNS; [sender check](2026-11-10-email-authentication.md) |
-| Email sending | Resend, from `noreply@auth.householdkit.app`. The bounce domain points to `rsend-euw1.forge.rmta.net` and to the provider's **EU-West** feedback service, so the domain uses Resend's EU (Ireland) sending region. Open and click tracking are off | [Sender check](2026-11-10-email-authentication.md), [2026-11-09 record](2026-11-09.md) |
+| Email sending | Resend, from `noreply@auth.householdkit.app`. The bounce domain points to `rsend-euw1.forge.rmta.net` and to the provider's **EU-West** feedback service, so the domain uses Resend's EU (Ireland) sending region. **That region doesn't decide where data is stored:** Resend stores sent emails and delivery logs in the USA (section 5, corrected 2026-11-30). Open and click tracking are off | [Sender check](2026-11-10-email-authentication.md), [2026-11-09 record](2026-11-09.md) |
 | In-app links | The app shows **no** link to a privacy policy or to account deletion. Settings has only language and sign-out | `app/(tabs)/settings.tsx` at `86d1f1f` |
 | Supabase Site URL | `http://localhost:3000` | [Checklist](2026-11-21-beta-entry-checklist.md) B5 row |
 
 ## 2. Proposed website structure
 
-The base URL is `https://householdkit.app` (owner decision 2026-11-30). The paths are proposals, not live pages. The drafts are in [`b5-website/`](b5-website/):
+The base URL is `https://householdkit.app` (owner decision 2026-11-30). Live since 2026-11-30. The pages are in [`householdkit-site`](https://github.com/Micha0371/householdkit-site) under `site/`; the file names below are relative to that folder:
 
 | Path | Page | Draft file |
 |---|---|---|
@@ -95,7 +97,7 @@ The base URL is `https://householdkit.app` (owner decision 2026-11-30). The path
 ## 4. Page drafts: what changed against the B5 draft
 
 The privacy pages carry the B5 text unchanged, except for these additions, each marked in the B5 draft as proposed on 2026-11-30:
-1. **Resend:** company and country, the EU sending region (Ireland), and the **30 days** Resend keeps sent emails and logs (source in section 5).
+1. **Resend:** company and country, the **30 days** Resend keeps sent emails and logs, and (corrected before publication) their storage in the USA with the transfer basis (section 5).
 2. **Google Workspace** as processor for emails sent to the support address. This was missing from B5; the MX record shows the mailbox is at Google.
 3. **"Taking part through Google Play":** testers' Google account emails go into the Play Console tester list. This is new data processing, a consequence of the channel decision of 2026-11-30.
 4. **"When you write to us":** support correspondence and its retention, with the OD-B4 proposal of 90 days after closure as a placeholder pending legal review.
@@ -122,7 +124,7 @@ The privacy pages carry the B5 text unchanged, except for these additions, each 
   - Email and log retention is **30 days** on the Free plan and every other self-serve plan ([security](https://resend.com/security), [pricing](https://resend.com/pricing)).
   - A [signed DPA](https://resend.com/static/documents/resend-dpa-signed.pdf), a [subprocessor list](https://resend.com/legal/subprocessors) and a [GDPR page](https://resend.com/security/gdpr) exist; on termination, data is deleted within 90 days.
 - **Open:**
-  - where Resend stores logs and dashboard data (no explicit statement found; the subprocessor list's locations are still to be read item by item);
+  - ~~where Resend stores logs and dashboard data~~ **answered 2026-11-30:** Resend's [GDPR page](https://resend.com/security/gdpr) says it "stores customer data in the United States, including message content, delivery logs, webhook payloads, and account records", and that the sending region "does not control where data is stored". The legal entity is Plus Five Five, Inc. (USA). Transfers: EU SCCs (DPA 6.2, Module Two) and the EU-US Data Privacy Framework (DPA 11.1). The DPA becomes binding on sign-up, with no countersignature. The published text says so;
   - the transfer basis (DPF certification or SCCs in the DPA);
   - whether the published DPA applies by accepting the terms, or needs a countersignature;
   - the owner confirms the region in the Resend dashboard.
@@ -227,27 +229,27 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 |---|---|---|---|
 | 1 | What is collected: app data | PASS (content) | The draft matches migrations 00001–00004 and the on-device storage |
 | 2 | What is collected: crash reports | PASS (content) | Field-by-field payload read, 2026-11-29 (CRASH-PHONE) |
-| 3 | What is collected: website, support mail, Play tester list | PENDING | Added in the drafts on 2026-11-30; owner and legal review |
+| 3 | What is collected: website, support mail, Play tester list | PASS (risk accepted) | Published 2026-11-30; owner-approved wording; legal review deferred by the owner's risk acceptance |
 | 4 | Where stored: Supabase Frankfurt | PASS | FV-A1, 2026-11-21 |
 | 5 | Where stored: Sentry EU | PASS | Organization region and project settings read back, 2026-11-29 |
-| 6 | Where stored: Resend | PENDING | Sending region EU (DNS); log storage location and transfer basis open |
-| 7 | Where stored: Google Workspace mailbox | PENDING | MX verified; DPA and entity open |
+| 6 | Where stored: Resend | PASS (risk accepted) | Published: stored in the USA (Plus Five Five, Inc.), DPF and SCCs, from Resend's DPA and GDPR page (2026-11-30) |
+| 7 | Where stored: Google Workspace mailbox | PASS (risk accepted) | Published: Google may process in the USA and other countries; SCCs in Google's data processing terms. The contracting Google entity is an owner check in the Admin console |
 | 8 | Retention: Supabase logs 1 day, no backups | PASS | Pricing page; FV-A1 |
 | 9 | Retention: Sentry up to 90 days | PASS (recheck 2026-12-13) | Billing API; owner acceptance B4 item d |
-| 10 | Retention: Resend 30 days | PENDING | Resend security and pricing pages, 2026-11-30; legal review (B4 item c requires it in the published notice) |
-| 11 | Retention: support correspondence | PENDING | OD-B4 proposal, 90 days; legal review |
-| 12 | Retention: `auth.flow_state` | BLOCKED | Needs the step-11 observation (B4 item b) |
+| 10 | Retention: Resend 30 days | PASS | Published: 30 days (Resend GDPR page); B4 item c met |
+| 11 | Retention: support correspondence | PASS (risk accepted) | Published: 90 days after closure, with the legal basis |
+| 12 | Retention: `auth.flow_state` | PENDING | Published as "not yet confirmed; we are checking this during the beta"; the observation is step 11 (B4 item b), then the deletion page is updated |
 | 13 | Deletion on request: process | PASS | Runbook; hosted rehearsal 2026-11-26 |
-| 14 | Deletion on request: web page | PENDING | Draft `delete-account.html` / `konto-loeschen.html`; publication |
-| 15 | Contact | PENDING | Owner-confirmed address (S-030); no mailbox test yet |
-| 16 | Impressum | PENDING | Phone added; full address kept, because § 5 DDG requires it (owner may substitute a business address); VAT ID applied for (section left out until issued). Open: the business registration confirmation, then legal review |
-| 17 | Legal review | PENDING | Not started; reviewer not chosen (section 9 item 7); checklist above |
-| 18 | Published URL | PENDING | `householdkit.app` on Cloudflare Pages decided (2026-11-30). Still open: the repository, the Pages project, the domain connection (a DNS change) and the deployment, each with its own authorization |
-| 19 | Supabase Site URL | BLOCKED | Needs the published URL. Then a hosted change with its own approval, tested, because the Site URL is the default redirect for Auth emails |
-| 20 | In-app link to the privacy policy and the deletion page | PENDING | Decided for the release candidate (owner, 2026-11-30); app change in its own PR; needs the pages live first |
-| 21 | Website: no cookies, analytics or third-party content | PASS (drafts) | The drafts load only `styles.css`, with no scripts; check the live site after deployment |
+| 14 | Deletion on request: web page | PASS | Published: `https://householdkit.app/pantryflow/delete-account` and `/konto-loeschen`, naming MW Softworks as on the Play listing |
+| 15 | Contact | PENDING | Owner-confirmed address (S-030); the mailbox round trip (KAN-48) is still to be tested |
+| 16 | Impressum | PASS (risk accepted) | Published: name, business name, full address (§ 5 DDG), email and phone; no VAT section until the number is issued. Open: the business registration confirmation |
+| 17 | Legal review | RISK ACCEPTED | Owner, 2026-11-30: no legal review for the supervised beta; the review is due before the closed test and any wider release |
+| 18 | Published URL | PASS | Live since 2026-11-30: all 9 addresses return 200 on `householdkit.app` and `householdkit-site.pages.dev`, identical to `householdkit-site` main |
+| 19 | Supabase Site URL | PENDING | The URL exists now; changing the Site URL is a hosted change with its own approval, tested against the email confirmation |
+| 20 | In-app link to the privacy policy and the deletion page | PASS (code) | PR #122 merged (`bf05617`), Android green; the phone check LEGAL-PHONE is pending with the release candidate |
+| 21 | Website: no cookies, analytics or third-party content | PASS | Live check 2026-11-30: no cookies, scripts or outside resources, CSP and other headers present, after Email Address Obfuscation was switched off (section 11) |
 
-**B5 overall: Open.** It can move to "ready for publication" once rows 3, 6, 7, 10, 11, 15, 16 and 17 are resolved. It can be met once rows 18 and 14 are done (URL live, pages published). Row 12 may stay a dated placeholder until step 11, if the legal review accepts that.
+**B5 overall, 2026-11-30: published.** Rows 12 and 15 remain: the flow-state sentence follows step 11, and the mailbox round trip is still to be tested. Proposed status: **conditionally accepted** until both are done (owner decides). Original assessment: **Open.** It can move to "ready for publication" once rows 3, 6, 7, 10, 11, 15, 16 and 17 are resolved. It can be met once rows 18 and 14 are done (URL live, pages published). Row 12 may stay a dated placeholder until step 11, if the legal review accepts that.
 
 ## 8. Required changes elsewhere
 
@@ -295,7 +297,7 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
    - the owner accepts the residual risk for the supervised beta with a small invited group and has the review done before the closed test. That is a documented risk acceptance, not a review.
 8. **Vendor checks only the owner can do:** the Supabase DPA status in the dashboard, the Resend region and DPA in the Resend dashboard, and the Google Workspace data-processing terms in the admin console.
 
-**Not done and not authorized:** deploying the website, changing the Supabase Site URL, Play Console entries. The owner authorized merging this record's PR (#121) and creating `householdkit-site` on 2026-11-30.
+**Not done and not authorized:** changing the Supabase Site URL, Play Console entries. The owner authorized merging this record's PR (#121), creating `householdkit-site`, the Cloudflare setup and the publication on 2026-11-30 (section 11).
 
 ## 10. Jira mapping (KAN-48, KAN-71, KAN-72)
 
@@ -330,3 +332,30 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 - **Verify the public URLs, accessibility and routing before release:** pending deployment.
   - **Draft-level checks done:** links and anchors resolve, there are no external resources, the pages use `lang` attributes and semantic headings, keyboard focus is visible, and the pages render at phone width.
   - **After deployment:** a formal accessibility check and the request round trip.
+
+## 11. Publication (2026-11-30)
+
+**Where:** `https://householdkit.app`, on Cloudflare Pages (project `householdkit-site`, production branch `main`), from the public repository [`Micha0371/householdkit-site`](https://github.com/Micha0371/householdkit-site). The pages there are the published text; this repository no longer keeps copies (see [`b5-website/`](b5-website/)).
+
+**How it got there** (each step approved by the owner on 2026-11-30):
+1. `householdkit-site` created, public; the reviewed drafts from #121 copied unchanged (site PR #1), with security headers (`_headers`) and the link checker.
+2. Cloudflare Pages project and the `householdkit.app` domain set up by the owner in the dashboard. Public DNS afterwards: only the apex A/AAAA records were added; the `auth.householdkit.app` email records are unchanged.
+3. **Found on the first check:** Cloudflare's **Email Address Obfuscation**, on by default, rewrote every email address and injected a script, which the site's security policy blocks. Visitors saw "[email protected]", including on the Impressum and the deletion page. The owner switched it off; it must stay off.
+4. Final wording for the placeholders, approved by the owner (site PR #2). It corrected Resend's storage to the USA.
+5. Developer name **MW Softworks**, as on the Google Play listing (site PR #3).
+6. Publication: date 30 November 2026, draft markers and `noindex` removed, the checker switched to published mode (site PR #4, `ee4b5c9`).
+
+**Verified live, 2026-11-30:**
+- all 9 addresses return 200 on both domains, in the right language, identical to `householdkit-site` main;
+- no cookies, scripts or outside resources; the content security policy, `Referrer-Policy` and `nosniff` headers present;
+- no draft marker left on any page.
+
+**Owner's risk acceptance (2026-11-30):** the supervised beta runs without a legal review of B5. It covers the open legal-review items of section 6, including the 90-day support retention (a B4 condition). The legal review is due **before Google Play's closed test**, and before any wider beta or public release.
+
+**Still open:**
+- the flow-state sentence on the deletion page, after the step-11 observation;
+- the mailbox round trip (KAN-48);
+- the business registration confirmation (Impressum);
+- owner checks: the Google Workspace contracting entity; whether Cloudflare's DPA covers the free plan; the Supabase DPA status;
+- the Supabase Site URL (hosted change, own approval);
+- naming: the Play developer name is "MW Softworks", the business name "MW Software Solutions". If MW Softworks is a trading name, the Impressum could mention it.
