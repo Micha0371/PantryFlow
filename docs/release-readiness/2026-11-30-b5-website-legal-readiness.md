@@ -245,11 +245,11 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 | 16 | Impressum | PASS (risk accepted) | Published: name, business name, full address (§ 5 DDG), email and phone; no VAT section until the number is issued. Open: the business registration confirmation |
 | 17 | Legal review | RISK ACCEPTED | Owner, 2026-11-30: no legal review for the supervised beta; the review is due before the closed test and any wider release |
 | 18 | Published URL | PASS | Live since 2026-11-30: all 9 addresses return 200 on `householdkit.app` and `householdkit-site.pages.dev`, identical to `householdkit-site` main |
-| 19 | Supabase Site URL | PENDING | The URL exists now; changing the Site URL is a hosted change with its own approval, tested against the email confirmation |
+| 19 | Supabase Site URL | PASS | Changed by the owner in the dashboard on 2026-11-30; read back from the owner's screenshot of Authentication → URL Configuration: Site URL `https://householdkit.app/pantryflow`, saved; Redirect URLs `pantryflow://auth/callback` and `pantryflowtest://auth/callback`. The app asks for `pantryflow://auth/callback` (`lib/auth.tsx`, `lib/email-confirmation.ts`), so the Site URL is only the fallback. End-to-end check: the sign-up confirmation in step 11 |
 | 20 | In-app link to the privacy policy and the deletion page | PASS (code) | PR #122 merged (`bf05617`), Android green; the phone check LEGAL-PHONE is pending with the release candidate |
 | 21 | Website: no cookies, analytics or third-party content | PASS | Live check 2026-11-30: no cookies, scripts or outside resources, CSP and other headers present, after Email Address Obfuscation was switched off (section 11) |
 
-**B5 overall, 2026-11-30: published.** Rows 12 and 15 remain: the flow-state sentence follows step 11, and the mailbox round trip is still to be tested. Proposed status: **conditionally accepted** until both are done (owner decides). Original assessment: **Open.** It can move to "ready for publication" once rows 3, 6, 7, 10, 11, 15, 16 and 17 are resolved. It can be met once rows 18 and 14 are done (URL live, pages published). Row 12 may stay a dated placeholder until step 11, if the legal review accepts that.
+**B5 overall, 2026-11-30: published.** Row 19 (Site URL) was closed later that day. Rows 12 and 15 remain: the flow-state sentence follows step 11, and the mailbox round trip is still to be tested. Proposed status: **conditionally accepted** until both are done (owner decides). Original assessment: **Open.** It can move to "ready for publication" once rows 3, 6, 7, 10, 11, 15, 16 and 17 are resolved. It can be met once rows 18 and 14 are done (URL live, pages published). Row 12 may stay a dated placeholder until step 11, if the legal review accepts that.
 
 ## 8. Required changes elsewhere
 
@@ -357,5 +357,4 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 - the mailbox round trip (KAN-48);
 - the business registration confirmation (Impressum);
 - owner checks: the Google Workspace contracting entity; whether Cloudflare's DPA covers the free plan; the Supabase DPA status;
-- the Supabase Site URL (hosted change, own approval);
 - naming: the Play developer name is "MW Softworks", the business name "MW Software Solutions". If MW Softworks is a trading name, the Impressum could mention it.
