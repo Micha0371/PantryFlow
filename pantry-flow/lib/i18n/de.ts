@@ -169,5 +169,5 @@ export const de: Record<TranslationKey, string> = {
   shopping_edit_title: 'Eintrag bearbeiten',
   shopping_remove: 'Entfernen',
   shopping_remove_confirm_title: 'Eintrag entfernen?',
-  shopping_remove_confirm_message: 'Der Eintrag wird von deiner Einkaufsliste entfernt.',
+  shopping_remove_confirm_message: 'Der Artikel wird von deiner Einkaufsliste entfernt.',
 };
