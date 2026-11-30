@@ -4,7 +4,7 @@
 - the **owner's confirmation** of every item marked *proposed*, and of the placeholders `[…]`;
 - the **crash-reporting configuration** actually integrated and verified under KAN-104 (the owner selected Sentry with EU storage on 2026-11-29; the paragraph "Crash reports" describes that selection and is checked against the real configuration before use);
 - the **B10/B11 decisions** (how the app is installed, and what a security warning means). The channel was decided on 2026-11-30 (Google Play internal testing); the install section is proposed accordingly;
-- the **published privacy policy and deletion page** (B5; drafts in [`b5-website/`](b5-website/)), whose URLs replace the placeholders;
+- the **published privacy policy and deletion page** (B5, published 2026-11-30); their URLs are filled in below;
 - consistency with the **privacy notice (B5)**, which stays subject to legal review; this pack does not replace it;
 - a **German version**, translated once the English content is confirmed, so it is reviewed only once.
 
@@ -19,7 +19,7 @@ Thank you for testing PantryFlow, a household pantry and shopping-list app. This
 **Who can take part** *(proposed)*
 - Adults invited personally by Michael Würthner, with an Android phone (Android 7.0 or newer; *proposed 2026-11-30, from the release build's minimum SDK 24*).
 - A small group: `[number]` testers.
-- Before installing, you read this pack and the privacy policy (`[privacy policy URL, after publication]`) and agree to both.
+- Before installing, you read this pack and the privacy policy (https://householdkit.app/pantryflow/privacy) and agree to both.
 
 ## Installing
 
@@ -66,7 +66,7 @@ If something goes wrong, please still tell us by email: a report shows us the er
 - **Where:** Supabase, EU region Frankfurt (Germany). Confirmation emails are sent through Resend. Details, including what is processed outside the EU, are in the privacy notice.
 - **Who can see it:** only the operator, Michael Würthner, and only to run the test or to answer your request.
 - **No backups.** Deleted data cannot be restored, and data can be lost if the service has a fault. The free hosting plan may pause the service after about a week without activity.
-- **Forgotten password or deleting your account:** email contact@mwsoftworks.com from your registered address. We confirm by replying to that address, then delete the account with your profile, household, items and shopping list, and confirm when done. With a forgotten password you can then register again with the same address; your beta data is lost. Some technical records stay for a while; the deletion page (`[deletion page URL, after publication]`) says which and for how long.
+- **Forgotten password or deleting your account:** email contact@mwsoftworks.com from your registered address. We confirm by replying to that address, then delete the account with your profile, household, items and shopping list, and confirm when done. With a forgotten password you can then register again with the same address; your beta data is lost. Some technical records stay for a while; the deletion page (https://householdkit.app/pantryflow/delete-account) says which and for how long.
 - **For the test itself:** the email address of your Google account, on the test's tester list in Google Play.
 - **End of the beta:** if the app is not launched afterwards, we delete the tester accounts.
 
