@@ -15,6 +15,7 @@ import { Input } from '@/components/Input';
 import { NewPasswordField, newPasswordMessage } from '@/components/NewPasswordField';
 import { useAuth } from '@/lib/auth';
 import { signUpErrorKey } from '@/lib/auth-error';
+import { isEmailShape } from '@/lib/email-shape';
 import { evaluateNewPassword } from '@/lib/password-policy';
 import { useTranslation } from '@/lib/i18n';
 import { colors, spacing, typography } from '@/lib/theme';
@@ -41,6 +42,12 @@ export default function RegisterScreen() {
 
   const onSubmit = async () => {
     if (submitLock.current) return;
+    // A malformed email would come back from Auth as a plain validation_failed (assessment M-01): say so here.
+    const address = email.trim();
+    if (!isEmailShape(address)) {
+      setError(t('err_email_invalid'));
+      return;
+    }
     // Section 2.6: a refused submit shows the status line's text as the error and sends nothing. The
     // password itself is sent exactly as typed (no trimming, truncation or normalization).
     const evaluation = evaluateNewPassword(password);
@@ -52,11 +59,11 @@ export default function RegisterScreen() {
     setError(null);
     setSubmitting(true);
     try {
-      const outcome = await signUp(name.trim(), email.trim(), password);
+      const outcome = await signUp(name.trim(), address, password);
       if (outcome === 'signed_in') router.replace('/(tabs)');
       else setConfirmation(true);
     } catch (cause) {
-      setError(t(signUpErrorKey(cause, password)));
+      setError(t(signUpErrorKey(cause, password, address)));
     } finally {
       submitLock.current = false;
       setSubmitting(false);

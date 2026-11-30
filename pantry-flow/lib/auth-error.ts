@@ -1,6 +1,7 @@
 import { isAuthApiError, isAuthRetryableFetchError, isAuthWeakPasswordError } from '@supabase/supabase-js';
 import type { TranslationKey } from './i18n/en';
 import { evaluateNewPassword } from './password-policy';
+import { isEmailShape } from './email-shape';
 
 // KAN-122 (UX-09): only a genuine credential rejection may say the password is wrong.
 // supabase-js reports a failed, aborted or timed-out request as AuthRetryableFetchError with
@@ -26,7 +27,9 @@ export function signInErrorKey(error: unknown): TranslationKey {
 // rejections map from the error code and the weak_password reasons, never from the provider's message
 // text. `submittedPassword` is the value the screen sent: the server's 72-byte limit arrives as a
 // plain validation_failed, so only the client-side byte count tells it from other validation errors.
-export function signUpErrorKey(error: unknown, submittedPassword: string): TranslationKey {
+// Auth answers a malformed email with the same plain validation_failed: `submittedEmail` (as sent) tells
+// that case apart, so it isn't shown as a password problem (quality assessment 2026-11-30, M-01).
+export function signUpErrorKey(error: unknown, submittedPassword: string, submittedEmail: string): TranslationKey {
   const transport = transportErrorKey(error);
   if (transport) return transport;
   if (isAuthApiError(error) && error.status === 429) return 'err_confirmation_rate_limit';
@@ -36,7 +39,8 @@ export function signUpErrorKey(error: unknown, submittedPassword: string): Trans
     if (error.reasons.includes('characters')) return 'err_password_characters';
   }
   if (isAuthApiError(error) && error.code === 'validation_failed') {
-    return evaluateNewPassword(submittedPassword).tooLong ? 'auth_password_too_long' : 'err_password_unusable';
+    if (evaluateNewPassword(submittedPassword).tooLong) return 'auth_password_too_long';
+    return isEmailShape(submittedEmail) ? 'err_password_unusable' : 'err_email_invalid';
   }
   return 'err_register_failed';
 }

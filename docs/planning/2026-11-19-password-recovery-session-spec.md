@@ -215,6 +215,7 @@ The value is evaluated exactly as given: never trimmed, normalized or truncated.
 | 422 `weak_password`, reason `characters` (only if a composition rule were ever configured; not planned) | "This password doesn't meet the requirements." |
 | 422 `weak_password`, reason `pwned` | "This password has appeared in a data breach. Choose a different one." |
 | 400 `validation_failed` **and** the submitted value's UTF-8 length exceeds 72 bytes (client-side context) | The §2.6 too-long message |
+| 400 `validation_failed` at registration, **and** the submitted email is not well-formed (amendment 2026-11-30, quality assessment M-01: Auth answers a malformed email with the same plain `validation_failed`) | "Enter a valid email address, like name@example.com." The registration screen also checks the email's shape before sending, so this row is a fallback |
 | 400 `validation_failed` without that context | "This password can't be used. Check the requirements above." |
 | 422 `same_password` | "Choose a password different from your current one." |
 | `current_password_required`, `current_password_invalid`, `current_password_mismatch` | "Current password is incorrect." |

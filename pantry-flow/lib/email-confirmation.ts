@@ -1,6 +1,7 @@
 import { createURL } from 'expo-linking';
 import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
+import { isEmailShape } from './email-shape';
 
 export function confirmationCode(params: Readonly<Record<string, unknown>>): string | null {
   if (params.error !== undefined || params.error_code !== undefined || params.error_description !== undefined) return null;
@@ -30,15 +31,8 @@ export function confirmEmail(params: Readonly<Record<string, unknown>>): Promise
   return request;
 }
 
-// One '@' with text on both sides, no whitespace, and a dot inside the domain
-// with text on both sides of it. A scan instead of a backtracking regex (KAN-27).
-export function isEmailShape(value: string): boolean {
-  const at = value.indexOf('@');
-  if (at <= 0 || at !== value.lastIndexOf('@') || /\s/u.test(value)) return false;
-  const domain = value.slice(at + 1);
-  const dot = domain.indexOf('.', 1);
-  return dot > 0 && dot < domain.length - 1;
-}
+// The shape check lives in ./email-shape so the registration screen can use it too (assessment M-01).
+export { isEmailShape };
 
 let resendActive = false;
 export async function resendConfirmation(email: string): Promise<void> {

@@ -128,6 +128,7 @@ export const de: Record<TranslationKey, string> = {
   // Errors
   err_required_name: 'Bitte gib einen Namen ein.',
   err_login_failed: 'E-Mail oder Passwort ist falsch.',
+  err_email_invalid: 'Gib eine gültige E-Mail-Adresse ein, zum Beispiel name@example.com.',
   err_auth_connection: 'Der Server ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.',
   err_login_rate_limit: 'Zu viele Anmeldeversuche. Bitte warte kurz und versuche es dann erneut.',
   err_auth_server: 'Der Server antwortet gerade nicht. Bitte versuche es später erneut.',
@@ -168,5 +169,5 @@ export const de: Record<TranslationKey, string> = {
   shopping_edit_title: 'Eintrag bearbeiten',
   shopping_remove: 'Entfernen',
   shopping_remove_confirm_title: 'Eintrag entfernen?',
-  shopping_remove_confirm_message: 'Der Eintrag wird für alle in deinem Haushalt von der Einkaufsliste entfernt.',
+  shopping_remove_confirm_message: 'Der Artikel wird von deiner Einkaufsliste entfernt.',
 };

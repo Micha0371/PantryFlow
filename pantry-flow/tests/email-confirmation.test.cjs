@@ -12,6 +12,7 @@ function fixture() {
   const service = load('lib/email-confirmation.ts', {
     'expo-linking': { createURL: path => `pantryflow://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
+    './email-shape': load('lib/email-shape.ts'),
     './supabase': { supabase: { auth: {
       // As in supabase-js, a failed read returns the error and no session.
       getSession: async () => (sessionError ? { data: { session: null }, error: sessionError } : { data: { session }, error: null }),
