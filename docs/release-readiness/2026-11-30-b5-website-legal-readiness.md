@@ -240,11 +240,11 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 | 13 | Deletion on request: process | PASS | Runbook; hosted rehearsal 2026-11-26 |
 | 14 | Deletion on request: web page | PENDING | Draft `delete-account.html` / `konto-loeschen.html`; publication |
 | 15 | Contact | PENDING | Owner-confirmed address (S-030); no mailbox test yet |
-| 16 | Impressum | BLOCKED | Owner facts: phone or second channel, VAT status, business registration confirmation, consent to publish the address; then legal review |
-| 17 | Legal review | PENDING | Not started; checklist above |
+| 16 | Impressum | PENDING | Phone added; full address kept, because § 5 DDG requires it (owner may substitute a business address); VAT ID applied for (section left out until issued). Open: the business registration confirmation, then legal review |
+| 17 | Legal review | PENDING | Not started; reviewer not chosen (section 9 item 7); checklist above |
 | 18 | Published URL | PENDING | `householdkit.app` on Cloudflare Pages decided (2026-11-30). Still open: the repository, the Pages project, the domain connection (a DNS change) and the deployment, each with its own authorization |
 | 19 | Supabase Site URL | BLOCKED | Needs the published URL. Then a hosted change with its own approval, tested, because the Site URL is the default redirect for Auth emails |
-| 20 | In-app link to the privacy policy and the deletion page | PENDING (owner decision) | Required by Play policy for apps with accounts; an app change, not in this task (section 8) |
+| 20 | In-app link to the privacy policy and the deletion page | PENDING | Decided for the release candidate (owner, 2026-11-30); app change in its own PR; needs the pages live first |
 | 21 | Website: no cookies, analytics or third-party content | PASS (drafts) | The drafts load only `styles.css`, with no scripts; check the live site after deployment |
 
 **B5 overall: Open.** It can move to "ready for publication" once rows 3, 6, 7, 10, 11, 15, 16 and 17 are resolved. It can be met once rows 18 and 14 are done (URL live, pages published). Row 12 may stay a dated placeholder until step 11, if the legal review accepts that.
@@ -280,19 +280,22 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
    - plain HTML;
    - "Send feedback" in Settings is deferred, so the B8 email is the beta's feedback channel.
    
-   Creating the repository, the Pages project, the domain connection and the deployment remain separate steps, each needing its own authorization.
-3. **Impressum facts:**
-   - phone number or another second channel;
-   - VAT ID or business ID status;
-   - the confirmation of the business registration;
-   - consent to publish the home address, or an alternative address.
-4. **In-app links** (Settings: "Privacy policy", "Delete account"): add them before the release candidate (a small app change with its own approval, in EN/DE), or defer them to the closed test.
+   Creating the repository was approved by the owner on 2026-11-30. The Pages project, the domain connection and the deployment remain separate steps, each needing its own authorization.
+3. **Impressum facts (owner, 2026-11-30):**
+   - **Phone:** +49 177 6580558, now in the Impressum draft.
+   - **VAT ID:** applied for, not issued yet. Until it is issued, the VAT section is left out, then the number is added.
+   - **Address:** the owner wants the home address published only if it's mandatory, otherwise only postcode and town. **It is mandatory:** § 5 DDG requires a full postal address where legal documents can be served, and postcode and town alone don't meet that (see section 5). The alternative is a serviceable business address (an address service, at a cost), which the owner can choose instead. The address has been public in this repository's B5 draft since 2026-11-21.
+   - **Open:** the confirmation of the business registration.
+4. **In-app links: decided by the owner on 2026-11-30.** "Privacy policy" and "Delete account" links in Settings (EN/DE) go into the release candidate. They point to the `householdkit.app` URLs, so the pages must be live before the release candidate is tested. This is an app change, done in its own PR.
 5. **Developer name** on the Play listing.
 6. **Support-correspondence retention:** confirm 90 days for the legal review.
-7. **Who does the legal review, and when.**
+7. **Who does the legal review: open.** The owner doesn't know yet (2026-11-30). Options, none verified for cost or availability:
+   - the IHK for the owner's district (IHK Schwarzwald-Baar-Heuberg), whose members can get a first consultation and its Impressum guidance;
+   - a fixed-price check by a lawyer specializing in IT law;
+   - the owner accepts the residual risk for the supervised beta with a small invited group and has the review done before the closed test. That is a documented risk acceptance, not a review.
 8. **Vendor checks only the owner can do:** the Supabase DPA status in the dashboard, the Resend region and DPA in the Resend dashboard, and the Google Workspace data-processing terms in the admin console.
 
-**Not done and not authorized:** deploying the website, changing the Supabase Site URL, changing app code, Play Console entries, and merging.
+**Not done and not authorized:** deploying the website, changing the Supabase Site URL, Play Console entries. The owner authorized merging this record's PR (#121) and creating `householdkit-site` on 2026-11-30.
 
 ## 10. Jira mapping (KAN-48, KAN-71, KAN-72)
 
