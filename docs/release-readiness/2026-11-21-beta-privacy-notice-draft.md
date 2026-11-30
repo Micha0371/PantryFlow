@@ -21,7 +21,17 @@ The original placeholder text and the variant options are kept at the end of thi
 
 **Placeholders to fill:**
 - `[Email provider]`: **filled 2026-11-26 with Resend.** The owner configured Resend as the custom SMTP sender ([2026-11-09 record](2026-11-09.md)); the [sender check of 2026-11-10](2026-11-10-email-authentication.md) shows its DKIM selector `resend`. **The owner confirmed on 2026-11-26** that Resend is still the sender. Still open: **legal review** of where Resend processes data and how long it keeps delivery records.
-- `[Web address]`: once a page exists (KAN-71/72).
+- `[Web address]`: once a page exists (KAN-71/72). **2026-11-30:** the pages are drafted in [`b5-website/`](b5-website/); the owner chose `https://householdkit.app` on Cloudflare Pages ([readiness record](2026-11-30-b5-website-legal-readiness.md), section 3); no page is live yet.
+
+**Additions proposed 2026-11-30** (in the [website drafts](b5-website/), not yet in the text below; owner and legal review):
+1. **Resend:** Resend, Inc. (USA) as processor; the EU (Ireland) sending region; sent emails and delivery logs kept for **30 days** (Resend's security and pricing pages). This is B4 item c.
+2. **Google Workspace** as processor for emails sent to the support address (the MX record of `mwsoftworks.com` points to Google).
+3. **Taking part through Google Play:** testers' Google account emails go into the Play Console tester list (channel decision 2026-11-30).
+4. **When you write to us:** support correspondence, kept for 90 days after the request is closed (OD-B4), pending legal review.
+5. **This website:** the host's request logs; no cookies, analytics or third-party content.
+6. **A link to the account-deletion page**, which lists each remaining record with its period, as Google Play requires.
+
+Once reviewed, the website pages become the published text, and this draft is updated to match.
 
 **Correction 2026-11-26:** earlier wording, replaced in the text below:
 - "There are no backups during the beta, so deleted data is gone immediately." / "Während der Beta gibt es keine Sicherungen, gelöschte Daten sind also sofort weg."
