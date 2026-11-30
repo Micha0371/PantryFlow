@@ -308,7 +308,7 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 
 **KAN-71 (architecture, repository, feedback scope):**
 - **Comparison with the budget and the existing domain and mail setup:** done (section 3).
-- **Hosting, repository, stack and feedback channel:** all chosen by the owner on 2026-11-30: Cloudflare Pages on `householdkit.app`, the public repository `householdkit-site`, plain HTML, and the B8 email, with "Send feedback" deferred. **KAN-71's acceptance criteria are met by these decisions.** Its status changes only with the owner's per-ticket approval.
+- **Hosting, repository, stack and feedback channel:** all chosen by the owner on 2026-11-30: Cloudflare Pages on `householdkit.app`, the public repository `householdkit-site`, plain HTML, and the B8 email, with "Send feedback" deferred. **KAN-71's acceptance criteria are met by these decisions.** With the owner's approval, the decisions were posted as KAN-71 comment 10083, and KAN-71 was moved to **Fertig** on 2026-11-30. KAN-73 got comment 10084 (deferred, status unchanged).
 - **Essential public information:**
   - the Impressum;
   - the privacy policy (EN/DE);
