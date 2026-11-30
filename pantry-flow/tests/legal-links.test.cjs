@@ -92,7 +92,8 @@ test('a page that cannot be opened shows an error, and the next successful open 
   f.dispose();
 });
 
-test('Settings places the privacy links between the language row and Sign Out', async () => {
+// Settings with its own modules inert: LegalLinks, OptionChips and Button are plain elements here.
+async function renderSettings() {
   const { default: Settings } = load('app/(tabs)/settings.tsx', {
     'react-native': native, '@/lib/theme': theme, '@/lib/language': load('lib/language.ts'),
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -106,6 +107,26 @@ test('Settings places the privacy links between the language row and Sign Out', 
   });
   let view;
   await act(async () => { view = create(React.createElement(Settings)); });
+  return view;
+}
+test('Settings scrolls, so Sign Out stays reachable when large text makes the content taller than the screen', async () => {
+  // Pre-RC review 2026-11-30: with the privacy section, a small phone at the largest font could
+  // push Sign Out under the tab bar of a fixed screen.
+  const view = await renderSettings();
+
+  const scroll = view.root.findAll(n => n.type === 'ScrollView' && n.props.testID === 'settings-scroll');
+  assert.equal(scroll.length, 1, 'Settings content sits in one ScrollView');
+  for (const pick of [n => n.type === 'OptionChips', n => n.type === 'LegalLinks', n => n.type === 'Button' && n.props.testID === 'settings-signout']) {
+    assert.equal(scroll[0].findAll(pick).length, 1, 'each part of Settings is inside the ScrollView');
+  }
+  // The content can grow past the screen; padding moves to the content, not the frame.
+  assert.equal(scroll[0].props.contentContainerStyle.flexGrow, 1);
+  act(() => view.unmount());
+});
+
+test('Settings places the privacy links between the language row and Sign Out', async () => {
+  const view = await renderSettings();
+
   const order = view.root.findAll(n => n.type === 'OptionChips' || n.type === 'LegalLinks' || (n.type === 'Button' && n.props.testID === 'settings-signout')).map(n => n.type);
   assert.deepEqual(order, ['OptionChips', 'LegalLinks', 'Button']);
   act(() => view.unmount());
