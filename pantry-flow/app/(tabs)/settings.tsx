@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/Button';
@@ -91,40 +91,43 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
-      <View style={styles.container} testID="settings-screen">
-        <InlineError message={error ? t('err_signout') : null} />
-        <View style={styles.language}>
-          <Text style={styles.languageLabel}>{t('settings_language')}</Text>
-          <OptionChips
-            options={['en', 'de']}
-            value={locale}
-            onChange={onChooseLanguage}
-            labelFor={(key) => (key === 'de' ? 'Deutsch' : 'English')}
-            testIDPrefix="settings-language"
-            accessibilityLabel={t('settings_language')}
-          />
-          <InlineError
-            message={languageError ? t('err_language_save') : null}
-            testID="settings-language-error"
-          />
-          {languageError ? (
-            <Button
-              label={t('common_retry')}
-              onPress={onRetryLanguage}
-              variant="secondary"
-              testID="settings-language-retry"
+      {/* Scrolls so Sign Out stays reachable when large text makes the content taller than the screen. */}
+      <ScrollView contentContainerStyle={styles.container} testID="settings-scroll">
+        <View testID="settings-screen">
+          <InlineError message={error ? t('err_signout') : null} />
+          <View style={styles.language}>
+            <Text style={styles.languageLabel}>{t('settings_language')}</Text>
+            <OptionChips
+              options={['en', 'de']}
+              value={locale}
+              onChange={onChooseLanguage}
+              labelFor={(key) => (key === 'de' ? 'Deutsch' : 'English')}
+              testIDPrefix="settings-language"
+              accessibilityLabel={t('settings_language')}
             />
-          ) : null}
+            <InlineError
+              message={languageError ? t('err_language_save') : null}
+              testID="settings-language-error"
+            />
+            {languageError ? (
+              <Button
+                label={t('common_retry')}
+                onPress={onRetryLanguage}
+                variant="secondary"
+                testID="settings-language-retry"
+              />
+            ) : null}
+          </View>
+          <LegalLinks />
+          <Button
+            label={t('auth_logout')}
+            onPress={onSignOut}
+            variant="danger"
+            loading={submitting}
+            testID="settings-signout"
+          />
         </View>
-        <LegalLinks />
-        <Button
-          label={t('auth_logout')}
-          onPress={onSignOut}
-          variant="danger"
-          loading={submitting}
-          testID="settings-signout"
-        />
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -133,5 +136,5 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   language: { gap: spacing.md, marginBottom: spacing.md },
   languageLabel: { ...typography.label, color: colors.text },
-  container: { flex: 1, padding: spacing.xl, justifyContent: 'flex-start' },
+  container: { flexGrow: 1, padding: spacing.xl, justifyContent: 'flex-start' },
 });
