@@ -2,6 +2,13 @@
 
 **Purpose:** prepare the minimal public website that the supervised Android beta (B5) and Google Play need, and make B5 ready for legal review (owner request 2026-11-30). It covers three pages: the privacy policy (EN/DE), the Impressum, and the account-deletion page (EN/DE).
 
+**Jira:** this is the website workstream **KAN-48** ("Decide and prepare HouseholdKit website and privacy-safe feedback"). Its children are **KAN-71** (architecture, repository and feedback scope; section 3 is its decision brief) and **KAN-72** (approved public content and the deletion request path; sections 2, 4 and 7). The mapping is in section 10. All three tickets stay in Backlog; no status was changed.
+
+**Owner decisions 2026-11-30:**
+- **`householdkit.app` on Cloudflare Pages** is PantryFlow's canonical product and legal website. **No Pages project exists yet.**
+- **`mwsoftworks.com` stays on Squarespace** as the company website. Today it is only a parking page (section 1).
+- **Separate English and German pages.**
+
 **What this is:** drafts and analysis for review. Nothing is deployed. No hosted Supabase setting, app code or Play Console entry is changed. Nothing here is legal advice. Facts carry their source and date; everything else is marked as an open question.
 
 **Sources read:**
@@ -28,11 +35,13 @@
 
 ## 2. Proposed website structure
 
-The paths are relative to the chosen domain (section 3). The drafts are in [`b5-website/`](b5-website/):
+The base URL is `https://householdkit.app` (owner decision 2026-11-30). The paths are proposals, not live pages. The drafts are in [`b5-website/`](b5-website/):
 
 | Path | Page | Draft file |
 |---|---|---|
-| `/` | Short start page: what PantryFlow is (delivered functionality only, KAN-72), links, contact | `index.html` |
+| `/` | HouseholdKit start page: MW Software Solutions → HouseholdKit → PantryFlow, links, contact | `index.html` |
+| `/pantryflow` | PantryFlow information (EN): delivered functionality only (KAN-72, decision S3-Q3), links | `pantryflow/index.html` |
+| `/pantryflow/de` | PantryFlow information (DE) | `pantryflow/de.html` |
 | `/impressum` | Impressum (DE, with a short English version) | `impressum.html` |
 | `/pantryflow/privacy` | Privacy policy (EN) | `pantryflow/privacy.html` |
 | `/pantryflow/datenschutz` | Datenschutzerklärung (DE) | `pantryflow/datenschutz.html` |
@@ -63,9 +72,23 @@ The paths are relative to the chosen domain (section 3). The drafts are in [`b5-
 | GitHub Pages from a separate public repository, DNS at Cloudflare in DNS-only mode | Free | GitHub logs visitors' IP addresses "for security purposes" ([GitHub Pages docs](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)); retention not stated | No new account. GitHub's Pages documentation restricts sites mainly directed at commercial transactions or SaaS (not re-read on 2026-11-30); a legal-info page for a free app is probably fine, but that's a judgment |
 | Squarespace site on `mwsoftworks.com` | Paid plan | Squarespace sets its own cookies; analytics on by default | Contradicts "no tracking cookies, no unnecessary dependencies" and the zero-cash rule (HouseholdKit-Product `strategy/CASH-CONSTRAINT.md`) |
 
-**Recommendation:** `householdkit.app` on Cloudflare Pages, deployed from a separate small repository (for example `householdkit-site`). This keeps the website out of the app repository, so website changes don't start the app's CI. The pages in this repository stay the reviewed drafts until then.
-- **Not recommended:** a new paid service or a new account.
-- **The owner decides** the domain, the host, and whether the site's repository is public.
+**Decided by the owner on 2026-11-30:** `householdkit.app` on Cloudflare Pages. No Pages project exists yet. `mwsoftworks.com` stays on Squarespace as the company website.
+- **Separate repository:** deploy from a small repository of its own (for example `householdkit-site`), as KAN-72 asks ("the selected independent website repository"). This keeps website changes out of the app's CI. The pages in this repository stay the reviewed drafts until then.
+- **Owner decisions still open:** the repository's name and whether it is public.
+- **Separate authorization:** creating the Pages project, connecting the domain (a DNS change) and the first deployment each need their own. KAN-48 excludes DNS and hosting changes until they are explicitly authorized.
+- **Company website on Squarespace:** a separate, later project. It needs a paid plan, its own Impressum and privacy notice, because Squarespace sets cookies, and the same reviewed business details as `/impressum`. It doesn't block B5.
+
+**Stack: plain HTML instead of the proposed Astro (KAN-71's comparison):**
+
+| | Plain static HTML (drafts here) | Astro + TypeScript (KAN-48's proposal) |
+|---|---|---|
+| Fit for 8 pages that rarely change | Enough | More than needed |
+| Build step and dependencies | None; files are deployed as they are | Node toolchain and npm dependencies, with their own advisory upkeep (like B6) |
+| Cost | Free on Cloudflare Pages | Free on Cloudflare Pages |
+| Cookies, scripts, tracking | None | None by default; depends on the integrations added |
+| Later marketing site | Can move to a generator later; the paths stay the same | Ready for templates and more pages |
+
+**Recommendation:** plain HTML for the beta, since it's the smallest thing that meets B5 and Google Play. Revisit Astro when the site grows beyond the legal pages. The owner confirms this choice under KAN-71.
 
 ## 4. Page drafts: what changed against the B5 draft
 
@@ -192,6 +215,7 @@ For the reviewer. Each item names the draft text it concerns.
 **Publication:**
 
 16. Whether publishing the home address is acceptable to the owner, and the alternatives (for example a business address service). This is the owner's decision, informed by the review.
+17. **Cloudflare (Pages)** as processor for the website's request logs, chosen on 2026-11-30: whether its DPA applies under the self-serve terms, how long it keeps the logs, and the transfer basis. Also, whether "no cookies" holds with the account's security settings; this is checked on the live site.
 
 ## 7. B5 acceptance matrix
 
@@ -216,7 +240,7 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 | 15 | Contact | PENDING | Owner-confirmed address (S-030); no mailbox test yet |
 | 16 | Impressum | BLOCKED | Owner facts: phone or second channel, VAT status, business registration confirmation, consent to publish the address; then legal review |
 | 17 | Legal review | PENDING | Not started; checklist above |
-| 18 | Published URL | BLOCKED | Domain and hosting decision (section 3) |
+| 18 | Published URL | PENDING | `householdkit.app` on Cloudflare Pages decided (2026-11-30). Still open: the repository, the Pages project, the domain connection (a DNS change) and the deployment, each with its own authorization |
 | 19 | Supabase Site URL | BLOCKED | Needs the published URL. Then a hosted change with its own approval, tested, because the Site URL is the default redirect for Auth emails |
 | 20 | In-app link to the privacy policy and the deletion page | PENDING (owner decision) | Required by Play policy for apps with accounts; an app change, not in this task (section 8) |
 | 21 | Website: no cookies, analytics or third-party content | PASS (drafts) | The drafts load only `styles.css`, with no scripts; check the live site after deployment |
@@ -248,8 +272,11 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 
 ## 9. Owner decisions
 
-1. **Domain:** `householdkit.app` (recommended) or `mwsoftworks.com`.
-2. **Hosting:** Cloudflare Pages (recommended) or GitHub Pages. Also whether the site's repository is public.
+1. **Domain and hosting: decided on 2026-11-30.** `householdkit.app` on Cloudflare Pages, with separate English and German pages.
+2. **Website repository and stack (KAN-71):**
+   - the repository's name, and whether it is public;
+   - plain HTML now, Astro later (recommended), or Astro now;
+   - "Send feedback" in Settings: defer it (recommended; feedback stays on the B8 email for the beta), or approve it.
 3. **Impressum facts:**
    - phone number or another second channel;
    - VAT ID or business ID status;
@@ -262,3 +289,38 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
 8. **Vendor checks only the owner can do:** the Supabase DPA status in the dashboard, the Resend region and DPA in the Resend dashboard, and the Google Workspace data-processing terms in the admin console.
 
 **Not done and not authorized:** deploying the website, changing the Supabase Site URL, changing app code, Play Console entries, and merging.
+
+## 10. Jira mapping (KAN-48, KAN-71, KAN-72)
+
+**KAN-48 acceptance criteria:**
+
+| Criterion | State | Where |
+|---|---|---|
+| A decision brief confirms or rejects the stack, repository, hosting costs and feedback mechanism before implementation | **Partly decided.** Hosting and domain decided, at no cost (Cloudflare Pages free plan). Open: the stack (plain HTML recommended over Astro), the repository, and feedback (B8 email for the beta; Settings feedback recommended for deferral) | Section 3; section 9 item 2 |
+| The required content has an owner and a review status, with URLs usable before public release | **Drafted.** Owner review and legal review pending; the reviewer isn't named yet. URLs proposed | Sections 2, 4, 6 |
+| The external deletion request route is genuine, secure and testable, not a broken mailto or an empty form | **Designed.** The route is an email to the monitored mailbox, confirmed with the registered address before deletion (runbook), with the hosted deletion rehearsed on 2026-11-26. **Not yet tested:** the round trip (a fixture account sends the request, gets the confirmation, and is deleted). That involves a hosted deletion and needs its own authorization | Section 5; matrix rows 13–15 |
+| Settings distinguishes feedback types, if "Send feedback" is approved | **Not in scope.** Decision pending (section 9 item 2) | — |
+| No DNS, SMTP, infrastructure, account or hosting change until authorized | **Met.** None made | — |
+
+**KAN-71 (architecture, repository, feedback scope):**
+- **Comparison with the budget and the existing domain and mail setup:** done (section 3).
+- **Hosting:** chosen by the owner.
+- **Repository and feedback channel:** open.
+- **Essential public information:**
+  - the Impressum;
+  - the privacy policy (EN/DE);
+  - the account-deletion page (EN/DE);
+  - a minimal HouseholdKit start page and a PantryFlow page.
+- **Optional, later:**
+  - FAQ;
+  - beta and release-note pages;
+  - marketing;
+  - "Send feedback" in Settings;
+  - the company website on `mwsoftworks.com`.
+
+**KAN-72 (content and the deletion request path):**
+- **Build in the independent repository:** after KAN-71's repository decision.
+- **Content matches the app's collection and retention:** drafted from verified sources (section 5). Review ownership pending.
+- **Verify the public URLs, accessibility and routing before release:** pending deployment.
+  - **Draft-level checks done:** links and anchors resolve, there are no external resources, the pages use `lang` attributes and semantic headings, keyboard focus is visible, and the pages render at phone width.
+  - **After deployment:** a formal accessibility check and the request round trip.

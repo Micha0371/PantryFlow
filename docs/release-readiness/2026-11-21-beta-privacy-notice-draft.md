@@ -21,7 +21,7 @@ The original placeholder text and the variant options are kept at the end of thi
 
 **Placeholders to fill:**
 - `[Email provider]`: **filled 2026-11-26 with Resend.** The owner configured Resend as the custom SMTP sender ([2026-11-09 record](2026-11-09.md)); the [sender check of 2026-11-10](2026-11-10-email-authentication.md) shows its DKIM selector `resend`. **The owner confirmed on 2026-11-26** that Resend is still the sender. Still open: **legal review** of where Resend processes data and how long it keeps delivery records.
-- `[Web address]`: once a page exists (KAN-71/72). **2026-11-30:** the pages are drafted in [`b5-website/`](b5-website/); the domain and host are owner decisions ([readiness record](2026-11-30-b5-website-legal-readiness.md), section 3).
+- `[Web address]`: once a page exists (KAN-71/72). **2026-11-30:** the pages are drafted in [`b5-website/`](b5-website/); the owner chose `https://householdkit.app` on Cloudflare Pages ([readiness record](2026-11-30-b5-website-legal-readiness.md), section 3); no page is live yet.
 
 **Additions proposed 2026-11-30** (in the [website drafts](b5-website/), not yet in the text below; owner and legal review):
 1. **Resend:** Resend, Inc. (USA) as processor; the EU (Ireland) sending region; sent emails and delivery logs kept for **30 days** (Resend's security and pricing pages). This is B4 item c.
