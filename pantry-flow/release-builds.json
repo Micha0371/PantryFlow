@@ -7,5 +7,13 @@
     "artifact": "pantryflow-0.1.0-1-a546416.aab",
     "builtAt": "2026-11-29T18:03:42.613Z",
     "note": "Preliminary KAN-77 build validation; not uploaded, not distributed"
+  },
+  {
+    "versionCode": 2,
+    "versionName": "0.1.0",
+    "sourceCommit": "faba2a7a9812b96dedf247f82b8b4fb6a22f55ca",
+    "sha256": "e6c55b3fdeddbe5ac1404f1893fff4cf1a4c380e566e3345714fb9e367efdabd",
+    "artifact": "pantryflow-0.1.0-2-faba2a7.aab",
+    "builtAt": "2026-11-30T16:21:54.737Z"
   }
 ]
