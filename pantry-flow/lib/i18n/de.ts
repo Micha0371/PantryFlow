@@ -8,6 +8,10 @@ export const de: Record<TranslationKey, string> = {
   nav_shopping: 'Einkauf',
   nav_settings: 'Einstellungen',
   settings_language: 'Sprache',
+  settings_privacy: 'Datenschutz',
+  settings_privacy_policy: 'Datenschutzerklärung',
+  settings_delete_account: 'Konto löschen',
+  settings_opens_browser: 'Öffnet sich im Browser',
 
   // Auth
   auth_login_title: 'Willkommen zurück',
@@ -116,6 +120,7 @@ export const de: Record<TranslationKey, string> = {
   err_restore_session: 'Deine Sitzung konnte nicht wiederhergestellt werden. Bitte versuche es erneut.',
   err_signout: 'Abmelden fehlgeschlagen. Bitte versuche es erneut.',
   err_language_save: 'Die Sprache konnte nicht in deinem Konto gespeichert werden.',
+  err_open_link: 'Die Seite konnte nicht geöffnet werden. Bitte versuche es erneut.',
   err_item_name_length: 'Der Name darf höchstens 120 Zeichen lang sein.',
   err_item_missing: 'Dieser Artikel ist nicht mehr verfügbar.',
   err_duplicate_item: 'Ein Artikel mit diesem Namen existiert bereits in deinem Haushalt. Bitte wähle einen anderen Namen.',

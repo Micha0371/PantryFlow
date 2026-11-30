@@ -4,6 +4,10 @@ export const en = {
   nav_shopping: 'Shopping',
   nav_settings: 'Settings',
   settings_language: 'Language',
+  settings_privacy: 'Privacy',
+  settings_privacy_policy: 'Privacy policy',
+  settings_delete_account: 'Delete account',
+  settings_opens_browser: 'Opens in your browser',
 
   // Auth
   auth_login_title: 'Welcome back',
@@ -112,6 +116,7 @@ export const en = {
   err_restore_session: 'Could not restore your session. Please try again.',
   err_signout: 'Could not sign out. Please try again.',
   err_language_save: 'Could not save your language to your account.',
+  err_open_link: 'Could not open the page. Please try again.',
   err_item_name_length: 'Use a name of 120 characters or fewer.',
   err_item_missing: 'This item is no longer available.',
   err_duplicate_item: 'An item with this name already exists in your household. Please use a different name.',
