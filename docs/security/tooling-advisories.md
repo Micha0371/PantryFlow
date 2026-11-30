@@ -1,6 +1,36 @@
 # Tooling advisory register
 
-Owner: repository maintainer **Micha0371**. Last assessed: **2026-11-29, final** against the final dependency baseline (B6, main `a546416`; see below), after the interim reassessment of the same day. Previous full assessment: 2026-11-18 (SEC-01, KAN-102). Next review: **2026-12-01**, then the first day of every month. A further reassessment is required if the lockfile changes before the final release-candidate build (B10), and at sign-off. Also reassess on each trigger listed below. The owner records the date, audit counts and decision in this register.
+Owner: repository maintainer **Micha0371**. Last assessed: **2026-11-30, scheduled review** for 2026-12-01 (B6; see below), against the unchanged final dependency baseline of 2026-11-29 (main `a546416`, lockfile blob `a0eb52d`). Previous full assessment: 2026-11-18 (SEC-01, KAN-102). Next review: **2027-01-01**, then the first day of every month. A further reassessment is required if the lockfile changes before the final release-candidate build (B10), and at sign-off. Also reassess on each trigger listed below. The owner records the date, audit counts and decision in this register.
+
+## Scheduled review 2026-12-01 (B6)
+
+**When:** run on 2026-11-30 (UTC 00:24), one day before the scheduled date, at the owner's request. It checks the final baseline of 2026-11-29 for new advisories and upstream fixes.
+
+**Baseline unchanged:**
+- The lockfile is the same: blob `a0eb52d` at main `86d1f1f`, as at `a546416`.
+- `package.json` is unchanged, and no lockfile commit came after `a546416`.
+
+**Audit:**
+- **Environment:** Node 26.10.0, npm 11.18.0, run against the same lockfile.
+- **Result: 24 moderate, zero low, high or critical.** It comes from the same two root advisories: glob GHSA-3g3m-2fjr-6pw4 (`>=9.0.0 <=14.0.1`) and minimatch GHSA-g3hv-75wg-m249 (`>=7.0.0 <11.0.1`).
+- **Compared entry by entry** (name, severity, range) with the final audit of 2026-11-29: **no difference**.
+- **Evidence:** ignored local files in `pantry-flow/.verification/sec01-20261130-review/` (`env.txt`, `audit.json`, `upstream.txt`).
+
+**Upstream** (registry, 2026-11-30):
+- **No change since 2026-11-29.**
+- `@sentry/react-native` 8.37.0 still pins `@sentry/bundler-plugins` 10.78.0. The standalone `@sentry/bundler-plugins` 11.20.0 requires the fixed `glob` `^14.0.3`, but no SDK release uses it yet.
+- `jest-config` 30.5.2, `@jest/reporters` and `test-exclude` 8.0.0 still require `glob` `^13.0.6`.
+- `@expo/fingerprint` 0.22.0 still requires `minimatch` `^10.2.6`.
+- The latest `glob` is 14.0.7, and the latest `minimatch` is 11.0.9. Reaching them needs cross-major overrides, which this register doesn't apply without an owner-approved dependency change.
+
+**picomatch** GHSA-fc5q-39xc-vjpf: still withdrawn (withdrawn 2026-11-18, record updated 2026-11-19).
+
+**Exposure:** unchanged. The paths are build time and test tooling only. The production bundle of the final reassessment contains none of the affected code, and the lockfile hasn't changed since.
+
+**Decision (proposed; takes effect when the owner merges):** the dispositions stand unchanged. glob and minimatch stay accepted for tooling exposure, owner Micha0371.
+- **Next review:** 2027-01-01, the first day of the month.
+- **Earlier reassessment:** on any lockfile change before the final release-candidate build, and again at sign-off.
+- **Remediation:** when `@sentry/react-native` ships with `@sentry/bundler-plugins` 11 or later, its two entries drop out with the SDK update. That update is a dependency change with its own approval.
 
 ## Final reassessment 2026-11-29 (B6)
 
