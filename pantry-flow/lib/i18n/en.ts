@@ -124,6 +124,7 @@ export const en = {
   // Errors
   err_required_name: 'Name is required.',
   err_login_failed: 'Invalid email or password.',
+  err_email_invalid: 'Enter a valid email address, like name@example.com.',
   err_auth_connection: 'Could not reach the server. Check your connection and try again.',
   err_login_rate_limit: 'Too many sign-in attempts. Please wait a moment and try again.',
   err_auth_server: 'The server is not responding right now. Please try again later.',
@@ -164,7 +165,7 @@ export const en = {
   shopping_edit_title: 'Edit item',
   shopping_remove: 'Remove',
   shopping_remove_confirm_title: 'Remove item?',
-  shopping_remove_confirm_message: 'This removes the item from the shopping list for everyone in your household.',
+  shopping_remove_confirm_message: 'This removes the item from your shopping list.',
 };
 
 export type TranslationKey = keyof typeof en;

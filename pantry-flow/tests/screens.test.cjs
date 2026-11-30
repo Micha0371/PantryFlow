@@ -20,7 +20,8 @@ const shared = { 'react-native': native, '@/lib/theme': theme,
   '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' },
   '@/hooks/useErrorAnnouncement': announcement, '@/components/InlineError': inlineError,
   '@/hooks/useFormError': load('hooks/useFormError.ts'),
-  '@/lib/auth-error': load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') }),
+  '@/lib/auth-error': load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts'), './email-shape': load('lib/email-shape.ts') }),
+  '@/lib/email-shape': load('lib/email-shape.ts'),
   '@/lib/password-policy': load('lib/password-policy.ts'),
   '@/components/NewPasswordField': load('components/NewPasswordField.tsx', { 'react-native': native, '@/lib/theme': theme,
     '@/components/Input': { Input: 'Input' }, '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/lib/accessibility': { announce: () => {} },
@@ -562,6 +563,27 @@ function passwordScreen(file, auth, extra = {}) {
     fill: value => act(() => { inputs()[0].props.onChangeText('Alice'); inputs()[1].props.onChangeText('a@example.com'); password().props.onChangeText(value); }),
     submit: () => act(async () => renderer.root.findByType('Button').props.onPress()) };
 }
+
+test('M-01: registration refuses a malformed email with the email message and sends nothing', async () => {
+  // Quality assessment 2026-11-30: Auth answers a malformed email with validation_failed, which the
+  // password mapping showed as "This password can't be used". The screen now checks the shape first.
+  const sent = [];
+  const s = passwordScreen('app/(auth)/register.tsx', { signUp: async (...args) => { sent.push(args); return 'confirmation_required'; } });
+  try {
+    for (const email of ['max mustermann@web.de', 'name@web,de', 'name.example.com']) {
+      s.fill('milk and eggs on tuesday');
+      act(() => { s.inputs()[1].props.onChangeText(email); });
+      await s.submit();
+      assert.equal(s.error(), 'Enter a valid email address, like name@example.com.', email);
+    }
+    assert.deepEqual(sent, [], 'nothing is sent while the email is malformed');
+    s.fill('milk and eggs on tuesday');
+    act(() => { s.inputs()[1].props.onChangeText('  alice@example.com  '); });
+    await s.submit();
+    assert.equal(sent.length, 1, 'a well-formed email (surrounding spaces trimmed) is sent');
+    assert.equal(sent[0][1], 'alice@example.com');
+  } finally { act(() => s.renderer.unmount()); }
+});
 
 test('KAN-82: registration refuses a password under the minimum or over 72 bytes with the status text, and sends nothing', async () => {
   const sent = [];

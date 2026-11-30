@@ -41,3 +41,14 @@ test('every translation key literal used in the app exists in the English catalo
   const unknown = [...used].filter(key => !(key in en)).sort();
   assert.deepEqual(unknown, []);
 });
+
+// Decision S3-Q3 (KAN-72): app text describes only delivered functionality. Households can't be shared
+// before Slice 4, so no text may say an action affects everyone in the household (assessment L-04).
+test('no text promises household sharing before it is delivered', () => {
+  const sharing = [/everyone in (your|the) household/i, /für alle (in deinem|im) Haushalt/i];
+  for (const [language, catalogue] of [['en', en], ['de', de]]) {
+    for (const [key, text] of Object.entries(catalogue)) {
+      for (const pattern of sharing) assert.doesNotMatch(text, pattern, `${language}.${key}`);
+    }
+  }
+});
