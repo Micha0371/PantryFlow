@@ -878,3 +878,15 @@ test('when every write fails the error alert has no success lines (KAN-146)', as
     assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', '']);
   } finally { act(() => r.unmount()); }
 });
+
+test('an unconfirmed write stops the run: later entries are not attempted (KAN-146, R6)', async () => {
+  const real = load('lib/write-outcome.ts'); const names = [];
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
+    addItem: async arg => { names.push(arg.name); if (arg.name === 'Eggs') throw real.unconfirmedWrite(new Error('abort')); return row('n'); } });
+  try {
+    await confirm();
+    assert.deepEqual(names, ['Milk', 'Eggs']);
+    assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1');
+  } finally { act(() => r.unmount()); }
+});

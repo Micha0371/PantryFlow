@@ -12,7 +12,7 @@ import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
 import { planRestock, restockOutcome, summaryLines, type RestockOutcome } from '@/lib/pantry-shopping';
-import { SHOPPING_NAME_MAX, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
+import { SHOPPING_NAME_MAX, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 
@@ -147,8 +147,14 @@ function HouseholdShoppingScreen() {
     restocking.current = true;
     setRestockBusy(true);
     const counts: Record<RestockOutcome, number> = { added: 0, reactivated: 0, skipped: plan.skip.length, failed: 0 };
+    // A write whose answer was lost ends the run, as in reopenCompleted: the remaining entries stay for a retry.
+    let unclear = false;
     const write = async (done: 'added' | 'reactivated', work: () => Promise<unknown>) => {
-      try { await work(); counts[restockOutcome(done)]++; } catch (e) { counts[restockOutcome(done, e)]++; }
+      if (unclear) return;
+      try { await work(); counts[restockOutcome(done)]++; } catch (e) {
+        counts[restockOutcome(done, e)]++;
+        unclear = isUnconfirmedWrite(e) || isUncodedFailure(e);
+      }
     };
     try {
       for (const item of plan.add) await write('added', () => addItem({ name: item.name, pantryItemId: item.id }));
