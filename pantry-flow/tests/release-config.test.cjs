@@ -98,7 +98,9 @@ test('the plugin registers a manifest change and writes the rules file into the 
   }
 });
 
-const goodManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.householdkit.pantryflow" android:versionCode="1" android:versionName="0.1.0">
+// The fixture manifests carry app.json's version, so a version bump needs no fixture edit.
+const appVersion = appJson().expo.version;
+const goodManifest = `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.householdkit.pantryflow" android:versionCode="1" android:versionName="${appVersion}">
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
   <uses-permission android:name="android.permission.INTERNET" />
   <application android:name=".MainApplication" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules">
@@ -115,7 +117,7 @@ const goodManifest = `<manifest xmlns:android="http://schemas.android.com/apk/re
   </application>
 </manifest>`;
 const expectations = {
-  package: 'com.householdkit.pantryflow', scheme: 'pantryflow', versionName: '0.1.0', minTargetSdk: 36,
+  package: 'com.householdkit.pantryflow', scheme: 'pantryflow', versionName: appVersion, minTargetSdk: 36,
   permissions: ['android.permission.INTERNET'], signaturePermissions: [],
   exported: [{ name: 'com.householdkit.pantryflow.MainActivity' }],
 };
@@ -128,7 +130,7 @@ test('each unsafe merged-manifest setting is reported', async () => {
   const cases = [
     [m => m.replace('package="com.householdkit.pantryflow"', 'package="com.pantryflow.test"'), /package/],
     [m => m.replace('android:versionCode="1"', 'android:versionCode="0"'), /versionCode/],
-    [m => m.replace('android:versionName="0.1.0"', 'android:versionName="0.0.1"'), /versionName/],
+    [m => m.replace(`android:versionName="${appVersion}"`, 'android:versionName="0.0.1"'), /versionName/],
     [m => m.replace('android:targetSdkVersion="36"', 'android:targetSdkVersion="35"'), /targetSdk/],
     [m => m.replace('android:allowBackup="false"', 'android:allowBackup="true"'), /allowBackup/],
     [m => m.replace(' android:dataExtractionRules="@xml/data_extraction_rules"', ''), /dataExtractionRules/],
