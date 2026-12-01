@@ -260,3 +260,61 @@ test('a sign-out that finishes after the screen gave up still clears the session
     assert.equal(value.user, null);
   } finally { act(() => renderer.unmount()); }
 });
+
+// KAN-137, cold start: the provider's own session restore waits on the same refresh.
+function restoreFixture(getSession) {
+  const auth = { getSession, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({ error: null }) };
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
+    './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
+  let value;
+  function Consumer() { value = useAuth(); return null; }
+  let renderer;
+  act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
+  return { get value() { return value; }, dispose: () => act(() => renderer.unmount()) };
+}
+
+test('a cold-start session restore that never answers ends in the restore error after the data timeout', async () => {
+  await withFakeTimers(async tick => {
+    const f = restoreFixture(() => new Promise(() => {}));
+    try {
+      await act(async () => tick(DATA_REQUEST_TIMEOUT_MS - 1));
+      assert.equal(f.value.loading, true, 'still restoring just before the timeout');
+      await act(async () => tick(1));
+      assert.equal(f.value.loading, false);
+      assert.equal(f.value.error, 'err_restore_session');
+      assert.equal(f.value.session, null);
+    } finally { f.dispose(); }
+  });
+});
+
+test('a quick cold-start session restore is unaffected by the timeout', async () => {
+  await withFakeTimers(async tick => {
+    const f = restoreFixture(async () => ({ data: { session: { user: { id: 'u' } } }, error: null }));
+    try {
+      await flush();
+      assert.equal(f.value.user.id, 'u');
+      assert.equal(f.value.error, null);
+      await act(async () => tick(DATA_REQUEST_TIMEOUT_MS * 2));
+      assert.equal(f.value.user.id, 'u');
+      assert.equal(f.value.error, null, 'the cleared timer does not fire into a restored session');
+    } finally { f.dispose(); }
+  });
+});
+
+test('a session that arrives after the restore timed out is ignored: the restore error stays until Retry', async () => {
+  await withFakeTimers(async tick => {
+    const late = deferred();
+    let calls = 0;
+    const f = restoreFixture(() => (++calls === 1 ? late.promise : Promise.resolve({ data: { session: { user: { id: 'u' } } }, error: null })));
+    try {
+      await act(async () => tick(DATA_REQUEST_TIMEOUT_MS));
+      assert.equal(f.value.error, 'err_restore_session');
+      await act(async () => late.resolve({ data: { session: { user: { id: 'stale' } } }, error: null }));
+      assert.equal(f.value.error, 'err_restore_session', 'the late answer did not leave a mixed state');
+      assert.equal(f.value.session, null);
+      await act(async () => f.value.retrySession());
+      assert.equal(f.value.user.id, 'u');
+      assert.equal(f.value.error, null);
+    } finally { f.dispose(); }
+  });
+});

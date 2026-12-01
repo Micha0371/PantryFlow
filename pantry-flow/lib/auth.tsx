@@ -3,6 +3,7 @@ import type { Session, User } from '@supabase/supabase-js';
 import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
+import { boundedWait } from './auth-timeout';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
 
@@ -34,7 +35,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const request = ++generation.current;
     setLoading(true); setError(null);
     try {
-      const { data, error: err } = await supabase.auth.getSession();
+      // A restore whose token refresh never answers ends in the restore error after the data timeout (KAN-137);
+      // a session that arrives later is ignored here, and Retry asks again.
+      const { data, error: err } = await boundedWait(supabase.auth.getSession());
       if (err) throw err;
       if (mounted.current && request === generation.current) setSession(data.session);
     } catch {
