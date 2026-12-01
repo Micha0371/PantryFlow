@@ -1266,7 +1266,7 @@ test('the explanation is absent when the shopping list itself failed (KAN-157)',
   try { assert.equal(unavailable(r).length, 0); } finally { act(() => r.unmount()); }
 });
 
-test('the explanation is spoken once through the live region that was already mounted (KAN-157)', () => {
+test('the explanation appears inside the live region that was already mounted (KAN-157)', () => {
   const { r, live } = restock({ pantry: [stock('p1', 'Milk')] });
   try {
     const regions = () => r.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');

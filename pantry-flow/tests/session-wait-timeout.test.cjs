@@ -301,7 +301,7 @@ test('a quick cold-start session restore is unaffected by the timeout', async ()
   });
 });
 
-test('a session that arrives after the restore timed out is ignored: the restore error stays until Retry', async () => {
+test('a late answer of the restore call after the timeout is ignored (auth-state listener stubbed): the restore error stays until Retry', async () => {
   await withFakeTimers(async tick => {
     const late = deferred();
     let calls = 0;

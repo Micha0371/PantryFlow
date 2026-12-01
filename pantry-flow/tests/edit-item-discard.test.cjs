@@ -14,7 +14,7 @@ const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEff
 const t = key => key;
 const item = { id: '1', household_id: 'h', name: 'Milk', category: 'dairy', location: 'fridge', status: 'in_stock' };
 
-function render({ updateItem } = {}) {
+function render({ updateItem, deleteItem } = {}) {
   const state = { back: 0, alerts: [], guard: [], deleted: [], saved: [] };
   const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Pressable',
     ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'android' },
@@ -49,7 +49,7 @@ function render({ updateItem } = {}) {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ loading: false, error: null, retry: () => {},
       getItem: () => stored,
       updateItem: updateItem ? (id, input) => { state.saved.push(input); return updateItem(input); } : async (id, input) => { state.saved.push(input); stored = { ...item, ...input }; return stored; },
-      deleteItem: async id => { state.deleted.push(id); } }) },
+      deleteItem: async id => { state.deleted.push(id); if (deleteItem) await deleteItem(); } }) },
     '@/hooks/useShoppingPrompt': load('hooks/useShoppingPrompt.ts', { 'react-native': native,
       '@/hooks/useShoppingItems': noShopping, '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping,
       '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: 'h' }) } }),
@@ -180,11 +180,78 @@ test('Back during a pending save asks, and Keep editing stays', async () => {
     act(() => h.guard().callback({ data: { action: { type: 'GO_BACK' } }, repeat: () => { h.state.back++; } }));
     assert.equal(h.state.alerts.length, 1);
     assert.deepEqual(h.state.alerts[0].slice(0, 2), ['item_discard_title', 'item_discard_message']);
-    assert.equal(h.state.alerts[0][2].find(b => b.style === 'cancel').onPress, undefined, 'Keep editing only dismisses');
     assert.equal(h.state.back, 0);
+    h.press('cancel');
+    assert.equal(h.state.back, 0);
+    assert.equal(h.name().props.value, 'Oat milk');
     await act(async () => { pending.resolve({ ...item, name: 'Oat milk' }); });
-    assert.equal(h.state.back, 1, 'the normal post-save exit');
+    assert.equal(h.state.back, 1, 'the normal post-save exit once the question is answered');
     assert.equal(h.state.alerts.length, 1, 'no second question');
+  } finally { h.cleanup(); }
+});
+
+const askDuringSave = async () => {
+  const pending = deferred();
+  const h = render({ updateItem: () => pending.promise });
+  h.type('Oat milk');
+  h.startSave();
+  act(() => h.guard().callback({ data: { action: { type: 'GO_BACK' } }, repeat: () => { h.state.back++; } }));
+  return { h, pending, finish: () => act(async () => { pending.resolve({ ...item, name: 'Oat milk' }); }) };
+};
+
+test('a save succeeding while the discard question is open does not close the screen', async () => {
+  const { h, finish } = await askDuringSave();
+  try {
+    await finish();
+    assert.equal(h.state.back, 0);
+    assert.equal(h.guard().prevent, false);
+  } finally { h.cleanup(); }
+});
+
+test('Discard after the save succeeded leaves exactly once', async () => {
+  const { h, finish } = await askDuringSave();
+  try {
+    await finish();
+    h.press('destructive');
+    assert.equal(h.state.back, 1);
+    assert.equal(h.state.alerts.length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('Keep editing after the save succeeded stays on a clean form that leaves without asking', async () => {
+  const { h, finish } = await askDuringSave();
+  try {
+    await finish();
+    h.press('cancel');
+    assert.equal(h.state.back, 0);
+    assert.equal(h.guard().prevent, false);
+    h.cancel();
+    assert.equal(h.state.back, 1);
+    assert.equal(h.state.alerts.length, 1, 'no new question');
+  } finally { h.cleanup(); }
+});
+
+test('Discard pressed after the screen has closed does nothing', async () => {
+  const { h, finish } = await askDuringSave();
+  try {
+    await finish();
+    h.cleanup();
+    h.state.alerts.at(-1)[2].find(b => b.style === 'destructive').onPress();
+    assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});
+
+test('Back during a pending confirmed delete leaves without a discard dialog', async () => {
+  const pending = deferred();
+  const h = render({ deleteItem: () => pending.promise });
+  try {
+    act(() => h.byId('edit-item-delete').props.onPress());
+    act(() => { h.state.alerts.at(-1)[2].find(b => b.style === 'destructive').onPress(); });
+    assert.equal(h.guard().prevent, false);
+    h.cancel();
+    assert.equal(h.state.alerts.length, 1, 'only the delete confirmation');
+    assert.equal(h.state.back, 1);
+    await act(async () => { pending.resolve(); });
   } finally { h.cleanup(); }
 });
 

@@ -72,8 +72,9 @@ function EditItemModalContent() {
   // Dirty = differs from the loaded item, or a save is still running: leaving then
   // would abandon a result the user has not seen (as in Add Item). Once the write
   // has settled and the shopping prompt is open (`prompting`), the item is saved.
-  // The save's own success exit and a confirmed delete skip the question.
-  const dirty = !!item && hydrated && (
+  // The save's own success exit and a confirmed delete skip the question; a delete
+  // in flight is never dirty (the row is gone for good once it answers).
+  const dirty = !!item && hydrated && !removing.current && (
     (busy && !prompting) || name !== item.name || category !== item.category || location !== item.location || status !== item.status
   );
   const leaveWithoutAsking = useDiscardGuard(dirty);
@@ -119,7 +120,11 @@ function EditItemModalContent() {
         // current() is false once this screen has closed or another screen covers it.
         await offer({ saved, previous, current });
       },
-      () => { leaveWithoutAsking(); router.back(); },
+      () => {
+        // An unanswered discard question decides for itself; closing the screen behind it
+        // would leave it stale over the list.
+        if (!leaveWithoutAsking()) router.back();
+      },
       (failure) => setError(t(itemSaveErrorKey(failure))),
     );
   };
