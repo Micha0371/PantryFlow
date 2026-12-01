@@ -63,3 +63,10 @@ export function boundedWait<T>(work: PromiseLike<T>, ms: number = DATA_REQUEST_T
   });
   return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
 }
+
+// The wait for the session that every data request makes first, bounded on its own: the request
+// that follows keeps its own timeout (and a paginated read keeps one per page), and nothing after
+// a timed-out wait is started. An error answer is not a hang; the read then fails on its own.
+export async function awaitSession(client: { auth: { getSession(): PromiseLike<unknown> } }, ms: number = DATA_REQUEST_TIMEOUT_MS): Promise<void> {
+  await boundedWait(client.auth.getSession(), ms);
+}

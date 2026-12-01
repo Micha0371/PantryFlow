@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { boundedWait } from '../lib/auth-timeout';
+import { awaitSession } from '@/lib/auth-timeout';
 
 // 'err_no_household': the lookup answered without a membership row, or without a household on it.
 // 'household_unavailable': the lookup returned an error (timeout, network, server, or PGRST116 for
@@ -26,8 +26,9 @@ export function useHousehold() {
     if (!userId) { setLoading(false); return; }
     setLoading(true);
     try {
-      const { data, error: err } = await boundedWait(supabase.from('pantry_household_members')
-        .select('household_id').eq('user_id', userId).maybeSingle());
+      await awaitSession(supabase);
+      const { data, error: err } = await supabase.from('pantry_household_members')
+        .select('household_id').eq('user_id', userId).maybeSingle();
       const found = data?.household_id;
       if (request === generation.current) {
         if (err) setError('household_unavailable');

@@ -3,7 +3,6 @@ import { AppState } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
-import { boundedWait } from '../lib/auth-timeout';
 import { useHouseholdScope } from './household-scope';
 
 // Read side shared by PantryProvider and ShoppingProvider: one list for the
@@ -58,7 +57,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     setLoading(true); setError(null);
     readsRunning.current++;
     try {
-      const result = await boundedWait(load(supabase, householdId));
+      const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
         setItems(result); setLoadedScope(scope); loadedScopeRef.current = scope; setLoadCount(count => count + 1);
         setRefreshError(null); lastRead.current = { scope, at: Date.now() };
@@ -79,7 +78,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     readsRunning.current++; refreshReads.current++;
     setRefreshing(true);
     try {
-      const result = await boundedWait(load(supabase, householdId));
+      const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
         setItems(result); setLoadCount(count => count + 1);
         // A read that failed earlier left a full-screen error; a good read supersedes it.

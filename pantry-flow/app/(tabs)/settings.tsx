@@ -14,7 +14,7 @@ import { InlineError } from '@/components/InlineError';
 import { LegalLinks } from '@/components/LegalLinks';
 import { SettingsSection } from '@/components/SettingsSection';
 import { appVersionLabel } from '@/lib/app-version';
-import { boundedWait } from '../../lib/auth-timeout';
+import { boundedWait } from '@/lib/auth-timeout';
 
 const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
 const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20beta`;

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./helpers.cjs');
+const { withSession, load } = require('./helpers.cjs');
 const constants = load('lib/constants.ts');
 const { validateItem, parseItem, fetchAllItems, PAGE_SIZE, assertUniqueItemName, itemSaveErrorKey, isMissingPantryItem, PANTRY_MISSING, unconfirmedWrite } = load('lib/pantry-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './constants': constants, './pagination': load('lib/pagination.ts') });
 const row = (id = '1') => ({ id, household_id: 'h', name: 'Milk', status: 'in_stock',
@@ -59,7 +59,7 @@ test('fetches every page beyond the default 1000-row server cap', async () => {
     order() { return this; }, range(from, to) {
       ranges.push([from, to]); return Promise.resolve({ data: rows.slice(from, to + 1), count: rows.length, error: null });
     } }; } };
-  const result = await fetchAllItems(client, 'h');
+  const result = await fetchAllItems(withSession(client), 'h');
   assert.equal(result.length, 1207);
   assert.equal(new Set(result.map(it => it.id)).size, 1207);
   assert.deepEqual(ranges[1], [PAGE_SIZE, PAGE_SIZE * 2 - 1]);
@@ -68,8 +68,8 @@ test('fetches every page beyond the default 1000-row server cap', async () => {
 test('a smaller server cap or failed page is an error, never a partial inventory', async () => {
   const client = { from() { return { select() { return this; }, eq() { return this; },
     order() { return this; }, range() { return Promise.resolve({ data: [row()], count: 100, error: null }); } }; } };
-  await assert.rejects(fetchAllItems(client, 'h'), /row limit/);
+  await assert.rejects(fetchAllItems(withSession(client), 'h'), /row limit/);
   client.from = () => ({ select() { return this; }, eq() { return this; }, order() { return this; },
     range() { return Promise.resolve({ error: new Error('offline') }); } });
-  await assert.rejects(fetchAllItems(client, 'h'), /offline/);
+  await assert.rejects(fetchAllItems(withSession(client), 'h'), /offline/);
 });

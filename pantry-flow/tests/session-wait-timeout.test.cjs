@@ -7,38 +7,52 @@ const { load, deferred, inertReactNative } = require('./helpers.cjs');
 
 // KAN-137 (UX-14): a data request first waits for the session. When the token refresh behind that
 // wait never answers, a list read, the household lookup and a sign-out waited forever. The refresh
-// request itself stays excluded from request timeouts (see lib/auth-timeout.ts); only the WAIT ends,
-// after the data timeout, with the screen's load error or sign-out error. Retry then reads again.
-const { DATA_REQUEST_TIMEOUT_MS, boundedWait } = load('lib/auth-timeout.ts');
-const pantryData = load('lib/pantry-data.ts');
-const shoppingData = load('lib/shopping-data.ts');
+// request itself stays excluded from request timeouts (see lib/auth-timeout.ts); only the WAIT for
+// the session ends, after the data timeout, with the screen's load error or sign-out error. The
+// requests that follow keep their own timeouts, one per page. Retry then reads again.
+const { DATA_REQUEST_TIMEOUT_MS, boundedWait, awaitSession } = load('lib/auth-timeout.ts');
 
 const withFakeTimers = async body => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try { await body(ms => mock.timers.tick(ms)); } finally { mock.timers.reset(); }
 };
+const flush = () => act(async () => {});
 
-// The providers' real read side, with the data layer replaced by reads the test controls.
-function mountList(hookFile, hookName, Provider, dataStub, fetchName) {
-  const reads = [];
-  const data = { ...(dataStub === '@/lib/pantry-data' ? pantryData : shoppingData), [fetchName]: () => { const d = deferred(); reads.push(d); return d.promise; } };
-  const boundary = { 'react-native': inertReactNative, '@/lib/supabase': { supabase: {} }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
+// The providers' real read side and the real data layer, over a client the test controls: the
+// session wait and each page request are separate deferred promises.
+const pantryRow = id => ({ id, household_id: 'h', name: 'Milk', status: 'in_stock', category: 'dairy', location: 'fridge', created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' });
+const shoppingRow = id => ({ id, household_id: 'h', pantry_item_id: null, name: 'Milk', is_checked: false, completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' });
+const LISTS = [
+  ['pantry', 'hooks/usePantryItems.tsx', 'usePantryItems', 'PantryProvider', 'lib/pantry-data.ts', '@/lib/pantry-data', 'err_load_items', pantryRow],
+  ['shopping', 'hooks/useShoppingItems.tsx', 'useShoppingItems', 'ShoppingProvider', 'lib/shopping-data.ts', '@/lib/shopping-data', 'err_load_shopping', shoppingRow],
+];
+function mountList([, hookFile, hookName, Provider, dataFile, dataStub], { sessionAnswersImmediately = true } = {}) {
+  const sessions = [], pages = [];
+  const client = {
+    auth: { getSession: () => {
+      if (sessionAnswersImmediately) return Promise.resolve({ data: { session: null }, error: null });
+      const d = deferred(); sessions.push(d); return d.promise;
+    } },
+    from() { return { select() { return this; }, eq() { return this; }, order() { return this; },
+      range(from, to) { const d = deferred(); pages.push({ from, to, resolve: d.resolve }); return d.promise; } }; },
+  };
+  const boundary = { 'react-native': inertReactNative, '@/lib/supabase': { supabase: client }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
     './household-scope': { useHouseholdScope: () => ({ householdId: 'h', loading: false, error: null, refreshHousehold: async () => {} }) } };
-  const hooks = load(hookFile, { ...boundary, './household-list': load('hooks/household-list.ts', boundary), [dataStub]: data });
+  const hooks = load(hookFile, { ...boundary, './household-list': load('hooks/household-list.ts', boundary), [dataStub]: load(dataFile) });
   let value;
   function Probe() { value = hooks[hookName](); return null; }
   let renderer;
   act(() => { renderer = create(React.createElement(hooks[Provider], null, React.createElement(Probe))); });
-  return { reads, get value() { return value; }, dispose: () => act(() => renderer.unmount()) };
+  return { sessions, pages, get value() { return value; }, dispose: () => act(() => renderer.unmount()) };
 }
+const answer = (rows, count = rows.length) => ({ data: rows, count, error: null });
 
-for (const [label, hookFile, hookName, Provider, dataStub, fetchName, loadError] of [
-  ['pantry', 'hooks/usePantryItems.tsx', 'usePantryItems', 'PantryProvider', '@/lib/pantry-data', 'fetchAllItems', 'err_load_items'],
-  ['shopping', 'hooks/useShoppingItems.tsx', 'useShoppingItems', 'ShoppingProvider', '@/lib/shopping-data', 'fetchAllShoppingItems', 'err_load_shopping'],
-]) {
+for (const list of LISTS) {
+  const [label, , , , , , loadError, makeRow] = list;
+
   test(`${label}: a read whose session wait never ends shows the load error after the data timeout`, async () => {
     await withFakeTimers(async tick => {
-      const m = mountList(hookFile, hookName, Provider, dataStub, fetchName);
+      const m = mountList(list, { sessionAnswersImmediately: false });
       try {
         assert.equal(m.value.loading, true);
         await act(async () => tick(DATA_REQUEST_TIMEOUT_MS - 1));
@@ -50,31 +64,66 @@ for (const [label, hookFile, hookName, Provider, dataStub, fetchName, loadError]
     });
   });
 
-  test(`${label}: Retry after the timed-out wait reads again and shows the answer`, async () => {
+  test(`${label}: no page request starts after a timed-out session wait, even when the session arrives late`, async () => {
     await withFakeTimers(async tick => {
-      const m = mountList(hookFile, hookName, Provider, dataStub, fetchName);
+      const m = mountList(list, { sessionAnswersImmediately: false });
       try {
         await act(async () => tick(DATA_REQUEST_TIMEOUT_MS));
         assert.equal(m.value.error, loadError);
-        act(() => { void m.value.retry(); });
-        assert.equal(m.reads.length, 2, 'Retry started a second read');
-        assert.equal(m.value.error, null);
-        await act(async () => m.reads[1].resolve([]));
-        assert.equal(m.value.error, null);
-        assert.equal(m.value.loading, false);
+        await act(async () => m.sessions[0].resolve({ data: { session: null }, error: null }));
+        assert.equal(m.pages.length, 0, 'the abandoned read requested nothing');
+        assert.equal(m.value.error, loadError, 'the late session does not replace the load error');
+        assert.equal(m.value.items.length, 0);
       } finally { m.dispose(); }
     });
   });
 
-  test(`${label}: an answer that arrives after the timeout does not replace the load error`, async () => {
+  test(`${label}: Retry after the timed-out wait waits for the session again and shows the rows`, async () => {
     await withFakeTimers(async tick => {
-      const m = mountList(hookFile, hookName, Provider, dataStub, fetchName);
+      const m = mountList(list, { sessionAnswersImmediately: false });
       try {
         await act(async () => tick(DATA_REQUEST_TIMEOUT_MS));
         assert.equal(m.value.error, loadError);
-        await act(async () => m.reads[0].resolve([{ id: 'late', household_id: 'h' }]));
-        assert.equal(m.value.error, loadError, 'the late answer is ignored');
-        assert.equal(m.value.items.length, 0);
+        act(() => { void m.value.retry(); });
+        assert.equal(m.sessions.length, 2, 'Retry waited for the session again');
+        assert.equal(m.value.error, null);
+        await act(async () => m.sessions[1].resolve({ data: { session: null }, error: null }));
+        assert.equal(m.pages.length, 1);
+        await act(async () => m.pages[0].resolve(answer([makeRow('1')])));
+        assert.equal(m.value.error, null);
+        assert.equal(m.value.items.length, 1);
+      } finally { m.dispose(); }
+    });
+  });
+
+  test(`${label}: a quick session and a slow but answered request (19 s) still load`, async () => {
+    await withFakeTimers(async tick => {
+      const m = mountList(list);
+      try {
+        await flush();
+        assert.equal(m.pages.length, 1);
+        await act(async () => tick(19000));
+        assert.equal(m.value.error, null, 'the session budget does not cover the request');
+        await act(async () => m.pages[0].resolve(answer([makeRow('1')])));
+        assert.equal(m.value.error, null);
+        assert.equal(m.value.items.length, 1);
+      } finally { m.dispose(); }
+    });
+  });
+
+  test(`${label}: a multi-page read whose pages each take 15 s (30 s together) still loads`, async () => {
+    await withFakeTimers(async tick => {
+      const m = mountList(list);
+      try {
+        await flush();
+        await act(async () => tick(15000));
+        await act(async () => m.pages[0].resolve(answer(Array.from({ length: 200 }, (_, i) => makeRow(`a${i}`)), 400)));
+        assert.equal(m.pages.length, 2, 'the second page was requested');
+        await act(async () => tick(15000));
+        assert.equal(m.value.error, null, '30 s in, the read is still waiting for its page');
+        await act(async () => m.pages[1].resolve(answer(Array.from({ length: 200 }, (_, i) => makeRow(`b${i}`)), 400)));
+        assert.equal(m.value.error, null);
+        assert.equal(m.value.items.length, 400);
       } finally { m.dispose(); }
     });
   });
@@ -82,9 +131,12 @@ for (const [label, hookFile, hookName, Provider, dataStub, fetchName, loadError]
 
 test('the household lookup whose session wait never ends ends as household_unavailable, and Retry looks again', async () => {
   await withFakeTimers(async tick => {
-    const lookups = [];
-    const supabase = { from() { return { select() { return this; }, eq() { return this; },
-      maybeSingle() { const d = deferred(); lookups.push(d); return d.promise; } }; } };
+    const lookups = [], sessions = [];
+    const supabase = {
+      auth: { getSession: () => { const d = deferred(); sessions.push(d); return d.promise; } },
+      from() { return { select() { return this; }, eq() { return this; },
+        maybeSingle() { const d = deferred(); lookups.push(d); return d.promise; } }; },
+    };
     const { useHousehold } = load('hooks/useHousehold.ts', { '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) } });
     let value;
     function Probe() { value = useHousehold(); return null; }
@@ -94,23 +146,25 @@ test('the household lookup whose session wait never ends ends as household_unava
       await act(async () => tick(DATA_REQUEST_TIMEOUT_MS));
       assert.equal(value.error, 'household_unavailable');
       assert.equal(value.loading, false);
+      assert.equal(lookups.length, 0, 'no lookup was sent while the session was pending');
       act(() => { void value.refreshHousehold(); });
-      assert.equal(lookups.length, 2);
-      await act(async () => lookups[1].resolve({ data: { household_id: 'h' }, error: null }));
+      await act(async () => sessions[1].resolve({ data: { session: null }, error: null }));
+      assert.equal(lookups.length, 1);
+      await act(async () => lookups[0].resolve({ data: { household_id: 'h' }, error: null }));
       assert.equal(value.householdId, 'h');
       assert.equal(value.error, null);
     } finally { act(() => renderer.unmount()); }
   });
 });
 
-test('the real client: a session restore that never answers holds a query back, and the bounded wait ends it', async () => {
+test('the real client: a session restore that never answers sends no request, and the bounded wait ends as an AbortError', async () => {
   await withFakeTimers(async tick => {
     const sent = [];
     const client = createClient('http://pantryflow.invalid', 'anon-key', {
       global: { fetch: input => { sent.push(String(input)); return Promise.resolve(new Response('[]', { status: 200, headers: { 'Content-Type': 'application/json' } })); } },
       auth: { storage: { getItem: () => new Promise(() => {}), setItem: async () => {}, removeItem: async () => {} }, persistSession: true, autoRefreshToken: false, detectSessionInUrl: false },
     });
-    const outcome = Promise.allSettled([boundedWait(client.from('t').select('*'))]);
+    const outcome = Promise.allSettled([awaitSession(client)]);
     await Promise.resolve();
     tick(DATA_REQUEST_TIMEOUT_MS);
     const [result] = await outcome;
@@ -179,4 +233,30 @@ test('after a timed-out sign-out, pressing the button again signs out', async ()
       assert.doesNotMatch(JSON.stringify(f.renderer.toJSON()), /err_signout/);
     } finally { f.dispose(); }
   });
+});
+
+// The matrix says a sign-out that finishes after the timeout still signs the session out: the
+// provider's own signOut is unbounded, so the screen's timeout never leaves a signed-out server
+// session behind a signed-in app.
+test('a sign-out that finishes after the screen gave up still clears the session in the auth provider', async () => {
+  const restored = deferred(), finished = deferred();
+  const auth = {
+    getSession: () => restored.promise,
+    onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+    signOut: () => finished.promise,
+  };
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
+    './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
+  let value;
+  function Consumer() { value = useAuth(); return null; }
+  let renderer;
+  act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
+  try {
+    await act(async () => restored.resolve({ data: { session: { user: { id: 'u' } } }, error: null }));
+    assert.equal(value.user.id, 'u');
+    act(() => { void value.signOut(); });
+    await act(async () => finished.resolve({ error: null }));
+    assert.equal(value.session, null);
+    assert.equal(value.user, null);
+  } finally { act(() => renderer.unmount()); }
 });

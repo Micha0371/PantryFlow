@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { load } = require('./helpers.cjs');
+const { withSession, load } = require('./helpers.cjs');
 const pagination = load('lib/pagination.ts');
 const { validateShoppingName, parseShoppingItem, assertUniqueOpenName, hasOpenShoppingEntry, shoppingErrorKey,
   fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, setShoppingItemChecked,
@@ -74,7 +74,7 @@ test('reads page beyond the server cap and never return partial lists', async ()
     order(...a) { calls.push(['order', ...a]); return this; }, range(from, to) {
       ranges.push([from, to]); return Promise.resolve({ data: rows.slice(from, to + 1), count: rows.length, error: null });
     } }; } };
-  const result = await fetchAllShoppingItems(client, 'h');
+  const result = await fetchAllShoppingItems(withSession(client), 'h');
   assert.equal(result.length, 1207);
   assert.equal(new Set(result.map(it => it.id)).size, 1207);
   assert.deepEqual(ranges[1], [PAGE_SIZE, PAGE_SIZE * 2 - 1]);
@@ -85,10 +85,10 @@ test('reads page beyond the server cap and never return partial lists', async ()
 
   const small = { from() { return { select() { return this; }, eq() { return this; },
     order() { return this; }, range() { return Promise.resolve({ data: [row()], count: 100, error: null }); } }; } };
-  await assert.rejects(fetchAllShoppingItems(small, 'h'), /row limit/);
+  await assert.rejects(fetchAllShoppingItems(withSession(small), 'h'), /row limit/);
   small.from = () => ({ select() { return this; }, eq() { return this; }, order() { return this; },
     range() { return Promise.resolve({ error: new Error('offline') }); } });
-  await assert.rejects(fetchAllShoppingItems(small, 'h'), /offline/);
+  await assert.rejects(fetchAllShoppingItems(withSession(small), 'h'), /offline/);
 });
 
 test('writes send only contract columns and scope by household', async () => {
@@ -166,7 +166,7 @@ test('every shopping operation reports failures as a rejected promise, never a s
   assert.equal(calls.length, 0);
   const boom = { from() { throw new Error('boom'); } };
   const throwing = [
-    ['fetch', () => fetchAllShoppingItems(boom, 'h')],
+    ['fetch', () => fetchAllShoppingItems(withSession(boom), 'h')],
     ['check', () => setShoppingItemChecked(boom, 'h', '1', true)],
     ['delete', () => deleteShoppingItem(boom, 'h', '1')],
   ];

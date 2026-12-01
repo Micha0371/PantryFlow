@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CATEGORIES, LOCATIONS, STATUSES } from './constants';
+import { awaitSession } from './auth-timeout';
 import { fetchAllPages, PAGE_SIZE } from './pagination';
 import type { StatusKey } from './theme';
 import { isUnconfirmedWrite } from './write-outcome';
@@ -140,7 +141,9 @@ export function parseItem(value: unknown): PantryItem {
   return row as unknown as PantryItem;
 }
 
-export function fetchAllItems(client: SupabaseClient, householdId: string) {
+// The wait for the session is bounded once, before the first page (KAN-137); each page keeps its own request timeout.
+export async function fetchAllItems(client: SupabaseClient, householdId: string) {
+  await awaitSession(client);
   return fetchAllPages(
     (from, to) => client.from('pantry_items')
       .select('*', { count: 'exact' }).eq('household_id', householdId)
