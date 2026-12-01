@@ -2,8 +2,9 @@
 
 **Status:** confirmed by the owner on 2026-11-30 (English); German version added the same day. Not sent to anyone yet: invitations are critical-path step 12, after sign-off. It turns the [B9 proposals](2026-11-21-beta-entry-checklist.md#proposals-for-b9-owner-to-confirm-or-change-at-sign-off) into the text testers receive, and names the feedback channel (B8).
 
+**Updated 2026-12-01 (owner):** 5 testers; the confirmation link is opened on the phone; the temporary app name in Google Play is mentioned.
+
 **Still open before it is sent:**
-- **the number of testers** (`[number]` below). Google Play's internal testing allows up to 100;
 - **consistency with the privacy policy** (B5), published on 2026-11-30 and still subject to the legal review before the closed test. This pack doesn't replace it.
 
 **Basis:**
@@ -23,13 +24,13 @@ Thank you for testing PantryFlow, a household pantry and shopping-list app. This
 
 **Who can take part**
 - Adults invited personally by Michael Würthner, with an Android phone (Android 7.0 or newer).
-- A small group: `[number]` testers.
+- A small group: 5 testers.
 - Before installing, you read this pack and the privacy policy (https://householdkit.app/pantryflow/privacy) and agree to both.
 
 ### Installing
 
 1. Send us the email address of the **Google account** you use for Google Play. We add it to the test's tester list; we use it only for that (see the privacy policy).
-2. You receive a link. Open it on your phone, accept the invitation, and install PantryFlow from Google Play.
+2. You receive a link. Open it on your phone, accept the invitation, and install PantryFlow from Google Play. Until its store listing is finished, Google Play may show the app under a temporary technical name, "com.householdkit.pantryflow (unreviewed)". It is the right app.
 3. Updates arrive through Google Play like any other app.
 
 **If a security warning appears** (from Google Play Protect or an antivirus app): don't dismiss it and don't uninstall the app yet. Take a screenshot of the whole warning, then email it to us. We check it before anyone continues.
@@ -37,7 +38,7 @@ Thank you for testing PantryFlow, a household pantry and shopping-list app. This
 ### What to try
 
 - Create an account. **Your password needs at least 15 characters.** Spaces are allowed, so a short sentence works well.
-- Confirm your email address with the link you receive.
+- Confirm your email address with the link you receive. **Open the link on your phone**, where PantryFlow is installed: it opens the app and signs you in. On a computer the page stays blank; your address is confirmed anyway, so just sign in to the app.
 - Add items to your pantry, change their status (In Stock, Low, Out), edit and delete them.
 - Use the shopping list: add, tick off, untick, rename and remove entries; add low or empty pantry items to it.
 - Switch the language between English and German in Settings.
@@ -98,13 +99,13 @@ Danke, dass du PantryFlow testest, eine App für Vorräte und Einkaufsliste im H
 
 **Wer teilnehmen kann**
 - Erwachsene, die Michael Würthner persönlich einlädt, mit einem Android-Handy (Android 7.0 oder neuer).
-- Eine kleine Gruppe: `[Anzahl]` Tester.
+- Eine kleine Gruppe: 5 Tester.
 - Vor der Installation liest du dieses Infoblatt und die Datenschutzerklärung (https://householdkit.app/pantryflow/datenschutz) und stimmst beiden zu.
 
 ### Installation
 
 1. Schick uns die E-Mail-Adresse des **Google-Kontos**, das du für Google Play nutzt. Wir tragen sie in die Testerliste des Tests ein und nutzen sie nur dafür (siehe Datenschutzerklärung).
-2. Du bekommst einen Link. Öffne ihn auf deinem Handy, nimm die Einladung an und installiere PantryFlow über Google Play.
+2. Du bekommst einen Link. Öffne ihn auf deinem Handy, nimm die Einladung an und installiere PantryFlow über Google Play. Bis der Store-Eintrag fertig ist, zeigt Google Play die App eventuell unter einem vorläufigen technischen Namen an, „com.householdkit.pantryflow (unreviewed)“. Es ist die richtige App.
 3. Updates kommen wie bei jeder anderen App über Google Play.
 
 **Falls eine Sicherheitswarnung erscheint** (von Google Play Protect oder einer Antiviren-App): Schließe sie nicht und deinstalliere die App noch nicht. Mach einen Screenshot der ganzen Warnung und schick ihn uns per E-Mail. Wir prüfen sie, bevor es weitergeht.
@@ -112,7 +113,7 @@ Danke, dass du PantryFlow testest, eine App für Vorräte und Einkaufsliste im H
 ### Was du ausprobieren kannst
 
 - Leg ein Konto an. **Dein Passwort braucht mindestens 15 Zeichen.** Leerzeichen sind erlaubt, ein kurzer Satz funktioniert also gut.
-- Bestätige deine E-Mail-Adresse mit dem Link, den du bekommst.
+- Bestätige deine E-Mail-Adresse mit dem Link, den du bekommst. **Öffne den Link auf deinem Handy**, auf dem PantryFlow installiert ist: Er öffnet die App und meldet dich an. Am Computer bleibt die Seite leer; deine Adresse ist trotzdem bestätigt, melde dich dann einfach in der App an.
 - Füge Vorräte hinzu, ändere ihren Status (Vorrätig, Knapp, Leer), bearbeite und lösche sie.
 - Nutze die Einkaufsliste: Einträge hinzufügen, abhaken, wieder aufnehmen, umbenennen und entfernen; knappe oder leere Vorräte darauf setzen.
 - Wechsle in den Einstellungen die Sprache zwischen Deutsch und Englisch.
