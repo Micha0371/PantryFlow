@@ -7,7 +7,7 @@ const theme = load('lib/theme.ts');
 const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
 const makeShared = (announced, pushes) => {
-const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl',
+const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
   Pressable: 'Pressable', StyleSheet: { create: styles => styles },
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } } };
 // The real single-open hook runs with the same router stub; the list stays focused.
@@ -609,5 +609,19 @@ test('a failed refresh shows the load message above the rows and the rows stay',
     assert.equal(shown(r)[0].props.children, 'err_load_shopping');
     assert.equal(r.root.findAllByType('SectionList').length, 1);
     assert.equal(r.root.findAllByType('Spinner').length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('an empty shopping list is pullable: its scroll container carries the same RefreshControl', () => {
+  const refreshes = [];
+  const r = render({ items: [], refreshes, refreshing: true });
+  try {
+    const scroll = r.root.findByProps({ testID: 'shopping-list' });
+    assert.equal(scroll.type, 'ScrollView');
+    assert.equal(scroll.props.contentContainerStyle.flexGrow, 1);
+    assert.equal(scroll.props.refreshControl.props.refreshing, true);
+    assert.equal(r.root.findAllByType('EmptyState').length, 1);
+    act(() => scroll.props.refreshControl.props.onRefresh());
+    assert.deepEqual(refreshes, ['focus', 'pull']);
   } finally { act(() => r.unmount()); }
 });

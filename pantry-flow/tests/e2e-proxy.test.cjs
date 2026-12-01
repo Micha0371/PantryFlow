@@ -6,7 +6,7 @@ const { fork } = require('node:child_process');
 
 // Drives the real test proxy against a stub upstream on free ports, so a running
 // local stack on 54321/54329 is never touched.
-async function start({ upstreamUp = true } = {}) {
+async function start({ upstreamUp = true, fixtureScript } = {}) {
   const seen = [];
   const upstream = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
@@ -19,7 +19,8 @@ async function start({ upstreamUp = true } = {}) {
   // without relying on a closed port staying free (KAN-86).
   if (!upstreamUp) upstream.on('connection', socket => socket.destroy());
   const proxy = fork(path.join(__dirname, '../scripts/e2e-proxy.cjs'), [], {
-    env: { ...process.env, PANTRY_PROXY_PORT: '0', PANTRY_PROXY_UPSTREAM_PORT: String(upstreamPort) },
+    env: { ...process.env, PANTRY_PROXY_PORT: '0', PANTRY_PROXY_UPSTREAM_PORT: String(upstreamPort),
+      ...(fixtureScript ? { PANTRY_PROXY_FIXTURE_SCRIPT: fixtureScript } : {}) },
     stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
   });
   const port = await new Promise((resolve, reject) => {
@@ -124,4 +125,44 @@ test('the delayed write answers well before the app\'s data timeout', () => {
   assert.equal(delays.length, 1, 'exactly one delayed-write sleep in the proxy');
   assert.ok(delays[0] <= DATA_REQUEST_TIMEOUT_MS - 5000, `delay ${delays[0]} ms leaves under 5 s before the ${DATA_REQUEST_TIMEOUT_MS} ms data timeout`);
   assert.ok(delays[0] >= 10000, `delay ${delays[0]} ms is too short for the flow to leave the screen while the save is pending`);
+});
+
+// KAN-135: the one fixed fixture action behind /__test/outside-write. A stand-in script records its
+// arguments, so the proxy never reaches a real stack here.
+function stand(exitCode) {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proxy-outside-'));
+  const script = path.join(dir, 'fixture.cjs');
+  fs.writeFileSync(script, `require('node:fs').writeFileSync(${JSON.stringify(path.join(dir, 'args.json'))}, JSON.stringify(process.argv.slice(2))); process.exit(${exitCode});`);
+  return { script, args: () => JSON.parse(fs.readFileSync(path.join(dir, 'args.json'), 'utf8')), done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('outside-write answers 200 only after the fixture command finished, with fixed arguments and no upstream traffic', async () => {
+  const fixture = stand(0);
+  const { send, seen, stop } = await start({ fixtureScript: fixture.script });
+  try {
+    assert.equal((await send('GET', '/__test/outside-write?name=Evil&cmd=x')).status, 200);
+    assert.equal(require('node:fs').existsSync(path.join(path.dirname(fixture.script), 'args.json')), false, 'only the exact path runs it');
+    const reply = await send('GET', '/__test/outside-write');
+    assert.equal(reply.status, 200);
+    assert.deepEqual(fixture.args(), ['outside-write'], 'the request cannot add arguments');
+    assert.deepEqual(seen, []);
+  } finally { stop(); fixture.done(); }
+});
+
+test('outside-write answers 500 when the fixture command fails', async () => {
+  const fixture = stand(3);
+  const { send, stop } = await start({ fixtureScript: fixture.script });
+  try {
+    const reply = await send('GET', '/__test/outside-write');
+    assert.equal(reply.status, 500);
+    assert.match(reply.body, /failed \(exit 3\)/);
+  } finally { stop(); fixture.done(); }
+});
+
+test('the proxy source runs exactly one fixed fixture command', () => {
+  const source = require('node:fs').readFileSync(path.join(__dirname, '../scripts/e2e-proxy.cjs'), 'utf8');
+  assert.equal([...source.matchAll(/spawn\(/g)].length, 1);
+  assert.equal([...source.matchAll(/'outside-write'/g)].length, 2, 'the fixed command appears only in its two argument lists');
 });

@@ -172,8 +172,11 @@ async function verifySlice2Shopping(stack: Stack) {
     { name: 'Milk', category: 'dairy', status: 'low' }, 'The pantry row must stay as this flow saved it');
   const shopping = await alice.from('pantry_shopping_items').select('name, is_checked, completed_at, pantry_item_id').order('name');
   assert.equal(shopping.error, null);
-  assert.deepEqual(shopping.data?.map(row => row.name), ['Milk', 'Rye bread'], 'Expected exactly Milk and Rye bread');
-  const [linked, bread] = shopping.data!;
+  // The refresh step adds "Outside item" from outside the app (outside-write); it sorts between them.
+  assert.deepEqual(shopping.data?.map(row => row.name), ['Milk', 'Outside item', 'Rye bread'], 'Expected exactly Milk, Outside item and Rye bread');
+  const [linked, outside, bread] = shopping.data!;
+  assert.equal(outside.pantry_item_id, null);
+  assert.equal(outside.is_checked, false);
   assert.equal(linked.pantry_item_id, milk.id, 'The prompt add must link Milk to its pantry item');
   assert.equal(linked.is_checked, false);
   assert.equal(linked.completed_at, null);
@@ -326,6 +329,23 @@ async function verifyConfirmation(stack: Stack) {
   console.log('Verified native signup, expired email recovery, PKCE resend, confirmation and independent empty household.');
 }
 
+// A change made "outside the app" (another device): Alice adds one fixed row through her own
+// client, never through the app under test. No parameters; the e2e proxy runs it for one flow's
+// pull-to-refresh step (KAN-135). Reserved account only, local stack only (localStack()).
+async function outsideWrite(stack: Stack) {
+  const client = stack.client();
+  const session = await client.auth.signInWithPassword({ email: emails[0], password });
+  assert.equal(session.error, null);
+  const membership = await client.from('pantry_household_members').select('household_id').single();
+  assert.equal(membership.error, null);
+  const inserted = await client.from('pantry_shopping_items').insert({
+    household_id: membership.data!.household_id, created_by: session.data.user!.id, name: 'Outside item', pantry_item_id: null, is_checked: false,
+  });
+  assert.equal(inserted.error, null);
+  await client.auth.signOut();
+  console.log('Added the one outside shopping row for Alice.');
+}
+
 async function cleanupCommand(stack: Stack) {
   await cleanup(stack.admin);
   await fs.rm(path.join(appRoot, '.verification/e2e-env.json'), { force: true });
@@ -346,6 +366,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'confirmation-expired': confirmationExpired,
   'confirmation-resent': confirmationResent,
   'verify:confirmation': verifyConfirmation,
+  'outside-write': outsideWrite,
   'cleanup': cleanupCommand,
 };
 

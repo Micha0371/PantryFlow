@@ -5,6 +5,7 @@ import {
   Keyboard,
   Pressable,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -140,16 +141,21 @@ export default function PantryScreen() {
     );
   }
 
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
+
   return (
     <View ref={screenRef} style={styles.container} testID="pantry-screen">
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.refreshError} testID="pantry-refresh-error" />
       {items.length === 0 ? (
-        <EmptyState
-          title={t('empty_pantry_title')}
-          subtitle={t('empty_pantry_subtitle')}
-          ctaLabel={t('empty_pantry_cta')}
-          onCtaPress={() => openScreen('/add-item')}
-        />
+        // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
+        <ScrollView testID="pantry-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+          <EmptyState
+            title={t('empty_pantry_title')}
+            subtitle={t('empty_pantry_subtitle')}
+            ctaLabel={t('empty_pantry_cta')}
+            onCtaPress={() => openScreen('/add-item')}
+          />
+        </ScrollView>
       ) : (
         <>
           <SearchField value={query} onChangeText={setQuery} />
@@ -167,7 +173,7 @@ export default function PantryScreen() {
             <FlatList
               testID="pantry-list"
               data={results}
-              refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />}
+              refreshControl={refreshControl}
               keyExtractor={(it) => it.id}
               extraData={[pendingId, busy, open?.id, isUnconfirmed]}
               keyboardShouldPersistTaps="handled"
@@ -233,6 +239,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl * 2.5,
   },
   refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  emptyScroll: { flexGrow: 1 },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
   noMatchTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
   noMatchQuery: { ...typography.body, color: colors.textMuted, textAlign: 'center' },

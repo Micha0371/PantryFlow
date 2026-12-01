@@ -1,9 +1,17 @@
 // Local test-only transport: real Auth/PostgREST with controllable pantry faults.
 // No production imports, hosted URLs, tokens, or database bypass.
 const http = require('node:http');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
 // Port overrides exist only for the proxy's own unit test; e2e runs use the defaults.
 const listenPort = Number(process.env.PANTRY_PROXY_PORT ?? 54329);
 const upstreamPort = Number(process.env.PANTRY_PROXY_UPSTREAM_PORT ?? 54321);
+// The one fixture action the proxy can run, fixed here: no part of it comes from a request.
+// PANTRY_PROXY_FIXTURE_SCRIPT replaces the script only in the proxy's own unit test.
+const root = path.join(__dirname, '..');
+const outsideWriteArgs = process.env.PANTRY_PROXY_FIXTURE_SCRIPT
+  ? [process.env.PANTRY_PROXY_FIXTURE_SCRIPT, 'outside-write']
+  : [path.join(root, 'node_modules/tsx/dist/cli.mjs'), path.join(root, 'scripts/e2e-fixtures.ts'), 'outside-write'];
 let failReads = false;
 let failShoppingReads = false;
 let delayWrites = false;
@@ -16,13 +24,25 @@ const json = (res, status, value) => {
 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// /__test/* switches faults on and off and reports the delayed-write state.
+// Runs the fixture's outside-write once and resolves with its exit code.
+const runOutsideWrite = () => new Promise(resolve => {
+  const child = spawn(process.execPath, outsideWriteArgs, { cwd: root, stdio: 'inherit' });
+  child.once('error', () => resolve(1));
+  child.once('exit', code => resolve(code ?? 1));
+});
+
+// /__test/* switches faults on and off, reports the delayed-write state and runs the outside write.
 async function control(req, res) {
   if (req.url === '/__test/fail-reads') failReads = true;
   else if (req.url === '/__test/fail-shopping-reads') failShoppingReads = true;
   else if (req.url === '/__test/restore') { failReads = false; failShoppingReads = false; delayWrites = false; }
   else if (req.url === '/__test/delay-write') { delayWrites = true; writeStarted = false; }
   else if (req.url === '/__test/wait-write') await sleep(500);
+  else if (req.url === '/__test/outside-write') {
+    // Answers only after the fixture finished: Maestro's next step must see the row.
+    const code = await runOutsideWrite();
+    if (code !== 0) return json(res, 500, { outsideWrite: `failed (exit ${code})` });
+  }
   json(res, 200, { pendingWrites, writeStarted });
 }
 

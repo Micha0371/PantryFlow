@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
@@ -125,6 +125,8 @@ function HouseholdShoppingScreen() {
     { key: 'completed', title: t('shopping_section_completed'), data: completed },
   ].filter(section => section.data.length > 0);
 
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
+
   const addBar = (
     <View style={styles.addBar}>
       <View style={styles.addField}>
@@ -164,11 +166,14 @@ function HouseholdShoppingScreen() {
       />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
       {items.length === 0 ? (
-        <EmptyState title={t('shopping_empty_title')} subtitle={t('shopping_empty_subtitle')} />
+        // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
+        <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+          <EmptyState title={t('shopping_empty_title')} subtitle={t('shopping_empty_subtitle')} />
+        </ScrollView>
       ) : (
         <SectionList
           testID="shopping-list"
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />}
+          refreshControl={refreshControl}
           sections={sections}
           keyExtractor={(it) => it.id}
           extraData={pendingIds}
@@ -206,6 +211,7 @@ const styles = StyleSheet.create({
   addField: { flex: 1 },
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  emptyScroll: { flexGrow: 1 },
   sectionHeader: {
     ...typography.small,
     color: colors.textMuted,

@@ -25,7 +25,7 @@ function render(initial) {
       addListener: (name, cb) => { const l = { name, cb }; log.listeners.push(l); return { remove: () => { log.removed += 1; log.listeners.splice(log.listeners.indexOf(l), 1); } }; } }, StyleSheet: { create: s => s, absoluteFill: {} },
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
-    RefreshControl: 'RefreshControl',
+    RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
     FlatList: props => React.createElement('FlatList', props, props.data.map(item =>
       React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))) };
   const prompt = { invalidate: () => {}, offer: () => {}, wouldOffer: (saved, previous) => pantryShopping.offersShoppingAdd(previous, saved.status) }; // stable, like the real hook
@@ -306,5 +306,21 @@ test('a failed refresh shows the load message above the rows and the rows stay',
     assert.equal(shown()[0].props.children, 'err_load_items');
     assert.equal(h.ids().length, 3);
     assert.equal(h.has('pantry-list'), true);
+  } finally { h.unmount(); }
+});
+
+test('an empty pantry is pullable: its scroll container carries the same RefreshControl', () => {
+  const h = render([]);
+  try {
+    const scroll = h.by('pantry-list');
+    assert.equal(scroll.type, 'ScrollView');
+    assert.equal(scroll.props.contentContainerStyle.flexGrow, 1);
+    assert.equal(scroll.props.refreshControl.type, 'RefreshControl');
+    assert.equal(scroll.props.refreshControl.props.refreshing, false);
+    assert.equal(h.renderer.root.findAllByType('EmptyState').length, 1);
+    act(() => scroll.props.refreshControl.props.onRefresh());
+    assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
+    h.set(() => { h.store.refreshing = true; });
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, true);
   } finally { h.unmount(); }
 });
