@@ -1,4 +1,4 @@
-# Slice 3 — remaining work reorganized (v1.1, 2026-12-01)
+# Slice 3 — remaining work reorganized (v1.2, 2026-12-01)
 
 **Status:** v1 proposal reviewed by the owner on 2026-12-01; decisions in section 8. This document authorizes no hosted change, Play upload, distribution, purchase or macOS CI dispatch.
 
@@ -138,7 +138,7 @@ The calendar-critical items are not code:
   - accept the "pantry refresh failed" case without a message, or fix it in E (recommended: fix both in E, S).
 - **D-3 External usability study (KAN-98/99):** still required for Slice 3 acceptance, or only for the public release? It's labelled public-release-gate, but the register lists "the usability study" as mandatory. Could the AI journey re-run plus the beta testers' feedback (KAN-144) cover Slice 3, with the real study before PUB?
 - **D-4 Account lifecycle order:** recovery (H) before deletion (I), or in parallel? Both need hosted approvals. Is the 3-day e-mail deletion path acceptable until PUB?
-- **D-5 Categories:** confirm data model (b), shopping entries get their own category (KAN-153), and approve the DATA-03 texts.
+- **D-5 Categories:** confirm data model (b), shopping entries get their own category (KAN-153), and approve the DATA-03 texts. *(Decided: section 8.)*
 - **D-6 Rescope and deferrals:** KAN-108 down to its two open criteria; KAN-113 to "write the practiced tiers down"; keep KAN-95 deferred; defer KAN-141 and KAN-142 to Slice 4. Is making android a required check acceptable (branch protection)?
 - **D-7 Play closed test:** when to start the 12-tester × 14-day run? It needs 12 testers (5 today).
 - **D-8 iOS:** go or no-go for the Apple Developer Program ($99/year) and an approved macOS CI budget (D1 option c), or keep M6 parked.
@@ -171,11 +171,11 @@ Optional (not recommended now, a bulk write): milestone labels `m1`–`m6` on th
 
 | Request | Decision |
 |---|---|
-| D-1 Beta update | **Yes:** package E, ending with the 0.1.1 (code 3) build. The upload to Play and the rollout to testers stay separate approvals. |
+| D-1 Beta update | **Yes:** package E, ending with the 0.1.1 (code 3) build. The upload to Play and the rollout to testers stay separate approvals. Package E plan approved by the owner on 2026-12-01, including its text. |
 | D-2 PR #142 notes | **Yes:** fix both in package E (the message when restock and mark are hidden because the pantry failed to refresh; the Edit Item in-flight exemption, R8). |
 | D-3 External usability study | **Required for Slice 3 acceptance** (KAN-98/99 move from "public release" to the S3 gate). |
 | D-4 Account lifecycle | **In parallel:** H (password recovery) and I (account deletion). |
-| D-5 Categories | Open: explained to the owner, decision pending. |
+| D-5 Categories | **Data model (b):** shopping entries get their own category (linked entries take it from the pantry item, free entries can get one). **DATA-03 texts approved:** Meat & deli / Fleisch & Wurst, Ready meals / Fertiggerichte, Bakery / Brot & Backwaren. Protein and Grains stay. |
 | D-6 Rescope and deferrals | **Approved:** KAN-108 down to its two open criteria; KAN-113 to a one-page write-up of the practiced tiers; KAN-95 stays deferred; KAN-141 and KAN-142 deferred to Slice 4. Branch protection (android as a required check) is not changed without a separate approval. |
 | D-7 Play closed test | Open: explained to the owner, decision pending. |
 | D-8 iOS | **Go:** Apple Developer Program and a macOS CI budget (D1 option c). The owner enrolls (purchase); every macOS CI dispatch still needs a per-dispatch approval (global rule). |
