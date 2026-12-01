@@ -4,7 +4,7 @@ const { load } = require('./helpers.cjs');
 const pagination = load('lib/pagination.ts');
 const { validateShoppingName, parseShoppingItem, assertUniqueOpenName, hasOpenShoppingEntry, shoppingErrorKey,
   fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, setShoppingItemChecked,
-  deleteShoppingItem, splitShoppingItems, unconfirmedWrite } = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': pagination });
+  deleteShoppingItem, deleteCompletedShoppingItems, reopenCandidates, splitShoppingItems, unconfirmedWrite } = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': pagination });
 const { en } = load('lib/i18n/en.ts');
 const { PAGE_SIZE } = pagination;
 
@@ -210,4 +210,35 @@ test('hasOpenShoppingEntry ignores a checked row with the same name or link', ()
 test('hasOpenShoppingEntry is false for another name and another link, and for an empty list', () => {
   assert.equal(hasOpenShoppingEntry([row('1', { name: 'Eggs', pantry_item_id: 'p2' })], { name: 'Milk', pantryItemId: 'p1' }), false);
   assert.equal(hasOpenShoppingEntry([], { name: 'Milk', pantryItemId: 'p1' }), false);
+});
+
+test('deleteCompletedShoppingItems filters by household, is_checked and the given ids and returns the deleted ids (KAN-136)', async () => {
+  const log = [];
+  let next = [{ id: 'a' }, { id: 'b' }];
+  const q = { delete() { log.push(['delete']); return q; }, eq(...a) { log.push(['eq', ...a]); return q; },
+    in(...a) { log.push(['in', ...a]); return q; },
+    select(c) { log.push(['select', c]); return Promise.resolve({ data: next, error: null }); } };
+  const client = { from(t) { log.push(['from', t]); return q; } };
+  assert.deepEqual(await deleteCompletedShoppingItems(client, 'h', ['a', 'b']), ['a', 'b']);
+  assert.deepEqual(log, [['from', 'pantry_shopping_items'], ['delete'], ['eq', 'household_id', 'h'], ['eq', 'is_checked', true], ['in', 'id', ['a', 'b']], ['select', 'id']]);
+  next = [];
+  assert.deepEqual(await deleteCompletedShoppingItems(client, 'h', ['a']), []);
+  const boom = { from: () => ({ delete: () => ({ eq: () => ({ eq: () => ({ in: () => ({ select: () => Promise.resolve({ data: null, error: { code: 'x' } }) }) }) }) }) }) };
+  await assert.rejects(deleteCompletedShoppingItems(boom, 'h', ['a']), e => e.code === 'x');
+});
+
+test('reopenCandidates skips open names (case, spaces), repeated completed names and open pantry links (KAN-136)', () => {
+  const done = (id, over) => row(id, { is_checked: true, ...over });
+  const items = [
+    row('o1', { name: 'Milk' }), row('o2', { name: 'Bread', pantry_item_id: 'p-bread' }),
+    done('c1', { name: '  milk ', completed_at: '2026-01-02' }),
+    done('c2', { name: 'Rice', completed_at: '2026-01-03' }),
+    done('c3', { name: 'rice', completed_at: '2026-01-04' }),
+    done('c4', { name: 'Loaf', pantry_item_id: 'p-bread', completed_at: '2026-01-05' }),
+    done('c5', { name: 'Eggs', completed_at: '2026-01-06' }),
+  ];
+  // The newest completion of a repeated name wins, in the completed section's order.
+  assert.deepEqual(reopenCandidates(items).map(i => i.id), ['c5', 'c3']);
+  assert.deepEqual(reopenCandidates([]), []);
+  assert.deepEqual(reopenCandidates([row('o')]), []);
 });

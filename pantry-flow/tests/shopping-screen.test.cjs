@@ -6,9 +6,9 @@ const { load, deferred } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
 const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
-const makeShared = (announced, pushes) => {
-const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList',
-  Pressable: 'Pressable', StyleSheet: { create: styles => styles },
+const makeShared = (announced, pushes, alerts = []) => {
+const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
+  Pressable: 'Pressable', Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles },
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } } };
 // The real single-open hook runs with the same router stub; the list stays focused.
 const routerStubs = push => {
@@ -30,9 +30,10 @@ const row = (id, over = {}) => ({ id, household_id: 'h', pantry_item_id: null, n
   completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
 const done = (id, at) => row(id, { is_checked: true, completed_at: at });
 
-function render(state, announced = []) {
-  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, []),
-    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, ...state }) } });
+const mount = element => { let renderer; act(() => { renderer = create(element); }); return renderer; };
+function render(state, announced = [], alerts = []) {
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, [], alerts),
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: reason => { (state.refreshes ?? []).push(reason); }, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
   return renderer;
@@ -105,8 +106,9 @@ test('open items come before completed items, each under its heading', () => {
     assert.deepEqual(list.sections.map(s => s.title), ['shopping_section_open', 'shopping_section_completed']);
     assert.equal(list.renderItem({ item: row('o') }).props.item.is_checked, false);
     assert.equal(list.renderItem({ item: done('d', 'x') }).props.item.is_checked, true);
-    const header = list.renderSectionHeader({ section: list.sections[1] });
-    assert.equal(header.props.testID, 'shopping-section-completed');
+    const header = mount(list.renderSectionHeader({ section: list.sections[1] }));
+    assert.equal(header.root.findByProps({ testID: 'shopping-section-completed' }).type, 'Text');
+    assert.equal(mount(list.renderSectionHeader({ section: list.sections[0] })).root.findByProps({ testID: 'shopping-section-open' }).type, 'Text');
   } finally { act(() => r.unmount()); }
   const r2 = render({ items: [row('o')] });
   try {
@@ -128,7 +130,7 @@ function renderAdd(state) {
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared([], pushes),
     '@/components/Input': { Input: focusStub },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false,
-      error: null, retry: () => {}, addItem: async () => row('new'), ...state }) } });
+      error: null, retry: () => {}, addItem: async () => row('new'), refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
   const input = () => renderer.root.findByType('Input');
@@ -563,7 +565,7 @@ test('a failed toggle error appears inside a live region that was already mounte
   const regions = () => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
   try {
     const before = regions();
-    assert.equal(before.length, 1, 'one live region for the action error before it appears');
+    assert.equal(before.length, 3, 'live regions for the action, bulk and refresh errors exist before any appears');
     assert.equal(alerts().length, 0);
     await act(async () => { rowProps(items[0]).onToggle(); });
     assert.equal(regions()[0], before[0]);
@@ -584,4 +586,170 @@ test('each failed add gives the field a new announceKey, so a repeated error is 
     assert.notEqual(first, before);
     assert.notEqual(input().props.announceKey, first);
   } finally { act(() => renderer.unmount()); }
+});
+
+// KAN-135: pull, tab focus and the list's refresh state.
+test('the list pulls through a RefreshControl wired to refresh(pull) and reports refreshing', () => {
+  const refreshes = [];
+  const r = render({ items: [row('a')], refreshes, refreshing: true });
+  try {
+    assert.deepEqual(refreshes, ['focus'], 'focusing the tab asks for a throttled refresh once');
+    const list = r.root.findByProps({ testID: 'shopping-list' });
+    assert.equal(list.props.refreshControl.type, 'RefreshControl');
+    assert.equal(list.props.refreshControl.props.refreshing, true);
+    act(() => list.props.refreshControl.props.onRefresh());
+    assert.deepEqual(refreshes, ['focus', 'pull']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed refresh shows the load message above the rows and the rows stay', () => {
+  const shown = renderer => renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'shopping-refresh-error');
+  const quiet = render({ items: [row('a')] });
+  try { assert.equal(shown(quiet).length, 0); } finally { act(() => quiet.unmount()); }
+  const r = render({ items: [row('a')], refreshError: 'err_load_shopping' });
+  try {
+    assert.equal(shown(r)[0].props.children, 'err_load_shopping');
+    assert.equal(r.root.findAllByType('SectionList').length, 1);
+    assert.equal(r.root.findAllByType('Spinner').length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('an empty shopping list is pullable: its scroll container carries the same RefreshControl', () => {
+  const refreshes = [];
+  const r = render({ items: [], refreshes, refreshing: true });
+  try {
+    const scroll = r.root.findByProps({ testID: 'shopping-list' });
+    assert.equal(scroll.type, 'ScrollView');
+    assert.equal(scroll.props.contentContainerStyle.flexGrow, 1);
+    assert.equal(scroll.props.refreshControl.props.refreshing, true);
+    assert.equal(r.root.findAllByType('EmptyState').length, 1);
+    act(() => scroll.props.refreshControl.props.onRefresh());
+    assert.deepEqual(refreshes, ['focus', 'pull']);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Clear completed / put all back (KAN-136) ----
+function bulk(state) {
+  const alerts = [];
+  const r = render({ householdId: 'h', ...state }, [], alerts);
+  const sections = () => r.root.findByType('SectionList').props.sections;
+  const header = () => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: sections().find(s => s.key === 'completed') }));
+  return { r, alerts, buttons: () => { const h = header(); return { clear: h.root.findAllByProps({ testID: 'shopping-clear-completed' }), reopen: h.root.findAllByProps({ testID: 'shopping-reopen-completed' }) }; } };
+}
+const press = button => { act(() => button.props.onPress()); };
+const pressAsync = async button => { await act(async () => { button.props.onPress(); }); };
+const bulkError = r => r.root.findByProps({ testID: 'shopping-bulk-error' }).props.message;
+
+test('the completed header shows both actions only when there are completed items (KAN-136)', () => {
+  const { r, alerts, buttons } = bulk({ items: [row('o'), done('d', '2026-01-02')] });
+  try {
+    const { clear, reopen } = buttons();
+    assert.equal(clear.length, 1); assert.equal(reopen.length, 1);
+    assert.equal(clear[0].props.label, 'shopping_clear_completed');
+    assert.equal(reopen[0].props.label, 'shopping_reopen_completed');
+  } finally { act(() => r.unmount()); }
+  const open = render({ items: [row('o')] });
+  try {
+    assert.deepEqual(open.root.findByType('SectionList').props.sections.map(s => s.key), ['open']);
+  } finally { act(() => open.unmount()); }
+});
+
+test('clear completed asks first; cancel deletes nothing, confirm clears (KAN-136)', async () => {
+  const calls = [];
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], clearCompleted: async () => { calls.push('clear'); } });
+  try {
+    press(buttons().clear[0]);
+    assert.equal(alerts.length, 1);
+    const [title, message, actions] = alerts[0];
+    assert.equal(title, 'shopping_clear_completed_title');
+    assert.equal(message, 'shopping_clear_completed_message');
+    assert.deepEqual(actions.map(a => [a.text, a.style]), [['common_cancel', 'cancel'], ['shopping_clear_completed_confirm', 'destructive']]);
+    assert.deepEqual(calls, [], 'asking does not clear');
+    assert.equal(actions[0].onPress, undefined);
+    assert.deepEqual(calls, []);
+    await act(async () => { actions[1].onPress(); });
+    assert.deepEqual(calls, ['clear']);
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed clear shows its message, an unclear one the unconfirmed message; buttons are disabled meanwhile (KAN-136)', async () => {
+  const d = deferred();
+  let next = () => d.promise;
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], clearCompleted: () => next() });
+  const confirm = async () => { press(buttons().clear[0]); await act(async () => { alerts.at(-1)[2][1].onPress(); }); };
+  try {
+    press(buttons().clear[0]);
+    act(() => { alerts.at(-1)[2][1].onPress(); });
+    assert.equal(buttons().clear[0].props.disabled, true);
+    assert.equal(buttons().reopen[0].props.disabled, true);
+    await act(async () => { d.reject(Object.assign(new Error('x'), { code: 'PF' })); await d.promise.catch(() => {}); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+    assert.equal(buttons().clear[0].props.disabled, false);
+    const real = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') });
+    next = async () => { throw real.unconfirmedWrite(new Error('abort')); };
+    await confirm();
+    assert.equal(bulkError(r), 'err_change_unconfirmed');
+    next = async () => {};
+    await confirm();
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+test('put all back reopens through the provider without asking; a failure shows the error (KAN-136)', async () => {
+  let calls = 0; let fail = false;
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], reopenCompleted: async () => { calls++; if (fail) throw new Error('x'); } });
+  try {
+    await pressAsync(buttons().reopen[0]);
+    assert.equal(calls, 1);
+    assert.equal(alerts.length, 0, 'no confirmation');
+    assert.equal(bulkError(r), null);
+    fail = true;
+    await pressAsync(buttons().reopen[0]);
+    assert.equal(bulkError(r), 'err_shopping_reopen_completed');
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Final review: the bulk error does not outlive its context ----
+async function failedClear(state) {
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], clearCompleted: async () => { throw Object.assign(new Error('x'), { code: 'PF' }); }, ...state });
+  press(buttons().clear[0]);
+  await act(async () => { alerts.at(-1)[2][1].onPress(); });
+  assert.equal(bulkError(r), 'err_shopping_clear_completed');
+  return { r, buttons };
+}
+
+test('the bulk error disappears after a successful add (final review)', async () => {
+  const { r } = await failedClear({ addItem: async () => {} });
+  try {
+    const input = r.root.findByProps({ testID: 'shopping-add-input' });
+    act(() => input.props.onChangeText('Milk'));
+    await act(async () => { r.root.findByProps({ testID: 'shopping-add-input' }).props.onSubmitEditing(); });
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the bulk error disappears when a toggle starts (final review)', async () => {
+  const state = { completeItem: async () => {}, reopenItem: async () => {} };
+  const { r } = await failedClear({ items: [row('o'), done('d', '2026-01-02')], ...state });
+  try {
+    const open = mount(r.root.findByType('SectionList').props.renderItem({ item: row('o') }));
+    await act(async () => { open.root.findByType('Row').props.onToggle(); });
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the bulk error is hidden once no completed entry is left (final review)', async () => {
+  const state = { householdId: 'h', items: [done('d', '2026-01-02')], clearCompleted: async () => { throw Object.assign(new Error('x'), { code: 'PF' }); } };
+  const alerts = [];
+  const r = render(state, [], alerts);
+  try {
+    const header = mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }));
+    press(header.root.findByProps({ testID: 'shopping-clear-completed' }));
+    await act(async () => { alerts.at(-1)[2][1].onPress(); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+    state.items = [];
+    act(() => r.root.findByProps({ testID: 'shopping-add-input' }).props.onChangeText('x'));
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
 });

@@ -15,7 +15,8 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { SettingsSection } from '@/components/SettingsSection';
 import { appVersionLabel } from '@/lib/app-version';
 
-const SUPPORT_MAILTO = 'mailto:contact@mwsoftworks.com?subject=PantryFlow%20beta';
+const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
+const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20beta`;
 
 export default function SettingsScreen() {
   const { locale, setLocale, t } = useTranslation();
@@ -154,6 +155,7 @@ export default function SettingsScreen() {
               >
                 <Text style={styles.linkText}>{t('settings_contact_support')}</Text>
               </Pressable>
+              <Text style={styles.muted} selectable testID="settings-support-address">{SUPPORT_EMAIL}</Text>
               <InlineError message={mailError ? t('err_open_link') : null} style={styles.error} testID="settings-support-error" />
             </View>
             {version ? (

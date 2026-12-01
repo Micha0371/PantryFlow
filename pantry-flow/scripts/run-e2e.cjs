@@ -32,7 +32,7 @@ const fixture = command => run(process.execPath, ['node_modules/tsx/dist/cli.mjs
 let proxy;
 async function runAll(flows) {
 let failure;
-proxy = fork(path.join(__dirname, 'e2e-proxy.cjs'), { cwd: root, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+proxy = fork(path.join(__dirname, 'e2e-proxy.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
 try {
 await new Promise((resolve, reject) => {
  const timer = setTimeout(() => { proxy.kill(); reject(Error('Local test proxy did not start')); }, 10000);

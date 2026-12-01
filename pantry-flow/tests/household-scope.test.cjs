@@ -10,7 +10,7 @@ function setup(initialUser = { id: 'alice' }) {
   const calls = [];
   const supabase = { from(table) { calls.push(table); return { select() { return this; }, eq() { return this; },
     maybeSingle() { const d = deferred(); requests.push(d); return d.promise; } }; } };
-  const stubs = { '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user: state.user }) } };
+  const stubs = { 'react-native': require('./helpers.cjs').inertReactNative, '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user: state.user }) } };
   // household-scope imports ./useHousehold, which is TS and must be compiled by load too.
   const useHouseholdModule = load('hooks/useHousehold.ts', stubs);
   const scope = load('hooks/household-scope.tsx', { ...stubs, './useHousehold': useHouseholdModule });

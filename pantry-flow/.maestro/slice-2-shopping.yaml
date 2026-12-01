@@ -177,11 +177,14 @@ name: Slice 2 shopping journey
 - tapOn:
     id: shopping-toggle-.*
     text: Bread
-- extendedWaitUntil:
-    visible:
+# On a short screen (CI's 1080x1920) the open keyboard and the completed-section actions push
+# the completed entry below the fold: scroll to it instead of only waiting.
+- scrollUntilVisible:
+    element:
       text: Bread
       below:
         id: shopping-section-completed
+    direction: DOWN
     timeout: 15000
 - takeScreenshot: .verification/maestro/shopping-completed-state
 - tapOn:
@@ -297,6 +300,22 @@ name: Slice 2 shopping journey
     below:
       id: shopping-section-completed
 - takeScreenshot: .verification/maestro/shopping-after-restart
+
+# A row added elsewhere (another device) appears after a pull to refresh (KAN-135). The proxy runs
+# the fixture's fixed outside-write and answers once the row exists; verify:slice-2-shopping
+# expects it among the final rows.
+- runScript: helpers/outside-write.js
+- assertNotVisible: Outside item
+- swipe:
+    from:
+      id: shopping-list
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      text: Outside item
+      below:
+        id: shopping-section-open
+    timeout: 15000
 
 # A failed shopping load shows the translated error and recovers on retry.
 - runScript: helpers/fail-shopping-reads.js

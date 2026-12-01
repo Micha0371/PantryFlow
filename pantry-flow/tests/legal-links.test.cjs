@@ -185,6 +185,20 @@ test('Contact support opens exactly the support mailto, as a link of at least 48
   act(() => view.unmount());
 });
 
+test('Settings always shows the support address as selectable text matching the mailto address', async () => {
+  // Owner decision 2026-12-01: if the mail app cannot open, the user can still copy the address.
+  const { view, opened } = await renderSettings({ email: 'a@b.c', open: async () => { throw new Error('no mail app'); } });
+  const nodes = view.root.findAll(n => n.props.testID === 'settings-support-address' && n.type === 'Text');
+  assert.equal(nodes.length, 1);
+  assert.equal(nodes[0].props.selectable, true);
+  assert.equal(nodes[0].props.children, 'contact@mwsoftworks.com');
+  const row = view.root.findAll(n => n.props.testID === 'settings-contact-support' && n.type === 'Pressable')[0];
+  await act(async () => { await row.props.onPress(); });
+  assert.equal(opened[0].slice('mailto:'.length).split('?')[0], nodes[0].props.children);
+  assert.equal(view.root.findAll(n => n.props.testID === 'settings-support-address' && n.type === 'Text').length, 1, 'still shown after a failed open');
+  act(() => view.unmount());
+});
+
 test('a mail app that cannot be opened shows err_open_link', async () => {
   const { view } = await renderSettings({ email: 'a@b.c', open: async () => { throw new Error('no mail app'); } });
   const row = view.root.findAll(n => n.props.testID === 'settings-contact-support' && n.type === 'Pressable')[0];

@@ -48,7 +48,7 @@ const within = (promise, message, ms = 2000) => {
 
 function mount(hookFile, hookName, Provider, data, dataStub, answerReads = 0) {
   const server = hangingServer(answerReads);
-  const boundary = { '@/lib/supabase': { supabase: server.client }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
+  const boundary = { 'react-native': require('./helpers.cjs').inertReactNative, '@/lib/supabase': { supabase: server.client }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
     './household-scope': { useHouseholdScope: () => ({ householdId: 'h', loading: false, error: null, refreshHousehold: async () => {} }) } };
   const hooks = load(hookFile, { ...boundary, './household-list': load('hooks/household-list.ts', boundary), [dataStub]: data });
   let value;
@@ -145,7 +145,7 @@ function mountHousehold(fetch) {
     global: { fetch: withRequestTimeouts(fetch, { dataMs: DATA_MS }) },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const stubs = { '@/lib/supabase': { supabase: client }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) } };
+  const stubs = { 'react-native': require('./helpers.cjs').inertReactNative, '@/lib/supabase': { supabase: client }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) } };
   const scope = load('hooks/household-scope.tsx', { ...stubs, './useHousehold': load('hooks/useHousehold.ts', stubs) });
   const boundary = { ...stubs, './household-scope': scope };
   const list = load('hooks/household-list.ts', boundary);

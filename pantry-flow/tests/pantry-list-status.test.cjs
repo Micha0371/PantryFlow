@@ -27,6 +27,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
     Alert: { alert: (...args) => { log.alerts.push(args); log.onAlert?.(); } },
+    RefreshControl: 'RefreshControl',
     FlatList: ({ data, renderItem, keyExtractor, extraData }) => {
       // Like the real list: rows re-render only when data or extraData change.
       const last = React.useRef(null);
@@ -53,7 +54,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
   const { default: Screen } = load('app/(tabs)/index.tsx', {
     'react-native': native, 'expo-router': expoRouter, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
-    '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/Button': { Button: 'Button' },
+    '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/InlineError': { InlineError: 'InlineError' }, '@/components/Button': { Button: 'Button' },
     '@/components/PantryItem': row, '@/components/StatusSelector': selector,
     '@/hooks/useItemMutation': mutation, '@/hooks/useShoppingPrompt': prompt,
     '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
@@ -71,6 +72,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
       return { items: store.items, loading: false, error: null, retry: () => {},
+        refresh: () => {}, refreshing: false, refreshError: null,
         setItemStatus: (id, next) => { log.writes.push([id, next]); return store.impl(id, next); },
         isUnconfirmed: id => store.unconfirmed.has(id) };
     } },

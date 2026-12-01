@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
@@ -26,7 +27,7 @@ export default function ShoppingScreen() {
 function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
-  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem } = useShoppingItems();
+  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -36,6 +37,8 @@ function HouseholdShoppingScreen() {
   // is removed or changed by a later successful write (updated_at is server-set). A
   // missing-item failure stays until the next action, because the row is already gone.
   const [actionError, setActionError] = useState<ToggleFailure | null>(null);
+  // The bulk-action failure clears wherever the item failure does, and with the completed section.
+  const [bulkError, setBulkError] = useState<string | null>(null);
   // Screen-local lock (not useItemMutation): the tab stays mounted, so a success must
   // clear the field regardless of focus. The ref blocks a second synchronous submit.
   const lock = useRef(false);
@@ -45,6 +48,11 @@ function HouseholdShoppingScreen() {
     return () => { mounted.current = false; };
   }, []);
 
+  // Focusing the tab re-reads the list (throttled in the hook).
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useFocusEffect(useCallback(() => { void refreshRef.current('focus'); }, []));
+
   const submit = useCallback(async () => {
     if (!householdId || lock.current) return;
     lock.current = true;
@@ -53,7 +61,7 @@ function HouseholdShoppingScreen() {
     const submitted = name;
     try {
       await addItem({ name: submitted });
-      if (mounted.current) setActionError(null);
+      if (mounted.current) { setActionError(null); setBulkError(null); }
       // Clear only if the user has not started typing the next item.
       if (fieldText.current === submitted) fieldText.current = '';
       if (mounted.current) setName(current => (current === submitted ? '' : current));
@@ -77,6 +85,7 @@ function HouseholdShoppingScreen() {
     if (toggling.current.has(item.id)) return;
     toggling.current.add(item.id);
     setActionError(null);
+    setBulkError(null);
     setPendingIds(new Set(toggling.current));
     try {
       await (item.is_checked ? reopenItem(item.id) : completeItem(item.id));
@@ -89,6 +98,43 @@ function HouseholdShoppingScreen() {
       if (mounted.current) setPendingIds(new Set(toggling.current));
     }
   }, [completeItem, reopenItem]);
+
+  // Bulk actions on the completed entries (KAN-136). One runs at a time; both buttons stay disabled meanwhile.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const bulking = useRef(false);
+  const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
+    if (bulking.current) return;
+    bulking.current = true;
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      await work();
+    } catch (e) {
+      if (mounted.current) setBulkError(failureKey(shoppingErrorKey(e)));
+    } finally {
+      bulking.current = false;
+      if (mounted.current) setBulkBusy(false);
+    }
+  }, []);
+  const confirmClear = useCallback(() => {
+    if (bulking.current) return;
+    Alert.alert(
+      t('shopping_clear_completed_title'),
+      t('shopping_clear_completed_message'),
+      [
+        { text: t('common_cancel'), style: 'cancel' },
+        {
+          text: t('shopping_clear_completed_confirm'),
+          style: 'destructive',
+          // The unclear-outcome message says to check the list; any other failure is the clear message.
+          onPress: () => { void runBulk(clearCompleted, key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); },
+        },
+      ],
+    );
+  }, [clearCompleted, runBulk, t]);
+  const reopenAll = useCallback(() => {
+    void runBulk(reopenCompleted, () => 'err_shopping_reopen_completed');
+  }, [reopenCompleted, runBulk]);
 
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
@@ -118,6 +164,8 @@ function HouseholdShoppingScreen() {
     { key: 'open', title: t('shopping_section_open'), data: open },
     { key: 'completed', title: t('shopping_section_completed'), data: completed },
   ].filter(section => section.data.length > 0);
+
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
 
   const addBar = (
     <View style={styles.addBar}>
@@ -156,13 +204,19 @@ function HouseholdShoppingScreen() {
         style={styles.actionError}
         testID="shopping-action-error"
       />
+      <InlineError message={bulkError && completed.length > 0 ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
+      <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
       {items.length === 0 ? (
-        <EmptyState title={t('shopping_empty_title')} subtitle={t('shopping_empty_subtitle')} />
+        // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
+        <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+          <EmptyState title={t('shopping_empty_title')} subtitle={t('shopping_empty_subtitle')} />
+        </ScrollView>
       ) : (
         <SectionList
+          testID="shopping-list"
+          refreshControl={refreshControl}
           sections={sections}
           keyExtractor={(it) => it.id}
-          extraData={pendingIds}
           renderItem={({ item }) => (
             <ShoppingItem
               item={item}
@@ -171,7 +225,30 @@ function HouseholdShoppingScreen() {
               pending={pendingIds.has(item.id)}
             />
           )}
-          renderSectionHeader={({ section }) => (
+          extraData={[pendingIds, bulkBusy]}
+          renderSectionHeader={({ section }) => section.key === 'completed' ? (
+            <View style={styles.completedHeader}>
+              <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
+              <View style={styles.bulkActions}>
+                <Button
+                  label={t('shopping_reopen_completed')}
+                  variant="secondary"
+                  onPress={reopenAll}
+                  disabled={bulkBusy}
+                  testID="shopping-reopen-completed"
+                  style={styles.bulkButton}
+                />
+                <Button
+                  label={t('shopping_clear_completed')}
+                  variant="secondary"
+                  onPress={confirmClear}
+                  disabled={bulkBusy}
+                  testID="shopping-clear-completed"
+                  style={styles.bulkButton}
+                />
+              </View>
+            </View>
+          ) : (
             <Text style={styles.sectionHeader} testID={`shopping-section-${section.key}`}>
               {section.title}
             </Text>
@@ -197,6 +274,10 @@ const styles = StyleSheet.create({
   addField: { flex: 1 },
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  emptyScroll: { flexGrow: 1 },
+  completedHeader: { backgroundColor: colors.bg },
+  bulkActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
+  bulkButton: { flexGrow: 1, flexBasis: 140 },
   sectionHeader: {
     ...typography.small,
     color: colors.textMuted,

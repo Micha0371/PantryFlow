@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
@@ -8,6 +9,10 @@ import { useHouseholdScope } from './household-scope';
 // current household, where the newest read wins and a read or write that
 // started under another user or household cannot populate this one.
 // Each provider keeps its own writes and uses the guards returned here.
+// Focus and foreground refreshes skip a read that finished within this window.
+export const REFRESH_THROTTLE_MS = 30_000;
+export type RefreshReason = 'pull' | 'focus' | 'foreground';
+
 export function useHouseholdList<T extends { id: string; household_id: string }>(
   load: (client: SupabaseClient, householdId: string) => Promise<T[]>, loadError: string,
 ) {
@@ -19,7 +24,12 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
   const [error, setError] = useState<string | null>(null);
   // Counts accepted full reads; a provider uses it to reconcile its own state.
   const [loadCount, setLoadCount] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const generation = useRef(0);
+  // Reads in flight (any kind) and the last accepted read, for the refresh rules.
+  const readsRunning = useRef(0);
+  const lastRead = useRef<{ scope: string; at: number } | null>(null);
   const mounted = useRef(true);
   const pendingItems = useRef(new Set<string>());
   // The provider is keyed by user identity. This ref also protects a household
@@ -40,20 +50,58 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
       setItems([]); setError(null); setLoading(false); return;
     }
     setLoading(true); setError(null);
+    readsRunning.current++;
     try {
       const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
         setItems(result); setLoadedScope(scope); setLoadCount(count => count + 1);
+        setRefreshError(null); lastRead.current = { scope, at: Date.now() };
       }
     } catch {
       if (isCurrent(scope) && request === generation.current) setError(loadError);
     } finally {
+      readsRunning.current--;
       if (isCurrent(scope) && request === generation.current) setLoading(false);
     }
   }, [householdId, user?.id, load, loadError]);
 
+  // Pull, tab focus and return to the app re-read without blanking the list: the rows stay,
+  // `loading` is untouched and a failure shows as `refreshError`. Skipped while a read runs
+  // (single flight) or a write is pending; focus and foreground also skip a recent read.
+  const refresh = useCallback(async (reason: RefreshReason) => {
+    if (!householdId || !user || readsRunning.current > 0 || pendingItems.current.size > 0) return;
+    if (loadedScope !== scope) return;
+    const last = lastRead.current;
+    if (reason !== 'pull' && last && last.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
+    const request = ++generation.current;
+    readsRunning.current++;
+    setRefreshing(true);
+    try {
+      const result = await load(supabase, householdId);
+      if (isCurrent(scope) && request === generation.current) {
+        setItems(result); setLoadCount(count => count + 1);
+        // A read that failed earlier left a full-screen error; a good read supersedes it.
+        setError(null); setRefreshError(null); lastRead.current = { scope, at: Date.now() };
+      }
+    } catch {
+      if (isCurrent(scope) && request === generation.current) setRefreshError(loadError);
+    } finally {
+      readsRunning.current--;
+      if (mounted.current) setRefreshing(false);
+    }
+  }, [householdId, user?.id, load, loadError, loadedScope, scope]);
+
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
   useEffect(() => {
-    setItems([]);
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') void refreshRef.current('foreground');
+    });
+    return () => subscription.remove();
+  }, []);
+
+  useEffect(() => {
+    setItems([]); setRefreshError(null);
     void fetchItems();
     return () => { generation.current++; };
   }, [fetchItems]);
@@ -70,6 +118,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
       loading: householdLoading || loading || (!!householdId && loadedScope !== scope && !error),
       // A failed household lookup reads as this list's load failure; Try again re-runs the lookup.
       error: (householdError === 'household_unavailable' ? loadError : householdError) ?? error, fetchItems, retry,
+      refresh, refreshing, refreshError,
       getItem: (id: string) => visibleItems.find(it => it.id === id) ?? null,
     },
   };

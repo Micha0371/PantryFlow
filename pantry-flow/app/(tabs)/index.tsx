@@ -4,6 +4,8 @@ import {
   FlatList,
   Keyboard,
   Pressable,
+  RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -13,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PantryItem } from '@/components/PantryItem';
 import { Button } from '@/components/Button';
+import { InlineError } from '@/components/InlineError';
 import { SearchField } from '@/components/SearchField';
 import { StatusSelector, type ViewRef } from '@/components/StatusSelector';
 import { useItemMutation } from '@/hooks/useItemMutation';
@@ -35,7 +38,7 @@ export default function PantryScreen() {
   const screenRef = useRef<React.ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const { t } = useTranslation();
-  const { householdId, items, loading, error, retry, setItemStatus, isUnconfirmed } = usePantryItems();
+  const { householdId, items, loading, error, retry, setItemStatus, isUnconfirmed, refresh, refreshing, refreshError } = usePantryItems();
   const { busy, run } = useItemMutation();
   const prompt = useShoppingPrompt();
   const [pendingId, setPendingId] = useState<string | null>(null);
@@ -48,9 +51,14 @@ export default function PantryScreen() {
 
   // The selector, its writes and an unanswered prompt belong to the focused list;
   // leaving it closes the selector and ends the prompt.
+  // Focusing the tab also re-reads the list (throttled in the hook). The ref keeps the effect
+  // from re-running, and closing the selector, whenever the hook's refresh changes identity.
   const focused = useRef(false);
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
   useFocusEffect(useCallback(() => {
     focused.current = true;
+    void refreshRef.current('focus');
     return () => {
       focused.current = false;
       setOpen(null);
@@ -133,15 +141,21 @@ export default function PantryScreen() {
     );
   }
 
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
+
   return (
     <View ref={screenRef} style={styles.container} testID="pantry-screen">
+      <InlineError message={refreshError ? t(refreshError) : null} style={styles.refreshError} testID="pantry-refresh-error" />
       {items.length === 0 ? (
-        <EmptyState
-          title={t('empty_pantry_title')}
-          subtitle={t('empty_pantry_subtitle')}
-          ctaLabel={t('empty_pantry_cta')}
-          onCtaPress={() => openScreen('/add-item')}
-        />
+        // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
+        <ScrollView testID="pantry-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+          <EmptyState
+            title={t('empty_pantry_title')}
+            subtitle={t('empty_pantry_subtitle')}
+            ctaLabel={t('empty_pantry_cta')}
+            onCtaPress={() => openScreen('/add-item')}
+          />
+        </ScrollView>
       ) : (
         <>
           <SearchField value={query} onChangeText={setQuery} />
@@ -157,7 +171,9 @@ export default function PantryScreen() {
             </View>
           ) : (
             <FlatList
+              testID="pantry-list"
               data={results}
+              refreshControl={refreshControl}
               keyExtractor={(it) => it.id}
               extraData={[pendingId, busy, open?.id, isUnconfirmed]}
               keyboardShouldPersistTaps="handled"
@@ -222,6 +238,8 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     paddingBottom: spacing.xxl * 2.5,
   },
+  refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  emptyScroll: { flexGrow: 1 },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
   noMatchTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
   noMatchQuery: { ...typography.body, color: colors.textMuted, textAlign: 'center' },

@@ -26,3 +26,5 @@ exports.deferred = () => {
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
   return { promise, resolve, reject };
 };
+// react-native stand-in for hooks that only listen to AppState: the listener never fires.
+exports.inertReactNative = { AppState: { addEventListener: () => ({ remove: () => {} }) } };

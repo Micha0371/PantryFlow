@@ -143,6 +143,37 @@ export async function deleteShoppingItem(
   if (!data || data.length === 0) throw coded('Shopping item not found', 'PF_SHOPPING_MISSING');
 }
 
+// Deletes the given completed entries of the household and returns the deleted ids (KAN-136). Only the
+// ids the user saw: an entry completed elsewhere in the meantime is not in `ids` and stays.
+export async function deleteCompletedShoppingItems(client: SupabaseClient, householdId: string, ids: string[]): Promise<string[]> {
+  const { data, error } = await client.from(TABLE).delete()
+    .eq('household_id', householdId).eq('is_checked', true).in('id', ids).select('id');
+  if (error) throw error;
+  return (data ?? []).map((row: { id: string }) => row.id);
+}
+
+// The completed entries "Put all back on the list" reopens (KAN-136), in the completed section's order.
+// An entry is skipped when an open entry has the same normalized name or pantry link. At most one
+// completed entry per name or link is kept, because the open-name index refuses a second.
+export function reopenCandidates(items: ShoppingItem[]): ShoppingItem[] {
+  const names = new Set<string>();
+  const links = new Set<string>();
+  for (const item of items) {
+    if (item.is_checked) continue;
+    names.add(normalizedName(item.name));
+    if (item.pantry_item_id) links.add(item.pantry_item_id);
+  }
+  const picked: ShoppingItem[] = [];
+  for (const item of splitShoppingItems(items).completed) {
+    const name = normalizedName(item.name);
+    if (names.has(name) || (item.pantry_item_id && links.has(item.pantry_item_id))) continue;
+    names.add(name);
+    if (item.pantry_item_id) links.add(item.pantry_item_id);
+    picked.push(item);
+  }
+  return picked;
+}
+
 // Open items keep the fetched (newest-created first) order; completed items
 // are ordered newest completion first, ties broken by id descending.
 export function splitShoppingItems(items: ShoppingItem[]): { open: ShoppingItem[]; completed: ShoppingItem[] } {

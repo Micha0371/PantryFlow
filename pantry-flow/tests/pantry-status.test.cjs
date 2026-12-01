@@ -27,7 +27,7 @@ function fixture() {
     };
     return chain;
   } };
-  const boundary = { '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user }) },
+  const boundary = { 'react-native': require('./helpers.cjs').inertReactNative, '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user }) },
     './household-scope': { useHouseholdScope: () => ({ householdId: household, loading: false, error: null, refreshHousehold: async () => {} }) } };
   const { PantryProvider, usePantryItems } = load('hooks/usePantryItems.tsx', {
     ...boundary, './household-list': load('hooks/household-list.ts', boundary),

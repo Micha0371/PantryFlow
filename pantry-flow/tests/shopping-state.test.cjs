@@ -17,7 +17,11 @@ function fixture() {
   const impl = {};
   const record = op => (...args) => { calls.push(op); return impl[op](...args); };
   const refreshes = [];
-  const boundary = { '@/lib/supabase': { supabase: {} }, '@/lib/auth': { useAuth: () => ({ user }) },
+  const listeners = new Set();
+  const appState = { listeners, emit: state => { for (const listener of [...listeners]) listener(state); } };
+  const reactNative = { AppState: { addEventListener(_type, listener) {
+    listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } };
+  const boundary = { 'react-native': reactNative, '@/lib/supabase': { supabase: {} }, '@/lib/auth': { useAuth: () => ({ user }) },
     './household-scope': { useHouseholdScope: () => ({ householdId: household, loading: scope.loading, error: scope.error,
       refreshHousehold: async () => { refreshes.push(1); } }) } };
   const { ShoppingProvider, useShoppingItems } = load('hooks/useShoppingItems.tsx', {
@@ -25,14 +29,22 @@ function fixture() {
     '@/lib/shopping-data': { ...real,
       fetchAllShoppingItems: () => { const d = deferred(); reads.push(d); return d.promise; },
       insertShoppingItem: record('insert'), renameShoppingItem: record('rename'),
-      setShoppingItemChecked: record('check'), deleteShoppingItem: record('delete') },
+      setShoppingItemChecked: record('check'), deleteShoppingItem: record('delete'),
+      deleteCompletedShoppingItems: record('clearCompleted') },
   });
   function One() { first = useShoppingItems(); return null; }
   function Two() { second = useShoppingItems(); return null; }
   const tree = () => React.createElement(ShoppingProvider, null, React.createElement(One), React.createElement(Two));
   let renderer;
   act(() => { renderer = create(tree()); });
-  return { reads, calls, impl, refreshes, get first() { return first; }, get second() { return second; },
+  // Starts a rename that stays pending; the returned function lets it finish.
+  const pendWrite = () => {
+    const pending = deferred();
+    impl.rename = () => pending.promise;
+    act(() => { void first.renameItem('1', 'Oat milk').catch(() => {}); });
+    return () => pending.resolve(row('1', 'Oat milk'));
+  };
+  return { reads, calls, impl, refreshes, appState, pendWrite, get first() { return first; }, get second() { return second; },
     useShoppingItems,
     change(nextUser, nextHousehold, nextScope = scope) { user = nextUser; household = nextHousehold; scope = nextScope; act(() => renderer.update(tree())); },
     dispose() { act(() => renderer.unmount()); } };
@@ -411,5 +423,124 @@ test('an unrelated write cannot cancel missing-record recovery', async () => {
   assert.equal(f.first.loading, false);
   await act(async () => { await assert.rejects(f.first.renameItem('2', 'Tea'), e => e.code === 'PGRST116'); });
   assert.deepEqual(f.second.items, []);
+  f.dispose();
+});
+
+// ---- KAN-136: clear completed and put all back ----
+const doneRow = (id, name) => row(id, name, true);
+
+test('clear completed removes the deleted rows at once, keeps the others and holds every completed id pending (KAN-136)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk'), doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  const pending = deferred();
+  f.impl.clearCompleted = () => pending.promise;
+  let clearing, blocked;
+  act(() => { clearing = f.first.clearCompleted(); });
+  await act(async () => { blocked = await f.second.deleteItem('2').then(() => 'ok', e => e.message); });
+  assert.equal(blocked, 'Shopping item change is already pending');
+  const readsBefore = f.reads.length;
+  await act(async () => { await f.first.refresh('pull'); });
+  assert.equal(f.reads.length, readsBefore, 'no refresh while the bulk write runs');
+  await act(async () => { pending.resolve(['2', '3']); await clearing; });
+  assert.deepEqual(f.first.items.map(i => i.id), ['1']);
+  assert.deepEqual(f.second.items.map(i => i.id), ['1']);
+  act(() => { void f.first.refresh('pull'); });
+  assert.equal(f.reads.length, readsBefore + 1, 'the ids are released afterwards');
+  f.dispose();
+});
+
+test('clear completed deletes only the completed ids the list shows; other deleted ids force a re-read (final review)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk'), doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  let args;
+  f.impl.clearCompleted = async (...a) => { args = a; return ['2', '3']; };
+  await act(async () => { await f.first.clearCompleted(); });
+  assert.deepEqual(args[2].sort(), ['2', '3']);
+  assert.equal(f.reads.length, 1, 'the deleted ids match what was seen: no re-read');
+  f.impl.clearCompleted = async () => ['2'];
+  act(() => { void f.second.refresh('pull'); });
+  await act(async () => f.reads[1].resolve([row('1', 'Milk'), doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  const before = f.reads.length;
+  await act(async () => { await f.first.clearCompleted(); });
+  assert.equal(f.reads.length, before + 1, 'fewer rows deleted than shown: re-read');
+  f.dispose();
+});
+
+test('clear completed with nothing completed does not call the database (KAN-136)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk')]));
+  await act(async () => { await f.first.clearCompleted(); });
+  assert.deepEqual(f.calls, []);
+  f.dispose();
+});
+
+test('a failed clear keeps the rows; an unclear one re-reads and reports an unknown outcome (KAN-136)', async () => {
+  const f = fixture();
+  const rows = () => [row('1', 'Milk'), doneRow('2', 'Eggs')];
+  await act(async () => f.reads[0].resolve(rows()));
+  const failure = Object.assign(new Error('denied'), { code: '42501' });
+  f.impl.clearCompleted = async () => { throw failure; };
+  await act(async () => { await assert.rejects(f.first.clearCompleted(), e => e === failure); });
+  assert.deepEqual(f.first.items.map(i => i.id), ['1', '2']);
+  assert.equal(f.reads.length, 1, 'a coded failure needs no re-read');
+  const abort = { message: 'AbortError: The operation was aborted.', code: '' };
+  f.impl.clearCompleted = async () => { throw abort; };
+  await act(async () => { await assert.rejects(f.first.clearCompleted(), e => e.code === real.WRITE_UNCONFIRMED && e.cause === abort); });
+  assert.equal(f.reads.length, 2, 'an unclear outcome re-reads');
+  assert.deepEqual(f.first.items.map(i => i.id), ['1', '2']);
+  await act(async () => f.reads[1].resolve([row('1', 'Milk')]));
+  assert.deepEqual(f.first.items.map(i => i.id), ['1']);
+  f.dispose();
+});
+
+test('put all back reopens one completed row per name, skips open names and holds the ids pending (KAN-136)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk'), doneRow('2', 'milk'), doneRow('3', 'Rice'), doneRow('4', 'rice')]));
+  const seen = [];
+  const gate = deferred();
+  f.impl.check = async (_c, _h, id, checked) => {
+    seen.push(id);
+    if (id === '4') await gate.promise;
+    return row(id, 'Rice', checked);
+  };
+  let reopening;
+  act(() => { reopening = f.first.reopenCompleted(); });
+  const readsBefore = f.reads.length;
+  await act(async () => { await f.first.refresh('pull'); });
+  assert.equal(f.reads.length, readsBefore, 'no refresh in the middle of the bulk reopen');
+  await act(async () => { gate.resolve(); await reopening; });
+  assert.deepEqual(seen, ['4'], 'one Rice only (ties break by id descending); Milk is already open');
+  assert.deepEqual(f.second.items.map(i => [i.id, i.is_checked]), [['1', false], ['2', true], ['3', true], ['4', false]]);
+  f.dispose();
+});
+
+test('put all back continues after one failure and then reports it; an unclear write re-reads (KAN-136)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  const failure = Object.assign(new Error('dup'), { code: '23505' });
+  const seen = [];
+  f.impl.check = async (_c, _h, id, checked) => {
+    seen.push(id);
+    if (id === '3') throw failure;
+    return row(id, 'Eggs', checked);
+  };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e === failure); });
+  assert.deepEqual(seen.sort(), ['2', '3']);
+  assert.deepEqual(f.first.items.map(i => [i.id, i.is_checked]), [['2', false], ['3', true]]);
+  assert.equal(f.reads.length, 2, 'a failed entry re-reads, coded or not');
+  f.impl.check = async () => { throw new TypeError('Network request failed'); };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e.code === real.WRITE_UNCONFIRMED); });
+  assert.equal(f.reads.length, 3, 'an unclear outcome re-reads');
+  f.dispose();
+});
+
+test('put all back stops after the first unclear failure instead of trying every row (final review)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice'), doneRow('4', 'Tea')]));
+  const seen = [];
+  f.impl.check = async (_c, _h, id) => { seen.push(id); throw new TypeError('Network request failed'); };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e.code === real.WRITE_UNCONFIRMED); });
+  assert.equal(seen.length, 1);
+  assert.equal(f.reads.length, 2);
   f.dispose();
 });
