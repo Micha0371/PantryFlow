@@ -184,7 +184,7 @@ export const de: Record<TranslationKey, string> = {
   err_shopping_clear_completed: 'Erledigte Einträge konnten nicht entfernt werden. Versuch es erneut.',
   shopping_reopen_completed: 'Alle wieder auf die Liste',
   err_shopping_reopen_completed: 'Einige Einträge konnten nicht zurückgelegt werden. Prüfe deine Einkaufsliste.',
-  shopping_add_from_pantry: 'Knappe und leere Vorräte hinzufügen',
+  shopping_add_from_pantry: 'Knappe und fehlende Artikel hinzufügen',
   shopping_add_from_pantry_title: 'Diese Artikel auf die Einkaufsliste setzen?',
   err_shopping_add_from_pantry: 'Einige Artikel konnten nicht hinzugefügt werden. Prüfe deine Einkaufsliste.',
   shopping_restock_result_title: 'Einkaufsliste aktualisiert',

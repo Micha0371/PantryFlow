@@ -60,7 +60,7 @@ test('no text promises household sharing before it is delivered', () => {
 // KAN-146: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
 test('the restock texts are the owner-approved wording in English and German', () => {
   const approved = {
-    shopping_add_from_pantry: ['Add low and out items from your pantry', 'Knappe und leere Vorräte hinzufügen'],
+    shopping_add_from_pantry: ['Add low and out items from your pantry', 'Knappe und fehlende Artikel hinzufügen'],
     shopping_add_from_pantry_title: ['Add these items to your shopping list?', 'Diese Artikel auf die Einkaufsliste setzen?'],
     err_shopping_add_from_pantry: ['Some items could not be added. Check your shopping list.', 'Einige Artikel konnten nicht hinzugefügt werden. Prüfe deine Einkaufsliste.'],
     shopping_restock_result_title: ['Shopping list updated', 'Einkaufsliste aktualisiert'],
