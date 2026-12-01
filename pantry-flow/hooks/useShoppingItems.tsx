@@ -2,8 +2,8 @@ import React, { createContext, useContext, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import {
-  assertUniqueOpenName, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isUncodedFailure, renameShoppingItem,
-  setShoppingItemChecked, shoppingErrorKey, unconfirmedWrite, validateShoppingName, ShoppingItem, NewShoppingItemInput,
+  assertUniqueOpenName, deleteCompletedShoppingItems, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isUncodedFailure, renameShoppingItem,
+  reopenCandidates, setShoppingItemChecked, shoppingErrorKey, unconfirmedWrite, validateShoppingName, ShoppingItem, NewShoppingItemInput,
 } from '@/lib/shopping-data';
 import { useHouseholdList } from './household-list';
 
@@ -109,7 +109,53 @@ function useShoppingState() {
       rereadIfUnloaded(reread);
     }
   };
-  return { ...view, addItem, renameItem, completeItem, reopenItem, deleteItem };
+  // Bulk actions (KAN-136) hold every affected id pending for their whole duration, so no refresh
+  // can start in between and overwrite a partial result.
+  const beginBulkMutation = (ids: string[]) => {
+    if (ids.some(id => pendingItems.current.has(id))) throw new Error('Shopping item change is already pending');
+    const unloaded = beginMutation();
+    for (const id of ids) pendingItems.current.add(id);
+    return unloaded;
+  };
+  const clearCompleted = async () => {
+    const ids = visibleItems.filter(it => it.is_checked).map(it => it.id);
+    if (ids.length === 0) return;
+    let reread = beginBulkMutation(ids);
+    try {
+      const deleted = await deleteCompletedShoppingItems(supabase, householdId!);
+      applyResult(prev => prev.filter(it => !deleted.includes(it.id)));
+    } catch (error) {
+      if (isUncodedFailure(error)) reread = true;
+      throw outcomeOf(error);
+    } finally {
+      for (const id of ids) pendingItems.current.delete(id);
+      rereadIfUnloaded(reread);
+    }
+  };
+  // Reopens the entries reopenCandidates picks, one after another. A failed entry does not stop the
+  // others; the first failure is thrown afterwards.
+  const reopenCompleted = async () => {
+    const ids = reopenCandidates(visibleItems).map(it => it.id);
+    if (ids.length === 0) return;
+    let reread = beginBulkMutation(ids);
+    let failure: { error: unknown } | null = null;
+    try {
+      for (const id of ids) {
+        try {
+          const item = await setShoppingItemChecked(supabase, householdId!, id, false);
+          applyResult(prev => prev.map(it => it.id === id ? item : it));
+        } catch (error) {
+          if (dropIfMissing(id, error) || isUncodedFailure(error)) reread = true;
+          failure ??= { error };
+        }
+      }
+    } finally {
+      for (const id of ids) pendingItems.current.delete(id);
+      rereadIfUnloaded(reread);
+    }
+    if (failure) throw outcomeOf(failure.error);
+  };
+  return { ...view, addItem, renameItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
 }
 
 const ShoppingContext = createContext<ReturnType<typeof useShoppingState> | undefined>(undefined);

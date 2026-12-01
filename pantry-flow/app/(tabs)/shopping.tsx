@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Keyboard, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
@@ -27,7 +27,7 @@ export default function ShoppingScreen() {
 function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
-  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, refresh, refreshing, refreshError } = useShoppingItems();
+  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -95,6 +95,44 @@ function HouseholdShoppingScreen() {
       if (mounted.current) setPendingIds(new Set(toggling.current));
     }
   }, [completeItem, reopenItem]);
+
+  // Bulk actions on the completed entries (KAN-136). One runs at a time; both buttons stay disabled meanwhile.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState<string | null>(null);
+  const bulking = useRef(false);
+  const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
+    if (bulking.current) return;
+    bulking.current = true;
+    setBulkBusy(true);
+    setBulkError(null);
+    try {
+      await work();
+    } catch (e) {
+      if (mounted.current) setBulkError(failureKey(shoppingErrorKey(e)));
+    } finally {
+      bulking.current = false;
+      if (mounted.current) setBulkBusy(false);
+    }
+  }, []);
+  const confirmClear = useCallback(() => {
+    if (bulking.current) return;
+    Alert.alert(
+      t('shopping_clear_completed_title'),
+      t('shopping_clear_completed_message'),
+      [
+        { text: t('common_cancel'), style: 'cancel' },
+        {
+          text: t('shopping_clear_completed_confirm'),
+          style: 'destructive',
+          // The unclear-outcome message says to check the list; any other failure is the clear message.
+          onPress: () => { void runBulk(clearCompleted, key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); },
+        },
+      ],
+    );
+  }, [clearCompleted, runBulk, t]);
+  const reopenAll = useCallback(() => {
+    void runBulk(reopenCompleted, () => 'err_shopping_reopen_completed');
+  }, [reopenCompleted, runBulk]);
 
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
@@ -164,6 +202,7 @@ function HouseholdShoppingScreen() {
         style={styles.actionError}
         testID="shopping-action-error"
       />
+      <InlineError message={bulkError ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
@@ -176,7 +215,6 @@ function HouseholdShoppingScreen() {
           refreshControl={refreshControl}
           sections={sections}
           keyExtractor={(it) => it.id}
-          extraData={pendingIds}
           renderItem={({ item }) => (
             <ShoppingItem
               item={item}
@@ -185,7 +223,30 @@ function HouseholdShoppingScreen() {
               pending={pendingIds.has(item.id)}
             />
           )}
-          renderSectionHeader={({ section }) => (
+          extraData={[pendingIds, bulkBusy]}
+          renderSectionHeader={({ section }) => section.key === 'completed' ? (
+            <View style={styles.completedHeader}>
+              <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
+              <View style={styles.bulkActions}>
+                <Button
+                  label={t('shopping_reopen_completed')}
+                  variant="secondary"
+                  onPress={reopenAll}
+                  disabled={bulkBusy}
+                  testID="shopping-reopen-completed"
+                  style={styles.bulkButton}
+                />
+                <Button
+                  label={t('shopping_clear_completed')}
+                  variant="secondary"
+                  onPress={confirmClear}
+                  disabled={bulkBusy}
+                  testID="shopping-clear-completed"
+                  style={styles.bulkButton}
+                />
+              </View>
+            </View>
+          ) : (
             <Text style={styles.sectionHeader} testID={`shopping-section-${section.key}`}>
               {section.title}
             </Text>
@@ -212,6 +273,9 @@ const styles = StyleSheet.create({
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
   emptyScroll: { flexGrow: 1 },
+  completedHeader: { backgroundColor: colors.bg },
+  bulkActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
+  bulkButton: { flexGrow: 1, flexBasis: 140 },
   sectionHeader: {
     ...typography.small,
     color: colors.textMuted,

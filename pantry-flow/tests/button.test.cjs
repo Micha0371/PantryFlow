@@ -55,3 +55,16 @@ test('a long label can wrap: the button has a 48 dp minimum height, not a fixed 
     assert.equal(flat(view.root.findByType('Text').props.style).textAlign, 'center');
   } finally { act(() => view.unmount()); }
 });
+
+test('a Button is announced as a button, disabled when disabled or loading, at least 48 dp tall (KAN-136)', () => {
+  for (const [props, disabled] of [[{}, false], [{ disabled: true }, true], [{ loading: true }, true]]) {
+    let view;
+    act(() => { view = create(React.createElement(Button, { label: 'Go', onPress() {}, ...props })); });
+    try {
+      const pressable = view.root.findByType('Pressable').props;
+      assert.equal(pressable.accessibilityRole, 'button');
+      assert.equal(pressable.accessibilityState.disabled, disabled);
+      assert.ok(flat(pressable.style({ pressed: false })).minHeight >= 48);
+    } finally { act(() => view.unmount()); }
+  }
+});

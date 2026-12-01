@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { withTestUsers } from './local-stack';
 import {
   fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, setShoppingItemChecked,
-  deleteShoppingItem, shoppingErrorKey,
+  deleteShoppingItem, deleteCompletedShoppingItems, shoppingErrorKey,
 } from '../../lib/shopping-data';
 
 const byId = (a: string, b: string) => a.localeCompare(b);
@@ -101,4 +101,28 @@ test('completed names may repeat and reopen into an open duplicate fails', () =>
   const reread = (await fetchAllShoppingItems(a.client, a.household)).find(item => item.id === first.id);
   assert.equal(reread?.is_checked, true);
   assert.ok(reread?.completed_at);
+}));
+
+test('clearing completed deletes only the caller household completed rows (KAN-136)', () => withTestUsers(2, 'shop-clear', async ([a, b]) => {
+  const make = async (u: typeof a, name: string, checked: boolean) => {
+    const item = await insertShoppingItem(u.client, u.household, u.id, { name });
+    return checked ? setShoppingItemChecked(u.client, u.household, item.id, true) : item;
+  };
+  const aDone1 = await make(a, 'A done one', true);
+  const aDone2 = await make(a, 'A done two', true);
+  const aOpen = await make(a, 'A open', false);
+  const bDone = await make(b, 'B done', true);
+  const bOpen = await make(b, 'B open', false);
+
+  const deleted = await deleteCompletedShoppingItems(a.client, a.household);
+  assert.deepEqual([...deleted].sort(byId), [aDone1.id, aDone2.id].sort(byId));
+
+  assert.deepEqual((await fetchAllShoppingItems(a.client, a.household)).map(i => i.id), [aOpen.id]);
+  assert.deepEqual((await fetchAllShoppingItems(b.client, b.household)).map(i => i.id).sort(byId), [bDone.id, bOpen.id].sort(byId));
+
+  // Naming another household deletes nothing there, under RLS.
+  assert.deepEqual(await deleteCompletedShoppingItems(a.client, b.household), []);
+  assert.equal((await fetchAllShoppingItems(b.client, b.household)).length, 2);
+  // Nothing completed is a quiet no-op.
+  assert.deepEqual(await deleteCompletedShoppingItems(a.client, a.household), []);
 }));

@@ -57,6 +57,8 @@ export function Button({
       testID={testID}
       onPress={onPress}
       disabled={isDisabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: isDisabled }}
       style={({ pressed }) => [
         styles.base,
         { backgroundColor: bg, borderColor, opacity: opacityFor(isDisabled, pressed) },
