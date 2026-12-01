@@ -5,6 +5,7 @@ const { load, deferred } = require('./helpers.cjs');
 
 function fixture() {
   const exchange = deferred();
+  const perCode = new Map();
   const sent = deferred();
   const calls = { exchange: [], resend: [] };
   let session = null;
@@ -19,13 +20,17 @@ function fixture() {
       // As in supabase-js, a successful exchange stores its session and replaces the current one.
       exchangeCodeForSession: code => {
         calls.exchange.push(code);
-        return exchange.promise.then(result => { if (result.data?.session) session = result.data.session; return result; });
+        const own = perCode.get(code);
+        return (own ? own.promise : exchange.promise).then(result => { if (result.data?.session) session = result.data.session; return result; });
       },
       resend: request => { calls.resend.push(request); return sent.promise; },
     } } },
   });
   return {
     service, calls, exchange, sent,
+    // Own controllable exchange for one code; a code never asked for here falls back to the shared `exchange`.
+    exchangeFor(code) { if (!perCode.has(code)) perCode.set(code, deferred()); return perCode.get(code); },
+    signOut() { session = null; },
     signIn() { session = { user: { id: 'existing' } }; },
     failGetSession(error) { sessionError = error; },
     currentSession: () => session,
@@ -54,6 +59,44 @@ test('confirmation coalesces duplicate active callbacks and requires an actual a
   const attempt = missing.service.confirmEmail({ code: 'other-code' });
   missing.exchange.resolve({ data: { session: null }, error: null });
   await assert.rejects(attempt, /no session/);
+});
+
+// KAN-125: coalescing is per code; a callback with another code must not be handed an unrelated active request.
+test('concurrent callbacks with different codes each exchange their own code', async () => {
+  const f = fixture();
+  const exchangeA = f.exchangeFor('code-a');
+  const exchangeB = f.exchangeFor('code-b');
+  const a = f.service.confirmEmail({ code: 'code-a' });
+  const b = f.service.confirmEmail({ code: 'code-b' });
+  const outcomes = Promise.allSettled([a, b]);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.calls.exchange, ['code-a', 'code-b']);
+  exchangeA.resolve({ data: { session: null }, error: new Error('expired') });
+  exchangeB.resolve({ data: { session: { user: { id: 'confirmed-b' } } }, error: null });
+  const [outcomeA, outcomeB] = await outcomes;
+  assert.equal(outcomeA.status, 'rejected');
+  assert.match(outcomeA.reason.message, /expired/);
+  assert.equal(outcomeB.status, 'fulfilled');
+});
+
+// KAN-126: the comment on the exchange map says completed codes are not cached; a settled request must not be reused.
+test('a finished callback is not reused: the same code exchanges again after it settled', async () => {
+  const failed = fixture();
+  const first = failed.exchangeFor('code-x');
+  first.resolve({ data: { session: null }, error: new Error('expired') });
+  await assert.rejects(failed.service.confirmEmail({ code: 'code-x' }), /expired/);
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(failed.service.confirmEmail({ code: 'code-x' }), /expired/);
+  assert.deepEqual(failed.calls.exchange, ['code-x', 'code-x']);
+
+  const succeeded = fixture();
+  succeeded.exchangeFor('code-x').resolve({ data: { session: { user: { id: 'confirmed' } } }, error: null });
+  await succeeded.service.confirmEmail({ code: 'code-x' });
+  await new Promise(resolve => setImmediate(resolve));
+  // Without this the second call stops at "Already signed in" before it could exchange.
+  succeeded.signOut();
+  await succeeded.service.confirmEmail({ code: 'code-x' });
+  assert.deepEqual(succeeded.calls.exchange, ['code-x', 'code-x']);
 });
 
 test('expired codes remain recoverable', async () => {
