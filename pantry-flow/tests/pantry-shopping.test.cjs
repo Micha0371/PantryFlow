@@ -14,7 +14,7 @@ test('offersShoppingAdd prompts only on a change to low or out', () => {
 });
 
 // ---- planRestock / restock result (KAN-146) ----
-const { planRestock, planSingleRestock, restockOutcome, summaryLines } = load('lib/pantry-shopping.ts');
+const { planRestock, planSingleRestock, restockOutcome, restockFailure, summaryLines } = load('lib/pantry-shopping.ts');
 
 const pantry = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry', created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' });
 const entry = (id, name, over = {}) => ({ id, household_id: 'h', pantry_item_id: null, name, is_checked: false, completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
@@ -78,6 +78,11 @@ test('restockOutcome: success, duplicate is skipped, any other failure and an un
   assert.equal(restockOutcome('added', new Error('x')), 'failed');
   assert.equal(restockOutcome('added', Object.assign(new Error('x'), { code: '42501' })), 'failed');
   assert.equal(restockOutcome('reactivated', unconfirmedWrite(new Error('abort'))), 'failed');
+});
+
+test('restockFailure: a caught undefined is a failure, never a success', () => {
+  assert.equal(restockFailure(undefined), 'failed');
+  assert.equal(restockFailure(Object.assign(new Error('dup'), { code: '23505' })), 'skipped');
 });
 
 test('summaryLines renders non-zero lines as "Label: n", one per line', () => {

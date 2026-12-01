@@ -67,6 +67,7 @@ name: Slice 1.1 critical behavioral journey
 - extendedWaitUntil:
     visible: "Added: Milk"
     timeout: 15000
+- waitForAnimationToEnd
 - tapOn:
     id: add-item-cancel
 - extendedWaitUntil:
@@ -107,6 +108,7 @@ name: Slice 1.1 critical behavioral journey
 - extendedWaitUntil:
     visible: "Added: Milk Fridge"
     timeout: 15000
+- waitForAnimationToEnd
 - tapOn:
     id: add-item-cancel
 - extendedWaitUntil:

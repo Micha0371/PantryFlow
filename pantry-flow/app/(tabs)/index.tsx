@@ -130,7 +130,7 @@ export default function PantryScreen() {
   // state has rendered. The pantry status is never written here.
   const cartRunning = useRef(new Set<string>());
   const [cartPending, setCartPending] = useState<ReadonlySet<string>>(new Set());
-  const cartVisible = !loading && !shopping.loading && !shopping.error;
+  const cartVisible = !loading && !shopping.loading && !shopping.error && !refreshError && !shopping.refreshError;
   const { addItem, reopenItem } = shopping;
   const shoppingItems = shopping.items;
   const addToShopping = async (item: PantryItemData) => {

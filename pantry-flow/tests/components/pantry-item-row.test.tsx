@@ -203,6 +203,9 @@ test('the status control has a frame that differs from the badge and the cart', 
   const style = StyleSheet.flatten(screen.getByTestId('pantry-item-status-i1').props.style);
   expect(style.borderWidth).toBeGreaterThanOrEqual(1);
   expect(Object.values(colors.status)).not.toContain(style.borderColor);
+  const badge = StyleSheet.flatten(screen.getByText('Low').parent!.props.style);
+  expect(badge.borderColor).toBe(colors.status.low);
+  expect(style.borderColor).not.toBe(badge.borderColor);
   const cart = StyleSheet.flatten(screen.getByTestId('pantry-item-cart-i1').props.style);
   expect(cart.borderWidth).toBeUndefined();
 });

@@ -57,6 +57,11 @@ export type RestockOutcome = 'added' | 'reactivated' | 'skipped' | 'failed';
 // failure, including a write whose answer was lost, is failed and never shown as a success.
 export function restockOutcome(done: 'added' | 'reactivated', error?: unknown): RestockOutcome {
   if (error === undefined) return done;
+  return restockFailure(error);
+}
+
+// Classifies a caught error, whatever it is: a caught `undefined` is a failure, never a success.
+export function restockFailure(error: unknown): 'skipped' | 'failed' {
   return shoppingErrorKey(error) === 'err_duplicate_shopping_item' ? 'skipped' : 'failed';
 }
 

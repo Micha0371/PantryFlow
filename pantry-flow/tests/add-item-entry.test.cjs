@@ -190,7 +190,7 @@ test('category and location keep the last choice after the Add Item button saves
   } finally { h.cleanup(); }
 });
 
-test('Done closes after the Add Item button saved; Cancel before any save closes without saving (KAN-145)', async () => {
+test('Cancel before any save closes without saving, after the discard dialog (KAN-145)', () => {
   const h = setup();
   try {
     assert.equal(h.button('add-item-cancel').props.label, en.common_cancel);
@@ -200,6 +200,9 @@ test('Done closes after the Add Item button saved; Cancel before any save closes
     assert.equal(h.state.back, 1);
     assert.equal(h.state.added.length, 0);
   } finally { h.cleanup(); }
+});
+
+test('Done closes after the Add Item button saved (KAN-145)', async () => {
   const g = setup();
   try {
     g.type('Milk');

@@ -50,7 +50,7 @@ test('two phones tapping the cart at once leave one open entry; the loser reads 
   assert.equal(planSingleRestock(milk, rows).kind, 'skip');
 }));
 
-test('a second reactivation of the same completed entry and an add of its name leave one open entry', () => withTestUsers(1, 'cart-reopen-race', async ([a]) => {
+test('an add of the name after the completed entry was reactivated is refused and leaves one open entry', () => withTestUsers(1, 'cart-reopen-race', async ([a]) => {
   const eggs = await addPantry(a, 'Eggs', 'out');
   const old = await insertShoppingItem(a.client, a.household, a.id, { name: 'Eggs', pantryItemId: eggs.id });
   await setShoppingItemChecked(a.client, a.household, old.id, true);

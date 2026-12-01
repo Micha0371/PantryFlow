@@ -16,9 +16,9 @@ async function addPantry(user: User, name: string, status = 'low') {
 }
 
 // The write the pantry provider's setItemStatus makes, with the screen's outcome classification.
-async function markInStock(user: User, item: PantryItem): Promise<MarkOutcome> {
+async function markInStock(user: User, item: PantryItem, household = user.household): Promise<MarkOutcome> {
   try {
-    return markOutcome(await writeItemStatus(user.client, user.household, item.id, item.status, 'in_stock'));
+    return markOutcome(await writeItemStatus(user.client, household, item.id, item.status, 'in_stock'));
   } catch (error) { return markOutcome(undefined, error); }
 }
 
@@ -74,6 +74,9 @@ test('the status write changes only the caller\'s household: another household\'
   const aMilk = await addPantry(a, 'Milk');
 
   assert.equal(await markInStock(a, bMilk), 'missing');
+  assert.equal(await statusOf(b, bMilk.id), 'low');
+  // A's session with B's household id: the client-side household filter matches, so only RLS can refuse it.
+  assert.equal(await markInStock(a, bMilk, b.household), 'missing');
   assert.equal(await statusOf(b, bMilk.id), 'low');
   assert.equal(await markInStock(a, aMilk), 'done');
   assert.equal(await statusOf(a, aMilk.id), 'in_stock');

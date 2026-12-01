@@ -809,11 +809,12 @@ const stock = (id, name, status = 'low') => ({ id, household_id: 'h', name, stat
 const dup = () => Object.assign(new Error('dup'), { code: '23505' });
 function restock(state) {
   const alerts = []; const calls = [];
-  const r = render({ householdId: 'h', addItem: async arg => { calls.push(['add', arg]); return row('n'); },
-    reopenItem: async id => { calls.push(['reopen', id]); }, ...state }, [], alerts);
+  const live = { householdId: 'h', addItem: async arg => { calls.push(['add', arg]); return row('n'); },
+    reopenItem: async id => { calls.push(['reopen', id]); }, ...state };
+  const r = render(live, [], alerts);
   const button = () => r.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button');
   const confirm = async () => { act(() => button()[0].props.onPress()); await act(async () => { alerts.at(-1)[2][1].onPress(); }); };
-  return { r, alerts, calls, button, confirm };
+  return { r, alerts, calls, button, confirm, live };
 }
 
 test('the add-from-pantry button shows above the list, also when the list is empty (KAN-146)', () => {
@@ -926,6 +927,14 @@ test('when every write fails the error alert has no success lines (KAN-146)', as
   } finally { act(() => r.unmount()); }
 });
 
+test('a write that throws nothing is still a failure, never a success (KAN-146)', async () => {
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk')], addItem: async () => { throw undefined; } });
+  try {
+    await confirm();
+    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', '']);
+  } finally { act(() => r.unmount()); }
+});
+
 test('an unconfirmed write stops the run: later entries are not attempted (KAN-146, R6)', async () => {
   const real = load('lib/write-outcome.ts'); const names = [];
   const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
@@ -938,16 +947,52 @@ test('an unconfirmed write stops the run: later entries are not attempted (KAN-1
   } finally { act(() => r.unmount()); }
 });
 
+test('the add-from-pantry button is hidden while the shopping re-read failed and shown again once it clears (KAN-132)', () => {
+  const state = { pantry: [stock('p1', 'Milk')], refreshError: 'err_load_shopping' };
+  const { r, button, live } = restock(state);
+  try {
+    assert.equal(button().length, 0);
+    live.refreshError = null;
+    act(() => r.update(React.createElement(r.root.type)));
+    assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the add-from-pantry button is hidden while the pantry re-read failed and shown again once it clears (KAN-132)', () => {
+  const state = { pantry: [stock('p1', 'Milk')], pantryState: { refreshError: 'err_load_items' } };
+  const { r, button, live } = restock(state);
+  try {
+    assert.equal(button().length, 0);
+    live.pantryState = {};
+    act(() => r.update(React.createElement(r.root.type)));
+    assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the button shows its loading state while the writes run (KAN-146)', async () => {
+  const d = deferred();
+  const { r, alerts, button } = restock({ pantry: [stock('p1', 'Milk')], addItem: () => d.promise });
+  try {
+    assert.equal(button()[0].props.loading, false);
+    act(() => button()[0].props.onPress());
+    act(() => { alerts[0][2][1].onPress(); });
+    assert.equal(button()[0].props.loading, true);
+    await act(async () => { d.resolve(row('n')); await d.promise; });
+    assert.equal(button()[0].props.loading, false);
+  } finally { act(() => r.unmount()); }
+});
+
 // ---- Mark bought items as In Stock (KAN-150) ----
 const inStock = (id, name) => ({ kind: 'changed', item: stock(id, name, 'in_stock'), previous: 'low' });
 const linkedDone = (id, pantryId) => row(id, { is_checked: true, completed_at: '2026-01-02', pantry_item_id: pantryId });
 function mark(state) {
   const alerts = []; const calls = [];
-  const r = render({ householdId: 'h', setItemStatus: async (id, next) => { calls.push([id, next]); return inStock(id, id); }, ...state }, [], alerts);
+  const live = { householdId: 'h', setItemStatus: async (id, next) => { calls.push([id, next]); return inStock(id, id); }, ...state };
+  const r = render(live, [], alerts);
   const header = () => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }));
   const button = () => header().root.findAllByProps({ testID: 'shopping-mark-in-stock' }).filter(n => n.type === 'Button');
   const confirm = async () => { press(button()[0]); await act(async () => { alerts.at(-1)[2][1].onPress(); }); };
-  return { r, alerts, calls, button, confirm };
+  return { r, alerts, calls, button, confirm, live };
 }
 const markable = { items: [linkedDone('c1', 'p1'), linkedDone('c2', 'p2')], pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs', 'out')] };
 
@@ -1102,3 +1147,85 @@ test('UX-11: the RefreshControl shows refreshing while the list re-reads after a
     assert.equal(r.root.findAllByType('Spinner').length, 0);
   } finally { act(() => r.unmount()); }
 });
+
+test('the mark-in-stock button is hidden while the shopping re-read failed and shown again once it clears (KAN-132)', () => {
+  const state = { ...markable, refreshError: 'err_load_shopping' };
+  const { r, button, live } = mark(state);
+  try {
+    assert.equal(button().length, 0);
+    live.refreshError = null;
+    act(() => r.update(React.createElement(r.root.type)));
+    assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the mark-in-stock button is hidden while the pantry re-read failed and shown again once it clears (KAN-132)', () => {
+  const state = { ...markable, pantryState: { refreshError: 'err_load_items' } };
+  const { r, button, live } = mark(state);
+  try {
+    assert.equal(button().length, 0);
+    live.pantryState = {};
+    act(() => r.update(React.createElement(r.root.type)));
+    assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the mark-in-stock button shows its loading state while the writes run (KAN-150)', async () => {
+  const d = deferred();
+  const { r, alerts, button } = mark({ ...markable, setItemStatus: () => d.promise });
+  try {
+    assert.equal(button()[0].props.loading, false);
+    press(button()[0]);
+    act(() => { alerts[0][2][1].onPress(); });
+    assert.equal(button()[0].props.loading, true);
+    await act(async () => { d.resolve(inStock('p1', 'Milk')); await d.promise; });
+    assert.equal(button()[0].props.loading, false);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- One bulk run at a time across the four controls (final review) ----
+// Fixture: both pantry items Low, both entries bought and linked (so restock reactivates both), all four controls show.
+function fourControls(pending) {
+  const alerts = []; const calls = [];
+  const r = render({ householdId: 'h', items: [linkedDone('c1', 'p1'), linkedDone('c2', 'p2')], pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs')],
+    addItem: async () => { calls.push('add'); return row('n'); },
+    reopenItem: () => { calls.push('reopen'); return pending.reopen ?? Promise.resolve(); },
+    reopenCompleted: () => { calls.push('reopenAll'); return pending.reopenAll ?? Promise.resolve(); },
+    clearCompleted: () => { calls.push('clear'); return pending.clear ?? Promise.resolve(); },
+    setItemStatus: () => { calls.push('mark'); return pending.mark ?? Promise.resolve(inStock('p1', 'Milk')); } }, [], alerts);
+  const header = () => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } })).root;
+  const controls = () => {
+    const h = header();
+    const get = id => (h.findAllByProps({ testID: id }).concat(r.root.findAllByProps({ testID: id })).filter(n => n.type === 'Button'))[0];
+    return { restock: get('shopping-add-from-pantry'), reopenAll: get('shopping-reopen-completed'),
+      clear: get('shopping-clear-completed'), mark: get('shopping-mark-in-stock') };
+  };
+  return { r, alerts, calls, controls };
+}
+const startRun = {
+  restock: ({ controls, alerts }) => { const b = controls().restock; act(() => b.props.onPress()); act(() => { alerts.at(-1)[2][1].onPress(); }); },
+  reopenAll: ({ controls }) => { const b = controls().reopenAll; act(() => b.props.onPress()); },
+  clear: ({ controls, alerts }) => { const b = controls().clear; act(() => b.props.onPress()); act(() => { alerts.at(-1)[2][1].onPress(); }); },
+  mark: ({ controls, alerts }) => { const b = controls().mark; act(() => b.props.onPress()); act(() => { alerts.at(-1)[2][1].onPress(); }); },
+};
+for (const running of ['restock', 'reopenAll', 'clear', 'mark']) {
+  test(`while ${running} runs, the other three bulk controls are disabled and start nothing (final review)`, async () => {
+    const d = deferred();
+    const pending = {};
+    if (running === 'reopenAll') pending.reopenAll = d.promise;
+    if (running === 'clear') pending.clear = d.promise;
+    if (running === 'mark') pending.mark = d.promise;
+    if (running === 'restock') pending.reopen = d.promise;
+    const fixture = fourControls(pending);
+    const { r, alerts, calls, controls } = fixture;
+    try {
+      startRun[running](fixture);
+      const others = Object.keys(startRun).filter(k => k !== running);
+      for (const k of others) assert.equal(controls()[k].props.disabled, true, `${k} disabled`);
+      const alertsBefore = alerts.length; const callsBefore = [...calls];
+      for (const k of others) { const b = controls()[k]; act(() => b.props.onPress()); }
+      assert.equal(alerts.length, alertsBefore);
+      assert.deepEqual(calls, callsBefore);
+    } finally { act(() => r.unmount()); }
+  });
+}

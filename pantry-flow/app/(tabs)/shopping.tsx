@@ -11,7 +11,7 @@ import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
-import { endsMarkRun, markOutcome, planMarkInStock, planRestock, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
+import { endsMarkRun, markOutcome, planMarkInStock, planRestock, restockFailure, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
 import { SHOPPING_NAME_MAX, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
@@ -30,7 +30,7 @@ function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
-  const { items: pantryItems, loading: pantryLoading, error: pantryError, setItemStatus } = usePantryItems();
+  const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus } = usePantryItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -115,7 +115,8 @@ function HouseholdShoppingScreen() {
     }
   }, [completeItem, reopenItem]);
 
-  // Bulk actions on the completed entries (KAN-136). One runs at a time; both buttons stay disabled meanwhile.
+  // Bulk actions (KAN-136, KAN-146, KAN-150). One of the four runs at a time (put all back, clear completed, restock,
+  // mark in stock): the ref guards a tap burst, the state disables all four buttons meanwhile.
   const [bulkBusy, setBulkBusy] = useState(false);
   const bulking = useRef(false);
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
@@ -154,10 +155,10 @@ function HouseholdShoppingScreen() {
 
   // Add all Low and Out pantry items (KAN-146). One run at a time; the plan is made when the button is tapped.
   const [restockBusy, setRestockBusy] = useState(false);
-  const restocking = useRef(false);
   const runRestock = useCallback(async (plan: ReturnType<typeof planRestock>) => {
-    if (restocking.current) return;
-    restocking.current = true;
+    if (bulking.current) return;
+    bulking.current = true;
+    setBulkBusy(true);
     setRestockBusy(true);
     const counts: Record<RestockOutcome, number> = { added: 0, reactivated: 0, skipped: plan.skip.length, failed: 0 };
     // A write whose answer was lost ends the run, as in reopenCompleted: the remaining entries stay for a retry.
@@ -165,7 +166,7 @@ function HouseholdShoppingScreen() {
     const write = async (done: 'added' | 'reactivated', work: () => Promise<unknown>) => {
       if (unclear) return;
       try { await work(); counts[restockOutcome(done)]++; } catch (e) {
-        counts[restockOutcome(done, e)]++;
+        counts[restockFailure(e)]++;
         unclear = isUnconfirmedWrite(e) || isUncodedFailure(e);
       }
     };
@@ -173,8 +174,8 @@ function HouseholdShoppingScreen() {
       for (const item of plan.add) await write('added', () => addItem({ name: item.name, pantryItemId: item.id }));
       for (const entry of plan.reactivate) await write('reactivated', () => reopenItem(entry.id));
     } finally {
-      restocking.current = false;
-      if (mounted.current) setRestockBusy(false);
+      bulking.current = false;
+      if (mounted.current) { setBulkBusy(false); setRestockBusy(false); }
     }
     if (!mounted.current) return;
     const message = summaryLines([
@@ -185,7 +186,7 @@ function HouseholdShoppingScreen() {
       [{ text: t('common_done') }]);
   }, [addItem, reopenItem, t]);
   const askRestock = useCallback(() => {
-    if (restocking.current) return;
+    if (bulking.current) return;
     const plan = planRestock(pantryItems, items);
     const names = [...plan.add, ...plan.reactivate].map(it => it.name);
     if (names.length === 0) return;
@@ -198,10 +199,10 @@ function HouseholdShoppingScreen() {
   // Mark the pantry items of bought entries In Stock (KAN-150), through the pantry's own status write. One run at
   // a time; the entries stay completed. The button stays while any bought, linked item is still Low or Out.
   const [markBusy, setMarkBusy] = useState(false);
-  const marking = useRef(false);
   const runMark = useCallback(async (mark: PantryItem[]) => {
-    if (marking.current) return;
-    marking.current = true;
+    if (bulking.current) return;
+    bulking.current = true;
+    setBulkBusy(true);
     setMarkBusy(true);
     const counts: Record<MarkOutcome, number> = { done: 0, already: 0, missing: 0, failed: 0 };
     try {
@@ -215,8 +216,8 @@ function HouseholdShoppingScreen() {
         }
       }
     } finally {
-      marking.current = false;
-      if (mounted.current) setMarkBusy(false);
+      bulking.current = false;
+      if (mounted.current) { setBulkBusy(false); setMarkBusy(false); }
     }
     if (!mounted.current) return;
     const message = summaryLines([
@@ -227,7 +228,7 @@ function HouseholdShoppingScreen() {
       [{ text: t('common_done') }]);
   }, [setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
-    if (marking.current || mark.length === 0) return;
+    if (bulking.current || mark.length === 0) return;
     Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
       { text: t('common_cancel'), style: 'cancel' },
       { text: t('shopping_mark_in_stock_confirm'), onPress: () => { void runMark(mark); } },
@@ -263,10 +264,11 @@ function HouseholdShoppingScreen() {
     { key: 'completed', title: t('shopping_section_completed'), data: completed },
   ].filter(section => section.data.length > 0);
 
-  // Only from two loaded lists: nothing is planned from a stale or failed state.
-  const restockPlan = loading || pantryLoading || pantryError ? null : planRestock(pantryItems, items);
+  // Only from two loaded lists: nothing is planned from a stale or failed state, which includes a failed re-read.
+  const stale = loading || pantryLoading || pantryError || refreshError || pantryRefreshError;
+  const restockPlan = stale ? null : planRestock(pantryItems, items);
   const showRestock = restockPlan !== null && restockPlan.add.length + restockPlan.reactivate.length > 0;
-  const markPlan = loading || pantryLoading || pantryError ? null : planMarkInStock(pantryItems, items);
+  const markPlan = stale ? null : planMarkInStock(pantryItems, items);
   const itemsToMark = markPlan?.mark ?? [];
 
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
@@ -316,7 +318,8 @@ function HouseholdShoppingScreen() {
           label={t('shopping_add_from_pantry')}
           variant="secondary"
           onPress={askRestock}
-          disabled={restockBusy}
+          disabled={bulkBusy}
+          loading={restockBusy}
           testID="shopping-add-from-pantry"
           style={styles.restockButton}
         />
@@ -366,7 +369,8 @@ function HouseholdShoppingScreen() {
                     label={t('shopping_mark_in_stock')}
                     variant="secondary"
                     onPress={() => askMark(itemsToMark)}
-                    disabled={markBusy}
+                    disabled={bulkBusy}
+                    loading={markBusy}
                     testID="shopping-mark-in-stock"
                     style={styles.bulkButton}
                   />

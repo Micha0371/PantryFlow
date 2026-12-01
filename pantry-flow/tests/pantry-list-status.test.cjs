@@ -17,7 +17,7 @@ const mk = (id, name, status) => ({ id, household_id: 'h', name, category: 'dair
 
 function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
   const log = { alerts: [], writes: [], adds: [], reopens: [], announced: [], nav: [], onAlert: null };
-  const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', force: () => {}, impl: null };
+  const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', force: () => {}, impl: null, pantryRefreshError: null, shoppingRefreshError: null };
   const cleanups = [];
   const set = fn => act(() => { fn(); store.force(); });
   store.commit = (id, status) => { store.items = store.items.map(i => (i.id === id ? { ...i, status } : i)); store.force(); };
@@ -41,7 +41,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     } };
   const expoRouter = { useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
-  const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, items: store.shopping,
+  const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
     reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
@@ -74,7 +74,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
       return { items: store.items, loading: pantryLoading, error: null, retry: () => {},
-        refresh: () => {}, refreshing: false, refreshError: null,
+        refresh: () => {}, refreshing: false, refreshError: store.pantryRefreshError,
         setItemStatus: (id, next) => { log.writes.push([id, next]); return store.impl(id, next); },
         isUnconfirmed: id => store.unconfirmed.has(id) };
     } },
@@ -454,6 +454,26 @@ test('the cart is hidden while the shopping list is loading or failed, or the pa
     const h = render(options);
     try { assert.equal(h.has(cartId('1')), false, JSON.stringify(options)); } finally { h.unmount(); }
   }
+});
+
+test('the cart is hidden while the pantry list has a failed re-read and shown again once it clears (KAN-132)', () => {
+  const h = render();
+  try {
+    h.set(() => { h.store.pantryRefreshError = 'err_load_items'; });
+    assert.equal(h.has(cartId('1')), false);
+    h.set(() => { h.store.pantryRefreshError = null; });
+    assert.equal(h.has(cartId('1')), true);
+  } finally { h.unmount(); }
+});
+
+test('the cart is hidden while the shopping list has a failed re-read and shown again once it clears (KAN-132)', () => {
+  const h = render();
+  try {
+    h.set(() => { h.store.shoppingRefreshError = 'err_load_shopping'; });
+    assert.equal(h.has(cartId('1')), false);
+    h.set(() => { h.store.shoppingRefreshError = null; });
+    assert.equal(h.has(cartId('1')), true);
+  } finally { h.unmount(); }
 });
 
 test('a tap adds the item once with its link, announces it, switches the icon and never writes the status', async () => {
