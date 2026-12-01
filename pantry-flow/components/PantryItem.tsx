@@ -70,9 +70,8 @@ export function PantryItem({
         <StatusBadge status={item.status} outlined />
         {statusBusy ? (
           <ActivityIndicator size="small" color={colors.textMuted} style={styles.spinner} />
-        ) : (
-          <Ionicons name="chevron-down" size={16} color={colors.textMuted} style={styles.chevron} />
-        )}
+        ) : null}
+        <Ionicons name="chevron-down" size={20} color={colors.text} style={styles.chevron} />
       </Pressable>
       {cartState ? (
         <Pressable
@@ -112,6 +111,12 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     paddingHorizontal: spacing.md,
+    // A neutral frame (textMuted on the white card is 4.51:1) marks the chip as a control.
+    borderWidth: 1,
+    borderColor: colors.textMuted,
+    borderRadius: radii.md,
+    marginVertical: spacing.xs,
+    marginHorizontal: spacing.xs,
   },
   cart: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', minWidth: 48, minHeight: 48 },
   chevron: { marginLeft: spacing.xs },
