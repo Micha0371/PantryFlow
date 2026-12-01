@@ -8,12 +8,13 @@ const shoppingData = load('lib/shopping-data.ts', { './write-outcome': load('lib
 const pantryShopping = load('lib/pantry-shopping.ts');
 const STATUSES = ['in_stock', 'low', 'out'];
 
-function setup({ addItem } = {}) {
+function setup({ addItem, list = {} } = {}) {
   const log = { alerts: [], adds: [], pantry: 0 };
   const scope = { householdId: 'h' };
   const { useShoppingPrompt } = load('hooks/useShoppingPrompt.ts', {
     'react-native': { Alert: { alert: (...args) => log.alerts.push(args) } },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({
+      items: [], loading: false, error: null, ...list,
       addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); } }) },
     '@/hooks/household-scope': { useHouseholdScope: () => scope },
     // The hook must never reach pantry state: any use of this stub is recorded.
@@ -195,4 +196,49 @@ test('offer requests the native dialog synchronously', () => {
     assert.equal(h.log.alerts.length, 1);
     assert.ok(p instanceof Promise);
   } finally { act(() => h.renderer.unmount()); }
+});
+
+const openRow = (over = {}) => ({ id: 's1', household_id: 'h', pantry_item_id: null, name: 'Milk', is_checked: false, ...over });
+
+test('no prompt when the item is already open on the shopping list (linked)', async () => {
+  const h = setup({ list: { items: [openRow({ pantry_item_id: '1', name: 'Something else' })] } });
+  try {
+    await offer(h, { saved: item('out'), previous: 'in_stock', current: yes });
+    assert.equal(h.log.alerts.length, 0);
+    assert.equal(h.log.adds.length, 0);
+    assert.equal(h.hook().prompting, false);
+  } finally { act(() => h.renderer.unmount()); }
+});
+
+test('no prompt when an unlinked open row has the same name', async () => {
+  const h = setup({ list: { items: [openRow({ name: ' milk ' })] } });
+  try {
+    await offer(h, { saved: item('low'), previous: 'in_stock', current: yes });
+    assert.equal(h.log.alerts.length, 0);
+    assert.equal(h.log.adds.length, 0);
+  } finally { act(() => h.renderer.unmount()); }
+});
+
+test('a completed row of the same item does not suppress the prompt', async () => {
+  const h = setup({ list: { items: [openRow({ is_checked: true, pantry_item_id: '1' })] } });
+  try {
+    const p = offer(h, { saved: item('low'), previous: 'in_stock', current: yes });
+    await h.flush();
+    assert.equal(h.log.alerts.length, 1);
+    await act(async () => { h.press('shopping_prompt_skip'); await h.flush(); });
+    await p;
+  } finally { act(() => h.renderer.unmount()); }
+});
+
+test('the prompt is still offered while the shopping list is loading or failed', async () => {
+  for (const list of [{ loading: true }, { error: new Error('x') }]) {
+    const h = setup({ list: { items: [openRow({ pantry_item_id: '1' })], ...list } });
+    try {
+      const p = offer(h, { saved: item('out'), previous: 'in_stock', current: yes });
+      await h.flush();
+      assert.equal(h.log.alerts.length, 1);
+      await act(async () => { h.press('shopping_prompt_skip'); await h.flush(); });
+      await p;
+    } finally { act(() => h.renderer.unmount()); }
+  }
 });

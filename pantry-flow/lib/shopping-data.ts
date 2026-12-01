@@ -42,6 +42,13 @@ function normalizedName(name: string) {
   return name.trim().toLowerCase();
 }
 
+// True when the list already has an open entry for this pantry item, by link or by name (KAN-138).
+export function hasOpenShoppingEntry(items: ShoppingItem[], entry: { name: string; pantryItemId: string }): boolean {
+  const normalized = normalizedName(entry.name);
+  return items.some(item => !item.is_checked &&
+    (item.pantry_item_id === entry.pantryItemId || normalizedName(item.name) === normalized));
+}
+
 export function assertUniqueOpenName(items: ShoppingItem[], name: string, excludeId?: string): void {
   const normalized = normalizedName(name);
   if (items.some(item => !item.is_checked && item.id !== excludeId &&

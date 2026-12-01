@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useHouseholdScope } from '@/hooks/household-scope';
-import { shoppingErrorKey } from '@/lib/shopping-data';
+import { hasOpenShoppingEntry, shoppingErrorKey } from '@/lib/shopping-data';
 import { offersShoppingAdd } from '@/lib/pantry-shopping';
 import { useTranslation } from '@/lib/i18n';
 import type { PantryItem } from '@/lib/pantry-data';
@@ -36,7 +36,7 @@ export function notice(title: string, message: string, okLabel: string): Promise
 // dialog or its notice is unanswered (KAN-36).
 export function useShoppingPrompt() {
   const { t } = useTranslation();
-  const { addItem } = useShoppingItems();
+  const { addItem, items, loading, error } = useShoppingItems();
   const { householdId } = useHouseholdScope();
   const householdRef = useRef(householdId);
   householdRef.current = householdId;
@@ -66,6 +66,8 @@ export function useShoppingPrompt() {
   const offer = async (args: { saved: PantryItem; previous: StatusKey; current: () => boolean }): Promise<void> => {
     const { saved, previous, current } = args;
     if (!current() || !offersShoppingAdd(previous, saved.status) || saved.household_id !== householdRef.current) return;
+    // Already open on the list: nothing to offer (KAN-138). While the list is loading or failed, ask as before.
+    if (!loading && !error && hasOpenShoppingEntry(items, { name: saved.name, pantryItemId: saved.id })) return;
     const mine = ++token.current;
     const household = householdRef.current;
     const valid = () => current() && token.current === mine && householdRef.current === household;
