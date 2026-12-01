@@ -157,4 +157,25 @@ A broader beta needs, in addition (KAN-106 refinement):
 | Waivers (line, reason) | None. The owner's risk acceptances are recorded in the lines themselves: B5 and B2 (legal review replaced until Google Play's closed test), B4 (flow-state retention for the beta, OD-B7 (a)) |
 | Signed by | Owner, 2026-12-01 ("beta sign-off approved") |
 
+**Checks before the sign-off (2026-12-01):**
+
+| Check | Result | Evidence |
+|---|---|---|
+| B1–B13 | All met; the header lists match the table (CI guard `beta-checklist-status.test.cjs`) | Table above |
+| Changes after the release-candidate commit | `faba2a7..b60e903` changes only the version-code ledger (`pantry-flow/release-builds.json`), tests and docs. App code, assets, `app.json`, dependencies and build configuration are unchanged, so the signed-off artifact is the shipped one. PR #137 (package A, open) adds migration `00005` and test-runner changes; the migration reaches hosted only after its own approval, and the shipped app doesn't depend on it | `git diff --name-only faba2a7..b60e903 -- pantry-flow` |
+| Install from Google Play, B11 | Installed from Play 2026-11-30: Google signer and source stamp verified, upload key matches, no Play Protect or AVG warning | [B11 record](2026-11-30-b11-release-candidate-record.md) |
+| Hosted smoke test, B3 rehearsal, crash reporting | All passed 2026-11-30 | [Step-11 record](2026-11-30-step-11-device-acceptance.md) |
+| Tester pack against the published pages | The five-tester EN/DE pack matches the live privacy and deletion pages (fetched 2026-12-01: contact address, 3-day reply, Sentry with up to 90 days, Frankfurt, Resend with 30 days, no backups, tester list, sign-in flow records). One wording gap: the pack says the deletion page states "for how long" each record stays; for the sign-in flow records the page says the period isn't decided yet | [Tester pack](2026-11-29-beta-tester-pack-draft.md), `https://householdkit.app/pantryflow/` |
+| New security, privacy or integrity blocker | None. Sentry has no issue in environment `production-beta` and none in release `com.householdkit.pantryflow@0.1.0+2` (only the verification events). Apart from KAN-106, the open p0/p1 tickets are KAN-48 and KAN-78 (website, public release), neither a beta blocker | Sentry, Jira (read 2026-12-01) |
+
+**Residual risks accepted for the supervised beta (not production approvals):**
+- **Legal review:** replaced by the owner's risk acceptance until before Google Play's closed test.
+- **Flow-state records:** unredeemed Supabase Auth flow-state records may persist after an account deletion.
+- **No self-service account paths:** no password recovery and no account deletion in the app. Both run by email to support (delete and re-register for a forgotten password).
+- **No backups:** Supabase Free plan; data loss can't be undone, and the project may pause after about a week without activity.
+- **Manual support:** requests handled manually, with a three-day response target.
+- **Testers:** supervised beta only, five adult testers invited by the owner.
+
+**Jira:** KAN-106 to Done (owner, 2026-12-01). KAN-72 is proposed for Done: the public content and the deletion request path are published (2026-11-30, the flow-state sentence 2026-12-01). It waits for the owner's approval.
+
 Invitations then still need the owner's separate authorization.
