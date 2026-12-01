@@ -29,6 +29,7 @@ import {
 import { colors, spacing, typography } from '@/lib/theme';
 import { InlineError } from '@/components/InlineError';
 import { useFormError } from '@/hooks/useFormError';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 export default function AddItemModal() {
   return <AuthGate requireSession><AddItemModalContent /></AuthGate>;
@@ -55,6 +56,16 @@ function AddItemModalContent() {
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(false);
+  // Category and location are compared with their values at the last successful save
+  // (or the starting ones): right after a save the form is clean.
+  const [saved, setSaved] = useState<{ category: string; location: string }>({
+    category: DEFAULT_CATEGORY,
+    location: DEFAULT_LOCATION,
+  });
+  // A save in flight still counts: the name stays in the field until the save succeeds,
+  // and a failure after the screen has closed would drop it without any error.
+  const dirty = name.trim() !== '' || category !== saved.category || location !== saved.location;
+  useDiscardGuard(dirty);
 
   const onNameChange = (text: string) => {
     nameRef.current = text;
@@ -62,7 +73,7 @@ function AddItemModalContent() {
     setError(null);
   };
 
-  const onSave = async (mode: 'close' | 'next') => {
+  const onSave = async () => {
     if (busy) return;
     const submitted = name;
     const trimmed = name.trim();
@@ -84,13 +95,10 @@ function AddItemModalContent() {
     await run(
       () => addItem({ name: trimmed, category, location }),
       () => {
-        if (mode === 'close') {
-          router.back();
-          return;
-        }
         if (nameRef.current === submitted) onNameChange('');
         setSavedName(trimmed);
         setSavedAny(true);
+        setSaved({ category, location });
         announce(`${trimmed}, ${t('item_added_announcement')}`);
         nameInput.current?.focus();
       },
@@ -126,7 +134,7 @@ function AddItemModalContent() {
             autoFocus
             returnKeyType="next"
             submitBehavior="submit"
-            onSubmitEditing={() => { void onSave('next'); }}
+            onSubmitEditing={() => { void onSave(); }}
             testID="add-item-name"
             error={error}
             announceKey={failures}
@@ -171,7 +179,7 @@ function AddItemModalContent() {
           />
           <Button
             label={t('item_add_button')}
-            onPress={() => onSave('close')}
+            onPress={() => onSave()}
             loading={busy}
             disabled={loading || !householdId || !!loadError}
             testID="add-item-save"

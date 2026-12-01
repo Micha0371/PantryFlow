@@ -100,7 +100,7 @@ test('shopping: a read that never answers shows the load error; a write that nev
 
 // #86 review: the re-read after an unconfirmed write is started, not awaited, so the message must
 // not claim the list was refreshed; when that re-read also gets no answer, the list shows its load
-// error with Retry, never a synchronized state.
+// error above the rows (KAN-132: the rows stay and the list shows as refreshing meanwhile; a pull retries).
 const { en } = load('lib/i18n/en.ts');
 const { de } = load('lib/i18n/de.ts');
 
@@ -116,7 +116,7 @@ for (const [label, hookFile, hookName, Provider, data, dataStub, loadError, writ
   ['shopping', 'hooks/useShoppingItems.tsx', 'useShoppingItems', 'ShoppingProvider', shoppingData, '@/lib/shopping-data', 'err_load_shopping',
     value => value.addItem({ name: 'Eggs' })],
 ]) {
-  test(`${label}: when the re-read after an unconfirmed write also gets no answer, the list shows its load error with Retry`, async () => {
+  test(`${label}: when the re-read after an unconfirmed write also gets no answer, the list keeps its rows and shows its load error above them`, async () => {
     const m = mount(hookFile, hookName, Provider, data, dataStub, 1);
     try {
       await act(settle);
@@ -129,9 +129,11 @@ for (const [label, hookFile, hookName, Provider, data, dataStub, loadError, writ
       });
       assert.equal(outcome.reason?.code, data.WRITE_UNCONFIRMED, 'the write outcome is unconfirmed, not failed');
       assert.equal(m.server.seen.filter(r => r.method === 'GET').length, 2, 'the write was followed by a re-read');
-      assert.equal(m.value.error, loadError, 'the failed re-read shows the load error, never a synchronized list');
+      assert.equal(m.value.refreshError, loadError, 'the failed re-read shows the load error above the rows');
+      assert.equal(m.value.error, null, 'not a full-screen error: the rows stay');
+      assert.equal(m.value.refreshing, false);
       assert.equal(m.value.loading, false);
-      assert.equal(typeof m.value.retry, 'function', 'the load error keeps its Retry');
+      assert.equal(typeof m.value.refresh, 'function', 'a pull retries the read');
     } finally { m.dispose(); }
   });
 }

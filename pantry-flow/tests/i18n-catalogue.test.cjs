@@ -57,3 +57,43 @@ test('no text promises household sharing before it is delivered', () => {
     }
   }
 });
+// KAN-146: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
+test('the restock texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    shopping_add_from_pantry: ['Add low and out items from your pantry', 'Knappe und fehlende Artikel hinzufügen'],
+    shopping_add_from_pantry_title: ['Add these items to your shopping list?', 'Diese Artikel auf die Einkaufsliste setzen?'],
+    err_shopping_add_from_pantry: ['Some items could not be added. Check your shopping list.', 'Einige Artikel konnten nicht hinzugefügt werden. Prüfe deine Einkaufsliste.'],
+    shopping_restock_result_title: ['Shopping list updated', 'Einkaufsliste aktualisiert'],
+    shopping_restock_added: ['Added', 'Hinzugefügt'],
+    shopping_restock_reactivated: ['Back on the list', 'Wieder auf der Liste'],
+    shopping_restock_skipped: ['Already on the list', 'Schon auf der Liste'],
+    pantry_add_to_shopping: ['Add to shopping list', 'Auf die Einkaufsliste'],
+    pantry_on_shopping_list: ['On the shopping list', 'Auf der Einkaufsliste'],
+    pantry_added_to_shopping: ['Added to the shopping list', 'Zur Einkaufsliste hinzugefügt'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});
+// KAN-150: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
+test('the mark-in-stock texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    shopping_mark_in_stock: ['Mark bought items as In Stock', 'Gekaufte Artikel als vorrätig markieren'],
+    shopping_mark_in_stock_title: ['Mark as In Stock?', 'Als vorrätig markieren?'],
+    shopping_mark_in_stock_confirm: ['Mark', 'Markieren'],
+    shopping_mark_in_stock_result_title: ['Pantry updated', 'Vorrat aktualisiert'],
+    shopping_mark_in_stock_done: ['Marked as In Stock', 'Als vorrätig markiert'],
+    shopping_mark_in_stock_already: ['Already In Stock', 'Schon vorrätig'],
+    shopping_mark_in_stock_missing: ['No longer in the pantry', 'Nicht mehr im Vorrat'],
+    err_shopping_mark_in_stock: ['Some items could not be updated. Check your pantry.', 'Einige Artikel konnten nicht aktualisiert werden. Prüf deinen Vorrat.'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});
+// KAN-147: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
+test('the discard-confirmation texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    item_discard_title: ['Discard this item?', 'Diesen Artikel verwerfen?'],
+    item_discard_message: ['What you entered will be lost.', 'Deine Eingabe geht verloren.'],
+    item_discard_confirm: ['Discard', 'Verwerfen'],
+    item_keep_editing: ['Keep editing', 'Weiter bearbeiten'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

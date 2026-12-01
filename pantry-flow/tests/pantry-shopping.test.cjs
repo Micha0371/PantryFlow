@@ -12,3 +12,191 @@ test('offersShoppingAdd prompts only on a change to low or out', () => {
     assert.equal(offersShoppingAdd(a, b), false, `${a} -> ${b}`);
   }
 });
+
+// ---- planRestock / restock result (KAN-146) ----
+const { planRestock, planSingleRestock, restockOutcome, restockFailure, summaryLines } = load('lib/pantry-shopping.ts');
+
+const pantry = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry', created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' });
+const entry = (id, name, over = {}) => ({ id, household_id: 'h', pantry_item_id: null, name, is_checked: false, completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
+const completed = (id, name, over = {}) => entry(id, name, { is_checked: true, completed_at: '2026-01-02', ...over });
+const ids = list => list.map(x => x.id);
+
+test('planRestock adds, reactivates and skips in the three outcomes', () => {
+  const plan = planRestock(
+    [pantry('p1', 'Milk'), pantry('p2', 'Eggs', 'out'), pantry('p3', 'Rice')],
+    [entry('s1', 'rice'), completed('s2', 'Eggs')]);
+  assert.deepEqual(ids(plan.add), ['p1']);
+  assert.deepEqual(ids(plan.reactivate), ['s2']);
+  assert.deepEqual(ids(plan.skip), ['p3']);
+});
+
+test('planRestock skips on an open entry by link or by trimmed, case-insensitive name', () => {
+  const plan = planRestock([pantry('p1', 'Milk'), pantry('p2', 'Oat Milk')],
+    [entry('s1', 'Whole milk', { pantry_item_id: 'p1' }), entry('s2', '  oat MILK ')]);
+  assert.deepEqual(ids(plan.skip), ['p1', 'p2']);
+  assert.deepEqual([plan.add.length, plan.reactivate.length], [0, 0]);
+});
+
+test('planRestock lets an open entry win over a completed one with the same name', () => {
+  const plan = planRestock([pantry('p1', 'Milk')], [completed('c', 'Milk'), entry('o', 'milk')]);
+  assert.deepEqual([plan.add.length, plan.reactivate.length, ids(plan.skip)], [0, 0, ['p1']]);
+});
+
+test('planRestock prefers the completed entry with the same link over one with the same name', () => {
+  const plan = planRestock([pantry('p1', 'Milk')],
+    [completed('byName', 'Milk', { completed_at: '2026-01-05' }), completed('byLink', 'Old name', { pantry_item_id: 'p1' })]);
+  assert.deepEqual(ids(plan.reactivate), ['byLink']);
+  const named = planRestock([pantry('p1', 'Milk')], [completed('byName', 'milk ')]);
+  assert.deepEqual(ids(named.reactivate), ['byName']);
+});
+
+test('planRestock reactivates at most one completed entry per name and never reuses one', () => {
+  const plan = planRestock([pantry('p1', 'Milk'), pantry('p2', 'MILK')],
+    [completed('c1', 'Milk', { completed_at: '2026-01-03' }), completed('c2', 'milk', { completed_at: '2026-01-02' })]);
+  assert.deepEqual(ids(plan.reactivate), ['c1']);
+  assert.deepEqual(ids(plan.skip), ['p2']);
+  const two = planRestock([pantry('p1', 'Milk'), pantry('p2', 'Eggs')], [completed('c1', 'Milk'), completed('c2', 'Eggs')]);
+  assert.deepEqual(ids(two.reactivate), ['c1', 'c2']);
+});
+
+test('planRestock ignores In Stock items and keeps the pantry order', () => {
+  const plan = planRestock([pantry('p1', 'Zucchini', 'out'), pantry('p2', 'Salt', 'in_stock'), pantry('p3', 'Apples'), pantry('p4', 'Bread')], []);
+  assert.deepEqual(ids(plan.add), ['p1', 'p3', 'p4']);
+});
+
+test('planRestock matches a completed entry whose pantry link is gone by name', () => {
+  const plan = planRestock([pantry('p1', 'Milk')], [completed('c', 'Milk', { pantry_item_id: null })]);
+  assert.deepEqual(ids(plan.reactivate), ['c']);
+});
+
+test('restockOutcome: success, duplicate is skipped, any other failure and an unconfirmed write fail', () => {
+  const { unconfirmedWrite } = load('lib/write-outcome.ts');
+  assert.equal(restockOutcome('added'), 'added');
+  assert.equal(restockOutcome('reactivated'), 'reactivated');
+  assert.equal(restockOutcome('added', Object.assign(new Error('dup'), { code: '23505' })), 'skipped');
+  assert.equal(restockOutcome('reactivated', Object.assign(new Error('dup'), { code: '23505' })), 'skipped');
+  assert.equal(restockOutcome('added', new Error('x')), 'failed');
+  assert.equal(restockOutcome('added', Object.assign(new Error('x'), { code: '42501' })), 'failed');
+  assert.equal(restockOutcome('reactivated', unconfirmedWrite(new Error('abort'))), 'failed');
+});
+
+test('restockFailure: a caught undefined is a failure, never a success', () => {
+  assert.equal(restockFailure(undefined), 'failed');
+  assert.equal(restockFailure(Object.assign(new Error('dup'), { code: '23505' })), 'skipped');
+});
+
+test('summaryLines renders non-zero lines as "Label: n", one per line', () => {
+  assert.equal(summaryLines([['Added', 2], ['Back', 0], ['Skipped', 1]]), 'Added: 2\nSkipped: 1');
+  assert.equal(summaryLines([['Added', 0]]), '');
+});
+
+// ---- planMarkInStock / markOutcome (KAN-150) ----
+const { planMarkInStock, markOutcome, endsMarkRun } = load('lib/pantry-shopping.ts');
+const linked = (id, pantryId, over = {}) => completed(id, id, { pantry_item_id: pantryId, ...over });
+
+test('planMarkInStock marks the linked pantry items of completed entries that are Low or Out', () => {
+  const plan = planMarkInStock([pantry('p1', 'Milk'), pantry('p2', 'Eggs', 'out')], [linked('a', 'p1'), linked('b', 'p2')]);
+  assert.deepEqual(ids(plan.mark), ['p1', 'p2']);
+});
+
+test('planMarkInStock ignores open, unlinked, In Stock and missing-pantry entries', () => {
+  const plan = planMarkInStock(
+    [pantry('p1', 'Milk'), pantry('p2', 'Salt', 'in_stock'), pantry('p3', 'Rice'), pantry('p4', 'Oil')],
+    [entry('open', 'Milk', { pantry_item_id: 'p1' }), linked('stock', 'p2'), linked('gone', 'p9'), completed('free', 'Rice'), linked('ok', 'p4')]);
+  assert.deepEqual(ids(plan.mark), ['p4']);
+});
+
+test('planMarkInStock gives one mark per pantry item, in pantry order', () => {
+  const plan = planMarkInStock([pantry('p1', 'Zucchini'), pantry('p2', 'Apples', 'out'), pantry('p3', 'Bread')],
+    [linked('x', 'p2'), linked('y', 'p1'), linked('z', 'p2'), linked('w', 'p1')]);
+  assert.deepEqual(ids(plan.mark), ['p1', 'p2']);
+});
+
+test('planMarkInStock with nothing to mark returns an empty list', () => {
+  assert.deepEqual(planMarkInStock([], []).mark, []);
+  assert.deepEqual(planMarkInStock([pantry('p1', 'Milk')], []).mark, []);
+});
+
+test('markOutcome: a caught undefined or any falsy caught value is failed, never a success (KAN-150)', () => {
+  for (const caught of [undefined, null, 0, '', false]) {
+    assert.equal(markOutcome(undefined, caught), 'failed', String(caught));
+  }
+  assert.equal(endsMarkRun(undefined), true);
+});
+
+test('markOutcome: changed is done, already is already', () => {
+  assert.equal(markOutcome({ kind: 'changed', item: pantry('p1', 'Milk', 'in_stock'), previous: 'low' }), 'done');
+  assert.equal(markOutcome({ kind: 'already', item: pantry('p1', 'Milk', 'in_stock') }), 'already');
+});
+
+test('markOutcome: not found or deleted is missing', () => {
+  assert.equal(markOutcome(undefined, Object.assign(new Error('gone'), { code: 'PF_PANTRY_MISSING' })), 'missing');
+  assert.equal(markOutcome(undefined, Object.assign(new Error('gone'), { code: 'PGRST116' })), 'missing');
+  assert.equal(markOutcome(undefined, new Error('Invalid pantry item')), 'missing');
+});
+
+test('markOutcome: a conflict that landed on In Stock is already, any other conflict fails', () => {
+  const conflict = status => Object.assign(new Error('c'), { code: 'PF_PANTRY_STATUS_CONFLICT', current: pantry('p1', 'Milk', status) });
+  assert.equal(markOutcome(undefined, conflict('in_stock')), 'already');
+  assert.equal(markOutcome(undefined, conflict('out')), 'failed');
+});
+
+test('markOutcome: an unconfirmed or any other failure is failed', () => {
+  assert.equal(markOutcome(undefined, Object.assign(new Error('u'), { code: 'PF_PANTRY_STATUS_UNKNOWN' })), 'failed');
+  assert.equal(markOutcome(undefined, new Error('boom')), 'failed');
+  assert.equal(markOutcome(undefined, Object.assign(new Error('rls'), { code: '42501' })), 'failed');
+  assert.equal(markOutcome(undefined, undefined), 'failed');
+});
+
+// ---- planSingleRestock (KAN-151) ----
+test('planSingleRestock skips an item with an open entry by link or by normalized name', () => {
+  assert.deepEqual(planSingleRestock(pantry('p1', 'Milk'), [entry('s1', 'Whole milk', { pantry_item_id: 'p1' })]), { kind: 'skip' });
+  assert.deepEqual(planSingleRestock(pantry('p1', 'Milk'), [entry('s1', '  MILK ')]), { kind: 'skip' });
+});
+
+test('planSingleRestock lets an open entry win over a completed one with the same name', () => {
+  assert.deepEqual(planSingleRestock(pantry('p1', 'Milk'), [completed('c', 'Milk'), entry('o', 'milk')]), { kind: 'skip' });
+});
+
+test('planSingleRestock reactivates the completed entry with the same link before one with the same name', () => {
+  const plan = planSingleRestock(pantry('p1', 'Milk'), [completed('byName', 'Milk'), completed('byLink', 'Old milk', { pantry_item_id: 'p1' })]);
+  assert.equal(plan.kind, 'reactivate');
+  assert.equal(plan.entry.id, 'byLink');
+  const byName = planSingleRestock(pantry('p1', 'Milk'), [completed('byName', ' milk')]);
+  assert.equal(byName.entry.id, 'byName');
+});
+
+test('planSingleRestock adds when nothing matches', () => {
+  assert.deepEqual(planSingleRestock(pantry('p1', 'Milk'), [entry('s1', 'Eggs'), completed('c', 'Rice')]), { kind: 'add' });
+  assert.deepEqual(planSingleRestock(pantry('p1', 'Milk'), []), { kind: 'add' });
+});
+
+test('planSingleRestock plans an In Stock item like a Low or Out one', () => {
+  for (const status of ['low', 'out', 'in_stock']) {
+    assert.deepEqual(planSingleRestock(pantry('p1', 'Milk', status), []), { kind: 'add' }, status);
+    assert.equal(planSingleRestock(pantry('p1', 'Milk', status), [completed('c', 'Milk')]).kind, 'reactivate', status);
+    assert.deepEqual(planSingleRestock(pantry('p1', 'Milk', status), [entry('o', 'Milk')]), { kind: 'skip' }, status);
+  }
+});
+
+test('planRestock still leaves In Stock items out, whatever planSingleRestock says', () => {
+  const plan = planRestock([pantry('p1', 'Milk', 'in_stock')], []);
+  assert.deepEqual([plan.add.length, plan.reactivate.length, plan.skip.length], [0, 0, 0]);
+});
+
+// ---- bulkActionPlans ----
+const { bulkActionPlans } = load('lib/pantry-shopping.ts');
+
+test('bulkActionPlans plans nothing while stale', () => {
+  const plans = bulkActionPlans([pantry('p1', 'Milk')], [], true);
+  assert.deepEqual(plans, { restockPlan: null, showRestock: false, itemsToMark: [] });
+});
+
+test('bulkActionPlans offers the restock and the mark list from two loaded lists', () => {
+  const bought = entry('s1', 'Milk', { pantry_item_id: 'p1', is_checked: true, completed_at: '2026-01-02' });
+  const plans = bulkActionPlans([pantry('p1', 'Milk'), pantry('p2', 'Rice', 'in_stock')], [bought], false);
+  assert.equal(plans.showRestock, true);
+  assert.deepEqual(plans.restockPlan.reactivate.map(e => e.id), ['s1']);
+  assert.deepEqual(plans.itemsToMark.map(i => i.id), ['p1']);
+  assert.equal(bulkActionPlans([pantry('p2', 'Rice', 'in_stock')], [], false).showRestock, false);
+});

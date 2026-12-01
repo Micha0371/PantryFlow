@@ -7,6 +7,7 @@ jest.mock('@/hooks/useShoppingItems', () => ({
     householdId: 'h', items: [], loading: false, error: null, retry: jest.fn(), addItem: mockAddItem,
   }),
 }));
+jest.mock('@/hooks/usePantryItems', () => ({ usePantryItems: () => ({ items: [], loading: false, error: null }) }));
 jest.mock('expo-router', () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ push: jest.fn() }) }));
 jest.mock('@/lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 

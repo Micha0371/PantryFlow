@@ -10,13 +10,14 @@ const constants = load('lib/constants.ts');
 const pagination = load('lib/pagination.ts');
 const pantryData = load('lib/pantry-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './constants': constants, './pagination': pagination });
 const { en } = load('lib/i18n/en.ts');
+const alertNative = state => ({ Alert: { alert: (...args) => state.alerts.push(args) } });
 const native = { Text: 'Text', View: 'View', Platform: { OS: 'ios' }, ScrollView: 'ScrollView',
   KeyboardAvoidingView: 'KeyboardAvoidingView', StyleSheet: { create: s => s } };
 const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } });
 const inlineError = load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } });
 
 function setup({ addItem } = {}) {
-  const state = { added: [], back: 0, announced: [], focused: 0 };
+  const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [] };
   const saved = [];
   const defaultAdd = async input => {
     if (saved.some(n => n.toLowerCase() === input.name.toLowerCase())) throw { code: '23505' };
@@ -25,11 +26,19 @@ function setup({ addItem } = {}) {
     return { id: String(saved.length), ...input };
   };
   const add = addItem ? input => { state.added.push(input); return addItem(input, saved); } : defaultAdd;
+  // The navigation guard is stood in for: router.back() asks the registered callback first, as React Navigation does.
+  const expoRouter = { useRouter: () => ({ back: () => {
+    const last = state.guard[state.guard.length - 1];
+    if (last && last.prevent && last.callback) last.callback({ data: { action: { type: 'POP' } }, repeat: () => { state.dispatched++; state.back++; } });
+    else state.back++;
+  } }), usePreventRemove: (prevent, callback) => { state.guard.push({ prevent, callback }); return () => { state.disabled = true; }; } };
+  const guard = load('hooks/useDiscardGuard.ts', { 'react-native': { ...native, ...alertNative(state) }, 'expo-router': expoRouter,
+    '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) } });
   const { default: Screen } = load('app/add-item.tsx', {
-    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/pantry-data': pantryData,
+    '@/hooks/useDiscardGuard': guard, 'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/pantry-data': pantryData,
     '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) },
     '@/lib/accessibility': { announce: m => state.announced.push(m) },
-    'expo-router': { useRouter: () => ({ back: () => { state.back++; } }) },
+    'expo-router': expoRouter,
     '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
     '@/components/OptionChips': { OptionChips: 'OptionChips' }, '@/components/InlineError': inlineError,
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
@@ -48,8 +57,10 @@ function setup({ addItem } = {}) {
     const nodes = renderer.root.findAll(n => n.props.testID === 'add-item-saved' && typeof n.type === 'string');
     return nodes.length ? nodes[0].findAllByType('Text').flatMap(x => x.children).join('') || nodes[0].children.join('') : '';
   };
+  const dialog = () => state.alerts[state.alerts.length - 1];
+  const press = style => act(() => dialog()[2].find(b => b.style === style).onPress());
   const choose = (kind, value) => act(() => chips(`add-item-${kind}`).props.onChange(value));
-  return { state, renderer, input, button, chips, type, submit, savedText, choose,
+  return { state, renderer, input, button, chips, type, submit, savedText, choose, dialog, press,
     cleanup: () => { try { act(() => renderer.unmount()); } catch { /* already unmounted */ } } };
 }
 
@@ -142,15 +153,66 @@ test('repeated Return while busy creates one item', async () => {
   } finally { h.cleanup(); }
 });
 
-test('the Add Item button still saves and closes', async () => {
-  const h = setup();
+test('the Add Item button saves, stays open, clears the name and the error, confirms and keeps focus (KAN-145)', async () => {
+  let fail = true;
+  const h = setup({ addItem: async (input, saved) => { if (fail) throw new Error('offline'); saved.push(input.name); return {}; } });
   try {
     h.type('Milk');
     await act(async () => { await h.button('add-item-save').props.onPress(); });
-    assert.equal(h.state.added.length, 1);
-    assert.equal(h.state.back, 1);
-    assert.deepEqual(h.state.announced, []);
+    assert.equal(h.input().props.error, en.err_save_item);
+    fail = false;
+    const focusedBefore = h.state.focused;
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    assert.equal(h.state.added.length, 2);
+    assert.equal(h.state.back, 0);
+    assert.equal(h.input().props.value, '');
+    assert.equal(h.input().props.error, null);
+    assert.equal(h.savedText(), 'Added: Milk');
+    assert.deepEqual(h.state.announced, ['Milk, added']);
+    assert.ok(h.state.focused > focusedBefore, 'name input re-focused');
   } finally { h.cleanup(); }
+});
+
+test('category and location keep the last choice after the Add Item button saves (KAN-145)', async () => {
+  const h = setup();
+  try {
+    h.choose('category', 'dairy'); h.choose('location', 'fridge');
+    h.type('Milk');
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    h.type('Cheese');
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    assert.deepEqual(h.state.added, [
+      { name: 'Milk', category: 'dairy', location: 'fridge' },
+      { name: 'Cheese', category: 'dairy', location: 'fridge' },
+    ]);
+    assert.equal(h.chips('add-item-category').props.value, 'dairy');
+    assert.equal(h.chips('add-item-location').props.value, 'fridge');
+  } finally { h.cleanup(); }
+});
+
+test('Cancel before any save closes without saving, after the discard dialog (KAN-145)', () => {
+  const h = setup();
+  try {
+    assert.equal(h.button('add-item-cancel').props.label, en.common_cancel);
+    h.type('Milk');
+    act(() => h.button('add-item-cancel').props.onPress());
+    h.press('destructive'); // KAN-147: a typed name asks first
+    assert.equal(h.state.back, 1);
+    assert.equal(h.state.added.length, 0);
+  } finally { h.cleanup(); }
+});
+
+test('Done closes after the Add Item button saved (KAN-145)', async () => {
+  const g = setup();
+  try {
+    g.type('Milk');
+    await act(async () => { await g.button('add-item-save').props.onPress(); });
+    assert.equal(g.button('add-item-cancel').props.label, en.common_done);
+    assert.equal(g.state.back, 0);
+    act(() => g.button('add-item-cancel').props.onPress());
+    assert.equal(g.state.back, 1);
+    assert.equal(g.state.added.length, 1);
+  } finally { g.cleanup(); }
 });
 
 test('Cancel reads Done after a Return save and closes without adding', async () => {
@@ -267,5 +329,175 @@ test('the category and location chips are radio groups named after their section
   try {
     assert.equal(h.chips('add-item-category').props.accessibilityLabel, en.item_category);
     assert.equal(h.chips('add-item-location').props.accessibilityLabel, en.item_location);
+  } finally { h.cleanup(); }
+});
+
+// KAN-147 (UX-20): leaving with unsaved input asks first; hardware Back, the header back and Cancel/Done all run through one guard.
+const back = h => act(() => h.button('add-item-cancel').props.onPress());
+const lastGuard = h => h.state.guard[h.state.guard.length - 1];
+
+test('Cancel with a typed name asks with the discard dialog and does not leave yet', () => {
+  const h = setup();
+  try {
+    h.type('Milk');
+    back(h);
+    assert.equal(h.state.alerts.length, 1);
+    const [title, message, buttons] = h.dialog();
+    assert.equal(title, 'Discard this item?');
+    assert.equal(message, 'What you entered will be lost.');
+    assert.deepEqual(buttons.map(b => [b.text, b.style]), [['Keep editing', 'cancel'], ['Discard', 'destructive']]);
+    assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});
+
+test('Keep editing stays on the screen with the input intact', () => {
+  const h = setup();
+  try {
+    h.type('Milk');
+    back(h);
+    assert.equal(h.dialog()[2][0].onPress, undefined);
+    assert.equal(h.state.back, 0);
+    assert.equal(h.input().props.value, 'Milk');
+    assert.equal(lastGuard(h).prevent, true, 'still guarded');
+  } finally { h.cleanup(); }
+});
+
+test('Discard leaves once by dispatching the prevented action, without asking twice', () => {
+  const h = setup();
+  try {
+    h.type('Milk');
+    back(h);
+    h.press('destructive');
+    assert.equal(h.state.back, 1);
+    assert.equal(h.state.dispatched, 1);
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(lastGuard(h).prevent, false, 'the guard is off once the discard is confirmed');
+  } finally { h.cleanup(); }
+});
+
+test('an empty form leaves without a dialog', () => {
+  const h = setup();
+  try {
+    assert.equal(lastGuard(h).prevent, false);
+    back(h);
+    assert.equal(h.state.alerts.length, 0);
+    assert.equal(h.state.back, 1);
+  } finally { h.cleanup(); }
+});
+
+test('a name of only spaces is not unsaved input', () => {
+  const h = setup();
+  try {
+    h.type('   ');
+    back(h);
+    assert.equal(h.state.alerts.length, 0);
+    assert.equal(h.state.back, 1);
+  } finally { h.cleanup(); }
+});
+
+test('right after a successful save the form is clean and Done leaves without a dialog', async () => {
+  const h = setup();
+  try {
+    h.choose('category', 'dairy');
+    h.type('Milk');
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    back(h);
+    assert.equal(h.state.alerts.length, 0);
+    assert.equal(h.state.back, 1);
+  } finally { h.cleanup(); }
+});
+
+test('changing only the category asks', () => {
+  const h = setup();
+  try {
+    h.choose('category', 'dairy');
+    assert.equal(lastGuard(h).prevent, true);
+    back(h);
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});
+
+test('changing only the location asks', () => {
+  const h = setup();
+  try {
+    h.choose('location', 'fridge');
+    back(h);
+    assert.equal(h.state.alerts.length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('changing the category after a save makes the form dirty again', async () => {
+  const h = setup();
+  try {
+    h.type('Milk');
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    h.choose('category', 'dairy');
+    back(h);
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});
+
+test('restoring the starting category is clean again', () => {
+  const h = setup();
+  try {
+    h.choose('category', 'dairy'); h.choose('category', 'other');
+    back(h);
+    assert.equal(h.state.alerts.length, 0);
+  } finally { h.cleanup(); }
+});
+
+test('hardware Back and the header back raise the same guard callback as the button', () => {
+  const h = setup();
+  try {
+    h.type('Milk');
+    // Those exits never touch the button: the navigator calls the registered callback with the prevented action.
+    act(() => lastGuard(h).callback({ data: { action: { type: 'GO_BACK' } }, repeat: () => { h.state.back++; } }));
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(h.state.back, 0);
+    h.press('destructive');
+    assert.equal(h.state.back, 1);
+  } finally { h.cleanup(); }
+});
+
+test('Back while a save is pending asks with the discard dialog (KAN-147 fix round 1)', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    back(h);
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(h.state.back, 0);
+    await act(async () => { pending.resolve({}); });
+  } finally { h.cleanup(); }
+});
+
+test('Keep editing during a pending save stays on the screen with the name intact', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    back(h);
+    assert.equal(h.dialog()[2][0].onPress, undefined);
+    assert.equal(h.state.back, 0);
+    assert.equal(h.input().props.value, 'Milk');
+    await act(async () => { pending.resolve({}); });
+  } finally { h.cleanup(); }
+});
+
+test('once the pending save has succeeded, leaving no longer asks', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    await act(async () => { pending.resolve({}); });
+    assert.equal(lastGuard(h).prevent, false);
+    back(h);
+    assert.equal(h.state.alerts.length, 0);
+    assert.equal(h.state.back, 1);
   } finally { h.cleanup(); }
 });

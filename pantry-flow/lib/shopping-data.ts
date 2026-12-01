@@ -38,7 +38,7 @@ export function validateShoppingName(name: string): string {
   return trimmed;
 }
 
-function normalizedName(name: string) {
+export function normalizedName(name: string) {
   return name.trim().toLowerCase();
 }
 

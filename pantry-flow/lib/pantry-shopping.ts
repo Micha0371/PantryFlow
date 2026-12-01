@@ -1,6 +1,125 @@
+import { isMissingPantryItem, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
+import { hasOpenShoppingEntry, normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
 import type { StatusKey } from './theme';
 
 // A pantry save offers a shopping add only when the status changed to low or out.
 export function offersShoppingAdd(previous: StatusKey, next: StatusKey): boolean {
   return next !== previous && (next === 'low' || next === 'out');
+}
+
+export interface RestockPlan { add: PantryItem[]; reactivate: ShoppingItem[]; skip: PantryItem[] }
+
+export type SingleRestock = { kind: 'add' } | { kind: 'reactivate'; entry: ShoppingItem } | { kind: 'skip' };
+
+// Names and completed entries already used by earlier items of one run, so two items never take the same entry.
+export interface RestockClaims { claimed: Set<string>; chosen: Set<string> }
+
+// The rule for one pantry item, whatever its status (KAN-146, KAN-151). An open entry with the same link or
+// normalized name means skip. Otherwise a completed entry (same link preferred, else same name) is put back, at
+// most one per name because the open-name index refuses a second; else a new entry is added. `claims` carries a
+// whole run (planRestock); a single tap needs none.
+export function planSingleRestock(
+  item: PantryItem,
+  shopping: ShoppingItem[],
+  claims?: RestockClaims,
+): SingleRestock {
+  const { claimed, chosen } = claims ?? { claimed: new Set<string>(), chosen: new Set<string>() };
+  const name = normalizedName(item.name);
+  if (claimed.has(name) || hasOpenShoppingEntry(shopping, { name: item.name, pantryItemId: item.id })) return { kind: 'skip' };
+  const free = (c: ShoppingItem) => !chosen.has(c.id) && (normalizedName(c.name) === name || !claimed.has(normalizedName(c.name)));
+  const completed = splitShoppingItems(shopping).completed;
+  const entry = completed.find(c => free(c) && c.pantry_item_id === item.id)
+    ?? completed.find(c => free(c) && normalizedName(c.name) === name);
+  claimed.add(name);
+  if (!entry) return { kind: 'add' };
+  chosen.add(entry.id);
+  claimed.add(normalizedName(entry.name));
+  return { kind: 'reactivate', entry };
+}
+
+// What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item.
+export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): RestockPlan {
+  const plan: RestockPlan = { add: [], reactivate: [], skip: [] };
+  const claims: RestockClaims = { claimed: new Set(), chosen: new Set() };
+  for (const item of pantry) {
+    if (item.status === 'in_stock') continue;
+    const one = planSingleRestock(item, shopping, claims);
+    if (one.kind === 'add') plan.add.push(item);
+    else if (one.kind === 'reactivate') plan.reactivate.push(one.entry);
+    else plan.skip.push(item);
+  }
+  return plan;
+}
+
+export type RestockOutcome = 'added' | 'reactivated' | 'skipped' | 'failed';
+
+// Classifies one restock write. A duplicate answer (another device got there first) is skipped; any other
+// failure, including a write whose answer was lost, is failed and never shown as a success.
+export function restockOutcome(done: 'added' | 'reactivated', error?: unknown): RestockOutcome {
+  if (error === undefined) return done;
+  return restockFailure(error);
+}
+
+// Classifies a caught error, whatever it is: a caught `undefined` is a failure, never a success.
+export function restockFailure(error: unknown): 'skipped' | 'failed' {
+  return shoppingErrorKey(error) === 'err_duplicate_shopping_item' ? 'skipped' : 'failed';
+}
+
+// "Label: n" per line, leaving out the lines with a zero count.
+export function summaryLines(lines: ReadonlyArray<readonly [string, number]>): string {
+  return lines.filter(([, count]) => count > 0).map(([label, count]) => `${label}: ${count}`).join('\n');
+}
+
+// The pantry items to mark In Stock for the completed, linked shopping entries (KAN-150): the linked items that are
+// Low or Out, each once, in pantry order. Unlinked entries, open entries, items already In Stock and links to
+// items that are no longer in the loaded pantry list add nothing.
+export function planMarkInStock(pantry: PantryItem[], shopping: ShoppingItem[]): { mark: PantryItem[] } {
+  const bought = new Set<string>();
+  for (const entry of splitShoppingItems(shopping).completed) {
+    if (entry.pantry_item_id) bought.add(entry.pantry_item_id);
+  }
+  return { mark: pantry.filter(item => item.status !== 'in_stock' && bought.has(item.id)) };
+}
+
+export type MarkOutcome = 'done' | 'already' | 'missing' | 'failed';
+
+function doneOutcome(result: StatusWriteResult | undefined): MarkOutcome {
+  if (result === undefined) return 'failed';
+  return result.kind === 'already' ? 'already' : 'done';
+}
+
+// Classifies one In Stock write through the pantry provider's status write. Found In Stock already (an answer
+// or a conflict that landed there) is already; not found, deleted or no longer in the loaded list is missing;
+// anything else, including an unconfirmed write, is failed and never shown as a success.
+export function markOutcome(result: StatusWriteResult | undefined, error?: unknown): MarkOutcome {
+  if (error === undefined) return doneOutcome(result);
+  if (isMissingPantryItem(error)) return 'missing';
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  if (code === PANTRY_STATUS_CONFLICT) {
+    const current = (error as { current?: PantryItem }).current;
+    return current?.status === 'in_stock' ? 'already' : 'failed';
+  }
+  // The provider reports an id missing from its loaded list as an uncoded 'Invalid pantry item'.
+  return code === undefined && error instanceof Error && error.message === 'Invalid pantry item' ? 'missing' : 'failed';
+}
+
+// A failed write whose answer was lost may have committed: the run ends there and the rest stays for a retry.
+export function endsMarkRun(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  return markOutcome(undefined, error) === 'failed'
+    && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN);
+}
+
+// The bulk-action plans of the shopping screen. Only from two loaded lists: with `stale` set (loading, or a failed
+// load or re-read) nothing is planned, so no restock button and nothing to mark.
+export function bulkActionPlans(pantry: PantryItem[], shopping: ShoppingItem[], stale: boolean): {
+  restockPlan: RestockPlan | null; showRestock: boolean; itemsToMark: PantryItem[];
+} {
+  if (stale) return { restockPlan: null, showRestock: false, itemsToMark: [] };
+  const restockPlan = planRestock(pantry, shopping);
+  return {
+    restockPlan,
+    showRestock: restockPlan.add.length + restockPlan.reactivate.length > 0,
+    itemsToMark: planMarkInStock(pantry, shopping).mark,
+  };
 }

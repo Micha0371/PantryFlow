@@ -51,6 +51,8 @@ function render(initial) {
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} },
     '@/lib/accessibility': { announce: m => log.announced.push(m) },
     '@/lib/pantry-data': pantryData, '@/lib/pantry-shopping': pantryShopping, '@/lib/status-menu': statusMenu,
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, addItem: async () => ({}), reopenItem: async () => ({}) }) },
+    '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
     '@/lib/pantry-search': pantrySearch,
     '@/hooks/usePantryItems': { usePantryItems: () => {
       const [, bump] = React.useState(0);
@@ -322,5 +324,17 @@ test('an empty pantry is pullable: its scroll container carries the same Refresh
     assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
     h.set(() => { h.store.refreshing = true; });
     assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, true);
+  } finally { h.unmount(); }
+});
+
+test('UX-11: the RefreshControl shows refreshing while the list re-reads after an unconfirmed change, rows kept', () => {
+  const h = render(base());
+  try {
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, false);
+    h.set(() => { h.store.refreshing = true; });
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, true);
+    assert.equal(h.ids().length, 3, 'the rows stay while the re-read runs');
+    h.set(() => { h.store.refreshing = false; });
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, false);
   } finally { h.unmount(); }
 });

@@ -10,7 +10,7 @@ export type { PantryItem, NewItemInput, UpdateItemInput, StatusWriteResult } fro
 function usePantryState() {
   const { user, householdId, scope, isCurrent, loadedScope, loadCount, generation, pendingItems, setItems, setLoading, setError,
     visibleItems, view } = useHouseholdList<PantryItem>(fetchAllItems, 'err_load_items');
-  const { fetchItems } = view;
+  const { rereadAfterWrite } = view;
 
   // Items whose last status write may or may not have committed. The ref feeds
   // the mutation guards synchronously; the state re-renders the list.
@@ -42,8 +42,13 @@ function usePantryState() {
   // changes are picked up. The caller still gets the original error.
   // While any status outcome is unconfirmed, every mutation also re-reads, so a
   // later write cannot discard the reconciling read and leave the mark set (A1).
+  // A re-read after an unconfirmed outcome shows as refreshing (KAN-132); the flag is set where
+  // the unknown outcome is detected and consumed by the re-read in the same write's finally.
+  const unknownOutcome = useRef(false);
   const rereadIfUnloaded = (unloaded: boolean) => {
-    if ((unloaded || unconfirmedRef.current.size > 0) && isCurrent(scope)) void fetchItems();
+    const unconfirmedRead = unknownOutcome.current || unconfirmedRef.current.size > 0;
+    unknownOutcome.current = false;
+    if ((unloaded || unconfirmedRef.current.size > 0) && isCurrent(scope)) void rereadAfterWrite(unconfirmedRead);
   };
   // A missing record is gone for this household, so drop it at once. A later
   // write may discard the re-read; the row must not depend on it to disappear (CR-01).
@@ -54,7 +59,11 @@ function usePantryState() {
   };
   // A write that ended without a database answer may have committed (KAN-127): it keeps the
   // cached rows, forces a re-read and rejects with an unknown outcome, never as a failure.
-  const outcomeOf = (error: unknown) => isUncodedFailure(error) ? unconfirmedWrite(error) : error;
+  const outcomeOf = (error: unknown) => {
+    if (!isUncodedFailure(error)) return error;
+    unknownOutcome.current = true;
+    return unconfirmedWrite(error);
+  };
   const beginItemMutation = (id: string) => {
     if (pendingItems.current.has(id)) throw new Error('Item change is already pending');
     const unloaded = beginMutation();
@@ -136,7 +145,7 @@ function usePantryState() {
         // outcome; the forced re-read below reconciles it.
         // Scope-guarded: after a household change this must not discard the new scope's read.
         if (isCurrent(scope)) { markUnconfirmed(id); generation.current++; }
-        reread = true;
+        reread = true; unknownOutcome.current = true;
       } else if (code === PANTRY_STATUS_CONFLICT) {
         clearUnconfirmed(id);
         const current = (error as unknown as { current: PantryItem }).current;

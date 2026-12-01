@@ -53,7 +53,12 @@ name: Slice 3 faster item entry journey
     id: add-item-name
     text: Rice
 
-# 4. Done closes without a prompt; the list shows both new items.
+# 4. Done closes without a prompt; the list shows both new items. The unsaved Rice
+# would ask before closing (KAN-147), so the field is focused and emptied first.
+- tapOn:
+    id: add-item-name
+    point: "95%,50%"
+- eraseText
 - assertVisible:
     id: add-item-cancel
     text: Done

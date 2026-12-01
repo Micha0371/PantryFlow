@@ -38,7 +38,7 @@ function render(kind) {
     '@/components/OptionChips': { OptionChips: 'OptionChips' }, '@/components/InlineError': { InlineError: 'InlineError' },
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
     '@/components/FormFooter': FormFooter, '@/hooks/useKeyboardOverlap': useKeyboardOverlap,
-    '@/hooks/useItemMutation': mutation, '@/hooks/useFormError': load('hooks/useFormError.ts'),
+    '@/hooks/useItemMutation': mutation, '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/hooks/useDiscardGuard': { useDiscardGuard: () => () => {} },
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} },
     '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => ({ prompting: false, offer: () => {} }) },
     '@/lib/pantry-data': pantryData, '@/lib/shopping-data': shoppingData,

@@ -544,3 +544,45 @@ test('put all back stops after the first unclear failure instead of trying every
   assert.equal(f.reads.length, 2);
   f.dispose();
 });
+
+// UX-11 (KAN-132): the forced re-read after an unconfirmed write shows as refreshing.
+test('the re-read after an unconfirmed write is refreshing until it settles, rows kept', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk')]));
+  f.impl.rename = async () => { throw new Error('offline'); };
+  await act(async () => { await assert.rejects(f.first.renameItem('1', 'Oat'), e => e.code === real.WRITE_UNCONFIRMED); });
+  assert.equal(f.reads.length, 2);
+  assert.equal(f.first.refreshing, true);
+  assert.equal(f.second.refreshing, true);
+  assert.equal(f.first.loading, false);
+  assert.equal(f.first.items.length, 1);
+  await act(async () => f.reads[1].resolve([row('1', 'Oat')]));
+  assert.equal(f.first.refreshing, false);
+  assert.equal(f.first.refreshError, null);
+  assert.equal(f.first.items[0].name, 'Oat');
+  f.dispose();
+});
+
+test('a failed re-read after an unconfirmed write stops refreshing, keeps the rows and sets refreshError', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk')]));
+  f.impl.rename = async () => { throw new Error('offline'); };
+  await act(async () => { await assert.rejects(f.first.renameItem('1', 'Oat'), e => e.code === real.WRITE_UNCONFIRMED); });
+  await act(async () => f.reads[1].reject(new Error('offline')));
+  assert.equal(f.first.refreshing, false);
+  assert.equal(f.first.refreshError, 'err_load_shopping');
+  assert.equal(f.first.error, null);
+  assert.equal(f.first.loading, false);
+  assert.equal(f.first.items.length, 1);
+  f.dispose();
+});
+
+test('an ordinary successful shopping write does not show refreshing', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk')]));
+  f.impl.rename = async () => row('1', 'Oat');
+  await act(async () => { await f.first.renameItem('1', 'Oat'); });
+  assert.equal(f.reads.length, 1);
+  assert.equal(f.first.refreshing, false);
+  f.dispose();
+});
