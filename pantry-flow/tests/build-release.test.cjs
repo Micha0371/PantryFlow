@@ -235,7 +235,9 @@ const protoNode = (name, attrs = {}, children = [], plain = {}) => bytesField(1,
   ...Object.entries(attrs).map(([key, value]) => protoAttr(key, value)),
   ...children.map(child => bytesField(5, child)),
 ]));
-const protoManifest = (application = {}) => protoNode('manifest', { versionCode: '1', versionName: '0.1.0' }, [
+// The fixture manifest carries app.json's version, so a version bump needs no fixture edit.
+const appVersionName = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8')).expo.version;
+const protoManifest = (application = {}) => protoNode('manifest', { versionCode: '1', versionName: appVersionName }, [
   protoNode('uses-sdk', { minSdkVersion: '24', targetSdkVersion: '36' }),
   protoNode('uses-permission', { name: 'android.permission.INTERNET' }),
   protoNode('application', { allowBackup: 'false', dataExtractionRules: '@xml/data_extraction_rules', ...application }, [

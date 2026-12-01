@@ -3,7 +3,7 @@
     "name": "PantryFlow",
     "icon": "./assets/brand/icon.png",
     "slug": "pantry-flow",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "portrait",
     "scheme": "pantryflow",
     "userInterfaceStyle": "automatic",
@@ -14,7 +14,7 @@
     "android": {
       "package": "com.householdkit.pantryflow",
       "icon": "./assets/brand/icon-android-legacy.png",
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.READ_EXTERNAL_STORAGE",
