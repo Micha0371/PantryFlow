@@ -1,4 +1,4 @@
-import React, { createContext, useContext, ReactNode } from 'react';
+import React, { createContext, useContext, useRef, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import {
@@ -12,7 +12,7 @@ export type { ShoppingItem, NewShoppingItemInput } from '@/lib/shopping-data';
 function useShoppingState() {
   const { user, householdId, scope, isCurrent, loadedScope, generation, pendingItems, setItems, setLoading, setError,
     visibleItems, view } = useHouseholdList<ShoppingItem>(fetchAllShoppingItems, 'err_load_shopping');
-  const { fetchItems } = view;
+  const { rereadAfterWrite } = view;
 
   // Invalidate pending reads before each mutation, so an older snapshot cannot
   // overwrite its result. All screens observe this same state instance.
@@ -28,8 +28,13 @@ function useShoppingState() {
   };
   // Also re-read when a write failed because the record is missing, so other
   // changes are picked up. The caller still gets the original error.
+  // A re-read after an unconfirmed outcome shows as refreshing (KAN-132); the flag is set where
+  // the unknown outcome is detected and consumed by the re-read in the same write's finally.
+  const unknownOutcome = useRef(false);
   const rereadIfUnloaded = (unloaded: boolean) => {
-    if (unloaded && isCurrent(scope)) void fetchItems();
+    const unconfirmedRead = unknownOutcome.current;
+    unknownOutcome.current = false;
+    if (unloaded && isCurrent(scope)) void rereadAfterWrite(unconfirmedRead);
   };
   // A missing record is gone for this household, so drop it at once. A later
   // write may discard the re-read; the row must not depend on it to disappear.
@@ -40,7 +45,11 @@ function useShoppingState() {
   };
   // A write that ended without a database answer may have committed (KAN-127): it keeps the
   // cached rows, forces a re-read and rejects with an unknown outcome, never as a failure.
-  const outcomeOf = (error: unknown) => isUncodedFailure(error) ? unconfirmedWrite(error) : error;
+  const outcomeOf = (error: unknown) => {
+    if (!isUncodedFailure(error)) return error;
+    unknownOutcome.current = true;
+    return unconfirmedWrite(error);
+  };
   const beginItemMutation = (id: string) => {
     if (pendingItems.current.has(id)) throw new Error('Shopping item change is already pending');
     const unloaded = beginMutation();
@@ -152,14 +161,14 @@ function useShoppingState() {
           dropIfMissing(id, error);
           reread = true;
           failure ??= { error };
-          if (isUncodedFailure(error)) break;
+          if (isUncodedFailure(error)) { unknownOutcome.current = true; break; }
         }
       }
     } finally {
       for (const id of ids) pendingItems.current.delete(id);
       rereadIfUnloaded(reread);
     }
-    if (failure) throw outcomeOf(failure.error);
+    if (failure) throw isUncodedFailure(failure.error) ? unconfirmedWrite(failure.error) : failure.error;
   };
   return { ...view, addItem, renameItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
 }

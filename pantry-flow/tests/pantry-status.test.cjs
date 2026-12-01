@@ -264,3 +264,77 @@ test('an uncertain outcome after a household change leaves the new household\'s 
   assert.equal(f.api.isUnconfirmed('1'), false);
   f.dispose();
 });
+
+// UX-11 (KAN-132): the forced re-read after an unconfirmed write shows as refreshing.
+test('the re-read after an unconfirmed write is refreshing until it settles, rows kept, then clears the mark', async () => {
+  const f = fixture(); await loaded(f);
+  f.queue.push({ data: null, error: lost });
+  await act(async () => assert.rejects(f.api.setItemStatus('1', 'low'), e => e.code === 'PF_PANTRY_STATUS_UNKNOWN'));
+  assert.equal(f.reads.length, 2);
+  assert.equal(f.api.refreshing, true);
+  assert.equal(f.api.loading, false);
+  assert.equal(f.api.items.length, 1);
+  await act(async () => f.reads[1].resolve([row({ status: 'low' })]));
+  assert.equal(f.api.refreshing, false);
+  assert.equal(f.api.refreshError, null);
+  assert.equal(f.api.items[0].status, 'low');
+  f.dispose();
+});
+
+test('a failed re-read after an unconfirmed write stops refreshing, keeps the rows and sets refreshError', async () => {
+  const f = fixture(); await loaded(f);
+  f.queue.push({ data: null, error: lost });
+  await act(async () => assert.rejects(f.api.setItemStatus('1', 'low'), e => e.code === 'PF_PANTRY_STATUS_UNKNOWN'));
+  await act(async () => f.reads[1].reject(new Error('offline')));
+  assert.equal(f.api.refreshing, false);
+  assert.equal(f.api.refreshError, 'err_load_items');
+  assert.equal(f.api.error, null);
+  assert.equal(f.api.loading, false);
+  assert.equal(f.api.items.length, 1);
+  assert.equal(f.api.isUnconfirmed('1'), true);
+  f.dispose();
+});
+
+test('an ordinary successful status write does not show refreshing', async () => {
+  const f = fixture(); await loaded(f);
+  f.queue.push(ok(row({ status: 'low' })));
+  await act(async () => { await f.api.setItemStatus('1', 'low'); });
+  assert.equal(f.reads.length, 1);
+  assert.equal(f.api.refreshing, false);
+  f.dispose();
+});
+
+test('a pull finishing during the re-read after an unconfirmed write does not clear refreshing', async () => {
+  const f = fixture(); await loaded(f);
+  let pulling;
+  act(() => { pulling = f.api.refresh('pull'); });
+  assert.equal(f.reads.length, 2);
+  f.queue.push({ data: null, error: lost });
+  await act(async () => assert.rejects(f.api.setItemStatus('1', 'low'), e => e.code === 'PF_PANTRY_STATUS_UNKNOWN'));
+  assert.equal(f.reads.length, 3);
+  await act(async () => { f.reads[1].resolve([row()]); await pulling; });
+  assert.equal(f.api.refreshing, true, 'the re-read still runs');
+  await act(async () => f.reads[2].resolve([row({ status: 'low' })]));
+  assert.equal(f.api.refreshing, false);
+  f.dispose();
+});
+
+test('a re-read that settles after a household change neither populates nor leaves refreshing set', async () => {
+  const f = fixture(); await loaded(f);
+  f.queue.push({ data: null, error: lost });
+  await act(async () => assert.rejects(f.api.setItemStatus('1', 'low'), e => e.code === 'PF_PANTRY_STATUS_UNKNOWN'));
+  f.change({ id: 'u' }, 'h2');
+  await act(async () => f.reads[1].resolve([row({ id: '7' })]));
+  assert.equal(f.api.refreshing, false);
+  await act(async () => f.reads[2].resolve([row({ id: '9', household_id: 'h2' })]));
+  assert.deepEqual(f.api.items.map(i => i.id), ['9']);
+  f.dispose();
+});
+
+test('a re-read that settles after unmount sets no state', async () => {
+  const f = fixture(); await loaded(f);
+  f.queue.push({ data: null, error: lost });
+  await act(async () => assert.rejects(f.api.setItemStatus('1', 'low'), e => e.code === 'PF_PANTRY_STATUS_UNKNOWN'));
+  f.dispose();
+  await act(async () => f.reads[1].reject(new Error('offline')));
+});

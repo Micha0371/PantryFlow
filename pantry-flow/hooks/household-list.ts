@@ -30,6 +30,11 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
   // Reads in flight (any kind) and the last accepted read, for the refresh rules.
   const readsRunning = useRef(0);
   const lastRead = useRef<{ scope: string; at: number } | null>(null);
+  // Refreshing reads in flight (pull, focus, foreground and forced re-reads), so one finishing
+  // cannot clear the indicator while another still runs.
+  const refreshReads = useRef(0);
+  // The scope of the last accepted full read, readable from a write that began earlier.
+  const loadedScopeRef = useRef<string | null>(null);
   const mounted = useRef(true);
   const pendingItems = useRef(new Set<string>());
   // The provider is keyed by user identity. This ref also protects a household
@@ -54,7 +59,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     try {
       const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
-        setItems(result); setLoadedScope(scope); setLoadCount(count => count + 1);
+        setItems(result); setLoadedScope(scope); loadedScopeRef.current = scope; setLoadCount(count => count + 1);
         setRefreshError(null); lastRead.current = { scope, at: Date.now() };
       }
     } catch {
@@ -65,16 +70,12 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     }
   }, [householdId, user?.id, load, loadError]);
 
-  // Pull, tab focus and return to the app re-read without blanking the list: the rows stay,
-  // `loading` is untouched and a failure shows as `refreshError`. Skipped while a read runs
-  // (single flight) or a write is pending; focus and foreground also skip a recent read.
-  const refresh = useCallback(async (reason: RefreshReason) => {
-    if (!householdId || !user || readsRunning.current > 0 || pendingItems.current.size > 0) return;
-    if (loadedScope !== scope) return;
-    const last = lastRead.current;
-    if (reason !== 'pull' && last && last.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
+  // One re-read that keeps the rows and shows as `refreshing`: `loading` is untouched and a failure
+  // shows as `refreshError`. Shared by refresh and by the re-read after an unconfirmed write.
+  const readRefreshing = useCallback(async () => {
+    if (!householdId || !user) return;
     const request = ++generation.current;
-    readsRunning.current++;
+    readsRunning.current++; refreshReads.current++;
     setRefreshing(true);
     try {
       const result = await load(supabase, householdId);
@@ -86,10 +87,28 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     } catch {
       if (isCurrent(scope) && request === generation.current) setRefreshError(loadError);
     } finally {
-      readsRunning.current--;
-      if (mounted.current) setRefreshing(false);
+      readsRunning.current--; refreshReads.current--;
+      if (mounted.current) setRefreshing(refreshReads.current > 0);
     }
-  }, [householdId, user?.id, load, loadError, loadedScope, scope]);
+  }, [householdId, user?.id, load, loadError, scope]);
+
+  // Pull, tab focus and return to the app re-read without blanking the list. Skipped while a read
+  // runs (single flight) or a write is pending; focus and foreground also skip a recent read.
+  const refresh = useCallback(async (reason: RefreshReason) => {
+    if (!householdId || !user || readsRunning.current > 0 || pendingItems.current.size > 0) return;
+    if (loadedScope !== scope) return;
+    const last = lastRead.current;
+    if (reason !== 'pull' && last && last.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
+    await readRefreshing();
+  }, [householdId, user?.id, loadedScope, scope, readRefreshing]);
+
+  // The forced re-read after a write. One whose outcome could not be confirmed (KAN-132) keeps the
+  // rows of a loaded list and shows as refreshing, a failure showing as `refreshError`; any other
+  // (a record gone, a list that never loaded) does the full read. It supersedes any read in flight
+  // and ignores the refresh guards.
+  const rereadAfterWrite = useCallback(
+    (unconfirmed: boolean) => unconfirmed && loadedScopeRef.current === scope ? readRefreshing() : fetchItems(),
+    [scope, readRefreshing, fetchItems]);
 
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
@@ -118,7 +137,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
       loading: householdLoading || loading || (!!householdId && loadedScope !== scope && !error),
       // A failed household lookup reads as this list's load failure; Try again re-runs the lookup.
       error: (householdError === 'household_unavailable' ? loadError : householdError) ?? error, fetchItems, retry,
-      refresh, refreshing, refreshError,
+      refresh, refreshing, refreshError, rereadAfterWrite,
       getItem: (id: string) => visibleItems.find(it => it.id === id) ?? null,
     },
   };

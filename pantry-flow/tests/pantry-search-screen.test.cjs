@@ -326,3 +326,15 @@ test('an empty pantry is pullable: its scroll container carries the same Refresh
     assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, true);
   } finally { h.unmount(); }
 });
+
+test('UX-11: the RefreshControl shows refreshing while the list re-reads after an unconfirmed change, rows kept', () => {
+  const h = render(base());
+  try {
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, false);
+    h.set(() => { h.store.refreshing = true; });
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, true);
+    assert.equal(h.ids().length, 3, 'the rows stay while the re-read runs');
+    h.set(() => { h.store.refreshing = false; });
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, false);
+  } finally { h.unmount(); }
+});

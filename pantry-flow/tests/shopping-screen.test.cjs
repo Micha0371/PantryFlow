@@ -1092,3 +1092,13 @@ test('marking changes no shopping entry and offers no add prompt (KAN-150)', asy
     assert.deepEqual(alerts.map(a => a[0]), ['shopping_mark_in_stock_title', 'shopping_mark_in_stock_result_title']);
   } finally { act(() => r.unmount()); }
 });
+
+test('UX-11: the RefreshControl shows refreshing while the list re-reads after an unconfirmed change, rows kept', () => {
+  const r = render({ items: [row('a'), row('b')], refreshing: true });
+  try {
+    const list = r.root.findByProps({ testID: 'shopping-list' });
+    assert.equal(list.props.refreshControl.props.refreshing, true);
+    assert.equal(r.root.findAllByType('SectionList').length, 1, 'the list stays while the re-read runs');
+    assert.equal(r.root.findAllByType('Spinner').length, 0);
+  } finally { act(() => r.unmount()); }
+});
