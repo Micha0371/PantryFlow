@@ -12,6 +12,7 @@ const migrations = {
   '00002': ['00001_first_slice.sql', '00002_review_hardening.sql'],
   '00003': ['00001_first_slice.sql', '00002_review_hardening.sql', '00003_strict_duplicate_prevention.sql'],
   '00004': ['00001_first_slice.sql', '00002_review_hardening.sql', '00003_strict_duplicate_prevention.sql', '00004_shopping_items.sql'],
+  '00005': ['00001_first_slice.sql', '00002_review_hardening.sql', '00003_strict_duplicate_prevention.sql', '00004_shopping_items.sql', '00005_revoke_trigger_function_execute.sql'],
 };
 
 async function buildDatabase(through) {
@@ -236,5 +237,31 @@ test('deleting an author preserves items in a surviving household and clears att
     await as(alice);
     await db.query('DELETE FROM public.pantry_items WHERE id=$1', [item]);
     assert.equal((await db.query('SELECT * FROM public.pantry_items')).rows.length, 0);
+  } finally { await close(); }
+});
+
+test('00005 revokes EXECUTE on the sign-up trigger functions and sign-up still creates profile and household', async () => {
+  const { db, close } = await freshDatabase({ through: '00005' });
+  try {
+    await db.exec('RESET ROLE');
+    // A role with no grants of its own sees only what PUBLIC holds.
+    await db.exec('CREATE ROLE nobody_role');
+    for (const fn of ['public.handle_new_user()', 'public.handle_new_profile()']) {
+      for (const role of ['anon', 'authenticated', 'nobody_role']) {
+        const result = await db.query('SELECT has_function_privilege($1, $2, $3) AS allowed', [role, fn, 'EXECUTE']);
+        assert.equal(result.rows[0].allowed, false, `${role} must not execute ${fn}`);
+      }
+      const acl = await db.query(
+        `SELECT count(*)::int AS n FROM pg_proc p, aclexplode(p.proacl) a
+         WHERE p.oid = $1::regprocedure AND a.grantee = 0`, [fn]);
+      assert.equal(acl.rows[0].n, 0, `PUBLIC must hold no ACL entry on ${fn}`);
+    }
+    const carol = '00000000-0000-0000-0000-000000000003';
+    await db.query('INSERT INTO auth.users (id) VALUES ($1)', [carol]);
+    const count = async (table, column) =>
+      (await db.query(`SELECT count(*)::int AS n FROM public.${table} WHERE ${column} = $1`, [carol])).rows[0].n;
+    assert.equal(await count('profiles', 'id'), 1);
+    assert.equal(await count('pantry_households', 'owner_id'), 1);
+    assert.equal(await count('pantry_household_members', 'user_id'), 1);
   } finally { await close(); }
 });

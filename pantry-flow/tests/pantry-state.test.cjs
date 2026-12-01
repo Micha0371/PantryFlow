@@ -12,6 +12,7 @@ const row = (id = '1', household_id = 'h') => ({ id, household_id, name: 'Milk',
 function fixture() {
   let user = { id: 'u' }, household = 'h', scope = { loading: false, error: null };
   let first, second, mutationResult;
+  const renders = [];
   const reads = [];
   const refreshes = [];
   const apiCalls = [];
@@ -26,12 +27,12 @@ function fixture() {
     ...boundary, './household-list': load('hooks/household-list.ts', boundary),
     '@/lib/pantry-data': { ...data, fetchAllItems: () => { const d = deferred(); reads.push(d); return d.promise; } },
   });
-  function One() { first = usePantryItems(); return null; }
+  function One() { first = usePantryItems(); renders.push({ householdId: first.householdId, items: first.items, held: first.getItem('i1') }); return null; }
   function Two() { second = usePantryItems(); return null; }
   const tree = () => React.createElement(PantryProvider, null, React.createElement(One), React.createElement(Two));
   let renderer;
   act(() => { renderer = create(tree()); });
-  return { reads, apiCalls, refreshes, get first() { return first; }, get second() { return second; },
+  return { reads, renders, apiCalls, refreshes, get first() { return first; }, get second() { return second; },
     mutation(value) { mutationResult = value; },
     change(nextUser, nextHousehold, nextScope = scope) { user = nextUser; household = nextHousehold; scope = nextScope; act(() => renderer.update(tree())); },
     dispose() { act(() => renderer.unmount()); } };
@@ -59,6 +60,23 @@ test('both consumers observe add, edit and delete; old reads cannot undo a write
 });
 
 readContract({ fixture, row, loadError: 'err_load_items' });
+
+// act() flushes the reload effect, but every render it produced is recorded: the one between the
+// household change and the effect's setItems([]) still holds the old state and relies on the filter.
+test("a household change hides the previous household's rows before the reload effect runs", async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('i1', 'h')]));
+  assert.equal(f.first.getItem('i1').id, 'i1');
+  f.renders.length = 0;
+  f.change({ id: 'u' }, 'H2');
+  const switched = f.renders.filter(render => render.householdId === 'H2');
+  assert.ok(switched.length >= 2, 'a render happens before the effect re-render');
+  for (const render of switched) {
+    assert.deepEqual(render.items, []);
+    assert.equal(render.held, null);
+  }
+  f.dispose();
+});
 
 test('a delete that removes no row rejects', async () => {
   const f = fixture();
