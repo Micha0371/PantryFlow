@@ -1,6 +1,6 @@
 # Supervised Android beta — entry checklist (BETA-01, KAN-106)
 
-**Status: GO for the supervised, invited Android beta** (owner sign-off 2026-12-01, [below](#sign-off)). Met lines: B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13. Conditionally accepted lines: none. Open lines: none. Inviting testers still needs the owner's separate authorization. Drafted 2026-11-21 from KAN-106 and the owner's decisions; B4 was reopened on 2026-11-26 ([reassessment](#reassessment-2026-11-26-b4)) and conditionally accepted on 2026-11-29. The three lists are checked against the table's status cells by `pantry-flow/tests/beta-checklist-status.test.cjs` (quality assessment 2026-11-30, L-02: the header had said "Two lines are met (B1, B12)" long after more were).
+**Status: GO for the supervised, invited Android beta** (owner sign-off 2026-12-01, [below](#sign-off)). Met lines: B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13. Conditionally accepted lines: none. Open lines: none. Testers invited by the owner on 2026-12-01 (step 12). Drafted 2026-11-21 from KAN-106 and the owner's decisions; B4 was reopened on 2026-11-26 ([reassessment](#reassessment-2026-11-26-b4)) and conditionally accepted on 2026-11-29. The three lists are checked against the table's status cells by `pantry-flow/tests/beta-checklist-status.test.cjs` (quality assessment 2026-11-30, L-02: the header had said "Two lines are met (B1, B12)" long after more were).
 
 ## What this is
 
@@ -116,7 +116,7 @@ Owner instruction of 2026-11-29: no rebuild or re-check that a later step would 
     - **The production artifact is checked separately:** the release AAB contains the intended Sentry configuration and does not register or expose the verification crash trigger.
     - **No forced crash from the production build:** no trigger is added to it, and the check does not depend on an accidental production crash.
     - **The verification APK is not a distributable beta artifact.** A successful run doesn't certify the final signed AAB on its own.
-12. **Sign-off**, then the owner's separate authorization for invitations. **Sign-off done 2026-12-01 (owner, GO).** Invitations: not yet authorized.
+12. **Sign-off**, then the owner's separate authorization for invitations. **Sign-off done 2026-12-01 (owner, GO).** **Invitations authorized and sent by the owner on 2026-12-01:** Google Play internal testing, with the tester pack for five testers. No tester names or addresses are recorded here.
     **Later, for the closed test** that production access needs: at least 12 testers opted in for 14 consecutive days, a requirement for new personal developer accounts ([testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)). Internal testing doesn't replace it. Play then also requires:
     - the Data safety form;
     - a public privacy-policy URL (an https page, not a PDF);
@@ -178,4 +178,4 @@ A broader beta needs, in addition (KAN-106 refinement):
 
 **Jira:** KAN-106 to Done (owner, 2026-12-01). KAN-72 is proposed for Done: the public content and the deletion request path are published (2026-11-30, the flow-state sentence 2026-12-01). It waits for the owner's approval.
 
-Invitations then still need the owner's separate authorization.
+Invitations then still need the owner's separate authorization. **Done 2026-12-01:** the owner authorized and sent them.
