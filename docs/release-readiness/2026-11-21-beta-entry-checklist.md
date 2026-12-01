@@ -1,6 +1,6 @@
 # Supervised Android beta — entry checklist (BETA-01, KAN-106)
 
-**Status: NO-GO** (updated 2026-12-01). Met lines: B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13. Conditionally accepted lines: none. Open lines: none. The beta stays NO-GO until every line is met or waived and the owner signs. Drafted 2026-11-21 from KAN-106 and the owner's decisions; B4 was reopened on 2026-11-26 ([reassessment](#reassessment-2026-11-26-b4)) and conditionally accepted on 2026-11-29. The three lists are checked against the table's status cells by `pantry-flow/tests/beta-checklist-status.test.cjs` (quality assessment 2026-11-30, L-02: the header had said "Two lines are met (B1, B12)" long after more were).
+**Status: GO for the supervised, invited Android beta** (owner sign-off 2026-12-01, [below](#sign-off)). Met lines: B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13. Conditionally accepted lines: none. Open lines: none. Inviting testers still needs the owner's separate authorization. Drafted 2026-11-21 from KAN-106 and the owner's decisions; B4 was reopened on 2026-11-26 ([reassessment](#reassessment-2026-11-26-b4)) and conditionally accepted on 2026-11-29. The three lists are checked against the table's status cells by `pantry-flow/tests/beta-checklist-status.test.cjs` (quality assessment 2026-11-30, L-02: the header had said "Two lines are met (B1, B12)" long after more were).
 
 ## What this is
 
@@ -116,7 +116,7 @@ Owner instruction of 2026-11-29: no rebuild or re-check that a later step would 
     - **The production artifact is checked separately:** the release AAB contains the intended Sentry configuration and does not register or expose the verification crash trigger.
     - **No forced crash from the production build:** no trigger is added to it, and the check does not depend on an accidental production crash.
     - **The verification APK is not a distributable beta artifact.** A successful run doesn't certify the final signed AAB on its own.
-12. **Sign-off**, then the owner's separate authorization for invitations.
+12. **Sign-off**, then the owner's separate authorization for invitations. **Sign-off done 2026-12-01 (owner, GO).** Invitations: not yet authorized.
     **Later, for the closed test** that production access needs: at least 12 testers opted in for 14 consecutive days, a requirement for new personal developer accounts ([testing requirements](https://support.google.com/googleplay/android-developer/answer/14151465?hl=en)). Internal testing doesn't replace it. Play then also requires:
     - the Data safety form;
     - a public privacy-policy URL (an https page, not a PDF);
@@ -152,9 +152,30 @@ A broader beta needs, in addition (KAN-106 refinement):
 
 | Field | Value |
 |---|---|
-| Decision | GO / NO-GO |
-| Date and commit | |
-| Waivers (line, reason) | |
-| Signed by | Owner |
+| Decision | **GO** for the supervised, invited Android beta |
+| Date and commit | 2026-12-01. Signed-off artifact: release candidate 0.1.0 (2) from `faba2a7`, AAB SHA-256 `e6c55b3fdeddbe5ac1404f1893fff4cf1a4c380e566e3345714fb9e367efdabd`, on Google Play internal testing. Checklist state: main `b60e903` (all thirteen lines met) |
+| Waivers (line, reason) | None. The owner's risk acceptances are recorded in the lines themselves: B5 and B2 (legal review replaced until Google Play's closed test), B4 (flow-state retention for the beta, OD-B7 (a)) |
+| Signed by | Owner, 2026-12-01 ("beta sign-off approved") |
+
+**Checks before the sign-off (2026-12-01):**
+
+| Check | Result | Evidence |
+|---|---|---|
+| B1–B13 | All met; the header lists match the table (CI guard `beta-checklist-status.test.cjs`) | Table above |
+| Changes after the release-candidate commit | `faba2a7..b60e903` changes only the version-code ledger (`pantry-flow/release-builds.json`), tests and docs. App code, assets, `app.json`, dependencies and build configuration are unchanged, so the signed-off artifact is the shipped one. PR #137 (package A, merged 2026-12-01 as `847774b`) then added migration `00005`, test-runner scripts, one `test:safety` script line in `package.json` (no dependency change) and tests. None of it is part of the shipped app; the migration reaches hosted only after its own approval, and the app doesn't depend on it | `git diff --name-only faba2a7..b60e903 -- pantry-flow` |
+| Install from Google Play, B11 | Installed from Play 2026-11-30: Google signer and source stamp verified, upload key matches, no Play Protect or AVG warning | [B11 record](2026-11-30-b11-release-candidate-record.md) |
+| Hosted smoke test, B3 rehearsal, crash reporting | All passed 2026-11-30 | [Step-11 record](2026-11-30-step-11-device-acceptance.md) |
+| Tester pack against the published pages | The five-tester EN/DE pack matches the live privacy and deletion pages (fetched 2026-12-01: contact address, 3-day reply, Sentry with up to 90 days, Frankfurt, Resend with 30 days, no backups, tester list, sign-in flow records). The one wording gap found (the pack said the deletion page states "for how long" each record stays, while the period for sign-in flow records isn't decided) was corrected in the pack on 2026-12-01 with the owner's text | [Tester pack](2026-11-29-beta-tester-pack-draft.md), `https://householdkit.app/pantryflow/` |
+| New security, privacy or integrity blocker | None. Sentry has no issue in environment `production-beta` and none in release `com.householdkit.pantryflow@0.1.0+2` (only the verification events). Apart from KAN-106, the open p0/p1 tickets are KAN-48 and KAN-78 (website, public release), neither a beta blocker | Sentry, Jira (read 2026-12-01) |
+
+**Residual risks accepted for the supervised beta (not production approvals):**
+- **Legal review:** replaced by the owner's risk acceptance until before Google Play's closed test.
+- **Flow-state records:** unredeemed Supabase Auth flow-state records may persist after an account deletion.
+- **No self-service account paths:** no password recovery and no account deletion in the app. Both run by email to support (delete and re-register for a forgotten password).
+- **No backups:** Supabase Free plan; data loss can't be undone, and the project may pause after about a week without activity.
+- **Manual support:** requests handled manually, with a three-day response target.
+- **Testers:** supervised beta only, five adult testers invited by the owner.
+
+**Jira:** KAN-106 to Done (owner, 2026-12-01). KAN-72 is proposed for Done: the public content and the deletion request path are published (2026-11-30, the flow-state sentence 2026-12-01). It waits for the owner's approval.
 
 Invitations then still need the owner's separate authorization.
