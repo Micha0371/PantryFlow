@@ -23,7 +23,7 @@ import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { planSingleRestock, restockOutcome } from '@/lib/pantry-shopping';
-import { hasOpenShoppingEntry, shoppingErrorKey } from '@/lib/shopping-data';
+import { hasOpenShoppingEntry, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterItemsByName } from '@/lib/pantry-search';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
 import type { PantryItem as PantryItemData } from '@/hooks/usePantryItems';
@@ -35,6 +35,17 @@ import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useTranslation } from '@/lib/i18n';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
+
+// The announcement for a restock outcome that is not a failure.
+const CART_ANNOUNCE_KEY = {
+  added: 'pantry_added_to_shopping',
+  reactivated: 'shopping_restock_reactivated',
+  skipped: 'shopping_restock_skipped',
+} as const;
+
+function cartStateOf(shoppingItems: ShoppingItemData[], item: PantryItemData): 'on' | 'add' {
+  return hasOpenShoppingEntry(shoppingItems, { name: item.name, pantryItemId: item.id }) ? 'on' : 'add';
+}
 
 export default function PantryScreen() {
   // One lock for rows and add actions: a tap burst opens one screen (KAN-33, KAN-38).
@@ -157,8 +168,7 @@ export default function PantryScreen() {
     if (outcome === 'failed') {
       void notice(t('shopping_prompt_failed_title'), t(shoppingErrorKey(failure)), t('common_ok'));
     } else {
-      announce(t(outcome === 'added' ? 'pantry_added_to_shopping'
-        : outcome === 'reactivated' ? 'shopping_restock_reactivated' : 'shopping_restock_skipped'));
+      announce(t(CART_ANNOUNCE_KEY[outcome]));
     }
   };
 
@@ -234,9 +244,7 @@ export default function PantryScreen() {
                   statusDisabled={busy}
                   statusBusy={pendingId === item.id}
                   statusExpanded={open?.id === item.id}
-                  cartState={cartVisible
-                    ? (hasOpenShoppingEntry(shoppingItems, { name: item.name, pantryItemId: item.id }) ? 'on' : 'add')
-                    : undefined}
+                  cartState={cartVisible ? cartStateOf(shoppingItems, item) : undefined}
                   cartBusy={cartPending.has(item.id)}
                   onCartPress={() => { void addToShopping(item); }}
                 />

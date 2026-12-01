@@ -183,3 +183,20 @@ test('planRestock still leaves In Stock items out, whatever planSingleRestock sa
   const plan = planRestock([pantry('p1', 'Milk', 'in_stock')], []);
   assert.deepEqual([plan.add.length, plan.reactivate.length, plan.skip.length], [0, 0, 0]);
 });
+
+// ---- bulkActionPlans ----
+const { bulkActionPlans } = load('lib/pantry-shopping.ts');
+
+test('bulkActionPlans plans nothing while stale', () => {
+  const plans = bulkActionPlans([pantry('p1', 'Milk')], [], true);
+  assert.deepEqual(plans, { restockPlan: null, showRestock: false, itemsToMark: [] });
+});
+
+test('bulkActionPlans offers the restock and the mark list from two loaded lists', () => {
+  const bought = entry('s1', 'Milk', { pantry_item_id: 'p1', is_checked: true, completed_at: '2026-01-02' });
+  const plans = bulkActionPlans([pantry('p1', 'Milk'), pantry('p2', 'Rice', 'in_stock')], [bought], false);
+  assert.equal(plans.showRestock, true);
+  assert.deepEqual(plans.restockPlan.reactivate.map(e => e.id), ['s1']);
+  assert.deepEqual(plans.itemsToMark.map(i => i.id), ['p1']);
+  assert.equal(bulkActionPlans([pantry('p2', 'Rice', 'in_stock')], [], false).showRestock, false);
+});

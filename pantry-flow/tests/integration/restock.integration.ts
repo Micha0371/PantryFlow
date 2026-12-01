@@ -20,20 +20,20 @@ const planOf = async (user: User) => planRestock(
 
 // The same writes the screen makes, with the same outcome classification.
 async function apply(user: User, plan: ReturnType<typeof planRestock>): Promise<RestockOutcome[]> {
-  const outcomes: RestockOutcome[] = [];
-  for (const item of plan.add) {
+  const added = plan.add.map(async (item): Promise<RestockOutcome> => {
     try {
       await insertShoppingItem(user.client, user.household, user.id, { name: item.name, pantryItemId: item.id });
-      outcomes.push(restockOutcome('added'));
-    } catch (error) { outcomes.push(restockOutcome('added', error)); }
-  }
-  for (const entry of plan.reactivate) {
+      return restockOutcome('added');
+    } catch (error) { return restockOutcome('added', error); }
+  });
+  const reactivated = plan.reactivate.map(async (entry): Promise<RestockOutcome> => {
     try {
       await setShoppingItemChecked(user.client, user.household, entry.id, false);
-      outcomes.push(restockOutcome('reactivated'));
-    } catch (error) { outcomes.push(restockOutcome('reactivated', error)); }
-  }
-  return outcomes;
+      return restockOutcome('reactivated');
+    } catch (error) { return restockOutcome('reactivated', error); }
+  });
+  // The plan holds distinct names and entries, so the writes are independent; the outcomes keep plan order.
+  return Promise.all([...added, ...reactivated]);
 }
 
 const open = (items: ShoppingItem[]) => items.filter(item => !item.is_checked);
@@ -52,7 +52,7 @@ test('restock adds a low item, reactivates a completed one and skips an open one
   assert.deepEqual(plan.reactivate.map(i => i.id), [oldEggs.id]);
   assert.equal(plan.skip.length, 1);
   assert.deepEqual(await apply(a, plan), ['added', 'reactivated']);
-  assert.deepEqual(open(await fetchAllShoppingItems(a.client, a.household)).map(i => i.name).sort(), ['Eggs', 'Milk', 'rice']);
+  assert.deepEqual(open(await fetchAllShoppingItems(a.client, a.household)).map(i => i.name).sort((x, y) => x.localeCompare(y)), ['Eggs', 'Milk', 'rice']);
 }));
 
 test('a second client adding the same name between plan and write leaves one open row, counted as skipped', () => withTestUsers(1, 'restock-race', async ([a]) => {

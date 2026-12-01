@@ -11,7 +11,7 @@ import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
-import { endsMarkRun, markOutcome, planMarkInStock, planRestock, restockFailure, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
+import { bulkActionPlans, endsMarkRun, markOutcome, planRestock, restockFailure, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
 import { SHOPPING_NAME_MAX, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
@@ -265,11 +265,8 @@ function HouseholdShoppingScreen() {
   ].filter(section => section.data.length > 0);
 
   // Only from two loaded lists: nothing is planned from a stale or failed state, which includes a failed re-read.
-  const stale = loading || pantryLoading || pantryError || refreshError || pantryRefreshError;
-  const restockPlan = stale ? null : planRestock(pantryItems, items);
-  const showRestock = restockPlan !== null && restockPlan.add.length + restockPlan.reactivate.length > 0;
-  const markPlan = stale ? null : planMarkInStock(pantryItems, items);
-  const itemsToMark = markPlan?.mark ?? [];
+  const stale = Boolean(loading || pantryLoading || pantryError || refreshError || pantryRefreshError);
+  const { showRestock, itemsToMark } = bulkActionPlans(pantryItems, items, stale);
 
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
 

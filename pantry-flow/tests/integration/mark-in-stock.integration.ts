@@ -30,10 +30,10 @@ test('a bought, linked item goes In Stock and the shopping entry stays completed
   const eggs = await addPantry(a, 'Eggs', 'out');
   const salt = await addPantry(a, 'Salt', 'in_stock');
   const rice = await addPantry(a, 'Rice');
-  for (const item of [milk, eggs, salt]) {
+  await Promise.all([milk, eggs, salt].map(async item => {
     const entry = await insertShoppingItem(a.client, a.household, a.id, { name: item.name, pantryItemId: item.id });
     await setShoppingItemChecked(a.client, a.household, entry.id, true);
-  }
+  }));
   await insertShoppingItem(a.client, a.household, a.id, { name: 'Rice', pantryItemId: rice.id });
   const shoppingBefore = await fetchAllShoppingItems(a.client, a.household);
 

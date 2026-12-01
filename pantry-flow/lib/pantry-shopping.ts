@@ -21,9 +21,9 @@ export interface RestockClaims { claimed: Set<string>; chosen: Set<string> }
 export function planSingleRestock(
   item: PantryItem,
   shopping: ShoppingItem[],
-  claims: RestockClaims = { claimed: new Set(), chosen: new Set() },
+  claims?: RestockClaims,
 ): SingleRestock {
-  const { claimed, chosen } = claims;
+  const { claimed, chosen } = claims ?? { claimed: new Set<string>(), chosen: new Set<string>() };
   const name = normalizedName(item.name);
   if (claimed.has(name) || hasOpenShoppingEntry(shopping, { name: item.name, pantryItemId: item.id })) return { kind: 'skip' };
   const free = (c: ShoppingItem) => !chosen.has(c.id) && (normalizedName(c.name) === name || !claimed.has(normalizedName(c.name)));
@@ -83,11 +83,16 @@ export function planMarkInStock(pantry: PantryItem[], shopping: ShoppingItem[]):
 
 export type MarkOutcome = 'done' | 'already' | 'missing' | 'failed';
 
+function doneOutcome(result: StatusWriteResult | undefined): MarkOutcome {
+  if (result === undefined) return 'failed';
+  return result.kind === 'already' ? 'already' : 'done';
+}
+
 // Classifies one In Stock write through the pantry provider's status write. Found In Stock already (an answer
 // or a conflict that landed there) is already; not found, deleted or no longer in the loaded list is missing;
 // anything else, including an unconfirmed write, is failed and never shown as a success.
 export function markOutcome(result: StatusWriteResult | undefined, error?: unknown): MarkOutcome {
-  if (error === undefined) return result === undefined ? 'failed' : result.kind === 'already' ? 'already' : 'done';
+  if (error === undefined) return doneOutcome(result);
   if (isMissingPantryItem(error)) return 'missing';
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   if (code === PANTRY_STATUS_CONFLICT) {
@@ -103,4 +108,18 @@ export function endsMarkRun(error: unknown): boolean {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   return markOutcome(undefined, error) === 'failed'
     && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN);
+}
+
+// The bulk-action plans of the shopping screen. Only from two loaded lists: with `stale` set (loading, or a failed
+// load or re-read) nothing is planned, so no restock button and nothing to mark.
+export function bulkActionPlans(pantry: PantryItem[], shopping: ShoppingItem[], stale: boolean): {
+  restockPlan: RestockPlan | null; showRestock: boolean; itemsToMark: PantryItem[];
+} {
+  if (stale) return { restockPlan: null, showRestock: false, itemsToMark: [] };
+  const restockPlan = planRestock(pantry, shopping);
+  return {
+    restockPlan,
+    showRestock: restockPlan.add.length + restockPlan.reactivate.length > 0,
+    itemsToMark: planMarkInStock(pantry, shopping).mark,
+  };
 }
