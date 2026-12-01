@@ -51,7 +51,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/lib/status-menu': statusMenu });
   const row = load('components/PantryItem.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
-    '@/lib/theme': theme, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': { useTranslation: () => ({ t }) } });
+    '@/lib/theme': theme, '@/lib/constants': constants, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': { useTranslation: () => ({ t }) } });
   const { default: Screen } = load('app/(tabs)/index.tsx', {
     'react-native': native, 'expo-router': expoRouter, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },

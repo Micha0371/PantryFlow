@@ -91,7 +91,7 @@ function usePantryState() {
     }
   };
   const updateItem = async (id: string, input: UpdateItemInput) => {
-    const validated = validateItem(input);
+    const validated = validateItem(input, visibleItems.find(it => it.id === id));
     assertUniqueItemName(visibleItems, validated.name, id);
     let reread = beginItemMutation(id);
     try {

@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import { StatusBadge } from './StatusBadge';
 import { useTranslation } from '@/lib/i18n';
+import { categoryKey, locationKey } from '@/lib/constants';
 import type { Frame } from '@/lib/status-menu';
 import type { ViewRef } from './StatusSelector';
 import type { PantryItem as PantryItemData } from '@/hooks/usePantryItems';
@@ -43,7 +44,7 @@ export function PantryItem({
         onPress={onPress}
         disabled={editDisabled}
         accessibilityRole="button"
-        accessibilityLabel={`${item.name}, ${t(`cat_${item.category}`)}, ${t(`loc_${item.location}`)}`}
+        accessibilityLabel={`${item.name}, ${t(`cat_${categoryKey(item.category)}`)}, ${t(`loc_${locationKey(item.location)}`)}`}
         accessibilityHint={t('item_edit_hint')}
         accessibilityState={{ disabled: !!editDisabled }}
         style={({ pressed }) => [styles.content, pressed && styles.pressed]}
@@ -53,7 +54,7 @@ export function PantryItem({
           {item.name}
         </Text>
         <Text style={styles.meta} numberOfLines={1}>
-          {t(`cat_${item.category}`)} · {t(`loc_${item.location}`)}
+          {t(`cat_${categoryKey(item.category)}`)} · {t(`loc_${locationKey(item.location)}`)}
         </Text>
       </Pressable>
       <Pressable

@@ -23,7 +23,7 @@ import { useShoppingPrompt } from '@/hooks/useShoppingPrompt';
 import { ITEM_NAME_MAX, isUnconfirmedWrite, itemSaveErrorKey } from '@/lib/pantry-data';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
-import { CATEGORIES, LOCATIONS, STATUSES } from '@/lib/constants';
+import { CATEGORIES, LOCATIONS, STATUSES, categoryKey, locationKey } from '@/lib/constants';
 import { colors, radii, spacing, typography, StatusKey } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useFormError } from '@/hooks/useFormError';
@@ -195,7 +195,7 @@ function EditItemModalContent() {
           <Text style={styles.sectionLabel}>{t('item_category')}</Text>
           <OptionChips
             options={[...CATEGORIES]}
-            value={category}
+            value={categoryKey(category)}
             onChange={setCategory}
             labelFor={(k) => t(`cat_${k}`)}
             testIDPrefix="edit-item-category"
@@ -207,7 +207,7 @@ function EditItemModalContent() {
           <Text style={styles.sectionLabel}>{t('item_location')}</Text>
           <OptionChips
             options={[...LOCATIONS]}
-            value={location}
+            value={locationKey(location)}
             onChange={setLocation}
             labelFor={(k) => t(`loc_${k}`)}
             testIDPrefix="edit-item-location"
