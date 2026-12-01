@@ -21,7 +21,9 @@ function parse(text) {
   const header = text.split(/\r?\n/).find(line => line.startsWith('**Status:'));
   const list = label => {
     const found = new RegExp(`${label} lines: ([^.]*)\\.`).exec(header ?? '');
-    return found ? found[1].split(',').map(entry => entry.trim()).filter(Boolean) : null;
+    if (!found) return null;
+    // "none" marks an empty list (every line met, or none conditionally accepted).
+    return found[1].trim() === 'none' ? [] : found[1].split(',').map(entry => entry.trim()).filter(Boolean);
   };
   return { rows, header: { met: list('Met'), conditional: list('Conditionally accepted'), open: list('Open') } };
 }
@@ -56,4 +58,13 @@ test('the check reports a stale header, a line marked met in the table only, and
   assert.deepEqual(problems(parse(doc('**Status: NO-GO.** Met lines: B1. Conditionally accepted lines: B3. Open lines: B2.'))), []);
   assert.equal(problems(parse(doc('**Status: NO-GO.** Met lines: B1, B2. Conditionally accepted lines: B3. Open lines: B2.'))).length, 2);
   assert.match(problems(parse(doc('**Status: NO-GO.** Two lines are met (B1, B12).'))).join(';'), /no met list/);
+});
+
+test('"none" is an empty list, and still fails when the table has a line in that state', () => {
+  const met = ['| B1 | a | s | w | e | **Met 2026-11-21** | — |', '| B2 | a | s | w | e | **Met 2026-12-01** | — |'];
+  const doc = (header, table) => [header, '', ...table].join('\n');
+  assert.deepEqual(problems(parse(doc('**Status: NO-GO.** Met lines: B1, B2. Conditionally accepted lines: none. Open lines: none.', met))), []);
+  const withOpen = [met[0], '| B2 | a | s | w | e | **Open:** x | — |'];
+  const found = problems(parse(doc('**Status: NO-GO.** Met lines: B1. Conditionally accepted lines: none. Open lines: none.', withOpen)));
+  assert.deepEqual(found, ['open: header lists , table says B2', 'B2 appears 0 times in the header lists']);
 });
