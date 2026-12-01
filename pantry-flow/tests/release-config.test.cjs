@@ -10,7 +10,7 @@ const { XML } = require('@expo/config-plugins');
 const root = path.resolve(__dirname, '..');
 const withBackupExclusion = require('../plugins/with-backup-exclusion.cjs');
 const {
-  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations,
+  appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, ALLOWED_PERMISSIONS,
 } = require('../scripts/release-config.cjs');
 
 const appJson = () => JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
@@ -182,6 +182,20 @@ test('ACCESS_NETWORK_STATE from the Sentry SDK is reviewed; another new permissi
   assert.deepEqual(await manifestProblems(withNetworkState, releaseExpectations(appJson())), []);
   const withWifiState = withNetworkState.replace('android.permission.ACCESS_NETWORK_STATE', 'android.permission.ACCESS_WIFI_STATE');
   assert.deepEqual(await manifestProblems(withWifiState, releaseExpectations(appJson())), ['permission android.permission.ACCESS_WIFI_STATE is not reviewed']);
+});
+
+// The app has no vibration or haptics code; VIBRATE only came from Expo's prebuild template. It is blocked
+// in app.json, and a VIBRATE that returns (a new dependency, a template change) fails the inspection.
+test('the unused VIBRATE permission is blocked, not reviewed, and reported when it returns', async () => {
+  assert.ok(appJson().expo.android.blockedPermissions.includes('android.permission.VIBRATE'));
+  assert.ok(!ALLOWED_PERMISSIONS.includes('android.permission.VIBRATE'));
+  const config = appJson();
+  config.expo.android.blockedPermissions = config.expo.android.blockedPermissions.filter(p => p !== 'android.permission.VIBRATE');
+  assert.deepEqual(appConfigProblems(config), ['android.blockedPermissions is missing android.permission.VIBRATE']);
+  const withVibrate = androidxManifest.replace('<uses-permission android:name="android.permission.INTERNET" />',
+    '<uses-permission android:name="android.permission.INTERNET" />\n  <uses-permission android:name="android.permission.VIBRATE" />');
+  assert.notEqual(withVibrate, androidxManifest);
+  assert.deepEqual(await manifestProblems(withVibrate, releaseExpectations(appJson())), ['permission android.permission.VIBRATE is not reviewed']);
 });
 
 // The permission above reached main unnoticed (#109): only the local release build inspected the real merged
