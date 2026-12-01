@@ -6,10 +6,12 @@ import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
+import { usePantryItems } from '@/hooks/usePantryItems';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
+import { planRestock, restockOutcome, summaryLines, type RestockOutcome } from '@/lib/pantry-shopping';
 import { SHOPPING_NAME_MAX, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
@@ -28,6 +30,7 @@ function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
+  const { items: pantryItems, loading: pantryLoading, error: pantryError } = usePantryItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -136,6 +139,43 @@ function HouseholdShoppingScreen() {
     void runBulk(reopenCompleted, () => 'err_shopping_reopen_completed');
   }, [reopenCompleted, runBulk]);
 
+  // Add all Low and Out pantry items (KAN-146). One run at a time; the plan is made when the button is tapped.
+  const [restockBusy, setRestockBusy] = useState(false);
+  const restocking = useRef(false);
+  const runRestock = useCallback(async (plan: ReturnType<typeof planRestock>) => {
+    if (restocking.current) return;
+    restocking.current = true;
+    setRestockBusy(true);
+    const counts: Record<RestockOutcome, number> = { added: 0, reactivated: 0, skipped: plan.skip.length, failed: 0 };
+    const write = async (done: 'added' | 'reactivated', work: () => Promise<unknown>) => {
+      try { await work(); counts[restockOutcome(done)]++; } catch (e) { counts[restockOutcome(done, e)]++; }
+    };
+    try {
+      for (const item of plan.add) await write('added', () => addItem({ name: item.name, pantryItemId: item.id }));
+      for (const entry of plan.reactivate) await write('reactivated', () => reopenItem(entry.id));
+    } finally {
+      restocking.current = false;
+      if (mounted.current) setRestockBusy(false);
+    }
+    if (!mounted.current) return;
+    const message = summaryLines([
+      [t('shopping_restock_added'), counts.added], [t('shopping_restock_reactivated'), counts.reactivated],
+      [t('shopping_restock_skipped'), counts.skipped],
+    ]);
+    Alert.alert(counts.failed > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
+      [{ text: t('common_done') }]);
+  }, [addItem, reopenItem, t]);
+  const askRestock = useCallback(() => {
+    if (restocking.current) return;
+    const plan = planRestock(pantryItems, items);
+    const names = [...plan.add, ...plan.reactivate].map(it => it.name);
+    if (names.length === 0) return;
+    Alert.alert(t('shopping_add_from_pantry_title'), names.join(', '), [
+      { text: t('common_cancel'), style: 'cancel' },
+      { text: t('shopping_prompt_add'), onPress: () => { void runRestock(plan); } },
+    ]);
+  }, [items, pantryItems, runRestock, t]);
+
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
 
@@ -164,6 +204,10 @@ function HouseholdShoppingScreen() {
     { key: 'open', title: t('shopping_section_open'), data: open },
     { key: 'completed', title: t('shopping_section_completed'), data: completed },
   ].filter(section => section.data.length > 0);
+
+  // Only from two loaded lists: nothing is planned from a stale or failed state.
+  const restockPlan = loading || pantryLoading || pantryError ? null : planRestock(pantryItems, items);
+  const showRestock = restockPlan !== null && restockPlan.add.length + restockPlan.reactivate.length > 0;
 
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
 
@@ -206,6 +250,16 @@ function HouseholdShoppingScreen() {
       />
       <InlineError message={bulkError && completed.length > 0 ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
+      {showRestock ? (
+        <Button
+          label={t('shopping_add_from_pantry')}
+          variant="secondary"
+          onPress={askRestock}
+          disabled={restockBusy}
+          testID="shopping-add-from-pantry"
+          style={styles.restockButton}
+        />
+      ) : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
@@ -275,6 +329,7 @@ const styles = StyleSheet.create({
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
   emptyScroll: { flexGrow: 1 },
+  restockButton: { marginHorizontal: spacing.lg, marginTop: spacing.sm },
   completedHeader: { backgroundColor: colors.bg },
   bulkActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, paddingBottom: spacing.sm },
   bulkButton: { flexGrow: 1, flexBasis: 140 },

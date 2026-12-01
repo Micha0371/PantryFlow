@@ -23,7 +23,8 @@ return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
   '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
-  '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }) };
+  '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
+  '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
 
 const row = (id, over = {}) => ({ id, household_id: 'h', pantry_item_id: null, name: id, is_checked: false,
@@ -33,6 +34,7 @@ const done = (id, at) => row(id, { is_checked: true, completed_at: at });
 const mount = element => { let renderer; act(() => { renderer = create(element); }); return renderer; };
 function render(state, announced = [], alerts = []) {
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, [], alerts),
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, ...state.pantryState }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: reason => { (state.refreshes ?? []).push(reason); }, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
@@ -129,6 +131,7 @@ function renderAdd(state) {
   });
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared([], pushes),
     '@/components/Input': { Input: focusStub },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false,
       error: null, retry: () => {}, addItem: async () => row('new'), refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
@@ -751,5 +754,127 @@ test('the bulk error is hidden once no completed entry is left (final review)', 
     state.items = [];
     act(() => r.root.findByProps({ testID: 'shopping-add-input' }).props.onChangeText('x'));
     assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Add low and out pantry items to the list (KAN-146) ----
+const stock = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry' });
+const dup = () => Object.assign(new Error('dup'), { code: '23505' });
+function restock(state) {
+  const alerts = []; const calls = [];
+  const r = render({ householdId: 'h', addItem: async arg => { calls.push(['add', arg]); return row('n'); },
+    reopenItem: async id => { calls.push(['reopen', id]); }, ...state }, [], alerts);
+  const button = () => r.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button');
+  const confirm = async () => { act(() => button()[0].props.onPress()); await act(async () => { alerts.at(-1)[2][1].onPress(); }); };
+  return { r, alerts, calls, button, confirm };
+}
+
+test('the add-from-pantry button shows above the list, also when the list is empty (KAN-146)', () => {
+  for (const items of [[], [row('o')]]) {
+    const { r, button } = restock({ items, pantry: [stock('p1', 'Milk')] });
+    try {
+      assert.equal(button().length, 1);
+      assert.equal(button()[0].props.label, 'shopping_add_from_pantry');
+      assert.equal(button()[0].props.disabled, false);
+    } finally { act(() => r.unmount()); }
+  }
+});
+
+test('the add-from-pantry button is hidden for stale lists and when nothing would change (KAN-146)', () => {
+  const pantry = [stock('p1', 'Milk')];
+  const hidden = [
+    { pantryState: { loading: true } }, { pantryState: { error: 'err_load_items' } },
+    { loading: true, items: [row('o')] }, { error: 'err_load_shopping' },
+    { pantry: [stock('p1', 'Salt', 'in_stock')] }, { pantry: [], items: [row('o')] },
+    { items: [row('Milk')] }, { items: [row('x', { pantry_item_id: 'p1', name: 'Other' })] },
+  ];
+  for (const state of hidden) {
+    const { r, button } = restock({ pantry, ...state });
+    try { assert.equal(button().length, 0, JSON.stringify(state)); } finally { act(() => r.unmount()); }
+  }
+});
+
+test('tapping asks with the names; cancel changes nothing (KAN-146)', () => {
+  const { r, alerts, calls, button } = restock({ items: [done('Eggs', '2026-01-02')],
+    pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs', 'out'), stock('p3', 'Salt', 'in_stock')] });
+  try {
+    act(() => button()[0].props.onPress());
+    const [title, message, actions] = alerts[0];
+    assert.equal(title, 'shopping_add_from_pantry_title');
+    assert.equal(message, 'Milk, Eggs');
+    assert.deepEqual(actions.map(a => [a.text, a.style]), [['common_cancel', 'cancel'], ['shopping_prompt_add', undefined]]);
+    assert.equal(actions[0].onPress, undefined);
+    assert.deepEqual(calls, []);
+    assert.equal(alerts.length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('confirming adds and reactivates each entry once and reports the lines (KAN-146)', async () => {
+  const { r, alerts, calls, confirm } = restock({
+    items: [done('Eggs', '2026-01-02'), row('Rice')],
+    pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs', 'out'), stock('p3', 'Rice'), stock('p4', 'Salt', 'in_stock')] });
+  try {
+    await confirm();
+    assert.deepEqual(calls, [['add', { name: 'Milk', pantryItemId: 'p1' }], ['reopen', 'Eggs']]);
+    const [title, message, actions] = alerts.at(-1);
+    assert.equal(title, 'shopping_restock_result_title');
+    assert.equal(message, 'shopping_restock_added: 1\nshopping_restock_reactivated: 1\nshopping_restock_skipped: 1');
+    assert.deepEqual(actions.map(a => a.text), ['common_done']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the button is disabled while the writes run and a second tap asks nothing (KAN-146)', async () => {
+  const d = deferred(); const calls = [];
+  const { r, alerts, button } = restock({ pantry: [stock('p1', 'Milk')], addItem: arg => { calls.push(arg); return d.promise; } });
+  try {
+    act(() => button()[0].props.onPress());
+    act(() => { alerts[0][2][1].onPress(); });
+    assert.equal(button()[0].props.disabled, true);
+    act(() => button()[0].props.onPress());
+    assert.equal(alerts.length, 1);
+    await act(async () => { d.resolve(row('n')); await d.promise; });
+    assert.equal(button()[0].props.disabled, false);
+    assert.equal(calls.length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a duplicate answer counts as skipped, not failed (KAN-146)', async () => {
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs')],
+    addItem: async arg => { if (arg.name === 'Milk') throw dup(); return row('n'); } });
+  try {
+    await confirm();
+    assert.equal(alerts.at(-1)[0], 'shopping_restock_result_title');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1\nshopping_restock_skipped: 1');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed write is never reported as a success but lists what succeeded (KAN-146)', async () => {
+  const names = [];
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
+    addItem: async arg => { names.push(arg.name); if (arg.name === 'Eggs') throw Object.assign(new Error('no'), { code: '42501' }); return row('n'); } });
+  try {
+    await confirm();
+    assert.deepEqual(names, ['Milk', 'Eggs', 'Rice']);
+    assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 2');
+  } finally { act(() => r.unmount()); }
+});
+
+test('an unconfirmed write counts as failed (KAN-146)', async () => {
+  const real = load('lib/write-outcome.ts');
+  const { r, alerts, confirm } = restock({ items: [done('Eggs', '2026-01-02')], pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs')],
+    addItem: async () => row('n'), reopenItem: async () => { throw real.unconfirmedWrite(new Error('abort')); } });
+  try {
+    await confirm();
+    assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1');
+  } finally { act(() => r.unmount()); }
+});
+
+test('when every write fails the error alert has no success lines (KAN-146)', async () => {
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk')], addItem: async () => { throw new Error('x'); } });
+  try {
+    await confirm();
+    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', '']);
   } finally { act(() => r.unmount()); }
 });
