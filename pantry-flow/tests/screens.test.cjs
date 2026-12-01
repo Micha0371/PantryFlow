@@ -4,7 +4,7 @@ const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { load } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
-const native = { Keyboard: { dismiss: () => {} }, Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', FlatList: 'FlatList',
+const native = { Keyboard: { dismiss: () => {} }, Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', FlatList: 'FlatList', RefreshControl: 'RefreshControl',
   Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView',
   Platform: { OS: 'ios' }, StyleSheet: { create: styles => styles } };
 const t = key => key;
@@ -57,7 +57,7 @@ test('initial inventory loading shows progress without claiming an empty pantry'
   const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(),
     ...routerStubs(() => {}), '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: true, error: null }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items: [], loading: true, error: null }) },
   });
   let renderer;
   try {
@@ -72,7 +72,7 @@ test('a failed initial pantry load shows retry instead of claiming the pantry is
   const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(),
     ...routerStubs(() => {}), '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: 'err_load_items', retry: () => retries++ }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items: [], loading: false, error: 'err_load_items', retry: () => retries++ }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
@@ -89,7 +89,7 @@ test('empty pantry offers add navigation and populated pantry opens the selected
     ...routerStubs(route => navigation.push(route)),
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items, loading: false, error: null, isUnconfirmed: () => false }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items, loading: false, error: null, isUnconfirmed: () => false }) },
   });
   // The add action and the rows share one lock (KAN-38). The list never blurs
   // here, so the one-second fallback releases it before the row tap. The
@@ -117,7 +117,7 @@ test('fast repeated pantry row taps open one edit screen, even on different rows
     ...routerStubs(route => navigation.push(route)),
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items, loading: false, error: null, isUnconfirmed: () => false }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items, loading: false, error: null, isUnconfirmed: () => false }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
@@ -135,7 +135,7 @@ test('fast repeated add taps open one add screen (KAN-38)', () => {
     ...routerStubs(route => navigation.push(route)),
     '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items, loading: false, error: null, isUnconfirmed: () => false }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items, loading: false, error: null, isUnconfirmed: () => false }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
@@ -239,7 +239,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
         '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
         '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'), '@/lib/i18n': { useTranslation: () => ({ t }) },
         '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: 'h' }) } }),
-      '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', loading: false, error: null,
+      '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, householdId: 'h', loading: false, error: null,
         addItem: duplicate, updateItem: duplicate, getItem: () => existing }) },
     });
     let renderer;
@@ -258,7 +258,7 @@ test('a failed pantry load is announced on the focused tab after the tab is spok
   const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(),
     ...routerStubs(() => {}), '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: 'err_load_items', retry: () => {} }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items: [], loading: false, error: 'err_load_items', retry: () => {} }) },
   });
   mock.timers.enable({ apis: ['setTimeout'] });
   let renderer;
@@ -315,7 +315,7 @@ test('a session restore failure is announced without a screen focus (KAN-39)', (
 test('an Add Item load error appears inside a live region that was already mounted (KAN-39)', () => {
   const constants = load('lib/constants.ts');
   const data = load('lib/pantry-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './constants': constants, './pagination': load('lib/pagination.ts') });
-  let pantry = { householdId: 'h', loading: false, error: null, retry: () => {}, addItem: async () => ({}) };
+  let pantry = { refresh: () => {}, refreshing: false, refreshError: null, householdId: 'h', loading: false, error: null, retry: () => {}, addItem: async () => ({}) };
   const { default: Screen } = load('app/add-item.tsx', { ...shared(),
     'expo-router': { useRouter: () => ({ back: () => {} }), useLocalSearchParams: () => ({}) },
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
@@ -374,7 +374,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
         '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
         '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'), '@/lib/i18n': { useTranslation: () => ({ t }) },
         '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: 'h' }) } }),
-      '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', loading: false, error: null,
+      '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, householdId: 'h', loading: false, error: null,
         addItem: async () => ({}), updateItem: async () => ({}), getItem: () => existing }) },
     });
     let renderer;
@@ -494,7 +494,7 @@ test('the Edit Item screen announces a missing item or failed load as an alert (
       '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
       '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'), '@/lib/i18n': { useTranslation: () => ({ t }) },
       '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: 'h' }) } }),
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', loading: false, error: 'err_load_items',
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, householdId: 'h', loading: false, error: 'err_load_items',
       retry: () => {}, updateItem: async () => ({}), deleteItem: async () => {}, getItem: () => undefined }) },
   });
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -524,7 +524,7 @@ test('a pantry load error on an unfocused tab is announced only once the tab is 
   const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(), '@/hooks/useErrorAnnouncement': focusable,
     ...routerStubs(() => {}), '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: 'err_load_items', retry: () => {} }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items: [], loading: false, error: 'err_load_items', retry: () => {} }) },
   });
   mock.timers.enable({ apis: ['setTimeout'] });
   let renderer;

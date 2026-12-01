@@ -20,7 +20,11 @@ function fixture() {
     delete() { apiCalls.push('delete'); return this; }, eq() { return this; }, select() { return this; },
     single() { return Promise.resolve(mutationResult); },
     then(yes, no) { return Promise.resolve(mutationResult).then(yes, no); } }; } };
-  const boundary = { '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user }) },
+  const listeners = new Set();
+  const appState = { listeners, emit: state => { for (const listener of [...listeners]) listener(state); } };
+  const reactNative = { AppState: { addEventListener(_type, listener) {
+    listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } };
+  const boundary = { 'react-native': reactNative, '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user }) },
     './household-scope': { useHouseholdScope: () => ({ householdId: household, loading: scope.loading, error: scope.error,
       refreshHousehold: async () => { refreshes.push(1); } }) } };
   const { PantryProvider, usePantryItems } = load('hooks/usePantryItems.tsx', {
@@ -32,7 +36,14 @@ function fixture() {
   const tree = () => React.createElement(PantryProvider, null, React.createElement(One), React.createElement(Two));
   let renderer;
   act(() => { renderer = create(tree()); });
-  return { reads, renders, apiCalls, refreshes, get first() { return first; }, get second() { return second; },
+  // Starts a status write that stays pending; the returned function lets it finish.
+  const pendWrite = () => {
+    const pending = deferred();
+    mutationResult = pending.promise;
+    act(() => { void first.updateItem('1', { ...row(), status: 'low' }).catch(() => {}); });
+    return () => pending.resolve({ data: { ...row(), status: 'low' }, error: null });
+  };
+  return { reads, renders, apiCalls, refreshes, appState, pendWrite, get first() { return first; }, get second() { return second; },
     mutation(value) { mutationResult = value; },
     change(nextUser, nextHousehold, nextScope = scope) { user = nextUser; household = nextHousehold; scope = nextScope; act(() => renderer.update(tree())); },
     dispose() { act(() => renderer.unmount()); } };

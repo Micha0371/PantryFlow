@@ -17,14 +17,15 @@ const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status = 'in_stock') => ({ id, household_id: 'h', name, category: 'dairy', location: 'fridge', status });
 
 function render(initial) {
-  const log = { writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0,
+  const log = { refreshes: [], writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0,
     emit: (name, e) => log.listeners.filter(l => l.name === name).forEach(l => l.cb(e)) };
-  const store = { items: initial, household: 'h', force: () => {} };
+  const store = { items: initial, household: 'h', force: () => {}, refreshing: false, refreshError: null };
   const native = { Text: 'Text', View: 'View', TextInput: 'TextInput', ActivityIndicator: 'Spinner', Pressable: 'Pressable', Modal: 'Modal',
     Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove: () => {} }) }, Keyboard: { dismiss: () => { log.dismissed += 1; },
       addListener: (name, cb) => { const l = { name, cb }; log.listeners.push(l); return { remove: () => { log.removed += 1; log.listeners.splice(log.listeners.indexOf(l), 1); } }; } }, StyleSheet: { create: s => s, absoluteFill: {} },
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
+    RefreshControl: 'RefreshControl',
     FlatList: props => React.createElement('FlatList', props, props.data.map(item =>
       React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))) };
   const prompt = { invalidate: () => {}, offer: () => {}, wouldOffer: (saved, previous) => pantryShopping.offersShoppingAdd(previous, saved.status) }; // stable, like the real hook
@@ -40,7 +41,8 @@ function render(initial) {
   const { default: Screen } = load('app/(tabs)/index.tsx', {
     'react-native': native, 'expo-router': expoRouter, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': i18n,
-    '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/Button': { Button: 'Button' },
+    '@/components/EmptyState': { EmptyState: 'EmptyState' },
+    '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': native }), '@/components/Button': { Button: 'Button' },
     '@/components/PantryItem': row, '@/components/StatusSelector': selector, '@/components/SearchField': field,
     '@/hooks/useItemMutation': mutation,
     '@/hooks/useKeyboardOverlap': load('hooks/useKeyboardOverlap.ts', { 'react-native': native }),
@@ -54,6 +56,7 @@ function render(initial) {
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
       return { householdId: store.household, items: store.items, loading: false, error: null, retry: () => {},
+        refresh: reason => { log.refreshes.push(reason); }, refreshing: store.refreshing, refreshError: store.refreshError,
         setItemStatus: (...a) => { log.writes.push(a); return Promise.reject(new Error('no writes expected')); },
         addItem: (...a) => log.writes.push(a), updateItem: (...a) => log.writes.push(a), deleteItem: (...a) => log.writes.push(a),
         isUnconfirmed: () => false };
@@ -276,4 +279,32 @@ test('keyboard listeners are removed on unmount', () => {
   h.unmount();
   assert.equal(h.log.listeners.length, 0);
   assert.equal(h.log.removed, 2);
+});
+
+// KAN-135: pull, tab focus and the list's refresh state.
+test('the list pulls through a RefreshControl wired to refresh(pull) and reports refreshing', () => {
+  const h = render(base());
+  try {
+    assert.deepEqual(h.log.refreshes, ['focus'], 'focusing the tab asks for a throttled refresh once');
+    const list = h.by('pantry-list');
+    assert.equal(list.props.refreshControl.type, 'RefreshControl');
+    assert.equal(list.props.refreshControl.props.refreshing, false);
+    act(() => list.props.refreshControl.props.onRefresh());
+    assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
+    h.set(() => { h.store.refreshing = true; });
+    assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, true);
+    assert.equal(h.ids().length, 3, 'the rows stay while refreshing');
+  } finally { h.unmount(); }
+});
+
+test('a failed refresh shows the load message above the rows and the rows stay', () => {
+  const h = render(base());
+  try {
+    const shown = () => h.renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'pantry-refresh-error');
+    assert.equal(shown().length, 0);
+    h.set(() => { h.store.refreshError = 'err_load_items'; });
+    assert.equal(shown()[0].props.children, 'err_load_items');
+    assert.equal(h.ids().length, 3);
+    assert.equal(h.has('pantry-list'), true);
+  } finally { h.unmount(); }
 });

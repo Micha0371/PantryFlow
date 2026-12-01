@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Keyboard, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Keyboard, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
@@ -26,7 +27,7 @@ export default function ShoppingScreen() {
 function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
-  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem } = useShoppingItems();
+  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, refresh, refreshing, refreshError } = useShoppingItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -44,6 +45,11 @@ function HouseholdShoppingScreen() {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  // Focusing the tab re-reads the list (throttled in the hook).
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useFocusEffect(useCallback(() => { void refreshRef.current('focus'); }, []));
 
   const submit = useCallback(async () => {
     if (!householdId || lock.current) return;
@@ -156,10 +162,13 @@ function HouseholdShoppingScreen() {
         style={styles.actionError}
         testID="shopping-action-error"
       />
+      <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
       {items.length === 0 ? (
         <EmptyState title={t('shopping_empty_title')} subtitle={t('shopping_empty_subtitle')} />
       ) : (
         <SectionList
+          testID="shopping-list"
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />}
           sections={sections}
           keyExtractor={(it) => it.id}
           extraData={pendingIds}

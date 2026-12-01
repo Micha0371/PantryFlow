@@ -7,7 +7,7 @@ const theme = load('lib/theme.ts');
 const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
 const makeShared = (announced, pushes) => {
-const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList',
+const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl',
   Pressable: 'Pressable', StyleSheet: { create: styles => styles },
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } } };
 // The real single-open hook runs with the same router stub; the list stays focused.
@@ -32,7 +32,7 @@ const done = (id, at) => row(id, { is_checked: true, completed_at: at });
 
 function render(state, announced = []) {
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, []),
-    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, ...state }) } });
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: reason => { (state.refreshes ?? []).push(reason); }, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
   return renderer;
@@ -128,7 +128,7 @@ function renderAdd(state) {
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared([], pushes),
     '@/components/Input': { Input: focusStub },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false,
-      error: null, retry: () => {}, addItem: async () => row('new'), ...state }) } });
+      error: null, retry: () => {}, addItem: async () => row('new'), refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
   const input = () => renderer.root.findByType('Input');
@@ -563,7 +563,7 @@ test('a failed toggle error appears inside a live region that was already mounte
   const regions = () => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
   try {
     const before = regions();
-    assert.equal(before.length, 1, 'one live region for the action error before it appears');
+    assert.equal(before.length, 2, 'live regions for the refresh error and the action error exist before either appears');
     assert.equal(alerts().length, 0);
     await act(async () => { rowProps(items[0]).onToggle(); });
     assert.equal(regions()[0], before[0]);
@@ -584,4 +584,30 @@ test('each failed add gives the field a new announceKey, so a repeated error is 
     assert.notEqual(first, before);
     assert.notEqual(input().props.announceKey, first);
   } finally { act(() => renderer.unmount()); }
+});
+
+// KAN-135: pull, tab focus and the list's refresh state.
+test('the list pulls through a RefreshControl wired to refresh(pull) and reports refreshing', () => {
+  const refreshes = [];
+  const r = render({ items: [row('a')], refreshes, refreshing: true });
+  try {
+    assert.deepEqual(refreshes, ['focus'], 'focusing the tab asks for a throttled refresh once');
+    const list = r.root.findByProps({ testID: 'shopping-list' });
+    assert.equal(list.props.refreshControl.type, 'RefreshControl');
+    assert.equal(list.props.refreshControl.props.refreshing, true);
+    act(() => list.props.refreshControl.props.onRefresh());
+    assert.deepEqual(refreshes, ['focus', 'pull']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed refresh shows the load message above the rows and the rows stay', () => {
+  const shown = renderer => renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'shopping-refresh-error');
+  const quiet = render({ items: [row('a')] });
+  try { assert.equal(shown(quiet).length, 0); } finally { act(() => quiet.unmount()); }
+  const r = render({ items: [row('a')], refreshError: 'err_load_shopping' });
+  try {
+    assert.equal(shown(r)[0].props.children, 'err_load_shopping');
+    assert.equal(r.root.findAllByType('SectionList').length, 1);
+    assert.equal(r.root.findAllByType('Spinner').length, 0);
+  } finally { act(() => r.unmount()); }
 });

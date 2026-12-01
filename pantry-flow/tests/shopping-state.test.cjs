@@ -17,7 +17,11 @@ function fixture() {
   const impl = {};
   const record = op => (...args) => { calls.push(op); return impl[op](...args); };
   const refreshes = [];
-  const boundary = { '@/lib/supabase': { supabase: {} }, '@/lib/auth': { useAuth: () => ({ user }) },
+  const listeners = new Set();
+  const appState = { listeners, emit: state => { for (const listener of [...listeners]) listener(state); } };
+  const reactNative = { AppState: { addEventListener(_type, listener) {
+    listeners.add(listener); return { remove: () => listeners.delete(listener) }; } } };
+  const boundary = { 'react-native': reactNative, '@/lib/supabase': { supabase: {} }, '@/lib/auth': { useAuth: () => ({ user }) },
     './household-scope': { useHouseholdScope: () => ({ householdId: household, loading: scope.loading, error: scope.error,
       refreshHousehold: async () => { refreshes.push(1); } }) } };
   const { ShoppingProvider, useShoppingItems } = load('hooks/useShoppingItems.tsx', {
@@ -32,7 +36,14 @@ function fixture() {
   const tree = () => React.createElement(ShoppingProvider, null, React.createElement(One), React.createElement(Two));
   let renderer;
   act(() => { renderer = create(tree()); });
-  return { reads, calls, impl, refreshes, get first() { return first; }, get second() { return second; },
+  // Starts a rename that stays pending; the returned function lets it finish.
+  const pendWrite = () => {
+    const pending = deferred();
+    impl.rename = () => pending.promise;
+    act(() => { void first.renameItem('1', 'Oat milk').catch(() => {}); });
+    return () => pending.resolve(row('1', 'Oat milk'));
+  };
+  return { reads, calls, impl, refreshes, appState, pendWrite, get first() { return first; }, get second() { return second; },
     useShoppingItems,
     change(nextUser, nextHousehold, nextScope = scope) { user = nextUser; household = nextHousehold; scope = nextScope; act(() => renderer.update(tree())); },
     dispose() { act(() => renderer.unmount()); } };
