@@ -342,7 +342,8 @@ async function outsideWrite(stack: Stack) {
     household_id: membership.data!.household_id, created_by: session.data.user!.id, name: 'Outside item', pantry_item_id: null, is_checked: false,
   });
   assert.equal(inserted.error, null);
-  await client.auth.signOut();
+  // Local scope: the default (global) would also revoke the app's own session mid-flow.
+  await client.auth.signOut({ scope: 'local' });
   console.log('Added the one outside shopping row for Alice.');
 }
 
