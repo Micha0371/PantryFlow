@@ -177,11 +177,14 @@ name: Slice 2 shopping journey
 - tapOn:
     id: shopping-toggle-.*
     text: Bread
-- extendedWaitUntil:
-    visible:
+# On a short screen (CI's 1080x1920) the open keyboard and the completed-section actions push
+# the completed entry below the fold: scroll to it instead of only waiting.
+- scrollUntilVisible:
+    element:
       text: Bread
       below:
         id: shopping-section-completed
+    direction: DOWN
     timeout: 15000
 - takeScreenshot: .verification/maestro/shopping-completed-state
 - tapOn:
