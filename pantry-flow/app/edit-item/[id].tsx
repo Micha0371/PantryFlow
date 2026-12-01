@@ -70,10 +70,11 @@ function EditItemModalContent() {
   }, [item, hydrated]);
 
   // Dirty = differs from the loaded item, or a save is still running: leaving then
-  // would abandon a result the user has not seen (as in Add Item). The save's own
-  // success exit and a confirmed delete skip the question.
+  // would abandon a result the user has not seen (as in Add Item). Once the write
+  // has settled and the shopping prompt is open (`prompting`), the item is saved.
+  // The save's own success exit and a confirmed delete skip the question.
   const dirty = !!item && hydrated && (
-    busy || name !== item.name || category !== item.category || location !== item.location || status !== item.status
+    (busy && !prompting) || name !== item.name || category !== item.category || location !== item.location || status !== item.status
   );
   const leaveWithoutAsking = useDiscardGuard(dirty);
 

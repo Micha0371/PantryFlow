@@ -32,6 +32,8 @@ function render({ updateItem } = {}) {
   const guard = load('hooks/useDiscardGuard.ts', { 'react-native': native, 'expo-router': expoRouter, '@/lib/i18n': { useTranslation: () => ({ t }) } });
   const noShopping = { useShoppingItems: () => ({ loading: false, items: [], addItem: async () => ({}) }) };
   let renderer;
+  // The provider's row follows a successful save, as the real one does.
+  let stored = item;
   const { default: Screen } = load('app/edit-item/[id].tsx', {
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} }, '@/hooks/useFormError': load('hooks/useFormError.ts'),
     '@/hooks/useDiscardGuard': guard,
@@ -45,8 +47,8 @@ function render({ updateItem } = {}) {
     '@/hooks/useItemMutation': mutation, '@/lib/pantry-data': pantryData,
     '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping,
     '@/hooks/usePantryItems': { usePantryItems: () => ({ loading: false, error: null, retry: () => {},
-      getItem: () => item,
-      updateItem: updateItem ? (id, input) => { state.saved.push(input); return updateItem(input); } : async (id, input) => { state.saved.push(input); return { ...item, ...input }; },
+      getItem: () => stored,
+      updateItem: updateItem ? (id, input) => { state.saved.push(input); return updateItem(input); } : async (id, input) => { state.saved.push(input); stored = { ...item, ...input }; return stored; },
       deleteItem: async id => { state.deleted.push(id); } }) },
     '@/hooks/useShoppingPrompt': load('hooks/useShoppingPrompt.ts', { 'react-native': native,
       '@/hooks/useShoppingItems': noShopping, '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping,
@@ -219,5 +221,20 @@ test('after a failed save with an unchanged form, leaving no longer asks', async
     await act(async () => { pending.resolve(); });
     assert.equal(h.guard().prevent, false);
     assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});
+
+test('Cancel while the shopping prompt is open after a saved edit does not ask to discard', async () => {
+  const h = render();
+  try {
+    h.chooseStatus('low');
+    h.startSave();
+    await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+    assert.equal(h.state.alerts.length, 1, 'only the shopping prompt');
+    assert.equal(h.state.alerts[0][0], 'shopping_prompt_title');
+    assert.equal(h.guard().prevent, false);
+    h.cancel();
+    assert.equal(h.state.alerts.length, 1, 'no discard dialog');
+    assert.equal(h.state.back, 1);
   } finally { h.cleanup(); }
 });
