@@ -1,19 +1,32 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, radii, spacing, typography } from '@/lib/theme';
 
-// One Settings section: a header-role title (same style as the Privacy heading in
-// LegalLinks) above its content, with the shared spacing.
+// One Settings group: a header-role title in the shopping list's section-header style
+// above a card (same surface, border, radius and padding as the pantry and shopping rows).
 export function SettingsSection({ title, children, testID }: { title: string; children: React.ReactNode; testID?: string }) {
   return (
     <View style={styles.section} testID={testID}>
       <Text style={styles.heading} accessibilityRole="header">{title}</Text>
-      {children}
+      <View style={styles.card}>{children}</View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { gap: spacing.md, marginBottom: spacing.md },
-  heading: { ...typography.label, color: colors.text, marginBottom: spacing.xs },
+  section: { marginBottom: spacing.lg },
+  heading: {
+    ...typography.small,
+    color: colors.textMuted,
+    paddingVertical: spacing.sm,
+    textTransform: 'uppercase',
+  },
+  card: {
+    gap: spacing.md,
+    padding: spacing.lg,
+    backgroundColor: colors.surface,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
 });

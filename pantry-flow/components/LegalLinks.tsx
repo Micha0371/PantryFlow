@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text } from 'react-native';
 import { InlineError } from '@/components/InlineError';
+import { SettingsSection } from '@/components/SettingsSection';
 import { useTranslation } from '@/lib/i18n';
 import { legalUrl, type LegalPage } from '@/lib/legal-links';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, typography } from '@/lib/theme';
 
 const LINKS: ReadonlyArray<{ page: LegalPage; label: 'settings_privacy_policy' | 'settings_delete_account'; testID: string }> = [
   { page: 'privacy', label: 'settings_privacy_policy', testID: 'legal-privacy-policy' },
@@ -26,8 +27,7 @@ export function LegalLinks() {
   };
 
   return (
-    <View style={styles.section}>
-      <Text style={styles.heading} accessibilityRole="header">{t('settings_privacy')}</Text>
+    <SettingsSection title={t('settings_privacy')}>
       {LINKS.map(link => (
         <Pressable
           key={link.page}
@@ -42,13 +42,11 @@ export function LegalLinks() {
         </Pressable>
       ))}
       <InlineError message={failed ? t('err_open_link') : null} style={styles.error} testID="legal-link-error" />
-    </View>
+    </SettingsSection>
   );
 }
 
 const styles = StyleSheet.create({
-  section: { marginBottom: spacing.md },
-  heading: { ...typography.label, color: colors.text, marginBottom: spacing.xs },
   // At least 48 dp high, the Android minimum touch target.
   link: { minHeight: 48, justifyContent: 'center' },
   pressed: { opacity: 0.7 },

@@ -12,6 +12,7 @@ const theme = load('lib/theme.ts');
 const native = { Text: 'Text', View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', StyleSheet: { create: s => s } };
 const InlineError = load('components/InlineError.tsx', { 'react-native': native }).InlineError;
 const links = load('lib/legal-links.ts');
+const SettingsSection = load('components/SettingsSection.tsx', { 'react-native': native, '@/lib/theme': theme });
 const catalogue = {
   settings_privacy: 'Privacy',
   settings_privacy_policy: 'Privacy policy',
@@ -35,6 +36,7 @@ function fixture({ locale = 'en', open = async () => {} } = {}) {
     '@/lib/theme': theme,
     '@/lib/legal-links': links,
     '@/components/InlineError': { InlineError },
+    '@/components/SettingsSection': SettingsSection,
     '@/lib/i18n': { useTranslation: () => ({ locale, t: k => catalogue[k] ?? `<<${k}>>` }) },
   });
   let view;
@@ -109,7 +111,7 @@ async function renderSettings({ email, config = { version: '0.1.0', android: { v
     '@/components/Button': { Button: 'Button' }, '@/components/InlineError': { InlineError },
     '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/components/LegalLinks': realLegal
-      ? load('components/LegalLinks.tsx', { 'react-native': rn, '@/lib/theme': theme, '@/lib/legal-links': links, '@/components/InlineError': { InlineError }, '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k }) } })
+      ? load('components/LegalLinks.tsx', { 'react-native': rn, '@/lib/theme': theme, '@/lib/legal-links': links, '@/components/InlineError': { InlineError }, '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': rn, '@/lib/theme': theme }), '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k }) } })
       : { LegalLinks: 'LegalLinks' },
     '@/lib/auth': { useAuth: () => ({ user: { id: 'u1', email }, signOut: async () => {} }) },
     '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k, setLocale() {} }) },
