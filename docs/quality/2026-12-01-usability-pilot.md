@@ -1,6 +1,20 @@
 # PantryFlow — AI-simulated usability pilot (2026-12-01)
 
-**Status:** reviewed by the owner on 2026-12-01. Decisions: KAN-136 gets both "Clear completed" and "Put back on list"; ranks 1 and 2 go into package C. No app code, hosted system, Google Play or Jira was changed by the pilot. The evidence (screenshots, action logs, prompts, the device tool and the seed script) is kept locally in the ignored folder `pantry-flow/.verification/usability-pilot-2026-12-01/`; the paths below refer to it.
+> **Exploratory, AI-assisted investigation, not a representative usability study.**
+> - **Evaluators:** AI agents (Claude Sonnet), not people. They know common app conventions but have no real-world motivation.
+> - **Runs:** each scenario ran **once**.
+> - **Times:** they include model thinking and are not human task times.
+>
+> The findings are hypotheses about real users and need confirming with the beta testers.
+
+**Status:** reviewed by the owner on 2026-12-01. Decisions:
+- **KAN-136:** three actions:
+  - put one completed entry back on the list (as today, by un-ticking);
+  - put all completed entries back on the list;
+  - remove completed entries, only by a deliberate user action.
+- **KAN-136 rules:** ticked entries never reappear automatically; reactivation creates no duplicates; removal is never the default when finishing a trip.
+- **Version 1 reactivates the existing entries** instead of creating new records. This is a pragmatic step, **not** a shopping history or a template function.
+- **Ranks 1 and 2, plus protecting the Add Item draft (finding 4),** go into a **separate small UX package after package C** (planning approved). The status chip and the keyboard after returning (findings 5 and 6) are P2 in that package. No app code, hosted system, Google Play or Jira was changed by the pilot. The evidence (screenshots, action logs, prompts, the device tool and the seed script) is kept locally in the ignored folder `pantry-flow/.verification/usability-pilot-2026-12-01/`; the paths below refer to it.
 
 ## 1. Environment and tested build
 
@@ -70,7 +84,7 @@ Counts are after sign-in. Sign-in took 8 commands in every scenario (2 fields, t
 | Rank | Change | Impact | Effort | Evidence |
 |---|---|---|---|---|
 | 1 | **"Add all Low/Out" on the Shopping tab** (skip entries already open, as KAN-138 does; show what was added) | High: fixes the missed items and makes the pantry worth keeping | M | B |
-| 2 | **Add Item keeps the form open after saving; "Done" closes it.** Alternatives: a visible "Next" button, or a hint after 3 items | High for entry; minimal change | S | B |
+| 2 | **Add Item keeps the form open after saving; "Done" closes it.** Alternatives: a visible "Next" button, or a hint after 3 items | High for entry | S–M: reset the name and the validation state after saving; decide what happens to category and location; check that single-item users aren't surprised | B |
 | 3 | **Rethink KAN-136 before package C:** completed entries get "Put back on list" (one or all) next to, or instead of, "Clear completed" | High for weekly use | M | C |
 | 4 | Keep the Add Item draft, or confirm before discarding it | Medium | S–M | E |
 | 5 | Status chip always shows that it is tappable | Medium | S | B, D |
@@ -81,5 +95,6 @@ Counts are after sign-in. Sign-in took 8 commands in every scenario (2 fields, t
 
 - **Smallest meaningful improvement:** rank 2. Add Item stays open after saving, and the existing secondary button ("Done") closes it. It removes most of the round-trip cost of entering several items with no new screen and probably no new text. It doesn't fix the bigger gaps (rank 1 and rank 3).
 - **The improvement that moves PantryFlow towards the promise:** "my list in seconds" is ranks 1 and 3 together. Fill the shopping list from the pantry (Low/Out) and from the last purchases. That is also what KAN-144 should decide.
-- **Before package C starts:** decide finding 3. As planned, KAN-136 removes the one reuse path users have today.
+- **Finding 3 is decided:** KAN-136 keeps reuse (put back, one or all) next to a deliberate removal.
+- **Correction of an earlier assumption:** typing new shopping items was already quick (scenario A: 4 items with about one action each). Autocomplete is probably less urgent than **reusing information the app already has**: pantry status (rank 1) and last purchases (KAN-136 "put all back").
 - **Real testers:** confirm these AI observations with the five beta testers (KAN-144's questions) before building rank 1 or rank 3.
