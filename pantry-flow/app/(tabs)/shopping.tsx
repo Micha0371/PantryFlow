@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Keyboard, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, TextInput, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
@@ -49,6 +49,19 @@ function HouseholdShoppingScreen() {
   useEffect(() => {
     mounted.current = true;
     return () => { mounted.current = false; };
+  }, []);
+
+  // KAN-149: the add field keeps focus after an add on purpose, but Android restores that focus on
+  // return from the background and the keyboard then covers the tab bar. Only `background` closes
+  // it: `inactive` also covers system dialogs, where closing the keyboard would be wrong. The text stays.
+  const addInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'background') return;
+      Keyboard.dismiss();
+      addInput.current?.blur();
+    });
+    return () => subscription.remove();
   }, []);
 
   // Focusing the tab re-reads the list (throttled in the hook).
@@ -262,6 +275,7 @@ function HouseholdShoppingScreen() {
     <View style={styles.addBar}>
       <View style={styles.addField}>
         <Input
+          ref={addInput}
           testID="shopping-add-input"
           value={name}
           // The tab stays mounted, so an add error must not outlive the text it was about.

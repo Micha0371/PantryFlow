@@ -9,7 +9,8 @@ const t = key => key;
 const makeShared = (announced, pushes, alerts = []) => {
 const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
   Pressable: 'Pressable', Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles },
-  Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } } };
+  Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } },
+  AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // The real single-open hook runs with the same router stub; the list stays focused.
 const routerStubs = push => {
   const expoRouter = { useRouter: () => ({ push }), useFocusEffect: callback => React.useEffect(callback, [callback]) };
@@ -124,12 +125,17 @@ test('open items come before completed items, each under its heading', () => {
 function renderAdd(state) {
   const pushes = [];
   const focusCalls = [];
+  const appListeners = [];
+  const removed = [];
   const focusStub = React.forwardRef((props, ref) => {
-    const handle = { focus: () => focusCalls.push('focus') };
+    const handle = { focus: () => focusCalls.push('focus'), blur: () => focusCalls.push('blur') };
     if (typeof ref === 'function') ref(handle); else if (ref) ref.current = handle;
     return React.createElement('Input', props);
   });
-  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared([], pushes),
+  const shared = makeShared([], pushes);
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared,
+    'react-native': { ...shared['react-native'], AppState: { addEventListener: (type, cb) => {
+      appListeners.push({ type, cb }); return { remove: () => removed.push(type) }; } } },
     '@/components/Input': { Input: focusStub },
     '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false,
@@ -138,7 +144,8 @@ function renderAdd(state) {
   act(() => { renderer = create(React.createElement(Screen)); });
   const input = () => renderer.root.findByType('Input');
   const submit = () => renderer.root.findByProps({ testID: 'shopping-add-submit' });
-  return { renderer, input, submit, focusCalls, pushes };
+  const appState = state => act(() => { for (const l of appListeners) if (l.type === 'change') l.cb(state); });
+  return { renderer, input, submit, focusCalls, pushes, appState, appListeners, removed };
 }
 
 test('adding submits the typed name once, clears the field and keeps focus', async () => {
@@ -257,6 +264,46 @@ test('the add bar never moves focus itself', async () => {
     await act(async () => { submit().props.onPress(); });
     assert.deepEqual(focusCalls, []);
   } finally { act(() => renderer.unmount()); }
+});
+
+// KAN-149 (UX-22): returning from the background must not bring the keyboard back over the tab bar.
+test('going to the background closes the keyboard and blurs the add field, and the typed text stays', () => {
+  const { renderer, input, appState, focusCalls, pushes } = renderAdd({});
+  try {
+    act(() => input().props.onChangeText('Mi'));
+    appState('background');
+    assert.deepEqual(focusCalls, ['blur']);
+    assert.deepEqual(pushes, ['keyboard-dismiss']);
+    assert.equal(input().props.value, 'Mi');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('inactive and active app states leave the keyboard and the field alone', () => {
+  const { renderer, appState, focusCalls, pushes } = renderAdd({});
+  try {
+    appState('inactive');
+    appState('active');
+    assert.deepEqual(focusCalls, []);
+    assert.deepEqual(pushes, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('an add in the foreground keeps the focus: no blur and no keyboard dismiss', async () => {
+  const { renderer, input, submit, focusCalls, pushes } = renderAdd({});
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    await act(async () => { submit().props.onPress(); });
+    assert.equal(input().props.value, '');
+    assert.deepEqual(focusCalls, []);
+    assert.deepEqual(pushes, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('unmounting removes the background listener', () => {
+  const { renderer, appListeners, removed } = renderAdd({});
+  assert.equal(appListeners.length, 1);
+  act(() => renderer.unmount());
+  assert.deepEqual(removed, ['change']);
 });
 
 test('Add is disabled without a household', () => {
