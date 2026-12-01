@@ -3,6 +3,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const { assertNoOtherRun, acquireRunLock, releaseRunLock, lockFile, isAlive } = require('./e2e-lock.cjs');
+const { INTEGRATION_TEST_TIMEOUT_MS } = require('./test-timeouts.cjs');
 const root = path.resolve(__dirname, '..');
 
 function assertLocalRunAllowed(env = process.env) {
@@ -44,7 +45,7 @@ function runDatabase(command, env) {
 }
 
 function runIntegration(files, env) {
-  return runChild(['node_modules/tsx/dist/cli.mjs', '--test', '--test-randomize', '--test-concurrency=1', ...integrationFiles(files)], env);
+  return runChild(['node_modules/tsx/dist/cli.mjs', '--test', '--test-randomize', `--test-timeout=${INTEGRATION_TEST_TIMEOUT_MS}`, '--test-concurrency=1', ...integrationFiles(files)], env);
 }
 
 function main() {

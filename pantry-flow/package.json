@@ -11,7 +11,7 @@
     "test": "node scripts/run-node-tests.cjs",
     "test:legacy": "node scripts/run-node-tests.cjs",
     "test:components": "jest --runInBand --randomize --showSeed",
-    "test:safety": "tsx --test --test-randomize tests/integration/local-stack.test.ts",
+    "test:safety": "tsx --test --test-randomize --test-timeout=60000 tests/integration/local-stack.test.ts",
     "test:independence": "node scripts/check-test-independence.cjs",
     "test:isolated": "node scripts/run-tests-alone.cjs",
     "test:fast": "npm run test:independence && npm run typecheck && npm run test:legacy && npm run test:components && npm run test:safety",

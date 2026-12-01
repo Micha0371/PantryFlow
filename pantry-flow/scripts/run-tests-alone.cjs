@@ -4,6 +4,7 @@
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { nodeTestFiles } = require('./test-files.cjs');
+const { NODE_TEST_TIMEOUT_MS } = require('./test-timeouts.cjs');
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 
@@ -53,7 +54,7 @@ function detail(child) {
 }
 
 function runNode(args) {
-  return spawnSync(process.execPath, ['--test', ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return spawnSync(process.execPath, ['--test', `--test-timeout=${NODE_TEST_TIMEOUT_MS}`, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
 function main() {
