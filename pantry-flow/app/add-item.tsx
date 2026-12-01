@@ -62,7 +62,7 @@ function AddItemModalContent() {
     setError(null);
   };
 
-  const onSave = async (mode: 'close' | 'next') => {
+  const onSave = async () => {
     if (busy) return;
     const submitted = name;
     const trimmed = name.trim();
@@ -84,10 +84,6 @@ function AddItemModalContent() {
     await run(
       () => addItem({ name: trimmed, category, location }),
       () => {
-        if (mode === 'close') {
-          router.back();
-          return;
-        }
         if (nameRef.current === submitted) onNameChange('');
         setSavedName(trimmed);
         setSavedAny(true);
@@ -126,7 +122,7 @@ function AddItemModalContent() {
             autoFocus
             returnKeyType="next"
             submitBehavior="submit"
-            onSubmitEditing={() => { void onSave('next'); }}
+            onSubmitEditing={() => { void onSave(); }}
             testID="add-item-name"
             error={error}
             announceKey={failures}
@@ -171,7 +167,7 @@ function AddItemModalContent() {
           />
           <Button
             label={t('item_add_button')}
-            onPress={() => onSave('close')}
+            onPress={() => onSave()}
             loading={busy}
             disabled={loading || !householdId || !!loadError}
             testID="add-item-save"

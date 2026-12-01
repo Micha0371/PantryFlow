@@ -63,6 +63,16 @@ name: Slice 1.1 critical behavioral journey
 - hideKeyboard
 - tapOn:
     id: add-item-save
+# The form stays open after a save; Done returns to the list.
+- extendedWaitUntil:
+    visible: "Added: Milk"
+    timeout: 15000
+- tapOn:
+    id: add-item-cancel
+- extendedWaitUntil:
+    notVisible:
+      id: add-item-name
+    timeout: 15000
 - assertVisible: Milk
 - launchApp
 - assertVisible: Milk
@@ -94,6 +104,15 @@ name: Slice 1.1 critical behavioral journey
 - hideKeyboard
 - tapOn:
     id: add-item-save
+- extendedWaitUntil:
+    visible: "Added: Milk Fridge"
+    timeout: 15000
+- tapOn:
+    id: add-item-cancel
+- extendedWaitUntil:
+    notVisible:
+      id: add-item-name
+    timeout: 15000
 - assertVisible: Milk Fridge
 - tapOn: Milk Fridge
 - tapOn:

@@ -142,15 +142,62 @@ test('repeated Return while busy creates one item', async () => {
   } finally { h.cleanup(); }
 });
 
-test('the Add Item button still saves and closes', async () => {
-  const h = setup();
+test('the Add Item button saves, stays open, clears the name and the error, confirms and keeps focus (KAN-145)', async () => {
+  let fail = true;
+  const h = setup({ addItem: async (input, saved) => { if (fail) throw new Error('offline'); saved.push(input.name); return {}; } });
   try {
     h.type('Milk');
     await act(async () => { await h.button('add-item-save').props.onPress(); });
-    assert.equal(h.state.added.length, 1);
-    assert.equal(h.state.back, 1);
-    assert.deepEqual(h.state.announced, []);
+    assert.equal(h.input().props.error, en.err_save_item);
+    fail = false;
+    const focusedBefore = h.state.focused;
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    assert.equal(h.state.added.length, 2);
+    assert.equal(h.state.back, 0);
+    assert.equal(h.input().props.value, '');
+    assert.equal(h.input().props.error, null);
+    assert.equal(h.savedText(), 'Added: Milk');
+    assert.deepEqual(h.state.announced, ['Milk, added']);
+    assert.ok(h.state.focused > focusedBefore, 'name input re-focused');
   } finally { h.cleanup(); }
+});
+
+test('category and location keep the last choice after the Add Item button saves (KAN-145)', async () => {
+  const h = setup();
+  try {
+    h.choose('category', 'dairy'); h.choose('location', 'fridge');
+    h.type('Milk');
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    h.type('Cheese');
+    await act(async () => { await h.button('add-item-save').props.onPress(); });
+    assert.deepEqual(h.state.added, [
+      { name: 'Milk', category: 'dairy', location: 'fridge' },
+      { name: 'Cheese', category: 'dairy', location: 'fridge' },
+    ]);
+    assert.equal(h.chips('add-item-category').props.value, 'dairy');
+    assert.equal(h.chips('add-item-location').props.value, 'fridge');
+  } finally { h.cleanup(); }
+});
+
+test('Done closes after the Add Item button saved; Cancel before any save closes without saving (KAN-145)', async () => {
+  const h = setup();
+  try {
+    assert.equal(h.button('add-item-cancel').props.label, en.common_cancel);
+    h.type('Milk');
+    act(() => h.button('add-item-cancel').props.onPress());
+    assert.equal(h.state.back, 1);
+    assert.equal(h.state.added.length, 0);
+  } finally { h.cleanup(); }
+  const g = setup();
+  try {
+    g.type('Milk');
+    await act(async () => { await g.button('add-item-save').props.onPress(); });
+    assert.equal(g.button('add-item-cancel').props.label, en.common_done);
+    assert.equal(g.state.back, 0);
+    act(() => g.button('add-item-cancel').props.onPress());
+    assert.equal(g.state.back, 1);
+    assert.equal(g.state.added.length, 1);
+  } finally { g.cleanup(); }
 });
 
 test('Cancel reads Done after a Return save and closes without adding', async () => {
