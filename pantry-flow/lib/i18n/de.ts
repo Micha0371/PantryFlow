@@ -12,6 +12,12 @@ export const de: Record<TranslationKey, string> = {
   settings_privacy_policy: 'Datenschutzerklärung',
   settings_delete_account: 'Konto löschen',
   settings_opens_browser: 'Öffnet sich im Browser',
+  settings_account: 'Konto',
+  settings_signed_in_as: 'Angemeldet als',
+  settings_help: 'Hilfe',
+  settings_contact_support: 'Support kontaktieren',
+  settings_opens_email: 'Öffnet deine E-Mail-App',
+  settings_version: 'Version',
 
   // Auth
   auth_login_title: 'Willkommen zurück',

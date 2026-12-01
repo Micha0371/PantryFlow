@@ -886,3 +886,10 @@ Owner decision 2026-11-30: the release candidate links the privacy policy and th
 | ID | Observable outcome | Automated coverage | Limit |
 | --- | --- | --- | --- |
 | UX-15 | A status change to low or out offers no "Add to shopping list?" prompt when an open shopping entry already exists for the item, by pantry link or by trimmed, case-insensitive name; a completed entry does not count; while the shopping list is loading or failed, the prompt is still offered | `tests/shopping-data.test.cjs` (`hasOpenShoppingEntry`: linked, same name trimmed, completed row, other name and link, empty list); `tests/shopping-prompt.test.cjs` (no alert and no add for a linked and a same-name open row; a completed row and a loading or failed list still prompt); journeys `.maestro/slice-3-status.yaml` steps 1 and 5 and `.maestro/slice-2-shopping.yaml` (no prompt, no notice) | The Maestro journeys run only in the CI Android job; the add form's own duplicate message is unchanged |
+
+## KAN-139 coverage — structured Settings (UX-16, SETTINGS-HELP-01)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| UX-16 | Settings shows the signed-in email under "Account" ("Signed in as", one wrapping text; the line is omitted without an email), then Language, Privacy, Help and Sign Out in that order; section titles are header-role texts (`components/SettingsSection.tsx`) | `tests/legal-links.test.cjs` (email shown and omitted; testID order; header titles); `tests/i18n-catalogue.test.cjs` (EN/DE parity) | The registration name is not shown (owner: multi-user households later); no phone check yet |
+| SETTINGS-HELP-01 | "Contact support" opens exactly `mailto:contact@mwsoftworks.com?subject=PantryFlow%20beta` (link role, hint, at least 48 dp); a rejected open shows "Could not open the page."; "Version 0.1.0 (2)" comes from `appVersionLabel(Constants.expoConfig)` ("0.1.0" without a build number, row omitted without a version) | `tests/legal-links.test.cjs` (mailto, failure, version row); `tests/app-version.test.cjs` (three cases) | Whether a mail app handles the link is device-dependent |

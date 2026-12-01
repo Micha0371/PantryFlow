@@ -93,26 +93,32 @@ test('a page that cannot be opened shows an error, and the next successful open 
 });
 
 // Settings with its own modules inert: LegalLinks, OptionChips and Button are plain elements here.
-async function renderSettings() {
+async function renderSettings({ email, config = { version: '0.1.0', android: { versionCode: 2 } }, open = async () => {} } = {}) {
+  const opened = [];
+  const Linking = { openURL: async url => { opened.push(url); return open(url); } };
+  const rn = { ...native, Linking };
   const { default: Settings } = load('app/(tabs)/settings.tsx', {
-    'react-native': native, '@/lib/theme': theme, '@/lib/language': load('lib/language.ts'),
+    'react-native': rn, '@/lib/theme': theme, '@/lib/language': load('lib/language.ts'),
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': { useRouter: () => ({ replace() {} }) },
+    'expo-constants': { __esModule: true, default: { expoConfig: config } },
+    '@/lib/app-version': load('lib/app-version.ts'),
+    '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': rn, '@/lib/theme': theme }),
     '@/components/Button': { Button: 'Button' }, '@/components/InlineError': { InlineError },
     '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/components/LegalLinks': { LegalLinks: 'LegalLinks' },
-    '@/lib/auth': { useAuth: () => ({ user: { id: 'u1' }, signOut: async () => {} }) },
+    '@/lib/auth': { useAuth: () => ({ user: { id: 'u1', email }, signOut: async () => {} }) },
     '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k, setLocale() {} }) },
     '@/lib/profile-language': { saveProfileLanguage: async () => {}, setPendingLanguage: async () => {}, clearPendingLanguage: async () => {}, noteLanguageChoice() {} },
   });
   let view;
   await act(async () => { view = create(React.createElement(Settings)); });
-  return view;
+  return { view, opened };
 }
 test('Settings scrolls, so Sign Out stays reachable when large text makes the content taller than the screen', async () => {
   // Pre-RC review 2026-11-30: with the privacy section, a small phone at the largest font could
   // push Sign Out under the tab bar of a fixed screen.
-  const view = await renderSettings();
+  const { view } = await renderSettings();
 
   const scroll = view.root.findAll(n => n.type === 'ScrollView' && n.props.testID === 'settings-scroll');
   assert.equal(scroll.length, 1, 'Settings content sits in one ScrollView');
@@ -125,9 +131,64 @@ test('Settings scrolls, so Sign Out stays reachable when large text makes the co
 });
 
 test('Settings places the privacy links between the language row and Sign Out', async () => {
-  const view = await renderSettings();
+  const { view } = await renderSettings();
 
   const order = view.root.findAll(n => n.type === 'OptionChips' || n.type === 'LegalLinks' || (n.type === 'Button' && n.props.testID === 'settings-signout')).map(n => n.type);
   assert.deepEqual(order, ['OptionChips', 'LegalLinks', 'Button']);
   act(() => view.unmount());
+});
+
+const textOf = (view, id) => view.root.findAll(n => n.props.testID === id && n.type === 'Text').map(n => n.props.children.join ? n.props.children.join('') : n.props.children);
+
+test('Settings shows the signed-in email in one wrapping text, and omits the line without an email', async () => {
+  const { view } = await renderSettings({ email: 'anna@example.com' });
+  assert.deepEqual(textOf(view, 'settings-account-email'), ['anna@example.com']);
+  const node = view.root.findAll(n => n.props.testID === 'settings-account-email' && n.type === 'Text')[0];
+  assert.equal(node.props.numberOfLines, undefined);
+  act(() => view.unmount());
+
+  const none = await renderSettings({ email: undefined });
+  assert.deepEqual(textOf(none.view, 'settings-account-email'), []);
+  act(() => none.view.unmount());
+});
+
+test('Settings order is Account, Language, Privacy, Help, Sign Out, and section titles are headers', async () => {
+  const { view } = await renderSettings({ email: 'anna@example.com' });
+  const order = view.root.findAll(n => n.props.testID === 'settings-account-email' || n.type === 'OptionChips' || n.type === 'LegalLinks'
+    || n.props.testID === 'settings-contact-support' || n.props.testID === 'settings-version' || n.props.testID === 'settings-signout')
+    .map(n => n.props.testID ?? n.type);
+  assert.deepEqual(order, ['settings-account-email', 'OptionChips', 'LegalLinks', 'settings-contact-support', 'settings-version', 'settings-signout']);
+  const headers = view.root.findAll(n => n.type === 'Text' && n.props.accessibilityRole === 'header').map(n => n.props.children);
+  assert.deepEqual(headers, ['settings_account', 'settings_language', 'settings_help']);
+  act(() => view.unmount());
+});
+
+test('Contact support opens exactly the support mailto, as a link of at least 48 dp', async () => {
+  const { view, opened } = await renderSettings({ email: 'a@b.c' });
+  const row = view.root.findAll(n => n.props.testID === 'settings-contact-support' && n.type === 'Pressable')[0];
+  assert.equal(row.props.accessibilityRole, 'link');
+  assert.equal(row.props.accessibilityHint, 'settings_opens_email');
+  assert.ok(row.props.style.minHeight >= 48);
+  await act(async () => { await row.props.onPress(); });
+  assert.deepEqual(opened, ['mailto:contact@mwsoftworks.com?subject=PantryFlow%20beta']);
+  assert.equal(view.root.findAll(n => n.type === 'Text' && n.props.children === 'err_open_link').length, 0);
+  act(() => view.unmount());
+});
+
+test('a mail app that cannot be opened shows err_open_link', async () => {
+  const { view } = await renderSettings({ email: 'a@b.c', open: async () => { throw new Error('no mail app'); } });
+  const row = view.root.findAll(n => n.props.testID === 'settings-contact-support' && n.type === 'Pressable')[0];
+  await act(async () => { await row.props.onPress(); });
+  assert.equal(view.root.findAll(n => n.type === 'Text' && n.props.children === 'err_open_link').length, 1);
+  act(() => view.unmount());
+});
+
+test('the version row shows the version and build, and is omitted without a version', async () => {
+  const { view } = await renderSettings({ email: 'a@b.c' });
+  assert.deepEqual(textOf(view, 'settings-version'), ['settings_version 0.1.0 (2)']);
+  act(() => view.unmount());
+
+  const none = await renderSettings({ email: 'a@b.c', config: {} });
+  assert.deepEqual(textOf(none.view, 'settings-version'), []);
+  act(() => none.view.unmount());
 });

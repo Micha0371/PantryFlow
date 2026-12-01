@@ -28,6 +28,9 @@ const shared = { 'react-native': native, '@/lib/theme': theme,
     '@/lib/password-policy': load('lib/password-policy.ts') }),
   // KAN-61: the Settings language row is inert in the sign-out tests.
   '@/components/OptionChips': { OptionChips: 'OptionChips' }, '@/lib/language': load('lib/language.ts'), '@/lib/profile-language': {},
+  // KAN-139: the Settings sections and the version row are inert here; tests/legal-links.test.cjs covers them.
+  '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': native, '@/lib/theme': theme }),
+  '@/lib/app-version': load('lib/app-version.ts'), 'expo-constants': { __esModule: true, default: { expoConfig: null } },
   // B5: the privacy links in Settings are inert here; tests/legal-links.test.cjs covers them.
   '@/components/LegalLinks': { LegalLinks: 'LegalLinks' },
   // UX-01B list wiring: modules the pantry list imports, inert in these tests.
