@@ -30,7 +30,7 @@ function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
-  const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus } = usePantryItems();
+  const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus, refresh: refreshPantry, retry: retryPantry } = usePantryItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -67,7 +67,11 @@ function HouseholdShoppingScreen() {
   // Focusing the tab re-reads the list (throttled in the hook).
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
-  useFocusEffect(useCallback(() => { void refreshRef.current('focus'); }, []));
+  // KAN-157: the pantry is re-read with it, so the pantry buttons come back without a visit to the Pantry tab.
+  // A pantry whose first load failed has nothing to refresh yet; its retry is the same existing read.
+  const pantryRead = useRef<(reason: 'pull' | 'focus') => void>(() => {});
+  pantryRead.current = reason => { void (pantryError ? retryPantry() : refreshPantry(reason)); };
+  useFocusEffect(useCallback(() => { void refreshRef.current('focus'); pantryRead.current('focus'); }, []));
 
   const submit = useCallback(async () => {
     if (!householdId || lock.current) return;
@@ -268,7 +272,7 @@ function HouseholdShoppingScreen() {
   const stale = Boolean(loading || pantryLoading || pantryError || refreshError || pantryRefreshError);
   const { showRestock, itemsToMark } = bulkActionPlans(pantryItems, items, stale);
 
-  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
+  const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); pantryRead.current('pull'); }} />;
 
   const addBar = (
     <View style={styles.addBar}>
@@ -310,6 +314,7 @@ function HouseholdShoppingScreen() {
       />
       <InlineError message={bulkError && completed.length > 0 ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
+      <InlineError message={pantryError || pantryRefreshError ? t('shopping_pantry_unavailable') : null} style={styles.actionError} testID="shopping-pantry-unavailable" />
       {showRestock ? (
         <Button
           label={t('shopping_add_from_pantry')}

@@ -187,6 +187,7 @@ export const en = {
   shopping_restock_added: 'Added',
   shopping_restock_reactivated: 'Back on the list',
   shopping_restock_skipped: 'Already on the list',
+  shopping_pantry_unavailable: "Your pantry couldn't be loaded, so adding from it is unavailable. Pull down to try again.",
   pantry_add_to_shopping: 'Add to shopping list',
   pantry_on_shopping_list: 'On the shopping list',
   pantry_added_to_shopping: 'Added to the shopping list',

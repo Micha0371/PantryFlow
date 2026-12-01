@@ -35,7 +35,7 @@ const done = (id, at) => row(id, { is_checked: true, completed_at: at });
 const mount = element => { let renderer; act(() => { renderer = create(element); }); return renderer; };
 function render(state, announced = [], alerts = []) {
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, [], alerts),
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, setItemStatus: state.setItemStatus, ...state.pantryState }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus, ...state.pantryState }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: reason => { (state.refreshes ?? []).push(reason); }, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
@@ -137,7 +137,7 @@ function renderAdd(state) {
     'react-native': { ...shared['react-native'], AppState: { addEventListener: (type, cb) => {
       appListeners.push({ type, cb }); return { remove: () => removed.push(type) }; } } },
     '@/components/Input': { Input: focusStub },
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null, refresh: () => {}, retry: () => {} }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false,
       error: null, retry: () => {}, addItem: async () => row('new'), refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
@@ -615,7 +615,7 @@ test('a failed toggle error appears inside a live region that was already mounte
   const regions = () => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
   try {
     const before = regions();
-    assert.equal(before.length, 3, 'live regions for the action, bulk and refresh errors exist before any appears');
+    assert.equal(before.length, 4, 'live regions for the action, bulk, refresh and pantry-unavailable messages exist before any appears');
     assert.equal(alerts().length, 0);
     await act(async () => { rowProps(items[0]).onToggle(); });
     assert.equal(regions()[0], before[0]);
@@ -1229,3 +1229,89 @@ for (const running of ['restock', 'reopenAll', 'clear', 'mark']) {
     } finally { act(() => r.unmount()); }
   });
 }
+
+// ---- KAN-157: the pantry read failed, so adding from it is unavailable ----
+const unavailable = r => r.root.findAllByProps({ testID: 'shopping-pantry-unavailable' }).filter(n => n.type === 'Text');
+const pantryFailed = over => restock({ pantry: [stock('p1', 'Milk')], pantryState: { refreshError: 'err_load_items' }, ...over });
+
+test('a failed pantry re-read shows the explanation and hides the pantry buttons (KAN-157)', () => {
+  const { r, button } = pantryFailed({});
+  try {
+    assert.equal(unavailable(r).length, 1);
+    assert.equal(unavailable(r)[0].children[0], 'shopping_pantry_unavailable');
+    assert.equal(button().length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed pantry load shows the explanation too (KAN-157)', () => {
+  const { r, button } = pantryFailed({ pantryState: { error: 'err_load_items' } });
+  try {
+    assert.equal(unavailable(r).length, 1);
+    assert.equal(button().length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the explanation is absent while the pantry is only loading (KAN-157)', () => {
+  const { r } = restock({ pantry: [], pantryState: { loading: true } });
+  try { assert.equal(unavailable(r).length, 0); } finally { act(() => r.unmount()); }
+});
+
+test('the explanation is absent when the pantry is fine (KAN-157)', () => {
+  const { r } = restock({ pantry: [stock('p1', 'Milk')] });
+  try { assert.equal(unavailable(r).length, 0); } finally { act(() => r.unmount()); }
+});
+
+test('the explanation is absent when the shopping list itself failed (KAN-157)', () => {
+  const { r } = pantryFailed({ error: 'err_load_shopping' });
+  try { assert.equal(unavailable(r).length, 0); } finally { act(() => r.unmount()); }
+});
+
+test('the explanation is spoken once through the live region that was already mounted (KAN-157)', () => {
+  const { r, live } = restock({ pantry: [stock('p1', 'Milk')] });
+  try {
+    const regions = () => r.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
+    const before = regions().length;
+    live.pantryState = { refreshError: 'err_load_items' };
+    act(() => r.update(React.createElement(r.root.type)));
+    assert.equal(unavailable(r).length, 1);
+    assert.equal(regions().length, before, 'the text appears inside a live region that already existed');
+    assert.equal(r.root.findAll(n => n.type === 'Text' && n.props.accessibilityLiveRegion).length, 0, 'no live region on the text itself');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a pull on the Shopping tab re-reads the shopping list and the pantry (KAN-157)', () => {
+  const refreshes = []; const pantryRefreshes = [];
+  const { r } = restock({ items: [row('a')], refreshes, pantryState: { refresh: reason => { pantryRefreshes.push(reason); } } });
+  try {
+    act(() => r.root.findByProps({ testID: 'shopping-list' }).props.refreshControl.props.onRefresh());
+    assert.deepEqual(refreshes, ['focus', 'pull']);
+    assert.deepEqual(pantryRefreshes, ['focus', 'pull']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('focusing the Shopping tab also asks the pantry for a throttled re-read (KAN-157)', () => {
+  const pantryRefreshes = [];
+  const { r } = restock({ pantryState: { refresh: reason => { pantryRefreshes.push(reason); } } });
+  try { assert.deepEqual(pantryRefreshes, ['focus']); } finally { act(() => r.unmount()); }
+});
+
+test('a pull after a failed first pantry load retries that load (KAN-157)', () => {
+  const retries = []; const pantryRefreshes = [];
+  const { r } = pantryFailed({ pantryState: { error: 'err_load_items', retry: () => { retries.push('retry'); }, refresh: reason => { pantryRefreshes.push(reason); } } });
+  try {
+    act(() => r.root.findByProps({ testID: 'shopping-list' }).props.refreshControl.props.onRefresh());
+    assert.deepEqual(retries, ['retry', 'retry']);
+    assert.deepEqual(pantryRefreshes, []);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the pantry buttons and the shopping list state follow a good pantry read (KAN-157)', () => {
+  const { r, button, live } = pantryFailed({});
+  try {
+    assert.equal(button().length, 0);
+    live.pantryState = { refreshError: null };
+    act(() => r.update(React.createElement(r.root.type)));
+    assert.equal(unavailable(r).length, 0);
+    assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});

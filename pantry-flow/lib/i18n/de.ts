@@ -191,6 +191,7 @@ export const de: Record<TranslationKey, string> = {
   shopping_restock_added: 'Hinzugefügt',
   shopping_restock_reactivated: 'Wieder auf der Liste',
   shopping_restock_skipped: 'Schon auf der Liste',
+  shopping_pantry_unavailable: "Dein Vorrat konnte nicht geladen werden, deshalb ist Hinzufügen daraus gerade nicht möglich. Zum erneuten Versuch nach unten ziehen.",
   pantry_add_to_shopping: 'Auf die Einkaufsliste',
   pantry_on_shopping_list: 'Auf der Einkaufsliste',
   pantry_added_to_shopping: 'Zur Einkaufsliste hinzugefügt',
