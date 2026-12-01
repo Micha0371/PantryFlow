@@ -16,12 +16,17 @@ interface Props {
   statusDisabled?: boolean;
   statusBusy?: boolean;
   statusExpanded?: boolean;
+  // The cart (KAN-151): undefined hides it; 'on' means an open shopping entry exists.
+  cartState?: 'add' | 'on';
+  cartBusy?: boolean;
+  onCartPress?: () => void;
 }
 
 // Two sibling controls inside one card: the content opens the editor, the status
 // control opens the anchored selector. Neither is nested in the other.
 export function PantryItem({
   item, onPress, onStatusPress, editDisabled, statusDisabled, statusBusy, statusExpanded,
+  cartState, cartBusy, onCartPress,
 }: Props) {
   const { t } = useTranslation();
   const statusRef = useRef<ViewRef>(null);
@@ -69,6 +74,20 @@ export function PantryItem({
           <Ionicons name="chevron-down" size={16} color={colors.textMuted} style={styles.chevron} />
         )}
       </Pressable>
+      {cartState ? (
+        <Pressable
+          onPress={onCartPress}
+          disabled={cartBusy}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name}, ${t(cartState === 'on' ? 'pantry_on_shopping_list' : 'pantry_add_to_shopping')}`}
+          accessibilityState={{ disabled: !!cartBusy, busy: !!cartBusy }}
+          style={({ pressed }) => [styles.cart, pressed && styles.pressed]}
+          testID={`pantry-item-cart-${item.id}`}
+        >
+          <Ionicons name={cartState === 'on' ? 'cart' : 'cart-outline'} size={24}
+            color={cartState === 'on' ? colors.primary : colors.textMuted} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -94,6 +113,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: spacing.md,
   },
+  cart: { alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch', minWidth: 48, minHeight: 48 },
   chevron: { marginLeft: spacing.xs },
   spinner: { marginLeft: spacing.xs },
   name: { ...typography.heading, color: colors.text, marginBottom: 2 },

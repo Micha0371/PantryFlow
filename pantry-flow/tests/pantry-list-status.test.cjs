@@ -15,9 +15,9 @@ const t = key => key;
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status) => ({ id, household_id: 'h', name, category: 'dairy', location: 'fridge', status });
 
-function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [] } = {}) {
-  const log = { alerts: [], writes: [], adds: [], announced: [], nav: [], onAlert: null };
-  const store = { items: initial, unconfirmed: new Set(), household: 'h', force: () => {}, impl: null };
+function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
+  const log = { alerts: [], writes: [], adds: [], reopens: [], announced: [], nav: [], onAlert: null };
+  const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', force: () => {}, impl: null };
   const cleanups = [];
   const set = fn => act(() => { fn(); store.force(); });
   store.commit = (id, status) => { store.items = store.items.map(i => (i.id === id ? { ...i, status } : i)); store.force(); };
@@ -41,8 +41,9 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     } };
   const expoRouter = { useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
-  const shoppingStub = { useShoppingItems: () => ({ loading: false, items: shopping,
-    addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); } }) };
+  const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, items: store.shopping,
+    addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
+    reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
     '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: store.household }) } });
@@ -56,7 +57,8 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/InlineError': { InlineError: 'InlineError' }, '@/components/Button': { Button: 'Button' },
     '@/components/PantryItem': row, '@/components/StatusSelector': selector,
-    '@/hooks/useItemMutation': mutation, '@/hooks/useShoppingPrompt': prompt,
+    '@/hooks/useItemMutation': mutation, '@/hooks/useShoppingPrompt': prompt, '@/hooks/useShoppingItems': shoppingStub,
+    '@/lib/shopping-data': shoppingData,
     '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     '@/hooks/useSingleOpen': { useSingleOpen: () => {
       const go = path => { log.nav.push(path); log.navLocked = true; };
@@ -71,7 +73,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     '@/hooks/usePantryItems': { usePantryItems: () => {
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
-      return { items: store.items, loading: false, error: null, retry: () => {},
+      return { items: store.items, loading: pantryLoading, error: null, retry: () => {},
         refresh: () => {}, refreshing: false, refreshError: null,
         setItemStatus: (id, next) => { log.writes.push([id, next]); return store.impl(id, next); },
         isUnconfirmed: id => store.unconfirmed.has(id) };
@@ -417,5 +419,136 @@ test('a household change while the prompt is open makes a later Add do nothing',
     h.set(() => { h.store.household = 'other'; });
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
     assert.deepEqual(h.log.adds, []);
+  } finally { h.unmount(); }
+});
+
+// ---- cart button on the row (KAN-151) ----
+const cartId = id => `pantry-item-cart-${id}`;
+const iconOf = h => h.by(cartId('1')).findAllByType('Icon')[0].props.name;
+const cartLabel = h => h.by(cartId('1')).props.accessibilityLabel;
+const openEntry = (id, name, over = {}) => ({ id, name, pantry_item_id: null, is_checked: false, ...over });
+const pressCart = (h, id = '1') => act(() => { h.by(cartId(id)).props.onPress(); });
+
+test('the cart shows the add state, or the on-list state when an open entry exists, for any status', async () => {
+  for (const status of ['in_stock', 'low', 'out']) {
+    const h = render({ items: [mk('1', 'Milk', status)] });
+    try {
+      assert.equal(cartLabel(h), 'Milk, pantry_add_to_shopping');
+      assert.equal(iconOf(h), 'cart-outline');
+    } finally { h.unmount(); }
+  }
+  const h = render({ shopping: [openEntry('s1', ' milk ')] });
+  try {
+    assert.equal(cartLabel(h), 'Milk, pantry_on_shopping_list');
+    assert.equal(iconOf(h), 'cart');
+  } finally { h.unmount(); }
+});
+
+test('a completed entry alone leaves the cart in the add state', () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { is_checked: true })] });
+  try { assert.equal(cartLabel(h), 'Milk, pantry_add_to_shopping'); } finally { h.unmount(); }
+});
+
+test('the cart is hidden while the shopping list is loading or failed, or the pantry is loading', () => {
+  for (const options of [{ shoppingLoading: true }, { shoppingError: 'err_load_shopping' }, { pantryLoading: true }]) {
+    const h = render(options);
+    try { assert.equal(h.has(cartId('1')), false, JSON.stringify(options)); } finally { h.unmount(); }
+  }
+});
+
+test('a tap adds the item once with its link, announces it, switches the icon and never writes the status', async () => {
+  let h;
+  h = render({ addItem: async input => { h.store.shopping = [openEntry('n1', input.name, { pantry_item_id: input.pantryItemId })]; h.store.force(); } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1' }]);
+    assert.deepEqual(h.log.reopens, []);
+    assert.deepEqual(h.log.announced, ['pantry_added_to_shopping']);
+    assert.deepEqual(h.log.writes, []);
+    assert.equal(h.label('1'), 'Milk, status_in_stock');
+    assert.equal(iconOf(h), 'cart');
+    assert.equal(h.log.alerts.length, 0);
+  } finally { h.unmount(); }
+});
+
+test('a tap reactivates the completed entry instead of adding, and writes no status', async () => {
+  const h = render({ items: [mk('1', 'Milk', 'low')], shopping: [openEntry('c1', 'Milk', { is_checked: true, pantry_item_id: '1' })] });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.reopens, ['c1']);
+    assert.deepEqual(h.log.adds, []);
+    assert.deepEqual(h.log.announced, ['shopping_restock_reactivated']);
+    assert.deepEqual(h.log.writes, []);
+  } finally { h.unmount(); }
+});
+
+test('a tap on an item that is already open writes nothing and announces that it is on the list', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk')] });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual([h.log.adds, h.log.reopens], [[], []]);
+    assert.deepEqual(h.log.announced, ['shopping_restock_skipped']);
+  } finally { h.unmount(); }
+});
+
+test('a second tap while the request runs does nothing, and the cart is busy', async () => {
+  const write = deferred();
+  const h = render({ addItem: () => write.promise });
+  try {
+    pressCart(h);
+    pressCart(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 1);
+    assert.equal(h.by(cartId('1')).props.accessibilityState.busy, true);
+    assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, true);
+    write.resolve({});
+    await h.flush();
+    assert.equal(h.by(cartId('1')).props.accessibilityState.busy, false);
+  } finally { h.unmount(); }
+});
+
+test('the pending state is per item: another row can still be added meanwhile', async () => {
+  const write = deferred();
+  const h = render({ items: [mk('1', 'Milk', 'low'), mk('2', 'Eggs', 'out')], addItem: input => (input.pantryItemId === '1' ? write.promise : Promise.resolve({})) });
+  try {
+    pressCart(h);
+    pressCart(h, '2');
+    await h.flush();
+    assert.deepEqual(h.log.adds.map(a => a.pantryItemId), ['1', '2']);
+  } finally { h.unmount(); }
+});
+
+test('a duplicate answer from another phone counts as already on the list, not as an error', async () => {
+  const h = render({ addItem: async () => { throw { code: '23505' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.announced, ['shopping_restock_skipped']);
+    assert.equal(h.log.alerts.length, 0);
+  } finally { h.unmount(); }
+});
+
+test('a failed add shows the not-added notice with the mapped reason, announces nothing and the tap can be repeated', async () => {
+  for (const [error, message] of [[{ code: 'x' }, 'err_save_shopping'], [{ code: '42501' }, 'err_shopping_permission']]) {
+    const h = render({ addItem: async () => { throw error; } });
+    try {
+      pressCart(h);
+      await h.flush();
+      assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', message]]);
+      assert.deepEqual(h.log.announced, []);
+      assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, false);
+    } finally { h.unmount(); }
+  }
+});
+
+test('a failed reactivation shows the same notice', async () => {
+  const h = render({ shopping: [openEntry('c1', 'Milk', { is_checked: true })], reopenItem: async () => { throw { code: 'PF_SHOPPING_MISSING' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'err_shopping_missing']]);
   } finally { h.unmount(); }
 });

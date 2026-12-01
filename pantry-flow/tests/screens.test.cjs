@@ -38,6 +38,9 @@ const shared = { 'react-native': native, '@/lib/theme': theme,
   '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => ({ prompting: false, offer: () => {}, invalidate: () => {}, wouldOffer: (saved, previous) => load('lib/pantry-shopping.ts').offersShoppingAdd(previous, saved.status) }), notice: () => {} },
   '@/lib/pantry-data': load('lib/pantry-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './constants': load('lib/constants.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
+  // The cart on each row (KAN-151): an empty, loaded shopping list.
+  '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, addItem: async () => ({}), reopenItem: async () => ({}) }) },
+  '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/accessibility': { announce: () => {} },
   // KAN-92 search: inert here; the rows come through unfiltered.
   '@/components/SearchField': { SearchField: 'SearchField' },
@@ -101,7 +104,7 @@ test('empty pantry offers add navigation and populated pantry opens the selected
     act(() => renderer.root.findByType('EmptyState').props.onCtaPress());
     assert.deepEqual(navigation, ['/add-item']);
     ctx.mock.timers.tick(1000);
-    items = [{ id: 'selected-item' }];
+    items = [{ id: 'selected-item', name: 'Milk' }];
     act(() => renderer.update(React.createElement(Screen)));
     assert.equal(renderer.root.findAllByType('EmptyState').length, 0);
     const row = renderer.root.findByType('FlatList').props.renderItem({ item: items[0] });
@@ -112,7 +115,7 @@ test('empty pantry offers add navigation and populated pantry opens the selected
 
 test('fast repeated pantry row taps open one edit screen, even on different rows (KAN-33)', () => {
   const navigation = [];
-  const items = [{ id: 'a' }, { id: 'b' }];
+  const items = [{ id: 'a', name: 'Milk' }, { id: 'b', name: 'Eggs' }];
   const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(),
     ...routerStubs(route => navigation.push(route)),
     '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -146,7 +149,7 @@ test('fast repeated add taps open one add screen (KAN-38)', () => {
   } finally { act(() => renderer.unmount()); }
 
   navigation.length = 0;
-  items = [{ id: 'a' }];
+  items = [{ id: 'a', name: 'Milk' }];
   act(() => { renderer = create(React.createElement(Screen)); });
   try {
     const fab = () => renderer.root.findByProps({ testID: 'pantry-fab-add' }).props.onPress();

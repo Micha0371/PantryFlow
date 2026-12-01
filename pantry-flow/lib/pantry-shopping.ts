@@ -9,32 +9,44 @@ export function offersShoppingAdd(previous: StatusKey, next: StatusKey): boolean
 
 export interface RestockPlan { add: PantryItem[]; reactivate: ShoppingItem[]; skip: PantryItem[] }
 
-// What "add all Low and Out items" would do (KAN-146), in pantry order. An open entry with the same link or
-// normalized name means skip. Otherwise a completed entry (same link preferred, else same name) is put back,
-// at most one per name because the open-name index refuses a second; else a new entry is added.
+export type SingleRestock = { kind: 'add' } | { kind: 'reactivate'; entry: ShoppingItem } | { kind: 'skip' };
+
+// Names and completed entries already used by earlier items of one run, so two items never take the same entry.
+export interface RestockClaims { claimed: Set<string>; chosen: Set<string> }
+
+// The rule for one pantry item, whatever its status (KAN-146, KAN-151). An open entry with the same link or
+// normalized name means skip. Otherwise a completed entry (same link preferred, else same name) is put back, at
+// most one per name because the open-name index refuses a second; else a new entry is added. `claims` carries a
+// whole run (planRestock); a single tap needs none.
+export function planSingleRestock(
+  item: PantryItem,
+  shopping: ShoppingItem[],
+  claims: RestockClaims = { claimed: new Set(), chosen: new Set() },
+): SingleRestock {
+  const { claimed, chosen } = claims;
+  const name = normalizedName(item.name);
+  if (claimed.has(name) || hasOpenShoppingEntry(shopping, { name: item.name, pantryItemId: item.id })) return { kind: 'skip' };
+  const free = (c: ShoppingItem) => !chosen.has(c.id) && (normalizedName(c.name) === name || !claimed.has(normalizedName(c.name)));
+  const completed = splitShoppingItems(shopping).completed;
+  const entry = completed.find(c => free(c) && c.pantry_item_id === item.id)
+    ?? completed.find(c => free(c) && normalizedName(c.name) === name);
+  claimed.add(name);
+  if (!entry) return { kind: 'add' };
+  chosen.add(entry.id);
+  claimed.add(normalizedName(entry.name));
+  return { kind: 'reactivate', entry };
+}
+
+// What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item.
 export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): RestockPlan {
   const plan: RestockPlan = { add: [], reactivate: [], skip: [] };
-  const claimed = new Set<string>();
-  const chosen = new Set<string>();
-  const completed = splitShoppingItems(shopping).completed;
+  const claims: RestockClaims = { claimed: new Set(), chosen: new Set() };
   for (const item of pantry) {
     if (item.status === 'in_stock') continue;
-    const name = normalizedName(item.name);
-    if (claimed.has(name) || hasOpenShoppingEntry(shopping, { name: item.name, pantryItemId: item.id })) {
-      plan.skip.push(item);
-      continue;
-    }
-    const free = (c: ShoppingItem) => !chosen.has(c.id) && (normalizedName(c.name) === name || !claimed.has(normalizedName(c.name)));
-    const entry = completed.find(c => free(c) && c.pantry_item_id === item.id)
-      ?? completed.find(c => free(c) && normalizedName(c.name) === name);
-    claimed.add(name);
-    if (entry) {
-      chosen.add(entry.id);
-      claimed.add(normalizedName(entry.name));
-      plan.reactivate.push(entry);
-    } else {
-      plan.add.push(item);
-    }
+    const one = planSingleRestock(item, shopping, claims);
+    if (one.kind === 'add') plan.add.push(item);
+    else if (one.kind === 'reactivate') plan.reactivate.push(one.entry);
+    else plan.skip.push(item);
   }
   return plan;
 }

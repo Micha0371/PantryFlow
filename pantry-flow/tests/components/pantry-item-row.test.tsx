@@ -8,6 +8,13 @@ jest.mock('@/lib/i18n', () => {
   return { useTranslation: () => ({ t: (key: string) => en[key] ?? key }) };
 });
 
+// The icon is probed through its name and colour props.
+jest.mock('@expo/vector-icons', () => {
+  const { Text } = jest.requireActual('react-native');
+  const Ionicons = ({ name, color }: { name: string; color: string }) => <Text testID={`icon-${name}`} style={{ color }}>{name}</Text>;
+  return { Ionicons };
+});
+
 const item = { id: 'i1', name: 'Milk', category: 'dairy', location: 'fridge', status: 'low' } as any;
 
 async function setup(props: Record<string, unknown> = {}) {
@@ -101,4 +108,66 @@ test('status badge is vertically centred in the status control, not pinned to it
   while (badge && StyleSheet.flatten(badge.props.style)?.borderRadius === undefined) badge = badge.parent;
   expect(badge).toBeTruthy();
   expect(StyleSheet.flatten(badge!.props.style).alignSelf).toBeUndefined();
+});
+
+// ---- cart button (KAN-151) ----
+const cartProps = (p: Record<string, unknown> = {}) => ({ cartState: 'add', onCartPress: jest.fn(), ...p });
+const iconName = () => {
+  const cart = screen.getByTestId('pantry-item-cart-i1');
+  const icon = cart.queryAll(node => String(node.props.testID ?? '').startsWith('icon-'))[0];
+  return { name: String(icon.props.testID).slice(5), color: StyleSheet.flatten(icon.props.style).color };
+};
+
+test('no cart control without a cart state', async () => {
+  await setup();
+  expect(screen.queryByTestId('pantry-item-cart-i1')).toBeNull();
+});
+
+test('the cart is a separate, labelled button after the status control', async () => {
+  await setup(cartProps());
+  const cart = screen.getByTestId('pantry-item-cart-i1');
+  const status = screen.getByTestId('pantry-item-status-i1');
+  expect(cart.parent).toBe(status.parent);
+  expect(cart.parent!.children.indexOf(cart as any)).toBeGreaterThan(cart.parent!.children.indexOf(status as any));
+  expect(cart.props.accessibilityRole ?? cart.props.role).toBe('button');
+  expect(cart.props['aria-label'] ?? cart.props.accessibilityLabel).toBe('Milk, Add to shopping list');
+  expect(iconName().name).toBe('cart-outline');
+});
+
+test('with an open entry the cart is the filled primary-colour icon and says so', async () => {
+  await setup(cartProps({ cartState: 'on' }));
+  const cart = screen.getByTestId('pantry-item-cart-i1');
+  expect(cart.props['aria-label'] ?? cart.props.accessibilityLabel).toBe('Milk, On the shopping list');
+  const icon = iconName();
+  expect(icon.name).toBe('cart');
+  expect(icon.color).toBe(require('../../lib/theme').colors.primary);
+});
+
+test('the cart is at least 48 by 48 dp and has no chip border or background', async () => {
+  await setup(cartProps());
+  const style = StyleSheet.flatten(screen.getByTestId('pantry-item-cart-i1').props.style);
+  expect(style.minWidth).toBeGreaterThanOrEqual(48);
+  expect(style.minHeight).toBeGreaterThanOrEqual(48);
+  expect(style.borderWidth).toBeUndefined();
+  expect(style.backgroundColor).toBeUndefined();
+});
+
+test('pressing the cart calls onCartPress only, never the row or the status handler', async () => {
+  const onCartPress = jest.fn();
+  const { onPress, onStatusPress } = await setup({ cartState: 'add', onCartPress });
+  await fireEvent.press(screen.getByTestId('pantry-item-cart-i1'));
+  expect(onCartPress).toHaveBeenCalledTimes(1);
+  expect(onPress).not.toHaveBeenCalled();
+  expect(onStatusPress).not.toHaveBeenCalled();
+});
+
+test('a busy cart is disabled and reports busy; the status and row labels stay unchanged', async () => {
+  await setup(cartProps({ cartBusy: true }));
+  const s = state('pantry-item-cart-i1');
+  expect(s.disabled).toBe(true);
+  expect(s.busy).toBe(true);
+  const status = screen.getByTestId('pantry-item-status-i1').props;
+  expect(status['aria-label'] ?? status.accessibilityLabel).toBe('Milk, Low');
+  const content = screen.getByTestId('pantry-item-i1').props;
+  expect(content['aria-label'] ?? content.accessibilityLabel).toBe('Milk, Dairy, Fridge');
 });

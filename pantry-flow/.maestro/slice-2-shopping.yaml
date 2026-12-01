@@ -3,7 +3,7 @@ name: Slice 2 shopping journey
 ---
 # Seed: seed:slice-2-shopping. Starting state: Alice owns one pantry item,
 # Milk (Dairy, Low). verify:slice-2-shopping reads the final rows back afterwards: Milk ends In Stock
-# with its linked shopping entry completed.
+# with its linked shopping entry open again (the pantry cart, KAN-151).
 # Clears a fault a failed earlier attempt may have left on a standalone proxy.
 - runScript: helpers/restore.js
 - launchApp:
@@ -454,7 +454,27 @@ name: Slice 2 shopping journey
     timeout: 15000
 - assertNotVisible: Low
 - assertNotVisible: Out
+
+# Cart on the pantry row (KAN-151): the bought Milk is completed on the list, so one tap puts that entry back
+# (its link stays), the cart shows the on-list state, and the pantry status stays In Stock.
+- extendedWaitUntil:
+    visible:
+      text: "Milk, Add to shopping list"
+    timeout: 15000
+- tapOn:
+    id: pantry-item-cart-.*
+- extendedWaitUntil:
+    visible:
+      text: "Milk, On the shopping list"
+    timeout: 15000
+- assertVisible: In Stock
 - tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      text: Milk
+      below:
+        id: shopping-section-open
+    timeout: 15000
 
 # Another household sees none of it.
 - openLink: pantryflowtest://settings

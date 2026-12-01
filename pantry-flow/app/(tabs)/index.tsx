@@ -21,8 +21,12 @@ import { StatusSelector, type ViewRef } from '@/components/StatusSelector';
 import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
+import { useShoppingItems } from '@/hooks/useShoppingItems';
+import { planSingleRestock, restockOutcome } from '@/lib/pantry-shopping';
+import { hasOpenShoppingEntry, shoppingErrorKey } from '@/lib/shopping-data';
 import { filterItemsByName } from '@/lib/pantry-search';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
+import type { PantryItem as PantryItemData } from '@/hooks/usePantryItems';
 import type { Frame } from '@/lib/status-menu';
 import type { StatusKey } from '@/lib/theme';
 import { usePantryItems } from '@/hooks/usePantryItems';
@@ -41,6 +45,7 @@ export default function PantryScreen() {
   const { householdId, items, loading, error, retry, setItemStatus, isUnconfirmed, refresh, refreshing, refreshError } = usePantryItems();
   const { busy, run } = useItemMutation();
   const prompt = useShoppingPrompt();
+  const shopping = useShoppingItems();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; anchor: Frame; ref: React.RefObject<ViewRef | null> } | null>(null);
   const [query, setQuery] = useState('');
@@ -121,6 +126,42 @@ export default function PantryScreen() {
     });
   };
 
+  // The cart on each row (KAN-151): one request per item at a time; the ref guards a tap burst before the
+  // state has rendered. The pantry status is never written here.
+  const cartRunning = useRef(new Set<string>());
+  const [cartPending, setCartPending] = useState<ReadonlySet<string>>(new Set());
+  const cartVisible = !loading && !shopping.loading && !shopping.error;
+  const { addItem, reopenItem } = shopping;
+  const shoppingItems = shopping.items;
+  const addToShopping = async (item: PantryItemData) => {
+    if (cartRunning.current.has(item.id)) return;
+    const plan = planSingleRestock(item, shoppingItems);
+    if (plan.kind === 'skip') {
+      announce(t('shopping_restock_skipped'));
+      return;
+    }
+    cartRunning.current.add(item.id);
+    setCartPending(new Set(cartRunning.current));
+    const done = plan.kind === 'add' ? 'added' : 'reactivated';
+    let failure: unknown;
+    try {
+      if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id });
+      else await reopenItem(plan.entry.id);
+    } catch (e) {
+      failure = e ?? new Error('unknown');
+    } finally {
+      cartRunning.current.delete(item.id);
+      setCartPending(new Set(cartRunning.current));
+    }
+    const outcome = restockOutcome(done, failure);
+    if (outcome === 'failed') {
+      void notice(t('shopping_prompt_failed_title'), t(shoppingErrorKey(failure)), t('common_ok'));
+    } else {
+      announce(t(outcome === 'added' ? 'pantry_added_to_shopping'
+        : outcome === 'reactivated' ? 'shopping_restock_reactivated' : 'shopping_restock_skipped'));
+    }
+  };
+
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
 
@@ -175,7 +216,7 @@ export default function PantryScreen() {
               data={results}
               refreshControl={refreshControl}
               keyExtractor={(it) => it.id}
-              extraData={[pendingId, busy, open?.id, isUnconfirmed]}
+              extraData={[pendingId, busy, open?.id, isUnconfirmed, cartVisible, cartPending, shoppingItems]}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               renderItem={({ item }) => (
@@ -193,6 +234,11 @@ export default function PantryScreen() {
                   statusDisabled={busy}
                   statusBusy={pendingId === item.id}
                   statusExpanded={open?.id === item.id}
+                  cartState={cartVisible
+                    ? (hasOpenShoppingEntry(shoppingItems, { name: item.name, pantryItemId: item.id }) ? 'on' : 'add')
+                    : undefined}
+                  cartBusy={cartPending.has(item.id)}
+                  onCartPress={() => { void addToShopping(item); }}
                 />
               )}
               contentContainerStyle={[styles.list, { paddingBottom: styles.list.paddingBottom + keyboardOverlap }]}
