@@ -16,12 +16,13 @@ const BLOCKED_PERMISSIONS = [
   'android.permission.READ_EXTERNAL_STORAGE',
   'android.permission.WRITE_EXTERNAL_STORAGE',
   'android.permission.SYSTEM_ALERT_WINDOW',
+  // No vibration or haptics code in the app; it came from Expo's prebuild template (package B, 2026-12-01).
+  'android.permission.VIBRATE',
 ];
 // Reviewed permissions of the merged release manifest (KAN-77 step 1, 2026-11-27).
 // A new one fails the inspection until it is reviewed and added here.
 const ALLOWED_PERMISSIONS = [
   'android.permission.INTERNET',
-  'android.permission.VIBRATE',
   // From the Sentry SDK's Android module (KAN-104): the connection type and network events in crash reports.
   // Install-time (normal) permission, no prompt; accepted by the owner on 2026-11-29 and disclosed in B5.
   'android.permission.ACCESS_NETWORK_STATE',

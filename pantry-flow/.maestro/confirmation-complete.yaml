@@ -10,6 +10,11 @@ name: Native PKCE confirmation, restart persistence and invalid-link recovery
 - launchApp
 - assertVisible: Your pantry is empty
 - tapOn: Settings
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: settings-signout
 - assertVisible:

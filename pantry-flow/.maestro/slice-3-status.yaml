@@ -16,8 +16,8 @@ name: Slice 3 pantry status journey
     visible: Milk
     timeout: 15000
 
-# 1. Out, Add: the open Milk is a duplicate, so the notice shows and the status
-# stays changed. Taps: status, option, Add (3).
+# 1. Out: the open linked Milk is already on the list, so there is no prompt and
+# no notice (KAN-138). The status stays changed. Taps: status, option (2).
 - tapOn:
     id: pantry-item-status-.*
 - extendedWaitUntil:
@@ -27,33 +27,16 @@ name: Slice 3 pantry status journey
 - tapOn:
     id: status-option-out
 - extendedWaitUntil:
-    visible:
-      text: Add to shopping list?
-    timeout: 15000
-- assertVisible:
-    id: android:id/message
-    text: Milk
-- tapOn:
-    id: android:id/button1
-- extendedWaitUntil:
-    visible:
-      text: Not added to the shopping list
-    timeout: 15000
-- assertVisible:
-    id: android:id/message
-    text: This item is already on your shopping list.
-- tapOn:
-    id: android:id/button1
-- extendedWaitUntil:
     notVisible:
       id: status-option-out
     timeout: 15000
 - extendedWaitUntil:
     visible: Out
     timeout: 15000
+- assertNotVisible: Add to shopping list?
+- assertNotVisible: Not added to the shopping list
 - assertVisible:
     id: pantry-screen
-- assertVisible: Out
 - assertNotVisible: Low
 
 # 2. In Stock: no prompt. Taps: status, option (2).
@@ -147,7 +130,8 @@ name: Slice 3 pantry status journey
       id: shopping-section-completed
 - assertNotVisible: Not added to the shopping list
 
-# 5. Out, Not now: nothing is added. Taps: status, option, Not now (3).
+# 5. Out again with the new open linked Milk on the list: no prompt, nothing is
+# added (KAN-138). Taps: status, option (2).
 - tapOn: Pantry
 - extendedWaitUntil:
     visible:
@@ -162,22 +146,13 @@ name: Slice 3 pantry status journey
 - tapOn:
     id: status-option-out
 - extendedWaitUntil:
-    visible:
-      text: Add to shopping list?
-    timeout: 15000
-- tapOn:
-    id: android:id/button2
-- extendedWaitUntil:
     notVisible:
       id: status-option-out
     timeout: 15000
 - extendedWaitUntil:
-    notVisible:
-      text: Add to shopping list?
-    timeout: 15000
-- extendedWaitUntil:
     visible: Out
     timeout: 15000
+- assertNotVisible: Add to shopping list?
 - assertNotVisible: Not added to the shopping list
 
 # 6. Selecting the current status again closes the selector and changes nothing.

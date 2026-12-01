@@ -8,6 +8,12 @@ export const en = {
   settings_privacy_policy: 'Privacy policy',
   settings_delete_account: 'Delete account',
   settings_opens_browser: 'Opens in your browser',
+  settings_account: 'Account',
+  settings_signed_in_as: 'Signed in as',
+  settings_help: 'Help',
+  settings_contact_support: 'Contact support',
+  settings_opens_email: 'Opens your email app',
+  settings_version: 'Version',
 
   // Auth
   auth_login_title: 'Welcome back',

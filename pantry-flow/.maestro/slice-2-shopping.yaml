@@ -144,7 +144,8 @@ name: Slice 2 shopping journey
 - assertNotVisible: This item is already on your shopping list.
 - hideKeyboard
 
-# The prompt's add hits the open duplicate: notice, then the screen closes.
+# Milk is already open on the list, so the status change offers no prompt and no
+# notice (KAN-138); the screen closes after the save.
 - tapOn: Pantry
 - tapOn: Milk
 - tapOn:
@@ -153,26 +154,15 @@ name: Slice 2 shopping journey
     id: edit-item-save
 - extendedWaitUntil:
     visible:
-      text: Add to shopping list?
+      id: pantry-screen
     timeout: 15000
-- tapOn:
-    id: android:id/button1
-- extendedWaitUntil:
-    visible:
-      text: Not added to the shopping list
-    timeout: 15000
-- assertVisible:
-    id: android:id/message
-    text: This item is already on your shopping list.
-- tapOn:
-    id: android:id/button1
-- assertVisible:
-    id: pantry-screen
 - assertVisible: Low
+- assertNotVisible: Add to shopping list?
+- assertNotVisible: Not added to the shopping list
 
 # Complete, reopen, complete again. The first toggle is tapped with the keyboard open.
 - tapOn: Shopping
-# The rejected prompt add left a single Milk (once the list has loaded).
+# The status change added nothing: a single Milk (once the list has loaded).
 - extendedWaitUntil:
     visible:
       id: shopping-toggle-.*
@@ -341,6 +331,11 @@ name: Slice 2 shopping journey
 
 # Another household sees none of it.
 - openLink: pantryflowtest://settings
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: settings-signout
 - assertVisible:

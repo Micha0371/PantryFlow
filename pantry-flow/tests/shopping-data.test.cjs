@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { load } = require('./helpers.cjs');
 const pagination = load('lib/pagination.ts');
-const { validateShoppingName, parseShoppingItem, assertUniqueOpenName, shoppingErrorKey,
+const { validateShoppingName, parseShoppingItem, assertUniqueOpenName, hasOpenShoppingEntry, shoppingErrorKey,
   fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, setShoppingItemChecked,
   deleteShoppingItem, splitShoppingItems, unconfirmedWrite } = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': pagination });
 const { en } = load('lib/i18n/en.ts');
@@ -193,4 +193,21 @@ test('splitShoppingItems separates open from completed and orders completions ne
 test('a shopping write with an unknown outcome maps to the could-not-be-confirmed message', () => {
   assert.equal(shoppingErrorKey(unconfirmedWrite({ message: 'AbortError', code: '' })), 'err_change_unconfirmed');
   assert.equal(shoppingErrorKey(new Error('offline')), 'err_save_shopping', 'an unwrapped uncoded error keeps the save message');
+});
+
+// KAN-138: no prompt for an item that is already open on the list.
+test('hasOpenShoppingEntry is true for an open linked row', () => {
+  assert.equal(hasOpenShoppingEntry([row('1', { pantry_item_id: 'p1', name: 'Other' })], { name: 'Milk', pantryItemId: 'p1' }), true);
+});
+test('hasOpenShoppingEntry matches an open row by trimmed, case-insensitive name', () => {
+  assert.equal(hasOpenShoppingEntry([row('1', { name: ' milk ' })], { name: 'Milk', pantryItemId: 'p1' }), true);
+  assert.equal(hasOpenShoppingEntry([row('1', { name: 'Milk' })], { name: ' milk ', pantryItemId: 'p1' }), true);
+});
+test('hasOpenShoppingEntry ignores a checked row with the same name or link', () => {
+  assert.equal(hasOpenShoppingEntry([row('1', { is_checked: true })], { name: 'Milk', pantryItemId: 'p1' }), false);
+  assert.equal(hasOpenShoppingEntry([row('1', { is_checked: true, pantry_item_id: 'p1', name: 'X' })], { name: 'Milk', pantryItemId: 'p1' }), false);
+});
+test('hasOpenShoppingEntry is false for another name and another link, and for an empty list', () => {
+  assert.equal(hasOpenShoppingEntry([row('1', { name: 'Eggs', pantry_item_id: 'p2' })], { name: 'Milk', pantryItemId: 'p1' }), false);
+  assert.equal(hasOpenShoppingEntry([], { name: 'Milk', pantryItemId: 'p1' }), false);
 });

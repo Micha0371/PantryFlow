@@ -27,7 +27,7 @@ function render(initial) {
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
     FlatList: props => React.createElement('FlatList', props, props.data.map(item =>
       React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))) };
-  const prompt = { invalidate: () => {}, offer: () => {} }; // stable, like the real hook
+  const prompt = { invalidate: () => {}, offer: () => {}, wouldOffer: (saved, previous) => pantryShopping.offersShoppingAdd(previous, saved.status) }; // stable, like the real hook
   const expoRouter = { useFocusEffect: cb => React.useEffect(() => cb(), [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const selector = load('components/StatusSelector.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },

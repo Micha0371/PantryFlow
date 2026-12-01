@@ -194,6 +194,11 @@ name: Slice 1.1 critical behavioral journey
     id: edit-item-save
 - assertVisible: Milk
 - openLink: pantryflowtest://settings
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: settings-signout
 - assertVisible:
@@ -208,6 +213,11 @@ name: Slice 1.1 critical behavioral journey
 - assertVisible: Your pantry is empty
 - assertNotVisible: Milk
 - openLink: pantryflowtest://settings
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: settings-signout
 - tapOn:

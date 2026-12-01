@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import { Button } from '@/components/Button';
 import { OptionChips } from '@/components/OptionChips';
@@ -11,6 +12,10 @@ import { clearPendingLanguage, noteLanguageChoice, saveProfileLanguage, setPendi
 import { colors, spacing, typography } from '@/lib/theme';
 import { InlineError } from '@/components/InlineError';
 import { LegalLinks } from '@/components/LegalLinks';
+import { SettingsSection } from '@/components/SettingsSection';
+import { appVersionLabel } from '@/lib/app-version';
+
+const SUPPORT_MAILTO = 'mailto:contact@mwsoftworks.com?subject=PantryFlow%20beta';
 
 export default function SettingsScreen() {
   const { locale, setLocale, t } = useTranslation();
@@ -18,6 +23,8 @@ export default function SettingsScreen() {
   const router = useRouter();
   const [error, setError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [mailError, setMailError] = useState(false);
+  const version = appVersionLabel(Constants.expoConfig);
 
   const [languageError, setLanguageError] = useState(false);
   // The newest requested language; writes run one after another and skip a superseded choice.
@@ -76,6 +83,15 @@ export default function SettingsScreen() {
     persist(user.id, latest.current);
   };
 
+  const onContactSupport = async () => {
+    setMailError(false);
+    try {
+      await Linking.openURL(SUPPORT_MAILTO);
+    } catch {
+      setMailError(true);
+    }
+  };
+
   const onSignOut = async () => {
     setError(false);
     setSubmitting(true);
@@ -95,8 +111,15 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.container} testID="settings-scroll">
         <View testID="settings-screen">
           <InlineError message={error ? t('err_signout') : null} />
-          <View style={styles.language}>
-            <Text style={styles.languageLabel}>{t('settings_language')}</Text>
+          <SettingsSection title={t('settings_account')}>
+            {user?.email ? (
+              <View>
+                <Text style={styles.muted}>{t('settings_signed_in_as')}</Text>
+                <Text style={styles.email} testID="settings-account-email">{user.email}</Text>
+              </View>
+            ) : null}
+          </SettingsSection>
+          <SettingsSection title={t('settings_language')}>
             <OptionChips
               options={['en', 'de']}
               value={locale}
@@ -117,8 +140,26 @@ export default function SettingsScreen() {
                 testID="settings-language-retry"
               />
             ) : null}
-          </View>
+          </SettingsSection>
           <LegalLinks />
+          <SettingsSection title={t('settings_help')}>
+            <View>
+              <Pressable
+                testID="settings-contact-support"
+                onPress={onContactSupport}
+                accessibilityRole="link"
+                accessibilityLabel={t('settings_contact_support')}
+                accessibilityHint={t('settings_opens_email')}
+                style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+              >
+                <Text style={styles.linkText}>{t('settings_contact_support')}</Text>
+              </Pressable>
+              <InlineError message={mailError ? t('err_open_link') : null} style={styles.error} testID="settings-support-error" />
+            </View>
+            {version ? (
+              <Text style={styles.muted} testID="settings-version">{`${t('settings_version')} ${version}`}</Text>
+            ) : null}
+          </SettingsSection>
           <Button
             label={t('auth_logout')}
             onPress={onSignOut}
@@ -134,7 +175,12 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  language: { gap: spacing.md, marginBottom: spacing.md },
-  languageLabel: { ...typography.label, color: colors.text },
+  muted: { ...typography.small, color: colors.textMuted },
+  email: { ...typography.body, color: colors.text },
+  // At least 48 dp high, the Android minimum touch target.
+  link: { minHeight: 48, justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
+  error: { ...typography.small, color: colors.danger },
+  linkText: { ...typography.body, color: colors.primaryDark, textDecorationLine: 'underline' },
   container: { flexGrow: 1, padding: spacing.xl, justifyContent: 'flex-start' },
 });

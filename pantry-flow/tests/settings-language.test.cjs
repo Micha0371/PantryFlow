@@ -27,6 +27,8 @@ function fixture({ user = { id: 'u1' }, save = async () => {} } = {}) {
     '@/components/Button': { Button: 'Button' }, '@/components/InlineError': { InlineError },
     '@/components/OptionChips': { OptionChips },
     '@/components/LegalLinks': { LegalLinks: 'LegalLinks' },
+    '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': native, '@/lib/theme': theme }),
+    '@/lib/app-version': load('lib/app-version.ts'), 'expo-constants': { __esModule: true, default: { expoConfig: null } },
     '@/lib/auth': { useAuth: () => ({ user, signOut: async () => {} }) },
     '@/lib/i18n': { useTranslation: () => ({ locale, t: k => catalogue[k] ?? k, setLocale: l => { calls.push(['setLocale', l]); locale = l; } }) },
     '@/lib/profile-language': profile,
