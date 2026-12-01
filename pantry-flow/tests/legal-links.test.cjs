@@ -27,7 +27,7 @@ test('each legal page has one householdkit.app address per language', () => {
   assert.equal(links.legalUrl('deleteAccount', 'de'), 'https://householdkit.app/pantryflow/konto-loeschen');
 });
 
-function fixture({ locale = 'en', open = async () => {} } = {}) {
+function fixture({ locale = 'en', open = async () => {}, realLegal = false } = {}) {
   const opened = [];
   const Linking = { openURL: async url => { opened.push(url); return open(url); } };
   const { LegalLinks } = load('components/LegalLinks.tsx', {
@@ -44,6 +44,7 @@ function fixture({ locale = 'en', open = async () => {} } = {}) {
     link: id => view.root.findAll(n => n.props.testID === id && n.type === 'Pressable')[0],
     async press(id) { await act(async () => { await this.link(id).props.onPress(); }); },
     errorText: () => view.root.findAll(n => n.props.testID === 'legal-link-error' && n.type === 'Text').map(n => n.props.children),
+    heading: () => view.root.findAll(n => n.type === 'Text' && n.props.children === 'Privacy')[0],
     text: () => view.root.findAll(n => n.type === 'Text').map(n => n.props.children),
     dispose() { act(() => view.unmount()); },
   };
@@ -60,6 +61,7 @@ test('Settings shows a privacy section with two links that TalkBack announces as
     assert.equal(link.props.accessibilityHint, 'Opens in your browser');
   }
   assert.ok(f.text().includes('Privacy'), 'section heading');
+  assert.equal(f.heading().props.accessibilityRole, 'header');
   assert.deepEqual(f.errorText(), []);
   f.dispose();
 });
@@ -93,7 +95,7 @@ test('a page that cannot be opened shows an error, and the next successful open 
 });
 
 // Settings with its own modules inert: LegalLinks, OptionChips and Button are plain elements here.
-async function renderSettings({ email, config = { version: '0.1.0', android: { versionCode: 2 } }, open = async () => {} } = {}) {
+async function renderSettings({ email, config = { version: '0.1.0', android: { versionCode: 2 } }, open = async () => {}, realLegal = false } = {}) {
   const opened = [];
   const Linking = { openURL: async url => { opened.push(url); return open(url); } };
   const rn = { ...native, Linking };
@@ -106,7 +108,9 @@ async function renderSettings({ email, config = { version: '0.1.0', android: { v
     '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': rn, '@/lib/theme': theme }),
     '@/components/Button': { Button: 'Button' }, '@/components/InlineError': { InlineError },
     '@/components/OptionChips': { OptionChips: 'OptionChips' },
-    '@/components/LegalLinks': { LegalLinks: 'LegalLinks' },
+    '@/components/LegalLinks': realLegal
+      ? load('components/LegalLinks.tsx', { 'react-native': rn, '@/lib/theme': theme, '@/lib/legal-links': links, '@/components/InlineError': { InlineError }, '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k }) } })
+      : { LegalLinks: 'LegalLinks' },
     '@/lib/auth': { useAuth: () => ({ user: { id: 'u1', email }, signOut: async () => {} }) },
     '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k, setLocale() {} }) },
     '@/lib/profile-language': { saveProfileLanguage: async () => {}, setPendingLanguage: async () => {}, clearPendingLanguage: async () => {}, noteLanguageChoice() {} },
@@ -158,9 +162,13 @@ test('Settings order is Account, Language, Privacy, Help, Sign Out, and section 
     || n.props.testID === 'settings-contact-support' || n.props.testID === 'settings-version' || n.props.testID === 'settings-signout')
     .map(n => n.props.testID ?? n.type);
   assert.deepEqual(order, ['settings-account-email', 'OptionChips', 'LegalLinks', 'settings-contact-support', 'settings-version', 'settings-signout']);
-  const headers = view.root.findAll(n => n.type === 'Text' && n.props.accessibilityRole === 'header').map(n => n.props.children);
-  assert.deepEqual(headers, ['settings_account', 'settings_language', 'settings_help']);
   act(() => view.unmount());
+
+  // The real Privacy section joins the other three as a header.
+  const real = await renderSettings({ email: 'anna@example.com', realLegal: true });
+  const headers = real.view.root.findAll(n => n.type === 'Text' && n.props.accessibilityRole === 'header').map(n => n.props.children);
+  assert.deepEqual(headers, ['settings_account', 'settings_language', 'settings_privacy', 'settings_help']);
+  act(() => real.view.unmount());
 });
 
 test('Contact support opens exactly the support mailto, as a link of at least 48 dp', async () => {

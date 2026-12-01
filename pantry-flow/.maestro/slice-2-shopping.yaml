@@ -331,6 +331,11 @@ name: Slice 2 shopping journey
 
 # Another household sees none of it.
 - openLink: pantryflowtest://settings
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: settings-signout
 - assertVisible:

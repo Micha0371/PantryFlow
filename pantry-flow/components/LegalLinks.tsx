@@ -27,7 +27,7 @@ export function LegalLinks() {
 
   return (
     <View style={styles.section}>
-      <Text style={styles.heading}>{t('settings_privacy')}</Text>
+      <Text style={styles.heading} accessibilityRole="header">{t('settings_privacy')}</Text>
       {LINKS.map(link => (
         <Pressable
           key={link.page}
