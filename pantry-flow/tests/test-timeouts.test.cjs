@@ -35,3 +35,11 @@ test('the limits are sane and the integration limit is the larger one', () => {
   assert.ok(NODE_TEST_TIMEOUT_MS >= 60000);
   assert.ok(INTEGRATION_TEST_TIMEOUT_MS >= NODE_TEST_TIMEOUT_MS);
 });
+
+test('every runner passes its per-test timeout', () => {
+  const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+  const pkg = JSON.parse(read('package.json'));
+  assert.ok(pkg.scripts['test:safety'].includes(`--test-timeout=${NODE_TEST_TIMEOUT_MS}`));
+  assert.match(read('scripts/run-tests-alone.cjs'), /--test-timeout=\$\{NODE_TEST_TIMEOUT_MS\}/);
+  assert.match(read('scripts/run-local-db.cjs'), /--test-timeout=\$\{INTEGRATION_TEST_TIMEOUT_MS\}/);
+});
