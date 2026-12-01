@@ -7,9 +7,10 @@ const { spawn } = require('node:child_process');
 const listenPort = Number(process.env.PANTRY_PROXY_PORT ?? 54329);
 const upstreamPort = Number(process.env.PANTRY_PROXY_UPSTREAM_PORT ?? 54321);
 // The one fixture action the proxy can run, fixed here: no part of it comes from a request.
-// PANTRY_PROXY_FIXTURE_SCRIPT replaces the script only in the proxy's own unit test.
+// PANTRY_PROXY_FIXTURE_SCRIPT replaces the script only in the proxy's own unit test, which also sets
+// PANTRY_PROXY_PORT; an e2e run (default port) always runs the fixed fixture script.
 const root = path.join(__dirname, '..');
-const outsideWriteArgs = process.env.PANTRY_PROXY_FIXTURE_SCRIPT
+const outsideWriteArgs = process.env.PANTRY_PROXY_PORT !== undefined && process.env.PANTRY_PROXY_FIXTURE_SCRIPT
   ? [process.env.PANTRY_PROXY_FIXTURE_SCRIPT, 'outside-write']
   : [path.join(root, 'node_modules/tsx/dist/cli.mjs'), path.join(root, 'scripts/e2e-fixtures.ts'), 'outside-write'];
 let failReads = false;
@@ -39,6 +40,11 @@ async function control(req, res) {
   else if (req.url === '/__test/delay-write') { delayWrites = true; writeStarted = false; }
   else if (req.url === '/__test/wait-write') await sleep(500);
   else if (req.url === '/__test/outside-write') {
+    // A page in the phone's browser could fire a GET or a cross-origin form post at this port:
+    // only a POST without an Origin header (Maestro's HTTP client sends none) runs the fixture.
+    req.resume();
+    if (req.method !== 'POST') return json(res, 405, { outsideWrite: 'POST only' });
+    if (req.headers.origin !== undefined) return json(res, 403, { outsideWrite: 'browser requests refused' });
     // Answers only after the fixture finished: Maestro's next step must see the row.
     const code = await runOutsideWrite();
     if (code !== 0) return json(res, 500, { outsideWrite: `failed (exit ${code})` });

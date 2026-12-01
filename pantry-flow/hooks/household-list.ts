@@ -80,7 +80,8 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
       const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
         setItems(result); setLoadCount(count => count + 1);
-        setRefreshError(null); lastRead.current = { scope, at: Date.now() };
+        // A read that failed earlier left a full-screen error; a good read supersedes it.
+        setError(null); setRefreshError(null); lastRead.current = { scope, at: Date.now() };
       }
     } catch {
       if (isCurrent(scope) && request === generation.current) setRefreshError(loadError);

@@ -143,10 +143,11 @@ export async function deleteShoppingItem(
   if (!data || data.length === 0) throw coded('Shopping item not found', 'PF_SHOPPING_MISSING');
 }
 
-// Deletes every completed entry of the household and returns the deleted ids (KAN-136).
-export async function deleteCompletedShoppingItems(client: SupabaseClient, householdId: string): Promise<string[]> {
+// Deletes the given completed entries of the household and returns the deleted ids (KAN-136). Only the
+// ids the user saw: an entry completed elsewhere in the meantime is not in `ids` and stays.
+export async function deleteCompletedShoppingItems(client: SupabaseClient, householdId: string, ids: string[]): Promise<string[]> {
   const { data, error } = await client.from(TABLE).delete()
-    .eq('household_id', householdId).eq('is_checked', true).select('id');
+    .eq('household_id', householdId).eq('is_checked', true).in('id', ids).select('id');
   if (error) throw error;
   return (data ?? []).map((row: { id: string }) => row.id);
 }

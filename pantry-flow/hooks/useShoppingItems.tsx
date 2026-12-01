@@ -122,7 +122,9 @@ function useShoppingState() {
     if (ids.length === 0) return;
     let reread = beginBulkMutation(ids);
     try {
-      const deleted = await deleteCompletedShoppingItems(supabase, householdId!);
+      const deleted = await deleteCompletedShoppingItems(supabase, householdId!, ids);
+      // Fewer rows deleted than shown: another device changed them, so read the list again.
+      if (deleted.length !== ids.length || ids.some(id => !deleted.includes(id))) reread = true;
       applyResult(prev => prev.filter(it => !deleted.includes(it.id)));
     } catch (error) {
       if (isUncodedFailure(error)) reread = true;
@@ -145,8 +147,12 @@ function useShoppingState() {
           const item = await setShoppingItemChecked(supabase, householdId!, id, false);
           applyResult(prev => prev.map(it => it.id === id ? item : it));
         } catch (error) {
-          if (dropIfMissing(id, error) || isUncodedFailure(error)) reread = true;
+          // Any failed entry may mean the list changed elsewhere; an unclear one also ends the run, so a
+          // stalled connection does not cost a timeout per remaining entry.
+          dropIfMissing(id, error);
+          reread = true;
           failure ??= { error };
+          if (isUncodedFailure(error)) break;
         }
       }
     } finally {

@@ -212,18 +212,19 @@ test('hasOpenShoppingEntry is false for another name and another link, and for a
   assert.equal(hasOpenShoppingEntry([], { name: 'Milk', pantryItemId: 'p1' }), false);
 });
 
-test('deleteCompletedShoppingItems filters by household and is_checked and returns the ids (KAN-136)', async () => {
+test('deleteCompletedShoppingItems filters by household, is_checked and the given ids and returns the deleted ids (KAN-136)', async () => {
   const log = [];
   let next = [{ id: 'a' }, { id: 'b' }];
   const q = { delete() { log.push(['delete']); return q; }, eq(...a) { log.push(['eq', ...a]); return q; },
+    in(...a) { log.push(['in', ...a]); return q; },
     select(c) { log.push(['select', c]); return Promise.resolve({ data: next, error: null }); } };
   const client = { from(t) { log.push(['from', t]); return q; } };
-  assert.deepEqual(await deleteCompletedShoppingItems(client, 'h'), ['a', 'b']);
-  assert.deepEqual(log, [['from', 'pantry_shopping_items'], ['delete'], ['eq', 'household_id', 'h'], ['eq', 'is_checked', true], ['select', 'id']]);
+  assert.deepEqual(await deleteCompletedShoppingItems(client, 'h', ['a', 'b']), ['a', 'b']);
+  assert.deepEqual(log, [['from', 'pantry_shopping_items'], ['delete'], ['eq', 'household_id', 'h'], ['eq', 'is_checked', true], ['in', 'id', ['a', 'b']], ['select', 'id']]);
   next = [];
-  assert.deepEqual(await deleteCompletedShoppingItems(client, 'h'), []);
-  const boom = { from: () => ({ delete: () => ({ eq: () => ({ eq: () => ({ select: () => Promise.resolve({ data: null, error: { code: 'x' } }) }) }) }) }) };
-  await assert.rejects(deleteCompletedShoppingItems(boom, 'h'), e => e.code === 'x');
+  assert.deepEqual(await deleteCompletedShoppingItems(client, 'h', ['a']), []);
+  const boom = { from: () => ({ delete: () => ({ eq: () => ({ eq: () => ({ in: () => ({ select: () => Promise.resolve({ data: null, error: { code: 'x' } }) }) }) }) }) }) };
+  await assert.rejects(deleteCompletedShoppingItems(boom, 'h', ['a']), e => e.code === 'x');
 });
 
 test('reopenCandidates skips open names (case, spaces), repeated completed names and open pantry links (KAN-136)', () => {

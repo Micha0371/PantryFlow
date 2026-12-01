@@ -37,6 +37,8 @@ function HouseholdShoppingScreen() {
   // is removed or changed by a later successful write (updated_at is server-set). A
   // missing-item failure stays until the next action, because the row is already gone.
   const [actionError, setActionError] = useState<ToggleFailure | null>(null);
+  // The bulk-action failure clears wherever the item failure does, and with the completed section.
+  const [bulkError, setBulkError] = useState<string | null>(null);
   // Screen-local lock (not useItemMutation): the tab stays mounted, so a success must
   // clear the field regardless of focus. The ref blocks a second synchronous submit.
   const lock = useRef(false);
@@ -59,7 +61,7 @@ function HouseholdShoppingScreen() {
     const submitted = name;
     try {
       await addItem({ name: submitted });
-      if (mounted.current) setActionError(null);
+      if (mounted.current) { setActionError(null); setBulkError(null); }
       // Clear only if the user has not started typing the next item.
       if (fieldText.current === submitted) fieldText.current = '';
       if (mounted.current) setName(current => (current === submitted ? '' : current));
@@ -83,6 +85,7 @@ function HouseholdShoppingScreen() {
     if (toggling.current.has(item.id)) return;
     toggling.current.add(item.id);
     setActionError(null);
+    setBulkError(null);
     setPendingIds(new Set(toggling.current));
     try {
       await (item.is_checked ? reopenItem(item.id) : completeItem(item.id));
@@ -98,7 +101,6 @@ function HouseholdShoppingScreen() {
 
   // Bulk actions on the completed entries (KAN-136). One runs at a time; both buttons stay disabled meanwhile.
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
   const bulking = useRef(false);
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
     if (bulking.current) return;
@@ -202,7 +204,7 @@ function HouseholdShoppingScreen() {
         style={styles.actionError}
         testID="shopping-action-error"
       />
-      <InlineError message={bulkError ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
+      <InlineError message={bulkError && completed.length > 0 ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.

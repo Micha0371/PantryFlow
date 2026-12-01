@@ -111,18 +111,21 @@ test('clearing completed deletes only the caller household completed rows (KAN-1
   const aDone1 = await make(a, 'A done one', true);
   const aDone2 = await make(a, 'A done two', true);
   const aOpen = await make(a, 'A open', false);
+  // Completed after the user saw the list (elsewhere): not in the ids, so it must survive.
+  const aLate = await make(a, 'A done later', true);
   const bDone = await make(b, 'B done', true);
   const bOpen = await make(b, 'B open', false);
 
-  const deleted = await deleteCompletedShoppingItems(a.client, a.household);
+  const deleted = await deleteCompletedShoppingItems(a.client, a.household, [aDone1.id, aDone2.id]);
   assert.deepEqual([...deleted].sort(byId), [aDone1.id, aDone2.id].sort(byId));
 
-  assert.deepEqual((await fetchAllShoppingItems(a.client, a.household)).map(i => i.id), [aOpen.id]);
+  assert.deepEqual((await fetchAllShoppingItems(a.client, a.household)).map(i => i.id).sort(byId), [aOpen.id, aLate.id].sort(byId));
   assert.deepEqual((await fetchAllShoppingItems(b.client, b.household)).map(i => i.id).sort(byId), [bDone.id, bOpen.id].sort(byId));
 
   // Naming another household deletes nothing there, under RLS.
-  assert.deepEqual(await deleteCompletedShoppingItems(a.client, b.household), []);
+  assert.deepEqual(await deleteCompletedShoppingItems(a.client, b.household, [bDone.id]), []);
   assert.equal((await fetchAllShoppingItems(b.client, b.household)).length, 2);
-  // Nothing completed is a quiet no-op.
-  assert.deepEqual(await deleteCompletedShoppingItems(a.client, a.household), []);
+  // Ids that are open or already gone are a quiet no-op.
+  assert.deepEqual(await deleteCompletedShoppingItems(a.client, a.household, [aOpen.id, aDone1.id]), []);
+  assert.deepEqual(await deleteCompletedShoppingItems(a.client, a.household, [aLate.id]), [aLate.id]);
 }));

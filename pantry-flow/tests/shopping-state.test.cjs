@@ -449,6 +449,23 @@ test('clear completed removes the deleted rows at once, keeps the others and hol
   f.dispose();
 });
 
+test('clear completed deletes only the completed ids the list shows; other deleted ids force a re-read (final review)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk'), doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  let args;
+  f.impl.clearCompleted = async (...a) => { args = a; return ['2', '3']; };
+  await act(async () => { await f.first.clearCompleted(); });
+  assert.deepEqual(args[2].sort(), ['2', '3']);
+  assert.equal(f.reads.length, 1, 'the deleted ids match what was seen: no re-read');
+  f.impl.clearCompleted = async () => ['2'];
+  act(() => { void f.second.refresh('pull'); });
+  await act(async () => f.reads[1].resolve([row('1', 'Milk'), doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  const before = f.reads.length;
+  await act(async () => { await f.first.clearCompleted(); });
+  assert.equal(f.reads.length, before + 1, 'fewer rows deleted than shown: re-read');
+  f.dispose();
+});
+
 test('clear completed with nothing completed does not call the database (KAN-136)', async () => {
   const f = fixture();
   await act(async () => f.reads[0].resolve([row('1', 'Milk')]));
@@ -510,9 +527,20 @@ test('put all back continues after one failure and then reports it; an unclear w
   await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e === failure); });
   assert.deepEqual(seen.sort(), ['2', '3']);
   assert.deepEqual(f.first.items.map(i => [i.id, i.is_checked]), [['2', false], ['3', true]]);
-  assert.equal(f.reads.length, 1);
+  assert.equal(f.reads.length, 2, 'a failed entry re-reads, coded or not');
   f.impl.check = async () => { throw new TypeError('Network request failed'); };
   await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e.code === real.WRITE_UNCONFIRMED); });
-  assert.equal(f.reads.length, 2, 'an unclear outcome re-reads');
+  assert.equal(f.reads.length, 3, 'an unclear outcome re-reads');
+  f.dispose();
+});
+
+test('put all back stops after the first unclear failure instead of trying every row (final review)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice'), doneRow('4', 'Tea')]));
+  const seen = [];
+  f.impl.check = async (_c, _h, id) => { seen.push(id); throw new TypeError('Network request failed'); };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e.code === real.WRITE_UNCONFIRMED); });
+  assert.equal(seen.length, 1);
+  assert.equal(f.reads.length, 2);
   f.dispose();
 });

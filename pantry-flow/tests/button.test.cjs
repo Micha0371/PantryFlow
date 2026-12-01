@@ -68,3 +68,15 @@ test('a Button is announced as a button, disabled when disabled or loading, at l
     } finally { act(() => view.unmount()); }
   }
 });
+
+test('a loading Button still exposes its label and a busy state to TalkBack (final review)', () => {
+  for (const [props, disabled, busy] of [[{}, false, false], [{ disabled: true }, true, false], [{ loading: true }, true, true]]) {
+    let view;
+    act(() => { view = create(React.createElement(Button, { label: 'Save', onPress() {}, ...props })); });
+    try {
+      const pressable = view.root.findByType('Pressable').props;
+      assert.equal(pressable.accessibilityLabel, 'Save');
+      assert.deepEqual(pressable.accessibilityState, { disabled, busy });
+    } finally { act(() => view.unmount()); }
+  }
+});

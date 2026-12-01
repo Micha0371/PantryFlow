@@ -105,6 +105,21 @@ exports.readContract = ({ fixture, row, loadError }) => {
     f.dispose();
   });
 
+  test(`a successful refresh clears the full-screen ${loadError} left by a failed re-read (final review)`, async () => {
+    const f = fixture();
+    await loaded(f);
+    let rereading;
+    act(() => { rereading = f.first.fetchItems(); });
+    await act(async () => { f.reads[1].reject(new Error('offline')); await rereading; });
+    assert.equal(f.first.error, loadError);
+    let pulling;
+    act(() => { pulling = f.first.refresh('pull'); });
+    await act(async () => { f.reads[2].resolve([row('1', 'h')]); await pulling; });
+    assert.equal(f.first.error, null);
+    assert.equal(f.first.items.length, 1);
+    f.dispose();
+  });
+
   test('an AppState active event refreshes, other states do not, and unmount removes the listener', async () => {
     await withClock(async tick => {
       const f = fixture();

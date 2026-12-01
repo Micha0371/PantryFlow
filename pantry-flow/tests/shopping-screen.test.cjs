@@ -709,3 +709,47 @@ test('put all back reopens through the provider without asking; a failure shows 
     assert.equal(bulkError(r), 'err_shopping_reopen_completed');
   } finally { act(() => r.unmount()); }
 });
+
+// ---- Final review: the bulk error does not outlive its context ----
+async function failedClear(state) {
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], clearCompleted: async () => { throw Object.assign(new Error('x'), { code: 'PF' }); }, ...state });
+  press(buttons().clear[0]);
+  await act(async () => { alerts.at(-1)[2][1].onPress(); });
+  assert.equal(bulkError(r), 'err_shopping_clear_completed');
+  return { r, buttons };
+}
+
+test('the bulk error disappears after a successful add (final review)', async () => {
+  const { r } = await failedClear({ addItem: async () => {} });
+  try {
+    const input = r.root.findByProps({ testID: 'shopping-add-input' });
+    act(() => input.props.onChangeText('Milk'));
+    await act(async () => { r.root.findByProps({ testID: 'shopping-add-input' }).props.onSubmitEditing(); });
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the bulk error disappears when a toggle starts (final review)', async () => {
+  const state = { completeItem: async () => {}, reopenItem: async () => {} };
+  const { r } = await failedClear({ items: [row('o'), done('d', '2026-01-02')], ...state });
+  try {
+    const open = mount(r.root.findByType('SectionList').props.renderItem({ item: row('o') }));
+    await act(async () => { open.root.findByType('Row').props.onToggle(); });
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the bulk error is hidden once no completed entry is left (final review)', async () => {
+  const state = { householdId: 'h', items: [done('d', '2026-01-02')], clearCompleted: async () => { throw Object.assign(new Error('x'), { code: 'PF' }); } };
+  const alerts = [];
+  const r = render(state, [], alerts);
+  try {
+    const header = mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }));
+    press(header.root.findByProps({ testID: 'shopping-clear-completed' }));
+    await act(async () => { alerts.at(-1)[2][1].onPress(); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+    state.items = [];
+    act(() => r.root.findByProps({ testID: 'shopping-add-input' }).props.onChangeText('x'));
+    assert.equal(bulkError(r), null);
+  } finally { act(() => r.unmount()); }
+});

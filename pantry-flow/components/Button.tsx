@@ -58,7 +58,9 @@ export function Button({
       onPress={onPress}
       disabled={isDisabled}
       accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled }}
+      // While loading the label Text is not rendered, so the name comes from here.
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.base,
         { backgroundColor: bg, borderColor, opacity: opacityFor(isDisabled, pressed) },
