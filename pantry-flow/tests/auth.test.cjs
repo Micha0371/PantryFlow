@@ -38,6 +38,19 @@ test('rejected session restoration settles loading, exposes retry, and recovers'
   f.dispose();
 });
 
+test('a session-restore that resolves with an error settles like a rejection', async () => {
+  const f = fixture();
+  await act(async () => f.restored.resolve({ data: { session: null }, error: new Error('storage unavailable') }));
+  assert.equal(f.value.loading, false);
+  assert.equal(f.value.error, 'err_restore_session');
+  assert.equal(f.value.session, null);
+  f.auth.getSession = async () => ({ data: { session: null }, error: null });
+  await act(async () => f.value.retrySession());
+  assert.equal(f.value.error, null);
+  assert.equal(f.value.loading, false);
+  f.dispose();
+});
+
 test('a late restoration cannot overwrite a newer auth event', async () => {
   const f = fixture();
   const session = { user: { id: 'new-user' } };
