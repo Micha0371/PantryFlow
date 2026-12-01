@@ -91,7 +91,7 @@ test('summaryLines renders non-zero lines as "Label: n", one per line', () => {
 });
 
 // ---- planMarkInStock / markOutcome (KAN-150) ----
-const { planMarkInStock, markOutcome } = load('lib/pantry-shopping.ts');
+const { planMarkInStock, markOutcome, endsMarkRun } = load('lib/pantry-shopping.ts');
 const linked = (id, pantryId, over = {}) => completed(id, id, { pantry_item_id: pantryId, ...over });
 
 test('planMarkInStock marks the linked pantry items of completed entries that are Low or Out', () => {
@@ -115,6 +115,13 @@ test('planMarkInStock gives one mark per pantry item, in pantry order', () => {
 test('planMarkInStock with nothing to mark returns an empty list', () => {
   assert.deepEqual(planMarkInStock([], []).mark, []);
   assert.deepEqual(planMarkInStock([pantry('p1', 'Milk')], []).mark, []);
+});
+
+test('markOutcome: a caught undefined or any falsy caught value is failed, never a success (KAN-150)', () => {
+  for (const caught of [undefined, null, 0, '', false]) {
+    assert.equal(markOutcome(undefined, caught), 'failed', String(caught));
+  }
+  assert.equal(endsMarkRun(undefined), true);
 });
 
 test('markOutcome: changed is done, already is already', () => {
