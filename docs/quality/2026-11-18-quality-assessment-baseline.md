@@ -485,4 +485,4 @@ No earlier graded assessment exists. The closest reference is the Slice 1.1 revi
 | Static | Migrations, screens, providers, tests, docs, PRD | `ec0dbdd` | As cited |
 | Not verified | Hosted schema state, external usability, performance measurements, iOS | — | — |
 
-Note on F-18: Removed 2026-12-01 (KAN-112, PR #…).
+Note on F-18: Removed 2026-12-01 (KAN-112, PR #137).
