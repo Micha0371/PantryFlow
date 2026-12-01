@@ -84,3 +84,54 @@ test('summaryLines renders non-zero lines as "Label: n", one per line', () => {
   assert.equal(summaryLines([['Added', 2], ['Back', 0], ['Skipped', 1]]), 'Added: 2\nSkipped: 1');
   assert.equal(summaryLines([['Added', 0]]), '');
 });
+
+// ---- planMarkInStock / markOutcome (KAN-150) ----
+const { planMarkInStock, markOutcome } = load('lib/pantry-shopping.ts');
+const linked = (id, pantryId, over = {}) => completed(id, id, { pantry_item_id: pantryId, ...over });
+
+test('planMarkInStock marks the linked pantry items of completed entries that are Low or Out', () => {
+  const plan = planMarkInStock([pantry('p1', 'Milk'), pantry('p2', 'Eggs', 'out')], [linked('a', 'p1'), linked('b', 'p2')]);
+  assert.deepEqual(ids(plan.mark), ['p1', 'p2']);
+});
+
+test('planMarkInStock ignores open, unlinked, In Stock and missing-pantry entries', () => {
+  const plan = planMarkInStock(
+    [pantry('p1', 'Milk'), pantry('p2', 'Salt', 'in_stock'), pantry('p3', 'Rice'), pantry('p4', 'Oil')],
+    [entry('open', 'Milk', { pantry_item_id: 'p1' }), linked('stock', 'p2'), linked('gone', 'p9'), completed('free', 'Rice'), linked('ok', 'p4')]);
+  assert.deepEqual(ids(plan.mark), ['p4']);
+});
+
+test('planMarkInStock gives one mark per pantry item, in pantry order', () => {
+  const plan = planMarkInStock([pantry('p1', 'Zucchini'), pantry('p2', 'Apples', 'out'), pantry('p3', 'Bread')],
+    [linked('x', 'p2'), linked('y', 'p1'), linked('z', 'p2'), linked('w', 'p1')]);
+  assert.deepEqual(ids(plan.mark), ['p1', 'p2']);
+});
+
+test('planMarkInStock with nothing to mark returns an empty list', () => {
+  assert.deepEqual(planMarkInStock([], []).mark, []);
+  assert.deepEqual(planMarkInStock([pantry('p1', 'Milk')], []).mark, []);
+});
+
+test('markOutcome: changed is done, already is already', () => {
+  assert.equal(markOutcome({ kind: 'changed', item: pantry('p1', 'Milk', 'in_stock'), previous: 'low' }), 'done');
+  assert.equal(markOutcome({ kind: 'already', item: pantry('p1', 'Milk', 'in_stock') }), 'already');
+});
+
+test('markOutcome: not found or deleted is missing', () => {
+  assert.equal(markOutcome(undefined, Object.assign(new Error('gone'), { code: 'PF_PANTRY_MISSING' })), 'missing');
+  assert.equal(markOutcome(undefined, Object.assign(new Error('gone'), { code: 'PGRST116' })), 'missing');
+  assert.equal(markOutcome(undefined, new Error('Invalid pantry item')), 'missing');
+});
+
+test('markOutcome: a conflict that landed on In Stock is already, any other conflict fails', () => {
+  const conflict = status => Object.assign(new Error('c'), { code: 'PF_PANTRY_STATUS_CONFLICT', current: pantry('p1', 'Milk', status) });
+  assert.equal(markOutcome(undefined, conflict('in_stock')), 'already');
+  assert.equal(markOutcome(undefined, conflict('out')), 'failed');
+});
+
+test('markOutcome: an unconfirmed or any other failure is failed', () => {
+  assert.equal(markOutcome(undefined, Object.assign(new Error('u'), { code: 'PF_PANTRY_STATUS_UNKNOWN' })), 'failed');
+  assert.equal(markOutcome(undefined, new Error('boom')), 'failed');
+  assert.equal(markOutcome(undefined, Object.assign(new Error('rls'), { code: '42501' })), 'failed');
+  assert.equal(markOutcome(undefined, undefined), 'failed');
+});

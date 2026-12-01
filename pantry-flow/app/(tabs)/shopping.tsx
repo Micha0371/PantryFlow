@@ -6,12 +6,12 @@ import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
-import { usePantryItems } from '@/hooks/usePantryItems';
+import { usePantryItems, type PantryItem } from '@/hooks/usePantryItems';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
-import { planRestock, restockOutcome, summaryLines, type RestockOutcome } from '@/lib/pantry-shopping';
+import { endsMarkRun, markOutcome, planMarkInStock, planRestock, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
 import { SHOPPING_NAME_MAX, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
@@ -30,7 +30,7 @@ function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
-  const { items: pantryItems, loading: pantryLoading, error: pantryError } = usePantryItems();
+  const { items: pantryItems, loading: pantryLoading, error: pantryError, setItemStatus } = usePantryItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
@@ -182,6 +182,45 @@ function HouseholdShoppingScreen() {
     ]);
   }, [items, pantryItems, runRestock, t]);
 
+  // Mark the pantry items of bought entries In Stock (KAN-150), through the pantry's own status write. One run at
+  // a time; the entries stay completed. The button stays while any bought, linked item is still Low or Out.
+  const [markBusy, setMarkBusy] = useState(false);
+  const marking = useRef(false);
+  const runMark = useCallback(async (mark: PantryItem[]) => {
+    if (marking.current) return;
+    marking.current = true;
+    setMarkBusy(true);
+    const counts: Record<MarkOutcome, number> = { done: 0, already: 0, missing: 0, failed: 0 };
+    try {
+      for (const item of mark) {
+        try {
+          counts[markOutcome(await setItemStatus(item.id, 'in_stock'))]++;
+        } catch (e) {
+          counts[markOutcome(undefined, e)]++;
+          // A write whose answer was lost ends the run, as in the restock: the remaining items stay for a retry.
+          if (endsMarkRun(e)) break;
+        }
+      }
+    } finally {
+      marking.current = false;
+      if (mounted.current) setMarkBusy(false);
+    }
+    if (!mounted.current) return;
+    const message = summaryLines([
+      [t('shopping_mark_in_stock_done'), counts.done], [t('shopping_mark_in_stock_already'), counts.already],
+      [t('shopping_mark_in_stock_missing'), counts.missing],
+    ]);
+    Alert.alert(counts.failed > 0 ? t('err_shopping_mark_in_stock') : t('shopping_mark_in_stock_result_title'), message,
+      [{ text: t('common_done') }]);
+  }, [setItemStatus, t]);
+  const askMark = useCallback((mark: PantryItem[]) => {
+    if (marking.current || mark.length === 0) return;
+    Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
+      { text: t('common_cancel'), style: 'cancel' },
+      { text: t('shopping_mark_in_stock_confirm'), onPress: () => { void runMark(mark); } },
+    ]);
+  }, [runMark, t]);
+
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
 
@@ -214,6 +253,8 @@ function HouseholdShoppingScreen() {
   // Only from two loaded lists: nothing is planned from a stale or failed state.
   const restockPlan = loading || pantryLoading || pantryError ? null : planRestock(pantryItems, items);
   const showRestock = restockPlan !== null && restockPlan.add.length + restockPlan.reactivate.length > 0;
+  const markPlan = loading || pantryLoading || pantryError ? null : planMarkInStock(pantryItems, items);
+  const itemsToMark = markPlan?.mark ?? [];
 
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); }} />;
 
@@ -285,7 +326,7 @@ function HouseholdShoppingScreen() {
               pending={pendingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, bulkBusy]}
+          extraData={[pendingIds, bulkBusy, markBusy, itemsToMark]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader}>
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
@@ -306,6 +347,16 @@ function HouseholdShoppingScreen() {
                   testID="shopping-clear-completed"
                   style={styles.bulkButton}
                 />
+                {itemsToMark.length > 0 ? (
+                  <Button
+                    label={t('shopping_mark_in_stock')}
+                    variant="secondary"
+                    onPress={() => askMark(itemsToMark)}
+                    disabled={markBusy}
+                    testID="shopping-mark-in-stock"
+                    style={styles.bulkButton}
+                  />
+                ) : null}
               </View>
             </View>
           ) : (

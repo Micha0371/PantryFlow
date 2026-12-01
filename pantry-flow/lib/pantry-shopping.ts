@@ -1,4 +1,4 @@
-import type { PantryItem } from './pantry-data';
+import { isMissingPantryItem, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
 import { hasOpenShoppingEntry, normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
 import type { StatusKey } from './theme';
 
@@ -51,4 +51,39 @@ export function restockOutcome(done: 'added' | 'reactivated', error?: unknown): 
 // "Label: n" per line, leaving out the lines with a zero count.
 export function summaryLines(lines: ReadonlyArray<readonly [string, number]>): string {
   return lines.filter(([, count]) => count > 0).map(([label, count]) => `${label}: ${count}`).join('\n');
+}
+
+// The pantry items to mark In Stock for the completed, linked shopping entries (KAN-150): the linked items that are
+// Low or Out, each once, in pantry order. Unlinked entries, open entries, items already In Stock and links to
+// items that are no longer in the loaded pantry list add nothing.
+export function planMarkInStock(pantry: PantryItem[], shopping: ShoppingItem[]): { mark: PantryItem[] } {
+  const bought = new Set<string>();
+  for (const entry of splitShoppingItems(shopping).completed) {
+    if (entry.pantry_item_id) bought.add(entry.pantry_item_id);
+  }
+  return { mark: pantry.filter(item => item.status !== 'in_stock' && bought.has(item.id)) };
+}
+
+export type MarkOutcome = 'done' | 'already' | 'missing' | 'failed';
+
+// Classifies one In Stock write through the pantry provider's status write. Found In Stock already (an answer
+// or a conflict that landed there) is already; not found, deleted or no longer in the loaded list is missing;
+// anything else, including an unconfirmed write, is failed and never shown as a success.
+export function markOutcome(result: StatusWriteResult | undefined, error?: unknown): MarkOutcome {
+  if (error === undefined) return result === undefined ? 'failed' : result.kind === 'already' ? 'already' : 'done';
+  if (isMissingPantryItem(error)) return 'missing';
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  if (code === PANTRY_STATUS_CONFLICT) {
+    const current = (error as { current?: PantryItem }).current;
+    return current?.status === 'in_stock' ? 'already' : 'failed';
+  }
+  // The provider reports an id missing from its loaded list as an uncoded 'Invalid pantry item'.
+  return code === undefined && error instanceof Error && error.message === 'Invalid pantry item' ? 'missing' : 'failed';
+}
+
+// A failed write whose answer was lost may have committed: the run ends there and the rest stays for a retry.
+export function endsMarkRun(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+  return markOutcome(undefined, error) === 'failed'
+    && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN);
 }

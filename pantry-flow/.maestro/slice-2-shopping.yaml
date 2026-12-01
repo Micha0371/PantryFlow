@@ -2,7 +2,8 @@ appId: com.pantryflow.test
 name: Slice 2 shopping journey
 ---
 # Seed: seed:slice-2-shopping. Starting state: Alice owns one pantry item,
-# Milk (Dairy, Low). verify:slice-2-shopping reads the final rows back afterwards.
+# Milk (Dairy, Low). verify:slice-2-shopping reads the final rows back afterwards: Milk ends In Stock
+# with its linked shopping entry completed.
 # Clears a fault a failed earlier attempt may have left on a standalone proxy.
 - runScript: helpers/restore.js
 - launchApp:
@@ -347,6 +348,113 @@ name: Slice 2 shopping journey
     text: Rye bread
     below:
       id: shopping-section-completed
+
+# Restock from the pantry (KAN-146), tick off, mark In Stock (KAN-150). Milk is open on the list and Low in
+# the pantry, so nothing is offered until it is ticked off: then the pantry restock puts it back.
+- tapOn:
+    id: shopping-toggle-.*
+    text: Milk
+- extendedWaitUntil:
+    visible:
+      id: shopping-add-from-pantry
+    timeout: 15000
+- tapOn:
+    id: shopping-add-from-pantry
+- extendedWaitUntil:
+    visible:
+      text: Add these items to your shopping list?
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: Milk
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      text: Shopping list updated
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: "Back on the list: 1"
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      text: Milk
+      below:
+        id: shopping-section-open
+    timeout: 15000
+- assertNotVisible:
+    id: shopping-add-from-pantry
+# Milk is open again, so no completed entry points to a Low or Out item.
+- assertNotVisible:
+    id: shopping-mark-in-stock
+
+# Bought: tick Milk off again. The completed-section actions can sit below the fold on a short screen.
+- tapOn:
+    id: shopping-toggle-.*
+    text: Milk
+- scrollUntilVisible:
+    element:
+      id: shopping-mark-in-stock
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: shopping-mark-in-stock
+- extendedWaitUntil:
+    visible:
+      text: Mark as In Stock?
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: Milk
+# Cancel changes nothing: the button stays.
+- tapOn:
+    id: android:id/button2
+- assertVisible:
+    id: shopping-mark-in-stock
+- tapOn:
+    id: shopping-mark-in-stock
+- extendedWaitUntil:
+    visible:
+      text: Mark as In Stock?
+    timeout: 15000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      text: Pantry updated
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: "Marked as In Stock: 1"
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-mark-in-stock
+    timeout: 15000
+- assertNotVisible:
+    id: shopping-add-from-pantry
+- scrollUntilVisible:
+    element:
+      text: Milk
+      below:
+        id: shopping-section-completed
+    direction: DOWN
+    timeout: 15000
+# The pantry shows Milk In Stock, and the shopping entry stays completed.
+- tapOn: Pantry
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- extendedWaitUntil:
+    visible: In Stock
+    timeout: 15000
+- assertNotVisible: Low
+- assertNotVisible: Out
+- tapOn: Shopping
 
 # Another household sees none of it.
 - openLink: pantryflowtest://settings

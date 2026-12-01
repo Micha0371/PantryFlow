@@ -169,7 +169,7 @@ async function verifySlice2Shopping(stack: Stack) {
   assert.equal(pantry.data?.length, 1, 'The shopping journey must not add or remove pantry items');
   const milk = pantry.data![0];
   assert.deepEqual({ name: milk.name, category: milk.category, status: milk.status },
-    { name: 'Milk', category: 'dairy', status: 'low' }, 'The pantry row must stay as this flow saved it');
+    { name: 'Milk', category: 'dairy', status: 'in_stock' }, 'The flow ends by marking the bought Milk In Stock from the shopping tab');
   const shopping = await alice.from('pantry_shopping_items').select('name, is_checked, completed_at, pantry_item_id').order('name');
   assert.equal(shopping.error, null);
   // The refresh step adds "Outside item" from outside the app (outside-write); it sorts between them.
@@ -178,8 +178,8 @@ async function verifySlice2Shopping(stack: Stack) {
   assert.equal(outside.pantry_item_id, null);
   assert.equal(outside.is_checked, false);
   assert.equal(linked.pantry_item_id, milk.id, 'The prompt add must link Milk to its pantry item');
-  assert.equal(linked.is_checked, false);
-  assert.equal(linked.completed_at, null);
+  assert.equal(linked.is_checked, true, 'Marking In Stock must leave the bought entry completed');
+  assert.ok(linked.completed_at, 'The bought entry keeps its server-set completion time');
   assert.equal(bread.pantry_item_id, null, 'A manual add has no pantry link');
   assert.equal(bread.is_checked, true);
   assert.ok(bread.completed_at, 'A completed item carries its server-set completion time');
