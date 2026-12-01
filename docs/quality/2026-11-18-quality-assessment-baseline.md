@@ -484,3 +484,5 @@ No earlier graded assessment exists. The closest reference is the Slice 1.1 revi
 | Recorded | Phone, TalkBack and Maestro evidence (KAN-34/39/84), CI runs 44211292067, 44216675581, 44225392722 | Various | As recorded in the PRs #36–#40 and the evidence folders |
 | Static | Migrations, screens, providers, tests, docs, PRD | `ec0dbdd` | As cited |
 | Not verified | Hosted schema state, external usability, performance measurements, iOS | — | — |
+
+Note on F-18: Removed 2026-12-01 (KAN-112, PR #…).
