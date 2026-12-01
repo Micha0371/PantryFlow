@@ -87,3 +87,13 @@ test('the mark-in-stock texts are the owner-approved wording in English and Germ
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+// KAN-147: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
+test('the discard-confirmation texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    item_discard_title: ['Discard this item?', 'Diesen Artikel verwerfen?'],
+    item_discard_message: ['What you entered will be lost.', 'Deine Eingabe geht verloren.'],
+    item_discard_confirm: ['Discard', 'Verwerfen'],
+    item_keep_editing: ['Keep editing', 'Weiter bearbeiten'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

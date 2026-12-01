@@ -27,6 +27,7 @@ import { CATEGORIES, LOCATIONS, STATUSES } from '@/lib/constants';
 import { colors, radii, spacing, typography, StatusKey } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useFormError } from '@/hooks/useFormError';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 export default function EditItemModal() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -67,6 +68,12 @@ function EditItemModalContent() {
       setHydrated(true);
     }
   }, [item, hydrated]);
+
+  // Dirty = differs from the loaded item. A save in flight is already being submitted.
+  const dirty = !!item && hydrated && !busy && (
+    name !== item.name || category !== item.category || location !== item.location || status !== item.status
+  );
+  const leaveWithoutAsking = useDiscardGuard(dirty);
 
   const missing = !item && !removing.current && !loading;
   useFocusedErrorAnnouncement(missing ? t(loadError ?? 'err_item_missing') : null);
@@ -109,7 +116,7 @@ function EditItemModalContent() {
         // current() is false once this screen has closed or another screen covers it.
         await offer({ saved, previous, current });
       },
-      () => router.back(),
+      () => { leaveWithoutAsking(); router.back(); },
       (failure) => setError(t(itemSaveErrorKey(failure))),
     );
   };
@@ -126,7 +133,7 @@ function EditItemModalContent() {
           style: 'destructive',
           onPress: () => { void run(
             () => { removing.current = true; return deleteItem(item.id); },
-            () => router.back(),
+            () => { leaveWithoutAsking(); router.back(); },
             (failure) => { removing.current = false; setError(t(isUnconfirmedWrite(failure) ? 'err_change_unconfirmed' : 'err_delete_item')); },
           ); },
         },

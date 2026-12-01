@@ -102,6 +102,10 @@ export const en = {
   // Common
   common_cancel: 'Cancel',
   common_done: 'Done',
+  item_discard_title: 'Discard this item?',
+  item_discard_message: 'What you entered will be lost.',
+  item_discard_confirm: 'Discard',
+  item_keep_editing: 'Keep editing',
   common_save: 'Save',
   common_delete: 'Delete',
   common_back: 'Back',

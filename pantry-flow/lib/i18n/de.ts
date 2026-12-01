@@ -106,6 +106,10 @@ export const de: Record<TranslationKey, string> = {
   // Common
   common_cancel: 'Abbrechen',
   common_done: 'Fertig',
+  item_discard_title: 'Diesen Artikel verwerfen?',
+  item_discard_message: 'Deine Eingabe geht verloren.',
+  item_discard_confirm: 'Verwerfen',
+  item_keep_editing: 'Weiter bearbeiten',
   common_save: 'Speichern',
   common_delete: 'Löschen',
   common_back: 'Zurück',

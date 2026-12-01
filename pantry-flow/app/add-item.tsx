@@ -29,6 +29,7 @@ import {
 import { colors, spacing, typography } from '@/lib/theme';
 import { InlineError } from '@/components/InlineError';
 import { useFormError } from '@/hooks/useFormError';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 
 export default function AddItemModal() {
   return <AuthGate requireSession><AddItemModalContent /></AuthGate>;
@@ -55,6 +56,17 @@ function AddItemModalContent() {
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(false);
+  // Category and location are compared with their values at the last successful save
+  // (or the starting ones): right after a save the form is clean.
+  const [saved, setSaved] = useState<{ category: string; location: string }>({
+    category: DEFAULT_CATEGORY,
+    location: DEFAULT_LOCATION,
+  });
+  // A save in flight is already being submitted, so it is not unsaved input.
+  const dirty = !busy && (
+    name.trim() !== '' || category !== saved.category || location !== saved.location
+  );
+  useDiscardGuard(dirty);
 
   const onNameChange = (text: string) => {
     nameRef.current = text;
@@ -87,6 +99,7 @@ function AddItemModalContent() {
         if (nameRef.current === submitted) onNameChange('');
         setSavedName(trimmed);
         setSavedAny(true);
+        setSaved({ category, location });
         announce(`${trimmed}, ${t('item_added_announcement')}`);
         nameInput.current?.focus();
       },

@@ -126,6 +126,9 @@ name: Slice 1.1 critical behavioral journey
 - assertVisible: An item with this name already exists in your household. Please use a different name.
 - tapOn:
     id: edit-item-cancel
+# The edited name is unsaved, so Cancel asks (KAN-147); Discard (positive button) leaves.
+- tapOn:
+    id: android:id/button1
 - tapOn: Milk Fridge
 - tapOn:
     id: edit-item-delete

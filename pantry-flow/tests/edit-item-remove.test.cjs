@@ -23,7 +23,7 @@ function render({ present = true, deleteResult = deferred(), drops = true, updat
   let renderer;
   const { default: Screen } = load('app/edit-item/[id].tsx', {
     // Announcements are covered in screens.test.cjs (KAN-39); inert here.
-    '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} }, '@/hooks/useFormError': load('hooks/useFormError.ts'),
+    '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} }, '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/hooks/useDiscardGuard': { useDiscardGuard: () => () => {} },
     'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants,
     '@/components/MissingItemState': load('components/MissingItemState.tsx', { 'react-native': native, '@/lib/theme': theme, '@/components/Button': { Button: 'Button' }, '@/lib/i18n': { useTranslation: () => ({ t }) } }),
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
