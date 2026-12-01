@@ -40,6 +40,9 @@ export function useShoppingPrompt() {
   const { householdId } = useHouseholdScope();
   const householdRef = useRef(householdId);
   householdRef.current = householdId;
+  // The list state is read through a ref so a decision sees the current list, not the render the tap happened in.
+  const listRef = useRef({ items, loading, error });
+  listRef.current = { items, loading, error };
   const token = useRef(0);
   const mounted = useRef(true);
   const [prompting, setPrompting] = useState(false);
@@ -63,11 +66,18 @@ export function useShoppingPrompt() {
     setPrompting(false);
   }, [householdId]);
 
+  // The synchronous decision shared by offer() and the caller's announcement: a change to low or out
+  // in the current household that is not already open on the list (KAN-138). While the list is loading
+  // or failed, ask as before.
+  const wouldOffer = (saved: PantryItem, previous: StatusKey): boolean => {
+    if (!offersShoppingAdd(previous, saved.status) || saved.household_id !== householdRef.current) return false;
+    const list = listRef.current;
+    return list.loading || Boolean(list.error) || !hasOpenShoppingEntry(list.items, { name: saved.name, pantryItemId: saved.id });
+  };
+
   const offer = async (args: { saved: PantryItem; previous: StatusKey; current: () => boolean }): Promise<void> => {
     const { saved, previous, current } = args;
-    if (!current() || !offersShoppingAdd(previous, saved.status) || saved.household_id !== householdRef.current) return;
-    // Already open on the list: nothing to offer (KAN-138). While the list is loading or failed, ask as before.
-    if (!loading && !error && hasOpenShoppingEntry(items, { name: saved.name, pantryItemId: saved.id })) return;
+    if (!current() || !wouldOffer(saved, previous)) return;
     const mine = ++token.current;
     const household = householdRef.current;
     const valid = () => current() && token.current === mine && householdRef.current === household;
@@ -86,5 +96,5 @@ export function useShoppingPrompt() {
     }
   };
 
-  return { prompting, offer, invalidate };
+  return { prompting, offer, wouldOffer, invalidate };
 }

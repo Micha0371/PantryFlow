@@ -15,7 +15,7 @@ const t = key => key;
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status) => ({ id, household_id: 'h', name, category: 'dairy', location: 'fridge', status });
 
-function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem } = {}) {
+function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [] } = {}) {
   const log = { alerts: [], writes: [], adds: [], announced: [], nav: [], onAlert: null };
   const store = { items: initial, unconfirmed: new Set(), household: 'h', force: () => {}, impl: null };
   const cleanups = [];
@@ -40,7 +40,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem } = {}
     } };
   const expoRouter = { useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
-  const shoppingStub = { useShoppingItems: () => ({ loading: false, items: [],
+  const shoppingStub = { useShoppingItems: () => ({ loading: false, items: shopping,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
     '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping, '@/lib/i18n': { useTranslation: () => ({ t }) },
@@ -125,6 +125,17 @@ test('an already result never prompts and announces the database status', async 
     await change(h, '1', 'low');
     assert.equal(h.log.alerts.length, 0);
     assert.deepEqual(h.log.announced, ['Milk, status_low']);
+  } finally { h.unmount(); }
+});
+
+test('a change to out on an item already open on the list shows no dialog but is announced (KAN-138)', async () => {
+  const h = render({ items: [mk('1', 'Milk', 'in_stock')],
+    shopping: [{ id: 's1', name: 'Milk', pantry_item_id: '1', is_checked: false }] });
+  h.store.impl = changed('1', 'Milk', 'in_stock', 'out');
+  try {
+    await change(h, '1', 'out');
+    assert.equal(h.log.alerts.length, 0);
+    assert.deepEqual(h.log.announced, ['Milk, status_out']);
   } finally { h.unmount(); }
 });
 

@@ -123,7 +123,7 @@ test('a failed add shows the translated shopping notice; the hook never touches 
     await act(async () => { h.press('common_ok'); await h.flush(); });
     await p;
     assert.equal(h.log.pantry, 0);
-    assert.deepEqual(Object.keys(h.hook()).sort(), ['invalidate', 'offer', 'prompting']);
+    assert.deepEqual(Object.keys(h.hook()).sort(), ['invalidate', 'offer', 'prompting', 'wouldOffer']);
   } finally { act(() => h.renderer.unmount()); }
 });
 

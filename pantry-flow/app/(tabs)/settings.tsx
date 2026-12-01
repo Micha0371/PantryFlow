@@ -143,17 +143,19 @@ export default function SettingsScreen() {
           </SettingsSection>
           <LegalLinks />
           <SettingsSection title={t('settings_help')}>
-            <Pressable
-              testID="settings-contact-support"
-              onPress={onContactSupport}
-              accessibilityRole="link"
-              accessibilityLabel={t('settings_contact_support')}
-              accessibilityHint={t('settings_opens_email')}
-              style={styles.link}
-            >
-              <Text style={styles.linkText}>{t('settings_contact_support')}</Text>
-            </Pressable>
-            <InlineError message={mailError ? t('err_open_link') : null} testID="settings-support-error" />
+            <View>
+              <Pressable
+                testID="settings-contact-support"
+                onPress={onContactSupport}
+                accessibilityRole="link"
+                accessibilityLabel={t('settings_contact_support')}
+                accessibilityHint={t('settings_opens_email')}
+                style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+              >
+                <Text style={styles.linkText}>{t('settings_contact_support')}</Text>
+              </Pressable>
+              <InlineError message={mailError ? t('err_open_link') : null} style={styles.error} testID="settings-support-error" />
+            </View>
             {version ? (
               <Text style={styles.muted} testID="settings-version">{`${t('settings_version')} ${version}`}</Text>
             ) : null}
@@ -177,6 +179,8 @@ const styles = StyleSheet.create({
   email: { ...typography.body, color: colors.text },
   // At least 48 dp high, the Android minimum touch target.
   link: { minHeight: 48, justifyContent: 'center' },
+  pressed: { opacity: 0.7 },
+  error: { ...typography.small, color: colors.danger },
   linkText: { ...typography.body, color: colors.primaryDark, textDecorationLine: 'underline' },
   container: { flexGrow: 1, padding: spacing.xl, justifyContent: 'flex-start' },
 });

@@ -20,7 +20,6 @@ import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { filterItemsByName } from '@/lib/pantry-search';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
-import { offersShoppingAdd } from '@/lib/pantry-shopping';
 import type { Frame } from '@/lib/status-menu';
 import type { StatusKey } from '@/lib/theme';
 import { usePantryItems } from '@/hooks/usePantryItems';
@@ -100,7 +99,7 @@ export default function PantryScreen() {
         setPendingId(null);
       }
       if (!current()) return;
-      if (result.kind === 'changed' && offersShoppingAdd(result.previous, result.item.status)) {
+      if (result.kind === 'changed' && prompt.wouldOffer(result.item, result.previous)) {
         void prompt.offer({ saved: result.item, previous: result.previous, current });
       } else {
         announce(`${result.item.name}, ${t(`status_${result.item.status}`)}`);

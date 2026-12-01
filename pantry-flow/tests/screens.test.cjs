@@ -35,7 +35,7 @@ const shared = { 'react-native': native, '@/lib/theme': theme,
   '@/components/LegalLinks': { LegalLinks: 'LegalLinks' },
   // UX-01B list wiring: modules the pantry list imports, inert in these tests.
   '@/components/StatusSelector': { StatusSelector: 'StatusSelector' },
-  '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => ({ prompting: false, offer: () => {}, invalidate: () => {} }), notice: () => {} },
+  '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => ({ prompting: false, offer: () => {}, invalidate: () => {}, wouldOffer: (saved, previous) => load('lib/pantry-shopping.ts').offersShoppingAdd(previous, saved.status) }), notice: () => {} },
   '@/lib/pantry-data': load('lib/pantry-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './constants': load('lib/constants.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
   '@/lib/accessibility': { announce: () => {} },

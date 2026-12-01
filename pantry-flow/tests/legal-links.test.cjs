@@ -27,7 +27,7 @@ test('each legal page has one householdkit.app address per language', () => {
   assert.equal(links.legalUrl('deleteAccount', 'de'), 'https://householdkit.app/pantryflow/konto-loeschen');
 });
 
-function fixture({ locale = 'en', open = async () => {}, realLegal = false } = {}) {
+function fixture({ locale = 'en', open = async () => {} } = {}) {
   const opened = [];
   const Linking = { openURL: async url => { opened.push(url); return open(url); } };
   const { LegalLinks } = load('components/LegalLinks.tsx', {
@@ -176,7 +176,9 @@ test('Contact support opens exactly the support mailto, as a link of at least 48
   const row = view.root.findAll(n => n.props.testID === 'settings-contact-support' && n.type === 'Pressable')[0];
   assert.equal(row.props.accessibilityRole, 'link');
   assert.equal(row.props.accessibilityHint, 'settings_opens_email');
-  assert.ok(row.props.style.minHeight >= 48);
+  const rested = row.props.style({ pressed: false }).flat().filter(Boolean);
+  assert.ok(rested.some(s => s.minHeight >= 48));
+  assert.ok(row.props.style({ pressed: true }).flat().some(s => s && s.opacity === 0.7));
   await act(async () => { await row.props.onPress(); });
   assert.deepEqual(opened, ['mailto:contact@mwsoftworks.com?subject=PantryFlow%20beta']);
   assert.equal(view.root.findAll(n => n.type === 'Text' && n.props.children === 'err_open_link').length, 0);
