@@ -58,6 +58,51 @@ def standard_creation_metadata():
 
 
 class IntegrationTests(unittest.TestCase):
+    def test_project_key_validation_is_read_only_and_independent_of_configuration(self):
+        for settings in ({}, {"project": "KAN"}):
+            api, http = client([(200, {"errors": {}, "errorMessages": []})])
+            api.allow_writes = False
+            parsed = jira.parser().parse_args(["validate-project-key", "DPT"])
+            self.assertEqual(jira.execute(parsed, api, settings),
+                             {"key": "DPT", "available": True, "reserved": False,
+                              "validationErrors": False})
+            self.assertEqual(len(http.calls), 1)
+            self.assertEqual(http.calls[0][:2],
+                             ("GET", api.base + "/projectvalidate/key?key=DPT"))
+
+    def test_project_key_validation_rejections_do_not_emit_server_text(self):
+        for payload in ({"errors": {"projectKey": SECRETS["token"]}, "errorMessages": []},
+                        {"errors": {}, "errorMessages": [SECRETS["token"]]}):
+            api, _ = client([(200, payload)])
+            result = jira.validate_project_key(api, "DPT")
+            self.assertFalse(result["available"])
+            self.assertTrue(result["validationErrors"])
+            self.assertNotIn(SECRETS["token"], json.dumps(result))
+
+    def test_project_key_validation_fails_closed(self):
+        for payload in (None, [], {}, {"errors": {}},
+                        {"errors": [], "errorMessages": []},
+                        {"errors": {}, "errorMessages": "bad"},
+                        {"errors": {"key": 1}, "errorMessages": []}):
+            api, _ = client([(200, payload)])
+            with self.subTest(payload=payload), self.assertRaises(jira.Failure):
+                jira.validate_project_key(api, "DPT")
+        for status in (401, 403, 404, 500):
+            api, _ = client([(status, {})])
+            with self.subTest(status=status), self.assertRaises(jira.Failure):
+                jira.validate_project_key(api, "DPT")
+
+    def test_project_key_validation_rejects_invalid_input_and_write_flags(self):
+        for argv in (["validate-project-key", "DPT", "--apply"],
+                     ["validate-project-key", "DPT&key=OTHER"],
+                     ["validate-project-key", "dpt"]):
+            with self.assertRaises(jira.Failure):
+                jira.parser().parse_args(argv)
+        api, http = client([])
+        with self.assertRaises(jira.Failure):
+            jira.validate_project_key(api, "DPT&key=OTHER")
+        self.assertEqual(http.calls, [])
+
     def test_credentials_refuse_unapproved_target_before_access(self):
         with self.assertRaises(jira.Failure):
             jira.credential("OTHER/SECRET")

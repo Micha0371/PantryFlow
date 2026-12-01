@@ -447,6 +447,21 @@ def browse_url(site, key):
     return site + "/browse/" + key
 
 
+def validate_project_key(jira, key):
+    key = project_key(key)
+    result = jira.call("GET", "/projectvalidate/key?" + parse.urlencode({"key": key}))
+    # Fail closed: HTTP 200 can contain validation errors. Never emit server text.
+    if not isinstance(result, dict):
+        raise Failure("Unexpected Jira project-key validation response")
+    errors, messages = result.get("errors"), result.get("errorMessages")
+    if (not isinstance(errors, dict) or not isinstance(messages, list)
+            or any(not isinstance(k, str) or not isinstance(v, str) for k, v in errors.items())
+            or any(not isinstance(v, str) for v in messages)):
+        raise Failure("Unexpected Jira project-key validation response")
+    return {"key": key, "available": not errors and not messages,
+            "reserved": False, "validationErrors": bool(errors or messages)}
+
+
 def check_connection(jira, project):
     if not project:
         result = jira.call("GET", "/project/search?maxResults=50")
@@ -552,6 +567,8 @@ def execute(args, jira, settings):
     project = settings.get("project")
     if args.command == "check":
         return check_connection(jira, project)
+    if args.command == "validate-project-key":
+        return validate_project_key(jira, args.key)
     if not project:
         raise Failure("Configure a project first: jira.py configure --project KEY")
     project_key(project)
@@ -573,6 +590,8 @@ def parser():
     p = SafeParser(description=__doc__)
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("check")
+    validation = sub.add_parser("validate-project-key", help="Read-only key syntax/availability check; does not reserve it")
+    validation.add_argument("key", type=project_key)
     meta = sub.add_parser("metadata")
     meta.add_argument("--issue-type", type=numeric_id)
     cfg = sub.add_parser("configure")

@@ -58,6 +58,7 @@ have a 25-second timeout and 2 MB response limit. No automatic write retries occ
 
 ```text
 python tools/jira/jira.py list --status "Backlog" --limit 20
+python tools/jira/jira.py validate-project-key DPT
 python tools/jira/jira.py get KAN-1
 python tools/jira/jira.py transitions KAN-1
 python tools/jira/jira.py metadata --issue-type 10008
@@ -76,6 +77,20 @@ Status and transition names are Jira's actual workflow names, which may be
 localized. Use `get`/`transitions` to discover them. `list` uses enhanced JQL search
 and always includes the configured project; arbitrary JQL is not accepted. Page
 through results with `--page` using the previous output's `nextPage` token.
+
+`validate-project-key KEY` performs only a GET to Jira's project-key validation
+endpoint. It uses the existing credentials/authentication mode, works without a
+configured project, and never changes `config.local.json` or the configured
+project. It does not create or reserve a project and accepts no `--apply` flag.
+`available: true` means Jira returned no validation errors at that moment; recheck
+before any separately authorized creation. `available: false` means Jira rejected
+the key (for example, it is in use or violates site rules); it does not distinguish
+the reason. Server validation text is deliberately omitted. Malformed responses
+and authentication/permission/network failures produce errors, never availability.
+The existing local key syntax restriction still applies. This command does not
+establish project-creation permission or search for initiatives under other keys.
+
+Reference: [Jira project-key validation](https://developer.atlassian.com/cloud/jira/platform/rest/v3/api-group-project-key-and-name-validation/).
 
 Create/update/transition/comment **preview by default**. Inspect the JSON preview and
 use `--apply` only when the user's task authorizes that mutation. Creating this
