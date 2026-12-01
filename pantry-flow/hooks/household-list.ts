@@ -88,6 +88,9 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
       if (isCurrent(scope) && request === generation.current) setRefreshError(loadError);
     } finally {
       readsRunning.current--; refreshReads.current--;
+      // This read may have superseded a full read, which then never clears `loading`; as the newest
+      // read it settles that state (no read is newer, so nothing else is loading).
+      if (isCurrent(scope) && request === generation.current) setLoading(false);
       if (mounted.current) setRefreshing(refreshReads.current > 0);
     }
   }, [householdId, user?.id, load, loadError, scope]);

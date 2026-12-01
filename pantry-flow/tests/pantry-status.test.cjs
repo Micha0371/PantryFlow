@@ -338,3 +338,30 @@ test('a re-read that settles after unmount sets no state', async () => {
   f.dispose();
   await act(async () => f.reads[1].reject(new Error('offline')));
 });
+
+// KAN-132 fix: a forced re-read that supersedes a full read settles the loading state.
+for (const [name, settle, refreshError] of [
+  ['succeeds', reads => reads[2].resolve([row({ status: 'low' })]), null],
+  ['fails', reads => reads[2].reject(new Error('offline')), 'err_load_items'],
+]) {
+  test(`a forced re-read that ${name} after superseding a full read leaves loading and refreshing false`, async () => {
+    const f = fixture(); await loaded(f);
+    const pending = deferred();
+    f.queue.push(pending.promise);
+    let writing;
+    act(() => { writing = f.api.setItemStatus('1', 'low'); });
+    act(() => { void f.api.fetchItems(); });
+    assert.equal(f.api.loading, true);
+    await act(async () => {
+      pending.resolve({ data: null, error: lost });
+      await assert.rejects(writing, e => e.code === 'PF_PANTRY_STATUS_UNKNOWN');
+    });
+    assert.equal(f.reads.length, 3);
+    await act(async () => settle(f.reads));
+    await act(async () => f.reads[1].resolve([row()]));
+    assert.equal(f.api.loading, false);
+    assert.equal(f.api.refreshing, false);
+    assert.equal(f.api.refreshError, refreshError);
+    f.dispose();
+  });
+}
