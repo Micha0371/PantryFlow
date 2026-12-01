@@ -458,14 +458,43 @@ test('hardware Back and the header back raise the same guard callback as the but
   } finally { h.cleanup(); }
 });
 
-test('a save still in flight is not unsaved input', async () => {
+test('Back while a save is pending asks with the discard dialog (KAN-147 fix round 1)', async () => {
   const pending = deferred();
   const h = setup({ addItem: () => pending.promise });
   try {
     h.type('Milk');
     act(() => { h.submit(); });
     back(h);
-    assert.equal(h.state.alerts.length, 0);
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(h.state.back, 0);
     await act(async () => { pending.resolve({}); });
+  } finally { h.cleanup(); }
+});
+
+test('Keep editing during a pending save stays on the screen with the name intact', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    back(h);
+    assert.equal(h.dialog()[2][0].onPress, undefined);
+    assert.equal(h.state.back, 0);
+    assert.equal(h.input().props.value, 'Milk');
+    await act(async () => { pending.resolve({}); });
+  } finally { h.cleanup(); }
+});
+
+test('once the pending save has succeeded, leaving no longer asks', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    await act(async () => { pending.resolve({}); });
+    assert.equal(lastGuard(h).prevent, false);
+    back(h);
+    assert.equal(h.state.alerts.length, 0);
+    assert.equal(h.state.back, 1);
   } finally { h.cleanup(); }
 });

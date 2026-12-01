@@ -62,10 +62,9 @@ function AddItemModalContent() {
     category: DEFAULT_CATEGORY,
     location: DEFAULT_LOCATION,
   });
-  // A save in flight is already being submitted, so it is not unsaved input.
-  const dirty = !busy && (
-    name.trim() !== '' || category !== saved.category || location !== saved.location
-  );
+  // A save in flight still counts: the name stays in the field until the save succeeds,
+  // and a failure after the screen has closed would drop it without any error.
+  const dirty = name.trim() !== '' || category !== saved.category || location !== saved.location;
   useDiscardGuard(dirty);
 
   const onNameChange = (text: string) => {
