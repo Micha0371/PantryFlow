@@ -34,7 +34,11 @@
 
 - **Working directory:** `C:/pf9`, branch `pantryflow/package-d`; app root `pantry-flow/`.
 - **Gate before every commit:** `npm run test:fast`. Each test has its own fixture. No suppressions. No hosted operation, Jira write, push or AAB/APK build.
-- **Approved texts** (2026-12-01): `shopping_add_from_pantry`, `shopping_add_from_pantry_title`, `err_shopping_add_from_pantry`; reused `shopping_prompt_add`, `common_cancel`, `common_done`, `item_added_prefix`.
+- **Approved texts** (2026-12-01), EN / DE verbatim:
+  - `shopping_add_from_pantry`: "Add low and out items from your pantry" / "Knappe und leere Vorräte hinzufügen"
+  - `shopping_add_from_pantry_title`: "Add these items to your shopping list?" / "Diese Artikel auf die Einkaufsliste setzen?"
+  - `err_shopping_add_from_pantry`: "Some items could not be added. Check your shopping list." / "Einige Artikel konnten nicht hinzugefügt werden. Prüfe deine Einkaufsliste."
+  - reused `shopping_prompt_add`, `common_cancel`, `common_done`, `item_added_prefix`.
 - **Texts for Tasks 1, 2, 3 and 5** (EN / DE), **approved by the owner on 2026-12-01:**
   - **Task 1, result summary** (one line per outcome with a number; the catalogue has no placeholders):
     - `shopping_restock_result_title`: "Shopping list updated" / "Einkaufsliste aktualisiert"
