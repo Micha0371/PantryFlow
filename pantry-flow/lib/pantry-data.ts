@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CATEGORIES, LOCATIONS, STATUSES } from './constants';
+import { awaitSession } from './auth-timeout';
 import { fetchAllPages, PAGE_SIZE } from './pagination';
 import type { StatusKey } from './theme';
 import { isUnconfirmedWrite } from './write-outcome';
@@ -113,11 +114,16 @@ export function itemSaveErrorKey(error: unknown) {
     ? 'err_duplicate_item' : 'err_save_item';
 }
 
-export function validateItem(input: NewItemInput | UpdateItemInput) {
+// A value the user picks must be a known one. A value equal to the stored one passes
+// unchanged, so an item written by a newer app version can be renamed without
+// losing its category or location (KAN-158).
+export function validateItem(
+  input: NewItemInput | UpdateItemInput, stored?: { category: string; location: string },
+) {
   const name = input.name.trim();
   if (!name || Array.from(name).length > ITEM_NAME_MAX ||
-      !(CATEGORIES as readonly string[]).includes(input.category) ||
-      !(LOCATIONS as readonly string[]).includes(input.location) ||
+      !((CATEGORIES as readonly string[]).includes(input.category) || input.category === stored?.category) ||
+      !((LOCATIONS as readonly string[]).includes(input.location) || input.location === stored?.location) ||
       ('status' in input && !(STATUSES as readonly string[]).includes(input.status))) {
     throw new Error('Invalid pantry item');
   }
@@ -136,11 +142,14 @@ export function parseItem(value: unknown): PantryItem {
   if (row.created_by !== null && typeof row.created_by !== 'string') {
     throw new Error('Invalid item creator');
   }
-  validateItem(row as unknown as UpdateItemInput);
+  // A read tolerates a category or location this build does not know (KAN-158).
+  validateItem(row as unknown as UpdateItemInput, row as unknown as PantryItem);
   return row as unknown as PantryItem;
 }
 
-export function fetchAllItems(client: SupabaseClient, householdId: string) {
+// The wait for the session is bounded once, before the first page (KAN-137); each page keeps its own request timeout.
+export async function fetchAllItems(client: SupabaseClient, householdId: string) {
+  await awaitSession(client);
   return fetchAllPages(
     (from, to) => client.from('pantry_items')
       .select('*', { count: 'exact' }).eq('household_id', householdId)

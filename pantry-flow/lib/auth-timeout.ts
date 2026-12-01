@@ -5,6 +5,9 @@
 // - Data requests (PostgREST, /rest/v1/) end after DATA_REQUEST_TIMEOUT_MS (KAN-127). An ended
 //   read shows the screen's load error; an ended write has an unknown outcome, because the
 //   server may have committed it, and the caller re-reads instead of assuming it failed.
+// The wait for the session that precedes a data request (a token refresh at cold start or on
+// resume) happens before any fetch, so the request timeout cannot see it: boundedWait ends the
+// WAIT after DATA_REQUEST_TIMEOUT_MS (KAN-137) without aborting the refresh request itself.
 // Token refresh, the confirmation-link (PKCE) exchange and sign-out are excluded on purpose:
 // aborting a refresh the server already rotated would replay the old refresh token and can
 // revoke the session.
@@ -48,4 +51,22 @@ export function withRequestTimeouts(
       clearTimeout(timer);
     }
   };
+}
+
+// Ends a wait that never answers: rejects as an AbortError after `ms`. The work is not cancelled,
+// so a late answer is dropped here and callers' own stale-result checks stay in charge. A timer
+// left running after an answer would keep a test or the app's event loop busy, so it is cleared.
+export function boundedWait<T>(work: PromiseLike<T>, ms: number = DATA_REQUEST_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('The wait timed out.'), { name: 'AbortError' })), ms);
+  });
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
+
+// The wait for the session that every data request makes first, bounded on its own: the request
+// that follows keeps its own timeout (and a paginated read keeps one per page), and nothing after
+// a timed-out wait is started. An error answer is not a hang; the read then fails on its own.
+export async function awaitSession(client: { auth: { getSession(): PromiseLike<unknown> } }, ms: number = DATA_REQUEST_TIMEOUT_MS): Promise<void> {
+  await boundedWait(client.auth.getSession(), ms);
 }

@@ -190,6 +190,13 @@ name: Slice 1.1 critical behavioral journey
     id: edit-item-delete
     enabled: false
 - back
+# KAN-157: Back during a pending save asks; Discard leaves and the request still completes.
+- extendedWaitUntil:
+    visible:
+      text: Discard this item?
+    timeout: 15000
+- tapOn:
+    id: android:id/button1
 - tapOn:
     id: pantry-fab-add
 - runScript: helpers/wait-write.js

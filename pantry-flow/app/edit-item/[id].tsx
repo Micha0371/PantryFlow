@@ -23,7 +23,7 @@ import { useShoppingPrompt } from '@/hooks/useShoppingPrompt';
 import { ITEM_NAME_MAX, isUnconfirmedWrite, itemSaveErrorKey } from '@/lib/pantry-data';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
-import { CATEGORIES, LOCATIONS, STATUSES } from '@/lib/constants';
+import { CATEGORIES, LOCATIONS, STATUSES, categoryKey, locationKey } from '@/lib/constants';
 import { colors, radii, spacing, typography, StatusKey } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useFormError } from '@/hooks/useFormError';
@@ -69,9 +69,13 @@ function EditItemModalContent() {
     }
   }, [item, hydrated]);
 
-  // Dirty = differs from the loaded item. A save in flight is already being submitted.
-  const dirty = !!item && hydrated && !busy && (
-    name !== item.name || category !== item.category || location !== item.location || status !== item.status
+  // Dirty = differs from the loaded item, or a save is still running: leaving then
+  // would abandon a result the user has not seen (as in Add Item). Once the write
+  // has settled and the shopping prompt is open (`prompting`), the item is saved.
+  // The save's own success exit and a confirmed delete skip the question; a delete
+  // in flight is never dirty (the row is gone for good once it answers).
+  const dirty = !!item && hydrated && !removing.current && (
+    (busy && !prompting) || name !== item.name || category !== item.category || location !== item.location || status !== item.status
   );
   const leaveWithoutAsking = useDiscardGuard(dirty);
 
@@ -116,7 +120,11 @@ function EditItemModalContent() {
         // current() is false once this screen has closed or another screen covers it.
         await offer({ saved, previous, current });
       },
-      () => { leaveWithoutAsking(); router.back(); },
+      () => {
+        // An unanswered discard question decides for itself; closing the screen behind it
+        // would leave it stale over the list.
+        if (!leaveWithoutAsking()) router.back();
+      },
       (failure) => setError(t(itemSaveErrorKey(failure))),
     );
   };
@@ -195,7 +203,7 @@ function EditItemModalContent() {
           <Text style={styles.sectionLabel}>{t('item_category')}</Text>
           <OptionChips
             options={[...CATEGORIES]}
-            value={category}
+            value={categoryKey(category)}
             onChange={setCategory}
             labelFor={(k) => t(`cat_${k}`)}
             testIDPrefix="edit-item-category"
@@ -207,7 +215,7 @@ function EditItemModalContent() {
           <Text style={styles.sectionLabel}>{t('item_location')}</Text>
           <OptionChips
             options={[...LOCATIONS]}
-            value={location}
+            value={locationKey(location)}
             onChange={setLocation}
             labelFor={(k) => t(`loc_${k}`)}
             testIDPrefix="edit-item-location"

@@ -3,6 +3,8 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { load, deferred } = require('./helpers.cjs');
+// Every lookup first waits for the session (KAN-137), so a request exists one microtask after the render.
+const flush = () => act(async () => {});
 
 test('household lookup rejects stale identities and exposes a retry after network failure', async () => {
   let user = { id: 'alice' }, value;
@@ -10,13 +12,15 @@ test('household lookup rejects stale identities and exposes a retry after networ
   const supabase = { from() { return { select() { return this; }, eq() { return this; },
     maybeSingle() { const d = deferred(); requests.push(d); return d.promise; } }; } };
   const { useHousehold } = load('hooks/useHousehold.ts', {
-    '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user }) },
+    '@/lib/supabase': { supabase: require('./helpers.cjs').withSession(supabase) }, '@/lib/auth': { useAuth: () => ({ user }) },
   });
   function Consumer() { value = useHousehold(); return null; }
   let renderer;
   act(() => { renderer = create(React.createElement(Consumer)); });
+  await flush();
   user = { id: 'bob' };
   act(() => renderer.update(React.createElement(Consumer)));
+  await flush();
   await act(async () => requests[0].resolve({ data: { household_id: 'alice-home' }, error: null }));
   assert.equal(value.householdId, null);
   await act(async () => requests[1].reject(new Error('offline')));
@@ -25,6 +29,7 @@ test('household lookup rejects stale identities and exposes a retry after networ
   assert.equal(value.error, 'household_unavailable');
   let retry;
   act(() => { retry = value.refreshHousehold(); });
+  await flush();
   await act(async () => {
     requests[2].resolve({ data: { household_id: 'bob-home' }, error: null });
     await retry;
@@ -44,7 +49,7 @@ async function lookup(outcome) {
   let value;
   const supabase = { from() { return { select() { return this; }, eq() { return this; }, maybeSingle: () => outcome() }; } };
   const { useHousehold } = load('hooks/useHousehold.ts', {
-    '@/lib/supabase': { supabase }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
+    '@/lib/supabase': { supabase: require('./helpers.cjs').withSession(supabase) }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
   });
   function Consumer() { value = useHousehold(); return null; }
   let renderer;

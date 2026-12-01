@@ -28,3 +28,10 @@ export const STATUSES = ['in_stock', 'low', 'out'] as const;
 export const DEFAULT_CATEGORY = 'other';
 export const DEFAULT_LOCATION = 'pantry';
 export const DEFAULT_STATUS = 'in_stock';
+
+// A newer app version may store a category or location this build does not know (KAN-158).
+// Such a value displays as Other; the stored value itself is never rewritten by a read.
+export const categoryKey = (value: string): string =>
+  (CATEGORIES as readonly string[]).includes(value) ? value : 'other';
+export const locationKey = (value: string): string =>
+  (LOCATIONS as readonly string[]).includes(value) ? value : 'other';

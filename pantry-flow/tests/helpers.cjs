@@ -16,6 +16,8 @@ exports.load = (file, stubs = {}) => {
   const mod = { exports: {} };
   new Function('require', 'module', 'exports', code)(name => {
     if (Object.hasOwn(stubs, name)) return stubs[name];
+    // Pure module without native boundaries: the app's own timeout helpers run unstubbed, as the relative sibling imports do.
+    if (name === '@/lib/auth-timeout') return exports.load('lib/auth-timeout.ts');
     if (name.startsWith('.')) {
       // A relative TypeScript import is compiled the same way, so a module needs no stub for its sibling.
       const target = path.resolve(path.dirname(filename), name);
@@ -33,3 +35,5 @@ exports.deferred = () => {
 };
 // react-native stand-in for hooks that only listen to AppState: the listener never fires.
 exports.inertReactNative = { AppState: { addEventListener: () => ({ remove: () => {} }) } };
+// A supabase stand-in answers the session wait that every read makes first (KAN-137), without a session.
+exports.withSession = client => Object.assign(client, { auth: client.auth ?? { getSession: async () => ({ data: { session: null }, error: null }) } });

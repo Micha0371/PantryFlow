@@ -35,7 +35,7 @@ function render(initial) {
     'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) },
     '@/lib/theme': theme, '@/lib/i18n': i18n, '@/lib/status-menu': statusMenu });
   const row = load('components/PantryItem.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
-    '@/lib/theme': theme, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': i18n });
+    '@/lib/theme': theme, '@/lib/constants': constants, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': i18n });
   const field = load('components/SearchField.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': i18n });
   const { default: Screen } = load('app/(tabs)/index.tsx', {

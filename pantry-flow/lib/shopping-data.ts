@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { awaitSession } from './auth-timeout';
 import { fetchAllPages } from './pagination';
 import { WRITE_UNCONFIRMED } from './write-outcome';
 
@@ -94,7 +95,9 @@ export function shoppingErrorKey(error: unknown): ShoppingErrorKey {
   }
 }
 
+// The wait for the session is bounded once, before the first page (KAN-137); each page keeps its own request timeout.
 export async function fetchAllShoppingItems(client: SupabaseClient, householdId: string) {
+  await awaitSession(client);
   return fetchAllPages(
     (from, to) => client.from(TABLE)
       .select('*', { count: 'exact' }).eq('household_id', householdId)

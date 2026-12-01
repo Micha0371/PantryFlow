@@ -355,7 +355,7 @@ test('Keep editing stays on the screen with the input intact', () => {
   try {
     h.type('Milk');
     back(h);
-    assert.equal(h.dialog()[2][0].onPress, undefined);
+    act(() => h.dialog()[2][0].onPress());
     assert.equal(h.state.back, 0);
     assert.equal(h.input().props.value, 'Milk');
     assert.equal(lastGuard(h).prevent, true, 'still guarded');
@@ -481,7 +481,7 @@ test('Keep editing during a pending save stays on the screen with the name intac
     h.type('Milk');
     act(() => { h.submit(); });
     back(h);
-    assert.equal(h.dialog()[2][0].onPress, undefined);
+    act(() => h.dialog()[2][0].onPress());
     assert.equal(h.state.back, 0);
     assert.equal(h.input().props.value, 'Milk');
     await act(async () => { pending.resolve({}); });
