@@ -10,7 +10,8 @@
 - never lose an Add Item draft without asking (KAN-147);
 - make the status chip recognisable as a control (P2);
 - show the list as refreshing while it re-reads after an unconfirmed change (P3, KAN-132);
-- don't bring the keyboard back over the tab bar after returning to the app (P2).
+- don't bring the keyboard back over the tab bar after returning to the app (P2);
+- separate the Settings groups clearly as cards (KAN-152).
 
 **Package target (owner 2026-12-01):** a user can plan an ordinary shopping trip from existing pantry data, complete the trip, and update the pantry afterwards without repetitive manual work.
 
@@ -230,7 +231,18 @@
 
 - [ ] Failing tests, then implement, PASS, gate. Matrix row `UX-11`. Commit `feat: show the list as refreshing while it re-reads after an unconfirmed change (KAN-132)`.
 
-### Task 9: Final whole-branch review and PR
+### Task 9: Clearer separation of the Settings groups (KAN-152 / UX-25; owner 2026-12-01: cards)
+
+**Files:** `pantry-flow/components/SettingsSection.tsx` (and `app/(tabs)/settings.tsx` only if the layout needs it):
+- each group (Account, Language, Help) sits in its own card: `colors.surface` background, 1 px `colors.border` border, the same corner radius and padding as the pantry and shopping rows, on the screen's `colors.bg`;
+- the group heading sits **above** its card in the shopping list's section-header style (`sectionHeader` in `app/(tabs)/shopping.tsx`: uppercase, small, muted), keeping `accessibilityRole="header"`;
+- Sign out stays below the cards; the screen still scrolls to it at large text;
+- no new texts; existing testIDs unchanged; touch targets stay at least 48 dp.
+- Tests: the SettingsSection test asserts the card style (surface, border) and the heading's header role and style; the Settings screen tests keep passing.
+
+- [ ] Failing test, then implement, PASS, gate. Matrix row `UX-25`. Commit `feat: separate the Settings groups as cards (KAN-152)`.
+
+### Task 10: Final whole-branch review and PR
 
 - [ ] **Final review** on **Opus** (app code).
 - [ ] **One PR** (the Android job runs, because the Maestro flows change).
@@ -241,6 +253,7 @@
   - entering 3 items in a row;
   - Back with a draft;
   - the status chip at large text;
+  - the Settings cards in EN and DE at large text;
   - returning from the background on Shopping;
   - TalkBack on the new controls and dialogs (the restock button and result, the mark-in-stock button and result, the cart button and its announcement, the discard dialog, the status chip), as input for KAN-63 and KAN-64.
-- [ ] **Stop.** The merge, the build and the Jira closures (KAN-145, KAN-146, KAN-147, KAN-148, KAN-149, KAN-150, KAN-151, KAN-132) each need the owner's go.
+- [ ] **Stop.** The merge, the build and the Jira closures (KAN-145, KAN-146, KAN-147, KAN-148, KAN-149, KAN-150, KAN-151, KAN-152, KAN-132) each need the owner's go.
