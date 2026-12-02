@@ -33,11 +33,32 @@ test('the header shows the logo, the name as text and the tagline', () => {
     const image = r.root.findByType('Image');
     assert.equal(image.props.source, 'logo-asset');
     const style = flat(image.props.style);
-    assert.equal(style.width, 64);
-    assert.equal(style.height, 64);
+    assert.equal(style.width, 48);
+    assert.equal(style.height, 48);
+    assert.equal(style.flexShrink, 0);
     assert.equal(style.resizeMode, 'contain');
     const texts = r.root.findAllByType('Text').map(n => n.props.children);
     assert.deepEqual(texts, ['PantryFlow', '<brand_tagline>']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the header is one row: logo first, then a wrapping text column with name and tagline', () => {
+  const r = mountHeader();
+  try {
+    const container = r.root.findAllByType('View')[0];
+    const cs = flat(container.props.style);
+    assert.equal(cs.flexDirection, 'row');
+    assert.equal(cs.marginBottom, theme.formLayout.titleGap);
+    const kids = container.children;
+    assert.equal(kids.length, 2);
+    assert.equal(kids[0].type, 'Image');
+    assert.equal(kids[1].type, 'View');
+    const column = kids[1];
+    assert.equal(flat(column.props.style).flex, 1, 'the column takes the remaining width');
+    assert.deepEqual(column.children.map(c => c.props.children), ['PantryFlow', '<brand_tagline>']);
+    for (const text of r.root.findAllByType('Text')) {
+      assert.equal(text.props.numberOfLines, undefined, 'text wraps, never truncates');
+    }
   } finally { act(() => r.unmount()); }
 });
 
