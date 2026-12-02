@@ -2,7 +2,7 @@
 
 A small record of estimated versus actual effort per ticket, to find out whether calibrated estimates beat first guesses. It changes nothing in the app, the beta or CI.
 
-File: [`ticket-effort.csv`](ticket-effort.csv), one row per ticket (or per package for the dry run).
+File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per ticket and one row per package (owner, 2026-12-01). Package D, the dry run, has only a package row.
 
 ## Fields
 
@@ -22,13 +22,16 @@ File: [`ticket-effort.csv`](ticket-effort.csv), one row per ticket (or per packa
 | `rework_causes` | One short cause per cycle | SDD ledger |
 | `acceptance` | Gates passed: test gate counts, integration, Maestro, CI | test output, CI |
 | `scope_change` | none, minor or substantial | plan history |
+| `excluded_wait_min` | Minutes of usage-limit waits (token resets) inside the cycle, logged as pauses with start and end; they don't count as cycle time. Environment delays (a hung build, a broken emulator) do count and go into `notes`. Empty where pauses weren't logged | SDD ledger |
 | `notes` | Anything that affects comparability | — |
 
 ## Rules
 
 - **Estimate first.** The estimate goes into the plan, with its date, before the first implementation dispatch. A row with an estimate given later gets `calibration_sample = no`, because hindsight biases it.
 - **Cycle time is not work time.** A PR open overnight is not eight hours of work; human effort and agent runtime are recorded separately for that reason.
-- **Human minutes come from the owner.** Git and Jira can't see thinking or review time.
+- **Human minutes come from the owner.** Git and Jira can't see thinking or review time. When the owner gives one figure for a package, it goes in the package row and the ticket rows stay empty.
+- **Tickets sharing a PR** have the same `cycle_done` (merge or Fertig). Their implementation window (first dispatch to approved review) goes into `notes`.
+- **Agent runtime** sums the runtimes the subagents report; where a review reported none, the time from dispatch to verdict is used.
 - **When:** the agent fills its fields when the ticket moves to Fertig and asks the owner for `human_effort_min`.
 - **Sample size:** start with 15–25 completed tickets with `calibration_sample = yes` for descriptive statistics. That is not enough for accurate forecasts per category.
 
