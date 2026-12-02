@@ -52,7 +52,7 @@ const shared = () => makeShared([]);
 const politeRegions = renderer => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
 // The real single-open hook runs with the same router stub; the list stays focused.
 const routerStubs = (push, navigate = () => {}) => {
-  const expoRouter = { useRouter: () => ({ push }), router: { navigate: route => navigate(route) }, useFocusEffect: callback => React.useEffect(callback, [callback]) };
+  const expoRouter = { useRouter: () => ({ push }), router: { navigate: route => navigate(route) }, useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useScrollToTop: () => {}, useFocusEffect: callback => React.useEffect(callback, [callback]) };
   return { 'expo-router': expoRouter, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 }, '@/hooks/useSingleOpen': load('hooks/useSingleOpen.ts', { 'expo-router': expoRouter }) };
 };
 

@@ -17,7 +17,7 @@ const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status = 'in_stock', category = 'dairy') => ({ id, household_id: 'h', name, category, location: 'fridge', status });
 
 function render(initial) {
-  const log = { refreshes: [], writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0,
+  const log = { refreshes: [], writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0, scrolls: [], tabs: [], focusedTab: true,
     emit: (name, e) => log.listeners.filter(l => l.name === name).forEach(l => l.cb(e)) };
   const store = { items: initial, household: 'h', shopping: { items: [], error: null }, force: () => {}, refreshing: false, refreshError: null };
   const native = { Text: 'Text', View: 'View', TextInput: 'TextInput', ActivityIndicator: 'Spinner', Pressable: 'Pressable', Modal: 'Modal',
@@ -26,10 +26,21 @@ function render(initial) {
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
     RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
-    FlatList: props => React.createElement('FlatList', props, props.data.map(item =>
-      React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))) };
+    FlatList: React.forwardRef((props, ref) => {
+      React.useImperativeHandle(ref, () => ({ scrollToOffset: o => log.scrolls.push(o) }));
+      return React.createElement('FlatList', props, props.data.map(item =>
+        React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }))));
+    }) };
   const prompt = { invalidate: () => {}, offer: () => {}, wouldOffer: (saved, previous) => pantryShopping.offersShoppingAdd(previous, saved.status) }; // stable, like the real hook
-  const expoRouter = { useFocusEffect: cb => React.useEffect(() => cb(), [cb]) };
+  // Stand-ins for the tab navigator: `tabPress` listeners on the screen's navigation object, and useScrollToTop as
+  // the library does it (a press on the focused tab scrolls the ref'd list to the top).
+  const navigation = { isFocused: () => log.focusedTab,
+    addListener: (name, cb) => { const l = { name, cb }; log.tabs.push(l); return () => log.tabs.splice(log.tabs.indexOf(l), 1); } };
+  log.pressTab = () => { const e = { defaultPrevented: false }; log.tabs.filter(l => l.name === 'tabPress').forEach(l => l.cb(e)); };
+  const expoRouter = { useFocusEffect: cb => React.useEffect(() => cb(), [cb]), useNavigation: () => navigation,
+    useScrollToTop: ref => React.useEffect(() => navigation.addListener('tabPress', () => {
+      if (navigation.isFocused() && ref.current) ref.current.scrollToOffset({ offset: 0 });
+    }), [ref]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const selector = load('components/StatusSelector.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) },
@@ -526,4 +537,33 @@ test('a hidden Not on the list toggle is no filter: clearing the last real filte
     ctx.mock.timers.tick(2000);
     assert.equal(h.log.announced.length, n, 'the list is unfiltered, so nothing is announced');
   } finally { h.unmount(); }
+});
+
+test('entering the Pantry tab from another tab scrolls the list to the top', () => {
+  const s = render(base());
+  s.log.focusedTab = false; // another tab is showing; pressing the Pantry tab enters it
+  act(() => s.log.pressTab());
+  assert.deepEqual(s.log.scrolls, [{ offset: 0, animated: false }]);
+  s.unmount();
+});
+
+test('pressing the active Pantry tab scrolls the list to the top once', () => {
+  const s = render(base());
+  act(() => s.log.pressTab());
+  assert.deepEqual(s.log.scrolls, [{ offset: 0 }]);
+  s.unmount();
+});
+
+test('returning from Edit Item or Add Item (no tab press) keeps the list position', () => {
+  const s = render(base());
+  s.set(() => { s.log.focusedTab = false; }); // a pushed screen covers the tabs
+  s.set(() => { s.log.focusedTab = true; }); // back on the Pantry tab
+  assert.deepEqual(s.log.scrolls, []);
+  s.unmount();
+});
+
+test('the tab press listeners are removed on unmount', () => {
+  const s = render(base());
+  s.unmount();
+  assert.equal(s.log.tabs.length, 0);
 });

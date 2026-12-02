@@ -10,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, useNavigation, useScrollToTop } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PantryItem } from '@/components/PantryItem';
@@ -106,6 +106,16 @@ export default function PantryScreen() {
       invalidate();
     };
   }, [invalidate]));
+
+  // The list starts at the top when the Pantry tab is entered from another tab (a tabPress while it is not focused)
+  // or when the active tab is pressed (useScrollToTop). Returning from Edit/Add Item presses no tab, so it keeps
+  // its position. Entering by Android back from another tab is not a tabPress and keeps the position.
+  const listRef = useRef<FlatList<PantryItemData>>(null);
+  const navigation = useNavigation();
+  useScrollToTop(listRef);
+  useEffect(() => navigation.addListener('tabPress' as never, () => {
+    if (!navigation.isFocused()) listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }), [navigation]);
 
   // A query and the filters belong to one household's list.
   useEffect(() => { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); }, [householdId]);
@@ -274,6 +284,7 @@ export default function PantryScreen() {
             </View>
           ) : (
             <FlatList
+              ref={listRef}
               testID="pantry-list"
               data={results}
               refreshControl={refreshControl}

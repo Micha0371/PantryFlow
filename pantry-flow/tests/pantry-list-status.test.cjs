@@ -39,7 +39,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
       }
       return last.current.out;
     } };
-  const expoRouter = { useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
+  const expoRouter = { useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useScrollToTop: () => {}, useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping, scopeCheck: () => () => store.scopeLive !== false,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
