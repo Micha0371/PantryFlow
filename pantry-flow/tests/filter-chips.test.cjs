@@ -66,11 +66,49 @@ test('the selected chip is scrolled into view once its position is known', () =>
   } finally { act(() => r.unmount()); }
 });
 
+test('toggles come first as checkbox chips of 48 dp with their own state and press', () => {
+  const pressed = [];
+  const toggles = [
+    { key: 'restock', label: 'Low or out', on: true, onPress: () => pressed.push('restock') },
+    { key: 'off', label: 'Not on the list', on: false, onPress: () => pressed.push('off') },
+  ];
+  const r = render({ toggles });
+  try {
+    const chips = r.root.findAllByType('Pressable');
+    assert.deepEqual(chips.map(c => c.props.testID), ['f-restock', 'f-off', 'f-all', 'f-dairy', 'f-bakery']);
+    assert.deepEqual(chips.map(c => c.props.accessibilityRole), ['checkbox', 'checkbox', 'radio', 'radio', 'radio']);
+    assert.deepEqual(chips.slice(0, 2).map(c => c.props.accessibilityState.checked), [true, false]);
+    assert.deepEqual(chips.slice(0, 2).map(c => c.findByType('Text').children[0]), ['Low or out', 'Not on the list']);
+    assert.ok(flat(chips[0].props.style).minHeight >= 48);
+    act(() => chips[1].props.onPress());
+    assert.deepEqual(pressed, ['off']);
+    assert.equal(chips[2].props.accessibilityState.checked, true, 'a toggle does not change the radio value');
+  } finally { act(() => r.unmount()); }
+});
+
+test('toggles are optional', () => {
+  const r = render({});
+  try {
+    assert.equal(r.root.findAllByProps({ accessibilityRole: 'checkbox' }).length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
 test('EN and DE carry the filter texts', () => {
   const { en } = load('lib/i18n/en.ts');
   const { de } = load('lib/i18n/de.ts');
-  for (const key of ['filter_all', 'shopping_filter_label']) {
+  for (const key of ['filter_all', 'shopping_filter_label', 'filter_show_all', 'pantry_filter_label', 'pantry_filter_restock', 'pantry_filter_not_on_list']) {
     assert.ok(en[key] && de[key], key);
     assert.notEqual(en[key], de[key]);
+  }
+  // The approved strings, pinned exactly.
+  const approved = {
+    filter_show_all: ['Show all', 'Alle anzeigen'],
+    pantry_filter_label: ['Filter pantry', 'Vorrat filtern'],
+    pantry_filter_restock: ['Low or out', 'Knapp oder leer'],
+    pantry_filter_not_on_list: ['Not on the list', 'Nicht auf der Liste'],
+  };
+  for (const [key, [e, d]] of Object.entries(approved)) {
+    assert.equal(en[key], e, key);
+    assert.equal(de[key], d, key);
   }
 });

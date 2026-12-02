@@ -112,6 +112,10 @@ export const de: Record<TranslationKey, string> = {
   pantry_search_no_match_title: 'Keine passenden Artikel',
   pantry_search_results_one: '1 Artikel gefunden',
   pantry_search_results_many: 'Artikel gefunden',
+  pantry_filter_label: 'Vorrat filtern',
+  pantry_filter_restock: 'Knapp oder leer',
+  pantry_filter_not_on_list: 'Nicht auf der Liste',
+  filter_show_all: 'Alle anzeigen',
 
   // Common
   common_cancel: 'Abbrechen',

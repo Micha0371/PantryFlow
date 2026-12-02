@@ -2,6 +2,13 @@ import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 
+interface Toggle {
+  key: string;
+  label: string;
+  on: boolean;
+  onPress: () => void;
+}
+
 interface Props {
   options: string[];
   value: string;
@@ -10,12 +17,14 @@ interface Props {
   // Names the group for screen readers.
   accessibilityLabel: string;
   testIDPrefix?: string;
+  // Independent on/off chips before the options (checkbox semantics), for filters that are not a choice among options.
+  toggles?: ReadonlyArray<Toggle>;
 }
 
 // KAN-153 (D-G-4): the filter chips share one horizontally scrolling row, so a long category list
 // does not push the list down. Same radio semantics and 48 dp targets as OptionChips; the selected chip
 // is scrolled into view, so a choice made earlier is never hidden at the edge.
-export function FilterChips({ options, value, onChange, labelFor, accessibilityLabel, testIDPrefix }: Props) {
+export function FilterChips({ options, value, onChange, labelFor, accessibilityLabel, testIDPrefix, toggles }: Props) {
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const positions = useRef(new Map<string, number>());
   const reveal = (key: string) => {
@@ -35,6 +44,20 @@ export function FilterChips({ options, value, onChange, labelFor, accessibilityL
       style={styles.scroll}
       contentContainerStyle={styles.row}
     >
+      {toggles?.map((toggle) => (
+        <Pressable
+          key={toggle.key}
+          testID={testIDPrefix ? `${testIDPrefix}-${toggle.key}` : undefined}
+          onPress={toggle.onPress}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: toggle.on }}
+          style={[styles.chip, toggle.on ? styles.chipSelected : styles.chipIdle]}
+        >
+          <Text style={[styles.chipText, toggle.on ? styles.chipTextSelected : styles.chipTextIdle]}>
+            {toggle.label}
+          </Text>
+        </Pressable>
+      ))}
       {options.map((opt) => {
         const selected = opt === value;
         return (

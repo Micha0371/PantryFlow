@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -16,6 +16,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { PantryItem } from '@/components/PantryItem';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
+import { FilterChips } from '@/components/FilterChips';
 import { SearchField } from '@/components/SearchField';
 import { StatusSelector, type ViewRef } from '@/components/StatusSelector';
 import { useItemMutation } from '@/hooks/useItemMutation';
@@ -24,7 +25,8 @@ import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { planSingleRestock, restockOutcome } from '@/lib/pantry-shopping';
 import { hasOpenShoppingEntry, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
-import { filterItemsByName } from '@/lib/pantry-search';
+import { filterPantryItems } from '@/lib/pantry-search';
+import { CATEGORIES, categoryKey } from '@/lib/constants';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
 import type { PantryItem as PantryItemData } from '@/hooks/usePantryItems';
 import type { Frame } from '@/lib/status-menu';
@@ -60,8 +62,31 @@ export default function PantryScreen() {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [open, setOpen] = useState<{ id: string; anchor: Frame; ref: React.RefObject<ViewRef | null> } | null>(null);
   const [query, setQuery] = useState('');
-  const results = filterItemsByName(items, query);
+  // KAN-93 (D-G-5): Low or out, Not on the list and the category combine with the search.
+  const [restock, setRestock] = useState(false);
+  const [notOnList, setNotOnList] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const shoppingItems = shopping.items;
+  // The cart (and so "Not on the list") exists only while the shopping list is loaded without an error.
+  const cartVisible = !loading && !shopping.loading && !shopping.error && !refreshError && !shopping.refreshError;
+  const notOnListActive = notOnList && cartVisible;
+  // The categories present, in CATEGORIES order. The category chips need two to be a choice; a selected category
+  // that no item has any more falls back to All.
+  const presentCategories = useMemo(() => {
+    const present = new Set(items.map(it => categoryKey(it.category)));
+    return CATEGORIES.filter(key => present.has(key));
+  }, [items]);
+  const categoryOptions = presentCategories.length >= 2 ? presentCategories : [];
+  const activeCategory = (categoryOptions as readonly string[]).includes(categoryFilter) ? categoryFilter : 'all';
+  useEffect(() => { if (activeCategory !== categoryFilter) setCategoryFilter(activeCategory); }, [activeCategory, categoryFilter]);
+  const filtersActive = restock || notOnListActive || activeCategory !== 'all';
+  const results = filterPantryItems(
+    items,
+    { query, restock, notOnList: notOnListActive, category: activeCategory },
+    item => cartStateOf(shoppingItems, item) === 'on',
+  );
   const trimmedQuery = query.trim();
+  const clearFilters = () => { setRestock(false); setNotOnList(false); setCategoryFilter('all'); };
   const openItem = open ? results.find((it) => it.id === open.id) ?? null : null;
   const { invalidate } = prompt;
 
@@ -82,18 +107,20 @@ export default function PantryScreen() {
     };
   }, [invalidate]));
 
-  // A query belongs to one household's list.
-  useEffect(() => { setQuery(''); }, [householdId]);
+  // A query and the filters belong to one household's list.
+  useEffect(() => { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); }, [householdId]);
 
   // An emptied pantry (not a loading one) drops its query, so a later add is not hidden by it.
   const emptied = !loading && items.length === 0;
-  useEffect(() => { if (emptied) setQuery(''); }, [emptied]);
+  useEffect(() => { if (emptied) { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); } }, [emptied]);
 
-  // One count announcement once typing pauses, never one per keystroke.
+  // One count announcement once typing pauses, never one per keystroke, and once per filter change. Clearing the
+  // search and every filter announces nothing.
   const resultCount = useRef(0);
   resultCount.current = results.length;
+  const searching = Boolean(trimmedQuery) || restock || notOnList || activeCategory !== 'all';
   useEffect(() => {
-    if (!trimmedQuery) return;
+    if (!searching) return;
     const timer = setTimeout(() => {
       const count = resultCount.current;
       announce(count === 0 ? t('pantry_search_no_match_title')
@@ -101,7 +128,7 @@ export default function PantryScreen() {
           : `${count} ${t('pantry_search_results_many')}`);
     }, 600);
     return () => clearTimeout(timer);
-  }, [trimmedQuery, t]);
+  }, [trimmedQuery, restock, notOnList, activeCategory, searching, t]);
 
   // The selector never outlives its item (deleted elsewhere, filtered out, household change).
   useEffect(() => {
@@ -141,9 +168,7 @@ export default function PantryScreen() {
   // state has rendered. The pantry status is never written here.
   const cartRunning = useRef(new Set<string>());
   const [cartPending, setCartPending] = useState<ReadonlySet<string>>(new Set());
-  const cartVisible = !loading && !shopping.loading && !shopping.error && !refreshError && !shopping.refreshError;
   const { addItem, reopenItem } = shopping;
-  const shoppingItems = shopping.items;
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
     const plan = planSingleRestock(item, shoppingItems);
@@ -212,7 +237,31 @@ export default function PantryScreen() {
       ) : (
         <>
           <SearchField value={query} onChangeText={setQuery} />
-          {trimmedQuery && results.length === 0 ? (
+          <FilterChips
+            toggles={[
+              { key: 'restock', label: t('pantry_filter_restock'), on: restock, onPress: () => setRestock(on => !on) },
+              ...(cartVisible
+                ? [{ key: 'not-on-list', label: t('pantry_filter_not_on_list'), on: notOnList, onPress: () => setNotOnList(on => !on) }]
+                : []),
+            ]}
+            options={['all', ...categoryOptions]}
+            value={activeCategory}
+            onChange={setCategoryFilter}
+            labelFor={key => key === 'all' ? t('filter_all') : t(`cat_${key}`)}
+            accessibilityLabel={t('pantry_filter_label')}
+            testIDPrefix="pantry-filter"
+          />
+          {filtersActive && results.length === 0 ? (
+            <View style={styles.noMatch} testID="pantry-filter-no-match">
+              <Text style={styles.noMatchTitle}>{t('pantry_search_no_match_title')}</Text>
+              {trimmedQuery ? <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text> : null}
+              <Button
+                label={t('filter_show_all')}
+                onPress={() => { setQuery(''); clearFilters(); }}
+                testID="pantry-filter-show-all"
+              />
+            </View>
+          ) : trimmedQuery && results.length === 0 ? (
             <View style={styles.noMatch} testID="pantry-search-no-match">
               <Text style={styles.noMatchTitle}>{t('pantry_search_no_match_title')}</Text>
               <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text>

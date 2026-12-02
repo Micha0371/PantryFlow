@@ -108,6 +108,10 @@ export const en = {
   pantry_search_no_match_title: 'No matching items',
   pantry_search_results_one: '1 item found',
   pantry_search_results_many: 'items found',
+  pantry_filter_label: 'Filter pantry',
+  pantry_filter_restock: 'Low or out',
+  pantry_filter_not_on_list: 'Not on the list',
+  filter_show_all: 'Show all',
 
   // Common
   common_cancel: 'Cancel',

@@ -44,7 +44,7 @@ const shared = { 'react-native': native, '@/lib/theme': theme,
   '@/lib/accessibility': { announce: () => {} },
   // KAN-92 search: inert here; the rows come through unfiltered.
   '@/components/SearchField': { SearchField: 'SearchField' },
-  '@/lib/pantry-search': { filterItemsByName: items => items },
+  '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/lib/pantry-search': { filterPantryItems: items => items },
   '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: callback => React.useEffect(callback, [callback]) } }), };
 return shared;
 };
