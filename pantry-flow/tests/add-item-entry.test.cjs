@@ -17,13 +17,16 @@ const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEff
 const inlineError = load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } });
 
 function setup({ addItem, items } = {}) {
+  let pantryItems = items; // mutable: the household's pantry grows while the form is open
   const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [] };
   const saved = [];
   const defaultAdd = async input => {
     if (saved.some(n => n.toLowerCase() === input.name.toLowerCase())) throw { code: '23505' };
     saved.push(input.name);
     state.added.push(input);
-    return { id: String(saved.length), ...input };
+    const created = { id: String(saved.length), ...input };
+    if (pantryItems) pantryItems = [...pantryItems, created];
+    return created;
   };
   const add = addItem ? input => { state.added.push(input); return addItem(input, saved); } : defaultAdd;
   // The navigation guard is stood in for: router.back() asks the registered callback first, as React Navigation does.
@@ -44,7 +47,7 @@ function setup({ addItem, items } = {}) {
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     '@/hooks/useItemMutation': mutation, '@/hooks/useFormError': load('hooks/useFormError.ts'),
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', ...(items ? { items } : {}), loading: false, error: null, retry: () => {}, addItem: add }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', ...(pantryItems ? { items: pantryItems } : {}), loading: false, error: null, retry: () => {}, addItem: add }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({ focus: () => { state.focused++; } }) }); });
@@ -60,7 +63,8 @@ function setup({ addItem, items } = {}) {
   const dialog = () => state.alerts[state.alerts.length - 1];
   const press = style => act(() => dialog()[2].find(b => b.style === style).onPress());
   const choose = (kind, value) => act(() => chips(`add-item-${kind}`).props.onChange(value));
-  return { state, renderer, input, button, chips, type, submit, savedText, choose, dialog, press,
+  const setPantry = next => { pantryItems = next; act(() => renderer.update(React.createElement(Screen))); };
+  return { state, renderer, setPantry, input, button, chips, type, submit, savedText, choose, dialog, press,
     cleanup: () => { try { act(() => renderer.unmount()); } catch { /* already unmounted */ } } };
 }
 
@@ -505,7 +509,7 @@ test('once the pending save has succeeded, leaving no longer asks', async () => 
 // KAN-156 (UX-28): the chips are ordered by use once, when the form opens.
 const pantry = (...pairs) => pairs.map(([category, location]) => ({ category, location }));
 
-test('the chips open ordered by the household use and keep that order across two saves', async () => {
+test('the chips open ordered by the household use and keep that order while the pantry grows across two saves', async () => {
   const h = setup({ items: pantry(['produce', 'fridge'], ['produce', 'fridge'], ['dairy', 'pantry'], ['dairy', 'fridge'], ['produce', 'other']) });
   try {
     const order = () => [h.chips('add-item-category').props.options.join(), h.chips('add-item-location').props.options.join()];
@@ -513,18 +517,23 @@ test('the chips open ordered by the household use and keep that order across two
     assert.equal(opened[0].split(',').slice(0, 2).join(), 'produce,dairy');
     assert.equal(opened[1].split(',')[0], 'fridge');
     assert.equal(opened[0].split(',').at(-1), 'other');
-    h.choose('category', 'snacks'); h.type('Chips');
-    await act(async () => { h.submit(); });
-    h.type('Crackers');
-    await act(async () => { h.submit(); });
-    assert.equal(h.state.added.length, 2);
+    // Each saved item is added to the provider's items; without the once-only order, snacks and the freezer would rise.
+    h.choose('category', 'snacks'); h.choose('location', 'freezer');
+    for (const name of ['Chips', 'Crackers', 'Pretzels', 'Popcorn']) {
+      h.type(name);
+      await act(async () => { h.submit(); });
+    }
+    assert.equal(h.state.added.length, 4);
     assert.deepEqual(order(), opened);
   } finally { h.cleanup(); }
 });
 
-test('without loaded items the chips keep the fixed order', () => {
+test('without loaded items the chips keep the fixed order, also after items arrive while the form is open (F1-2)', () => {
   const h = setup();
   try {
+    assert.deepEqual(h.chips('add-item-category').props.options, [...constants.CATEGORIES]);
+    assert.deepEqual(h.chips('add-item-location').props.options, [...constants.LOCATIONS]);
+    h.setPantry(pantry(['snacks', 'freezer'], ['snacks', 'freezer'], ['dairy', 'freezer']));
     assert.deepEqual(h.chips('add-item-category').props.options, [...constants.CATEGORIES]);
     assert.deepEqual(h.chips('add-item-location').props.options, [...constants.LOCATIONS]);
   } finally { h.cleanup(); }

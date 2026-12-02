@@ -149,6 +149,7 @@ test('a status change on an item with unknown values writes only the status and 
 
 // Edit screen: what the form hands to updateItem.
 function renderEdit(item, items) {
+  let pantryItems = items;
   const state = { saved: [] };
   const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Pressable',
     ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'android' },
@@ -170,7 +171,7 @@ function renderEdit(item, items) {
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
     '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } }),
     '@/lib/pantry-data': data,
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ ...(items ? { items } : {}), loading: false, error: null, retry: () => {},
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ ...(pantryItems ? { items: pantryItems } : {}), loading: false, error: null, retry: () => {},
       getItem: () => item,
       updateItem: async (id, input) => { state.saved.push(input); return { ...item, ...input }; },
       deleteItem: async () => {} }) },
@@ -180,6 +181,7 @@ function renderEdit(item, items) {
   const byId = id => renderer.root.findByProps({ testID: id });
   const chips = prefix => renderer.root.findAll(n => n.type === 'OptionChips' && n.props.testIDPrefix === prefix)[0];
   return { state, chips, cleanup: () => act(() => renderer.unmount()),
+    setPantry: next => { pantryItems = next; act(() => renderer.update(React.createElement(Screen))); },
     type: text => act(() => byId('edit-item-name').props.onChangeText(text)),
     chooseStatus: s => act(() => byId(`edit-item-status-${s}`).props.onPress()),
     save: () => act(async () => { await byId('edit-item-save').props.onPress(); }) };
@@ -261,5 +263,27 @@ test('the edit screen still shows an unknown stored value as Other with the orde
     assert.equal(h.chips('edit-item-category').props.options[0], 'dairy');
     assert.equal(h.chips('edit-item-category').props.value, 'other');
     assert.equal(h.chips('edit-item-location').props.value, 'other');
+  } finally { h.cleanup(); }
+});
+
+test('the edit screen keeps its chip order when the pantry changes while the form is open', () => {
+  const stored = row({ category: 'grains', location: 'cabinet' });
+  const h = renderEdit(stored, [stored, row({ category: 'snacks', location: 'fridge' })]);
+  try {
+    const order = () => [h.chips('edit-item-category').props.options.join(), h.chips('edit-item-location').props.options.join()];
+    const opened = order();
+    h.setPantry([stored, ...Array.from({ length: 4 }, () => row({ category: 'dairy', location: 'freezer' }))]);
+    assert.deepEqual(order(), opened);
+  } finally { h.cleanup(); }
+});
+
+test('the edit screen keeps the fixed order when items arrive after it opened (F1-2)', () => {
+  const stored = row({ category: 'grains', location: 'cabinet' });
+  const h = renderEdit(stored);
+  try {
+    assert.deepEqual(h.chips('edit-item-category').props.options, [...constants.CATEGORIES]);
+    h.setPantry([stored, row({ category: 'snacks', location: 'fridge' }), row({ category: 'snacks', location: 'fridge' })]);
+    assert.deepEqual(h.chips('edit-item-category').props.options, [...constants.CATEGORIES]);
+    assert.deepEqual(h.chips('edit-item-location').props.options, [...constants.LOCATIONS]);
   } finally { h.cleanup(); }
 });
