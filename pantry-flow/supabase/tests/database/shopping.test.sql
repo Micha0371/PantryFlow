@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(72);
+SELECT plan(74);
 
 -- Fixture ids and expected error codes, defined once (KAN-27).
 CREATE TEMP TABLE shopping_keys AS SELECT '00000000-0000-0000-0000-0000000000a2'::uuid AS alice,'00000000-0000-0000-0000-0000000000b2'::uuid AS bob,
@@ -113,6 +113,9 @@ SELECT lives_ok($$UPDATE public.pantry_shopping_items SET note=NULL WHERE name='
 SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note='' WHERE name='Note max'$$,'23514',NULL,'empty note refused');
 SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note='   ' WHERE name='Note max'$$,'23514',NULL,'blank note refused');
 SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note=repeat('z',81) WHERE name='Note max'$$,'23514',NULL,'81 character note refused');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,note)
+ SELECT household_id,'Note emoji',owner_id,repeat(chr(127822),80) FROM shopping_links WHERE owner_id=auth.uid()$$,'80 multibyte code points accepted (counted in code points, not bytes)');
+SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note=repeat(chr(127822),81) WHERE name='Note emoji'$$,'23514',NULL,'81 multibyte code points refused');
 SELECT ok(has_column_privilege('authenticated','public.pantry_shopping_items','category','INSERT')
  AND has_column_privilege('authenticated','public.pantry_shopping_items','note','INSERT')
  AND has_column_privilege('authenticated','public.pantry_shopping_items','category','UPDATE')

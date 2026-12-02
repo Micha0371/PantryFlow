@@ -24,7 +24,7 @@ import { useStillSaving } from '@/hooks/useStillSaving';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { CATEGORIES, categoryKey } from '@/lib/constants';
 import { orderByUsage } from '@/lib/chip-order';
-import { SHOPPING_NAME_MAX, shoppingErrorKey } from '@/lib/shopping-data';
+import { SHOPPING_NAME_MAX, SHOPPING_NOTE_MAX, shoppingErrorKey } from '@/lib/shopping-data';
 import { useTranslation } from '@/lib/i18n';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
@@ -155,6 +155,7 @@ function EditShoppingItemContent() {
             editable={!busy}
             value={note}
             onChangeText={setNote}
+            maxLength={SHOPPING_NOTE_MAX}
             testID="shopping-edit-note"
           />
 

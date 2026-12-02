@@ -181,15 +181,20 @@ function HouseholdShoppingScreen() {
       if (mounted.current) { setPendingIds(new Set(toggling.current)); setRemovingIds(new Set(removing.current)); }
     }
   }, [deleteItem]);
+  // Entries whose remove confirmation is open: a second tap meanwhile opens no second dialog.
+  const asking = useRef(new Set<string>());
   const askRemove = useCallback((item: ShoppingItemData) => {
-    if (toggling.current.has(item.id)) return;
+    if (toggling.current.has(item.id) || asking.current.has(item.id)) return;
+    asking.current.add(item.id);
+    const release = () => { asking.current.delete(item.id); };
     Alert.alert(
       t('shopping_remove_confirm_title'),
       t('shopping_remove_confirm_message'),
       [
-        { text: t('common_cancel'), style: 'cancel' },
-        { text: t('shopping_remove'), style: 'destructive', onPress: () => { void runRemove(item); } },
+        { text: t('common_cancel'), style: 'cancel', onPress: release },
+        { text: t('shopping_remove'), style: 'destructive', onPress: () => { release(); void runRemove(item); } },
       ],
+      { cancelable: true, onDismiss: release },
     );
   }, [runRemove, t]);
 

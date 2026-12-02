@@ -37,7 +37,14 @@ function render(initial) {
   const navigation = { isFocused: () => log.focusedTab,
     addListener: (name, cb) => { const l = { name, cb }; log.tabs.push(l); return () => log.tabs.splice(log.tabs.indexOf(l), 1); } };
   log.pressTab = () => { const e = { defaultPrevented: false }; log.tabs.filter(l => l.name === 'tabPress').forEach(l => l.cb(e)); };
-  const expoRouter = { useFocusEffect: cb => React.useEffect(() => cb(), [cb]), useNavigation: () => navigation,
+  // useFocusEffect runs on mount and again on every return to the screen (log.refocus), cleaning up when it blurs.
+  const focusListeners = new Set();
+  log.refocus = () => act(() => focusListeners.forEach(fire => fire()));
+  const expoRouter = { useFocusEffect: cb => {
+    const [returns, setReturns] = React.useState(0);
+    React.useEffect(() => { const fire = () => setReturns(n => n + 1); focusListeners.add(fire); return () => focusListeners.delete(fire); }, []);
+    React.useEffect(() => cb(), [cb, returns]);
+  }, useNavigation: () => navigation,
     useScrollToTop: ref => React.useEffect(() => navigation.addListener('tabPress', () => {
       if (navigation.isFocused() && ref.current) ref.current.scrollToOffset({ offset: 0 });
     }), [ref]) };
@@ -558,6 +565,7 @@ test('returning from Edit Item or Add Item (no tab press) keeps the list positio
   const s = render(base());
   s.set(() => { s.log.focusedTab = false; }); // a pushed screen covers the tabs
   s.set(() => { s.log.focusedTab = true; }); // back on the Pantry tab
+  s.log.refocus(); // the navigator fires the screen's focus effects again; no tab was pressed
   assert.deepEqual(s.log.scrolls, []);
   s.unmount();
 });

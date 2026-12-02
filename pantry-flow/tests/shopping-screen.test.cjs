@@ -636,7 +636,7 @@ test('each row gets a remove handler; cancel keeps the entry and confirm deletes
     assert.equal(message, 'shopping_remove_confirm_message');
     assert.deepEqual(actions.map(a => [a.text, a.style]), [['common_cancel', 'cancel'], ['shopping_remove', 'destructive']]);
     assert.deepEqual(calls, [], 'asking does not delete');
-    assert.equal(actions[0].onPress, undefined);
+    assert.equal(typeof actions[0].onPress, 'function', 'cancel releases the open prompt');
     await act(async () => { actions[1].onPress(); });
     assert.deepEqual(calls, ['1']);
   } finally { act(() => renderer.unmount()); }
@@ -658,6 +658,25 @@ test('a double tap on the confirm sends one delete and the row is pending meanwh
     await act(async () => { d.resolve(); await d.promise; });
     assert.equal(rowProps(milk).pending, false);
     assert.equal(rowProps(milk).removeBusy, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a fast double tap on Remove opens one prompt; Cancel, Remove and dismiss each release it (KAN-175)', async () => {
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk], deleteItem: async () => {} }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 1, 'the second tap opens no second dialog');
+    act(() => { alerts[0][2][0].onPress(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 2, 'after Cancel a new tap asks again');
+    act(() => { alerts[1][3].onDismiss(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 3, 'after a dismiss a new tap asks again');
+    await act(async () => { alerts[2][2][1].onPress(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 4, 'after Remove a new tap asks again');
   } finally { act(() => renderer.unmount()); }
 });
 

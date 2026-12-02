@@ -252,7 +252,7 @@ test('the note field has the approved label and placeholder and shows the stored
     assert.equal(note.props.label, 'shopping_note_label');
     assert.equal(note.props.placeholder, 'shopping_note_placeholder');
     assert.equal(note.props.value, 'ripe');
-    assert.equal(note.props.maxLength, undefined);
+    assert.equal(note.props.maxLength, data.SHOPPING_NOTE_MAX);
   } finally { act(() => renderer.unmount()); }
 });
 
@@ -268,15 +268,11 @@ test('a whitespace note is saved as NULL', async () => {
   } finally { act(() => renderer.unmount()); }
 });
 
-test('an 81 character note shows err_shopping_invalid and sends no request', async () => {
-  const { calls, state } = detailsRecorder();
-  const { renderer, log, by, field } = render({ state });
+test('the note input stops at the 80 character limit; validateShoppingNote stays as the backstop', () => {
+  const { renderer, by } = render({});
   try {
-    act(() => by('shopping-edit-note').props.onChangeText('x'.repeat(81)));
-    await act(async () => by('shopping-edit-save').props.onPress());
-    assert.deepEqual(calls, []);
-    assert.equal(field().props.error, 'err_shopping_invalid');
-    assert.equal(log.back, 0);
+    assert.equal(by('shopping-edit-note').props.maxLength, 80);
+    assert.throws(() => data.validateShoppingNote('x'.repeat(81)), { code: 'PF_INVALID_SHOPPING' });
   } finally { act(() => renderer.unmount()); }
 });
 

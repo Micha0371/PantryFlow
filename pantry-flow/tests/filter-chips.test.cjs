@@ -102,6 +102,8 @@ test('EN and DE carry the filter texts', () => {
   }
   // The approved strings, pinned exactly.
   const approved = {
+    filter_all: ['All', 'Alle'],
+    shopping_filter_label: ['Filter by category', 'Nach Kategorie filtern'],
     filter_show_all: ['Show all', 'Alle anzeigen'],
     pantry_filter_label: ['Filter pantry', 'Vorrat filtern'],
     pantry_filter_restock: ['Low or out', 'Knapp oder leer'],
