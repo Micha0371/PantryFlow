@@ -96,8 +96,9 @@ export async function writeItemStatus(
     if (!data) throw Object.assign(new Error('Pantry item is missing'), { code: PANTRY_MISSING });
     return parseItem(data);
   };
-  // Every path below sends a request (also the check for an unchanged status), and each waits for the
-  // session first, so the wait is bounded once, before the first request.
+  // Every path below sends a request (also the check for an unchanged status). The first session wait, here, is
+  // bounded; a follow-up read or the retry attempt waits through supabase-js's internal session wait, which is not
+  // bounded (the same residual as pages 2+ of a read, UX-14).
   await awaitSessionBeforeWrite(client);
   // Selecting the status the caller already believes in is only a check, never a write.
   const changed = previous === next ? null : await attempt(previous);

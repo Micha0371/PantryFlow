@@ -315,8 +315,10 @@ function HouseholdShoppingScreen() {
       <StillSavingHint visible={addStillSaving} testID="shopping-add-still-saving" />
     </View>
   );
-  // One hint for the bulk actions: under their buttons in the completed header, or, with nothing
-  // completed (only Add from pantry can run), under that button. Never both, so it is announced once.
+  // One hint for the bulk actions, in one place at a time so it is announced once. A restock (started from Add from
+  // pantry at the top) or a list with nothing completed shows it under that button; the other runs (mark, clear, put
+  // back) show it in the completed header, beside the buttons that started them.
+  const hintUnderRestock = restockBusy || completed.length === 0;
   const bulkHint = <StillSavingHint visible={bulkStillSaving} testID="shopping-bulk-still-saving" />;
 
   return (
@@ -342,7 +344,7 @@ function HouseholdShoppingScreen() {
           style={styles.restockButton}
         />
       ) : null}
-      {completed.length === 0 ? <View style={styles.addHint}>{bulkHint}</View> : null}
+      {hintUnderRestock ? <View style={styles.addHint}>{bulkHint}</View> : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
@@ -362,9 +364,9 @@ function HouseholdShoppingScreen() {
               pending={pendingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, bulkBusy, bulkStillSaving, markBusy, itemsToMark]}
+          extraData={[pendingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
-            <View style={styles.completedHeader}>
+            <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
               <View style={styles.bulkActions}>
                 <Button
@@ -395,7 +397,7 @@ function HouseholdShoppingScreen() {
                   />
                 ) : null}
               </View>
-              {bulkHint}
+              {hintUnderRestock ? null : bulkHint}
             </View>
           ) : (
             <Text style={styles.sectionHeader} testID={`shopping-section-${section.key}`}>

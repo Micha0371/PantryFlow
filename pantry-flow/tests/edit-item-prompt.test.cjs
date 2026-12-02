@@ -350,6 +350,7 @@ for (const [label, leave] of [['closed', 'unmount'], ['lost focus', 'blur']]) {
       const pending = start(by);
       await flush();
       await act(async () => { press('shopping_prompt_add'); await flush(); });
+      assert.equal(log.adds.length, 1, 'the add started before the screen was left');
       if (leave === 'unmount') { act(() => renderer.unmount()); unmounted = true; } else blur();
       await act(async () => { d.resolve(); await flush(); });
       await pending;
@@ -367,6 +368,7 @@ for (const [label, leave] of [['closed', 'unmount'], ['lost focus', 'blur']]) {
       const pending = start(by);
       await flush();
       await act(async () => { press('shopping_prompt_add'); await flush(); });
+      assert.equal(log.adds.length, 1, 'the add started before the screen was left');
       if (leave === 'unmount') { act(() => renderer.unmount()); unmounted = true; } else blur();
       live.ok = false;
       await act(async () => { d.resolve(); await flush(); });
