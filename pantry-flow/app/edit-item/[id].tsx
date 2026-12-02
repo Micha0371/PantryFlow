@@ -24,7 +24,7 @@ import { ITEM_NAME_MAX, isUnconfirmedWrite, itemSaveErrorKey } from '@/lib/pantr
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { CATEGORIES, LOCATIONS, STATUSES, categoryKey, locationKey } from '@/lib/constants';
-import { colors, radii, spacing, typography, StatusKey } from '@/lib/theme';
+import { colors, formLayout, radii, spacing, typography, StatusKey } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useFormError } from '@/hooks/useFormError';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -173,7 +173,7 @@ function EditItemModalContent() {
             announceKey={failures}
           />
 
-          <Text style={styles.sectionLabel}>{t('item_status')}</Text>
+          <Text style={[styles.sectionLabel, styles.firstSectionLabel]}>{t('item_status')}</Text>
           <View style={styles.statusRow} accessibilityRole="radiogroup" accessibilityLabel={t('item_status')} collapsable={false}>
             {STATUSES.map((s) => {
               const selected = s === status;
@@ -210,8 +210,6 @@ function EditItemModalContent() {
             accessibilityLabel={t('item_category')}
           />
 
-          <View style={{ height: spacing.md }} />
-
           <Text style={styles.sectionLabel}>{t('item_location')}</Text>
           <OptionChips
             options={[...LOCATIONS]}
@@ -227,7 +225,7 @@ function EditItemModalContent() {
             onPress={onDelete}
             variant="danger"
             disabled={busy}
-            style={{ marginTop: spacing.xl }}
+            style={styles.destructive}
             testID="edit-item-delete"
           />
         </ScrollView>
@@ -253,7 +251,11 @@ function EditItemModalContent() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, paddingBottom: spacing.xxl },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTopHeader,
+    paddingBottom: formLayout.paddingBottom,
+  },
   centered: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -264,14 +266,17 @@ const styles = StyleSheet.create({
   title: {
     ...typography.title,
     color: colors.text,
-    marginBottom: spacing.lg,
+    marginBottom: formLayout.titleGap,
   },
   sectionLabel: {
     ...typography.label,
     color: colors.textMuted,
     marginBottom: spacing.xs,
-    marginTop: spacing.md,
+    marginTop: formLayout.sectionGap,
   },
+  // Name input above brings its own 12 dp, so the first label adds none.
+  firstSectionLabel: { marginTop: 0 },
+  destructive: { marginTop: spacing.xl },
   statusRow: { flexDirection: 'row', gap: spacing.sm },
   statusPill: {
     flex: 1,

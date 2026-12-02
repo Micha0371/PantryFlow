@@ -6,7 +6,7 @@ import { Button } from '@/components/Button';
 import { useAuth } from '@/lib/auth';
 import { confirmEmail, confirmationCode } from '@/lib/email-confirmation';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, typography } from '@/lib/theme';
 
 const TITLE = {
   working: 'auth_confirming',
@@ -45,7 +45,7 @@ export default function ConfirmationCallback() {
   return <SafeAreaView style={styles.safe}>
     <View style={styles.container}>
       <Text style={styles.title}>{t(TITLE[phase])}</Text>
-      {phase === 'working' ? <ActivityIndicator testID="confirmation-progress" color={colors.primary} /> : <>
+      {phase === 'working' ? <ActivityIndicator testID="confirmation-progress" color={colors.primary} style={styles.spinner} /> : <>
         {phase === 'invalid' && <Text style={styles.message}>{t('auth_confirmation_recovery')}</Text>}
         <Button testID="confirmation-recover" label={t(phase === 'already' ? 'nav_pantry' : 'auth_resend_confirmation')}
           onPress={() => router.replace(phase === 'already' ? '/(tabs)' : '/(auth)/confirm-email')} />
@@ -57,7 +57,14 @@ export default function ConfirmationCallback() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, paddingTop: spacing.xxl, gap: spacing.md },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTop,
+    paddingBottom: formLayout.paddingBottom,
+    gap: formLayout.actionGap,
+  },
   title: { ...typography.title, color: colors.text },
+  // KAN-120 (L4): centred like the spinners on the other screens.
+  spinner: { alignSelf: 'center' },
   message: { ...typography.body, color: colors.textMuted },
 });

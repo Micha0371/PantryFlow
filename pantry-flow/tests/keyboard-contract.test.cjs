@@ -4,9 +4,9 @@ const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { load } = require('./helpers.cjs');
 
-test('category scroll view preserves the first handled tap with the keyboard open', () => {
+test('category chips are no scroll responder, so the form ScrollView alone decides the first tap with the keyboard open', () => {
   const { OptionChips } = load('components/OptionChips.tsx', {
-    'react-native': { Pressable: 'Pressable', ScrollView: 'ScrollView', Text: 'Text',
+    'react-native': { Pressable: 'Pressable', View: 'View', Text: 'Text',
       StyleSheet: { create: value => value } },
     '@/lib/theme': load('lib/theme.ts'),
   });
@@ -15,8 +15,8 @@ test('category scroll view preserves the first handled tap with the keyboard ope
     act(() => { view = create(React.createElement(OptionChips, {
       options: ['other', 'dairy'], value: 'other', onChange: () => {}, labelFor: value => value,
     })); });
-    // Moved intact from the RNTL composite query removed in v14. Omitting this
-    // prop reproduces the original first-tap keyboard dismissal regression.
-    assert.equal(view.root.findByType('ScrollView').props.keyboardShouldPersistTaps, 'handled');
+    // KAN-120: the chips wrap in a plain View. The nested horizontal ScrollView that needed
+    // keyboardShouldPersistTaps is gone; the enclosing form ScrollView keeps 'handled'.
+    assert.equal(view.root.findAllByType('ScrollView').length, 0);
   } finally { if (view) act(() => view.unmount()); }
 });

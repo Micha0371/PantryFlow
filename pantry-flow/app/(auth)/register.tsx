@@ -18,7 +18,7 @@ import { signUpErrorKey } from '@/lib/auth-error';
 import { isEmailShape } from '@/lib/email-shape';
 import { evaluateNewPassword } from '@/lib/password-policy';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 
@@ -92,7 +92,7 @@ export default function RegisterScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.container, { paddingBottom: spacing.xl + overlap }]}
+          contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>{t('auth_register_title')}</Text>
@@ -159,7 +159,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxl,
-    paddingBottom: spacing.xl,
+    paddingBottom: formLayout.paddingBottom,
   },
   title: {
     ...typography.title,
@@ -167,7 +167,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   // The "Check your email" view matches confirm-email.tsx: the gap spaces the stack.
-  confirmContainer: { padding: spacing.xl, paddingTop: spacing.xxl, gap: spacing.md },
+  confirmContainer: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTop,
+    paddingBottom: formLayout.paddingBottom,
+    gap: formLayout.actionGap,
+  },
   confirmTitle: { ...typography.title, color: colors.text },
   message: { ...typography.body, color: colors.textMuted },
   switchRow: {

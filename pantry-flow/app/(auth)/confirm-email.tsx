@@ -6,7 +6,7 @@ import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { resendConfirmation } from '@/lib/email-confirmation';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, typography } from '@/lib/theme';
 
 export default function ConfirmEmailScreen() {
   const { t } = useTranslation();
@@ -56,7 +56,12 @@ export default function ConfirmEmailScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, paddingTop: spacing.xxl, gap: spacing.md },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTop,
+    paddingBottom: formLayout.paddingBottom,
+    gap: formLayout.actionGap,
+  },
   title: { ...typography.title, color: colors.text },
   message: { ...typography.body, color: colors.textMuted },
 });

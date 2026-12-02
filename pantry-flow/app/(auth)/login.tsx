@@ -15,7 +15,7 @@ import { Input } from '@/components/Input';
 import { useAuth } from '@/lib/auth';
 import { signInErrorKey } from '@/lib/auth-error';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 
@@ -54,7 +54,7 @@ export default function LoginScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.container, { paddingBottom: spacing.xl + overlap }]}
+          contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>{t('auth_login_title')}</Text>
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxl,
-    paddingBottom: spacing.xl,
+    paddingBottom: formLayout.paddingBottom,
   },
   title: {
     ...typography.title,

@@ -45,9 +45,9 @@ for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx']) {
     const ios = mount(file, 'ios', 240);
     try {
       assert.equal(flat(android.root.findByType('ScrollView').props.contentContainerStyle).paddingBottom,
-        theme.spacing.xl + 240);
+        theme.formLayout.paddingBottom + 240);
       assert.equal(flat(ios.root.findByType('ScrollView').props.contentContainerStyle).paddingBottom,
-        theme.spacing.xl, 'iOS keeps KeyboardAvoidingView and applies no overlap');
+        theme.formLayout.paddingBottom, 'iOS keeps KeyboardAvoidingView and applies no overlap');
       assert.equal(ios.root.findByType('KeyboardAvoidingView').props.behavior, 'padding');
     } finally { act(() => { android.unmount(); ios.unmount(); }); }
   });
@@ -86,8 +86,7 @@ test("the post-registration title spacing equals confirm-email's", async () => {
     assert.deepEqual(regTitle, confTitle);
     const regC = flat(r.root.findByType('SafeAreaView').findByType('View').props.style);
     const confC = flat(c.root.findByType('ScrollView').props.contentContainerStyle);
-    for (const k of ['padding', 'paddingTop', 'gap']) assert.equal(regC[k], confC[k], k);
-    assert.equal(regC.paddingBottom, undefined);
+    for (const k of ['paddingHorizontal', 'paddingTop', 'paddingBottom', 'gap']) assert.equal(regC[k], confC[k], k);
   } finally { act(() => { r.unmount(); c.unmount(); }); }
 });
 

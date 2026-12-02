@@ -26,7 +26,7 @@ import {
   DEFAULT_LOCATION,
   LOCATIONS,
 } from '@/lib/constants';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { InlineError } from '@/components/InlineError';
 import { useFormError } from '@/hooks/useFormError';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -121,8 +121,8 @@ function AddItemModalContent() {
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>{t('item_add_title')}</Text>
-          <InlineError message={loadError ? t(loadError) : null} />
-          {loadError ? <Button label={t('common_retry')} onPress={() => { void retry(); }} /> : null}
+          <InlineError message={loadError ? t(loadError) : null} style={styles.loadError} />
+          {loadError ? <Button label={t('common_retry')} onPress={() => { void retry(); }} style={styles.retry} /> : null}
 
           <Input
             label={t('item_name')}
@@ -156,9 +156,7 @@ function AddItemModalContent() {
             accessibilityLabel={t('item_category')}
           />
 
-          <View style={{ height: spacing.md }} />
-
-          <Text style={styles.sectionLabel}>{t('item_location')}</Text>
+          <Text style={[styles.sectionLabel, styles.sectionLabelFollowing]}>{t('item_location')}</Text>
           <OptionChips
             options={[...LOCATIONS]}
             value={location}
@@ -192,11 +190,15 @@ function AddItemModalContent() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, paddingBottom: spacing.xxl },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTopHeader,
+    paddingBottom: formLayout.paddingBottom,
+  },
   title: {
     ...typography.title,
     color: colors.text,
-    marginBottom: spacing.lg,
+    marginBottom: formLayout.titleGap,
   },
   saved: {
     ...typography.small,
@@ -208,4 +210,13 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     marginBottom: spacing.xs,
   },
+  // A label that follows another control, not an input (which brings its own 12 dp).
+  sectionLabelFollowing: { marginTop: formLayout.sectionGap },
+  // KAN-120 (M8): the load error and its Retry button are separated by the convention gap.
+  loadError: {
+    ...typography.body,
+    color: colors.danger,
+    marginBottom: spacing.sm,
+  },
+  retry: { marginBottom: formLayout.actionGap },
 });
