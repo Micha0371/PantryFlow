@@ -285,6 +285,9 @@ function HouseholdShoppingScreen() {
     setBulkBusy(true);
     setMarkBusy(true);
     const names: Record<MarkOutcome, string[]> = { done: [], already: [], missing: [], failed: [] };
+    // The completed entries shown now: the result dialog's Clear completed removes exactly these (KAN-176).
+    const shownCompleted = items.filter(it => it.is_checked).map(it => it.id);
+    let ended = false;
     try {
       for (const item of mark) {
         try {
@@ -292,7 +295,7 @@ function HouseholdShoppingScreen() {
         } catch (e) {
           names[markOutcome(undefined, e)].push(item.name);
           // A write whose answer was lost ends the run, as in the restock: the remaining items stay for a retry.
-          if (endsMarkRun(e)) break;
+          if (endsMarkRun(e)) { ended = true; break; }
         }
       }
     } finally {
@@ -304,9 +307,13 @@ function HouseholdShoppingScreen() {
       [t('shopping_mark_in_stock_done'), names.done], [t('shopping_mark_in_stock_already'), names.already],
       [t('shopping_mark_in_stock_missing'), names.missing], [t('shopping_result_check'), names.failed],
     ], t('result_names_more'));
+    const clean = names.failed.length === 0 && !ended && shownCompleted.length > 0;
     Alert.alert(names.failed.length > 0 ? t('err_shopping_mark_in_stock') : t('shopping_mark_in_stock_result_title'), message,
-      [{ text: t('common_done') }]);
-  }, [setItemStatus, t]);
+      clean ? [
+        { text: t('common_done') },
+        { text: t('shopping_clear_completed'), onPress: () => { void runBulk(() => clearCompleted(shownCompleted), key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); } },
+      ] : [{ text: t('common_done') }]);
+  }, [clearCompleted, items, runBulk, setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
     if (bulking.current || mark.length === 0) return;
     Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
@@ -447,11 +454,23 @@ function HouseholdShoppingScreen() {
               removeBusy={removingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark]}
+          extraData={[pendingIds, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
+              {activeFilter === 'all' ? (
               <View style={styles.bulkActions}>
+                {itemsToMark.length > 0 ? (
+                  <Button
+                    label={t('shopping_mark_in_stock')}
+                    variant="secondary"
+                    onPress={() => askMark(itemsToMark)}
+                    disabled={bulkBusy}
+                    loading={markBusy}
+                    testID="shopping-mark-in-stock"
+                    style={styles.bulkButton}
+                  />
+                ) : null}
                 <Button
                   label={t('shopping_reopen_completed')}
                   variant="secondary"
@@ -468,18 +487,8 @@ function HouseholdShoppingScreen() {
                   testID="shopping-clear-completed"
                   style={styles.bulkButton}
                 />
-                {itemsToMark.length > 0 ? (
-                  <Button
-                    label={t('shopping_mark_in_stock')}
-                    variant="secondary"
-                    onPress={() => askMark(itemsToMark)}
-                    disabled={bulkBusy}
-                    loading={markBusy}
-                    testID="shopping-mark-in-stock"
-                    style={styles.bulkButton}
-                  />
-                ) : null}
               </View>
+              ) : null}
               {hintUnderRestock ? null : bulkHint}
             </View>
           ) : (

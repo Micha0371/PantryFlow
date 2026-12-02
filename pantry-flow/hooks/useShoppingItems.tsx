@@ -133,8 +133,9 @@ function useShoppingState() {
     for (const id of ids) pendingItems.current.add(id);
     return unloaded;
   };
-  const clearCompleted = async () => {
-    const ids = visibleItems.filter(it => it.is_checked).map(it => it.id);
+  // With ids, only those entries are cleared, and only while they are still completed; without, all completed ones.
+  const clearCompleted = async (only?: string[]) => {
+    const ids = visibleItems.filter(it => it.is_checked && (!only || only.includes(it.id))).map(it => it.id);
     if (ids.length === 0) return;
     let reread = beginBulkMutation(ids);
     try {

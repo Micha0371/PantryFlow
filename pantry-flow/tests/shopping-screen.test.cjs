@@ -1201,7 +1201,7 @@ test('confirming sets each item In Stock once and reports the done line (KAN-150
     const [title, message, actions] = alerts.at(-1);
     assert.equal(title, 'shopping_mark_in_stock_result_title');
     assert.equal(message, 'shopping_mark_in_stock_done: 2\nMilk, Eggs');
-    assert.deepEqual(actions.map(a => a.text), ['common_done']);
+    assert.deepEqual(actions.map(a => a.text), ['common_done', 'shopping_clear_completed']);
   } finally { act(() => r.unmount()); }
 });
 
@@ -1620,5 +1620,78 @@ test('a household change resets the filter to All', () => {
     update(r, state, { householdId: 'h2' });
     assert.equal(chips(r)[0].props.value, 'all');
     assert.deepEqual(shownIds(r), [['o1', 'o2']]);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Finish the trip from the In Stock result (KAN-176 / UX-39) ----
+const headerLabels = (r) => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }))
+  .root.findAllByType('Button').map(b => b.props.testID);
+const clearAction = alerts => alerts.at(-1)[2].find(a => a.text === 'shopping_clear_completed');
+
+test('a clean mark run offers Clear completed next to Done and clears exactly the completed entries shown at the run start (KAN-176)', async () => {
+  const cleared = [];
+  const state = { ...markable, clearCompleted: async ids => { cleared.push(ids); } };
+  const { r, alerts, confirm } = mark({ ...state,
+    setItemStatus: async id => { state.items = [...state.items, linkedDone('late', 'p9')]; return inStock(id, id); } });
+  try {
+    await confirm();
+    const actions = alerts.at(-1)[2];
+    assert.deepEqual(actions.map(a => a.text), ['common_done', 'shopping_clear_completed']);
+    assert.equal(actions[1].style, undefined);
+    await act(async () => { actions[1].onPress(); });
+    assert.deepEqual(cleared, [['c1', 'c2']], 'the entry completed during the run stays');
+    assert.equal(alerts.length, 2, 'no second confirmation');
+  } finally { act(() => r.unmount()); }
+});
+
+test('the result dialog Clear completed reports a failed clear through the bulk error (KAN-176)', async () => {
+  const { r, alerts, confirm } = mark({ ...markable, clearCompleted: async () => { throw Object.assign(new Error('x'), { code: 'PF' }); } });
+  try {
+    await confirm();
+    await act(async () => { clearAction(alerts).onPress(); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a mark run with a failed item offers only Done (KAN-176)', async () => {
+  const { r, alerts, confirm } = mark({ ...markable, setItemStatus: async id => { if (id === 'p2') throw Object.assign(new Error('no'), { code: '42501' }); return inStock(id, id); } });
+  try {
+    await confirm();
+    assert.deepEqual(alerts.at(-1)[2].map(a => a.text), ['common_done']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a mark run that ended early offers only Done (KAN-176)', async () => {
+  const { r, alerts, confirm } = mark({ ...markable, setItemStatus: async () => { throw new Error('x'); } });
+  try {
+    await confirm();
+    assert.deepEqual(alerts.at(-1)[2].map(a => a.text), ['common_done']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the Completed header order is Mark In Stock, Put all back, Clear completed (KAN-176)', () => {
+  const r = render({ householdId: 'h', ...markable });
+  try {
+    assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
+  } finally { act(() => r.unmount()); }
+  const noMark = render({ householdId: 'h', items: [done('d', '2026-01-02')] });
+  try {
+    assert.deepEqual(headerLabels(noMark), ['shopping-reopen-completed', 'shopping-clear-completed']);
+  } finally { act(() => noMark.unmount()); }
+});
+
+test('with a category filter active the bulk buttons are hidden, the completed entries stay, and All shows them again (KAN-179)', () => {
+  const state = { householdId: 'h', pantry: [{ ...stock('p1', 'Milk'), category: 'dairy' }], items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery'),
+    withCategory('d1', 'dairy', { is_checked: true, completed_at: 'x', pantry_item_id: 'p1' })] };
+  const r = render(state);
+  try {
+    assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.deepEqual(headerLabels(r), []);
+    assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['open', ['o1']], ['completed', ['d1']]]);
+    const header = mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed', title: 'T' } }));
+    assert.equal(header.root.findAllByProps({ testID: 'shopping-section-completed' }).length > 0, true, 'the heading stays');
+    act(() => chips(r)[0].props.onChange('all'));
+    assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
   } finally { act(() => r.unmount()); }
 });
