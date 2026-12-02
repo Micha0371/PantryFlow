@@ -17,13 +17,15 @@ const routerStubs = push => {
   return { 'expo-router': expoRouter, '@/hooks/useSingleOpen': load('hooks/useSingleOpen.ts', { 'expo-router': expoRouter }) };
 };
 const announcing = { Platform: { OS: 'android' }, AccessibilityInfo: { announceForAccessibility: m => announced.push(m) } };
+const accessibility = load('lib/accessibility.ts', { 'react-native': announcing });
 return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
-  '@/hooks/useErrorAnnouncement': load('hooks/useErrorAnnouncement.ts', { '@/lib/accessibility': load('lib/accessibility.ts', { 'react-native': announcing }),
+  '@/lib/accessibility': accessibility,
+  '@/hooks/useErrorAnnouncement': load('hooks/useErrorAnnouncement.ts', { '@/lib/accessibility': accessibility,
     'expo-router': { useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
   '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } }),
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
-  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
+  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
   '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
@@ -1377,5 +1379,101 @@ test('the pantry buttons and the shopping list state follow a good pantry read (
     act(() => r.update(React.createElement(r.root.type)));
     assert.equal(unavailable(r).length, 0);
     assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Category filter (KAN-153) ----
+const withCategory = (id, category, over = {}) => row(id, { category, ...over });
+const chips = r => r.root.findAllByType('FilterChips');
+const shownIds = r => r.root.findByType('SectionList').props.sections.map(s => s.data.map(i => i.id));
+// The mutable state object is read on every render, so a test can change the list and update.
+const update = (r, state, patch) => { Object.assign(state, patch); act(() => r.update(React.createElement(r.root.type))); };
+
+test('the filter row offers All and the present categories in category order, and hides with one category', () => {
+  const r = render({ items: [withCategory('a', 'bakery'), withCategory('b', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('c', 'bakery')] });
+  try {
+    assert.equal(chips(r).length, 1);
+    const props = chips(r)[0].props;
+    assert.deepEqual(props.options, ['all', 'dairy', 'bakery']);
+    assert.equal(props.value, 'all');
+    assert.equal(props.accessibilityLabel, 'shopping_filter_label');
+    assert.equal(props.testIDPrefix, 'shopping-filter');
+    assert.deepEqual([props.labelFor('all'), props.labelFor('dairy')], ['filter_all', 'cat_dairy']);
+  } finally { act(() => r.unmount()); }
+  const one = render({ items: [withCategory('a', 'bakery'), row('b', { category: 'bakery' })] });
+  try { assert.equal(chips(one).length, 0); } finally { act(() => one.unmount()); }
+});
+
+test('a linked entry is filed under its pantry item category', () => {
+  const r = render({ items: [withCategory('a', 'bakery', { pantry_item_id: 'p' }), withCategory('b', 'bakery')], pantry: [{ id: 'p', name: 'Milk', status: 'in_stock', category: 'dairy' }] });
+  try { assert.deepEqual(chips(r)[0].props.options, ['all', 'dairy', 'bakery']); } finally { act(() => r.unmount()); }
+});
+
+test('a category filters both sections', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery'),
+    withCategory('d1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('d2', 'bakery', { is_checked: true, completed_at: 'y' })] });
+  try {
+    assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.equal(chips(r)[0].props.value, 'dairy');
+    assert.deepEqual(shownIds(r), [['o1'], ['d1']]);
+    act(() => chips(r)[0].props.onChange('all'));
+    assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('ticking off under a filter keeps the entry visible in Completed', () => {
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.deepEqual(shownIds(r), [['o1']]);
+    update(r, state, { items: [withCategory('o1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('o2', 'bakery')] });
+    assert.equal(chips(r)[0].props.value, 'dairy');
+    assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['completed', ['o1']]]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a category that is no longer present resets the filter to All, and stays reset', () => {
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    update(r, state, { items: [withCategory('o2', 'bakery'), withCategory('o3', 'frozen')] });
+    assert.equal(chips(r)[0].props.value, 'all');
+    assert.deepEqual(shownIds(r), [['o2', 'o3']]);
+    update(r, state, { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+    assert.equal(chips(r)[0].props.value, 'all');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a free add under a category filter is stored with that category, and unfiltered it stays plain', async () => {
+  const calls = [];
+  const state = { householdId: 'h', items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')], addItem: async arg => { calls.push(arg); return row('n'); } };
+  const r = render(state);
+  try {
+    const input = () => r.root.findByType('Input');
+    act(() => input().props.onChangeText('Milk'));
+    await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
+    act(() => chips(r)[0].props.onChange('dairy'));
+    act(() => input().props.onChangeText('Cheese'));
+    await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
+    assert.deepEqual(calls, [{ name: 'Milk' }, { name: 'Cheese', category: 'dairy' }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('each filter change announces the visible count once', () => {
+  const announced = [];
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'dairy'), withCategory('o3', 'bakery')] };
+  const r = render(state, announced);
+  try {
+    assert.deepEqual(announced, []);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.deepEqual(announced, ['2 pantry_search_results_many']);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    update(r, state, { refreshing: true });
+    assert.equal(announced.length, 1);
+    act(() => chips(r)[0].props.onChange('bakery'));
+    assert.deepEqual(announced.slice(1), ['pantry_search_results_one']);
   } finally { act(() => r.unmount()); }
 });

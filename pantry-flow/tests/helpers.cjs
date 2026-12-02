@@ -20,6 +20,7 @@ exports.load = (file, stubs = {}) => {
     if (name === '@/lib/auth-timeout') return exports.load('lib/auth-timeout.ts');
     // Pure data modules the shopping item screen shares with the pantry screens.
     if (name === '@/lib/constants') return exports.load('lib/constants.ts');
+    if (name === '@/lib/shopping-category') return exports.load('lib/shopping-category.ts');
     if (name === '@/lib/chip-order') return exports.load('lib/chip-order.ts');
     // The still-saving hint (KAN-171) is on every save screen: the real timer hook runs, the hint renders as an inert host element.
     // tests/still-saving.test.cjs and the Shopping component tests check it for real; any test can stub either explicitly.

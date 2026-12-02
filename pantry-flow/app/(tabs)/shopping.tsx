@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Keyboard, TextInput, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
+import { FilterChips } from '@/components/FilterChips';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
 import { StillSavingHint } from '@/components/StillSavingHint';
@@ -17,6 +18,9 @@ import { bulkActionPlans, endsMarkRun, markOutcome, planRestock, restockFailure,
 import { SHOPPING_NAME_MAX, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
+import { announce } from '@/lib/accessibility';
+import { CATEGORIES } from '@/lib/constants';
+import { shoppingCategoryOf } from '@/lib/shopping-category';
 
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
 
@@ -76,6 +80,35 @@ function HouseholdShoppingScreen() {
   pantryRead.current = reason => { void (pantryError ? retryPantry() : refreshPantry(reason)); };
   useFocusEffect(useCallback(() => { void refreshRef.current('focus'); pantryRead.current('focus'); }, []));
 
+  // KAN-153: the category filter. A selected category that no entry has any more, or a list with fewer
+  // than two categories, filters nothing and shows no row. The screen is remounted per household, so a
+  // household change starts at All.
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const pantryById = useMemo(() => new Map(pantryItems.map(it => [it.id, it])), [pantryItems]);
+  const presentCategories = useMemo(() => {
+    const present = new Set(items.map(it => shoppingCategoryOf(it, pantryById)));
+    return CATEGORIES.filter(key => present.has(key));
+  }, [items, pantryById]);
+  const showFilter = presentCategories.length >= 2;
+  const activeFilter = showFilter && presentCategories.includes(categoryFilter as typeof CATEGORIES[number]) ? categoryFilter : 'all';
+  useEffect(() => { if (activeFilter !== categoryFilter) setCategoryFilter(activeFilter); }, [activeFilter, categoryFilter]);
+  const visibleItems = useMemo(
+    () => activeFilter === 'all' ? items : items.filter(it => shoppingCategoryOf(it, pantryById) === activeFilter),
+    [activeFilter, items, pantryById],
+  );
+  // One count announcement per change of the filter, never per render; a reset to All counts as a change.
+  const visibleCount = useRef(0);
+  visibleCount.current = visibleItems.length;
+  const announcedFilter = useRef(activeFilter);
+  useEffect(() => {
+    if (announcedFilter.current === activeFilter) return;
+    announcedFilter.current = activeFilter;
+    const count = visibleCount.current;
+    announce(count === 0 ? t('pantry_search_no_match_title')
+      : count === 1 ? t('pantry_search_results_one')
+        : `${count} ${t('pantry_search_results_many')}`);
+  }, [activeFilter, t]);
+
   const submit = useCallback(async () => {
     if (!householdId || lock.current) return;
     lock.current = true;
@@ -83,7 +116,8 @@ function HouseholdShoppingScreen() {
     setAddError(null);
     const submitted = name;
     try {
-      await addItem({ name: submitted });
+      // D-G-3: under a category filter a free add gets that category; unfiltered it stays plain.
+      await addItem(activeFilter === 'all' ? { name: submitted } : { name: submitted, category: activeFilter });
       if (mounted.current) { setActionError(null); setBulkError(null); }
       // Clear only if the user has not started typing the next item.
       if (fieldText.current === submitted) fieldText.current = '';
@@ -98,7 +132,7 @@ function HouseholdShoppingScreen() {
       lock.current = false;
       if (mounted.current) setBusy(false);
     }
-  }, [addItem, householdId, name, t]);
+  }, [activeFilter, addItem, householdId, name, t]);
 
   // Per-item lock: the ref stops a second synchronous tap before the provider is called;
   // the mirrored state drives each row's pending prop.
@@ -264,7 +298,7 @@ function HouseholdShoppingScreen() {
     );
   }
 
-  const { open, completed } = splitShoppingItems(items);
+  const { open, completed } = splitShoppingItems(visibleItems);
   const failedItem = actionError ? items.find(it => it.id === actionError.itemId) : undefined;
   const visibleActionError = actionError && (actionError.key === 'err_shopping_missing'
     || failedItem?.updated_at === actionError.updatedAt) ? actionError : null;
@@ -345,6 +379,16 @@ function HouseholdShoppingScreen() {
         />
       ) : null}
       {hintUnderRestock ? <View style={styles.addHint}>{bulkHint}</View> : null}
+      {showFilter ? (
+        <FilterChips
+          options={['all', ...presentCategories]}
+          value={activeFilter}
+          onChange={setCategoryFilter}
+          labelFor={key => key === 'all' ? t('filter_all') : t(`cat_${key}`)}
+          accessibilityLabel={t('shopping_filter_label')}
+          testIDPrefix="shopping-filter"
+        />
+      ) : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>

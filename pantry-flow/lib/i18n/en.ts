@@ -182,6 +182,8 @@ export const en = {
   shopping_section_completed: 'Completed',
   shopping_add_placeholder: 'Add an item',
   shopping_add_label: 'New item for the shopping list',
+  filter_all: 'All',
+  shopping_filter_label: 'Filter by category',
   shopping_add_button: 'Add',
   shopping_edit_title: 'Edit item',
   shopping_note_label: 'Note',
