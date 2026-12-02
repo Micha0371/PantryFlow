@@ -117,3 +117,12 @@ test('the shopping note texts are the owner-approved wording in English and Germ
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+
+// KAN-173 / KAN-174: owner-approved shopping-add notice titles.
+test('the shopping-add failure titles are the owner-approved wording in English and German', () => {
+  const approved = {
+    shopping_add_unconfirmed_title: ['Add not confirmed', 'Hinzufügen nicht bestätigt'],
+    shopping_prompt_failed_title: ['Not added to the shopping list', 'Nicht hinzugefügt'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

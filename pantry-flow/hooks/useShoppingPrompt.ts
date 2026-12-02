@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useHouseholdScope } from '@/hooks/household-scope';
-import { hasOpenShoppingEntry, shoppingErrorKey } from '@/lib/shopping-data';
+import { hasOpenShoppingEntry, isUnconfirmedWrite, shoppingErrorKey } from '@/lib/shopping-data';
 import { offersShoppingAdd } from '@/lib/pantry-shopping';
 import { useTranslation } from '@/lib/i18n';
 import type { PantryItem } from '@/lib/pantry-data';
@@ -92,7 +92,7 @@ export function useShoppingPrompt() {
         await addItem({ name: saved.name, pantryItemId: saved.id, category: saved.category });
       } catch (shoppingError) {
         if (!stillInScope()) return;
-        await notice(t('shopping_prompt_failed_title'), `${saved.name}\n${t(shoppingErrorKey(shoppingError))}`, t('common_ok'));
+        await notice(t(isUnconfirmedWrite(shoppingError) ? 'shopping_add_unconfirmed_title' : 'shopping_prompt_failed_title'), `${saved.name}\n${t(shoppingErrorKey(shoppingError))}`, t('common_ok'));
       }
     } finally {
       if (mounted.current && token.current === mine) setPrompting(false);

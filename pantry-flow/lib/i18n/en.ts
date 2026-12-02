@@ -180,6 +180,7 @@ export const en = {
   shopping_prompt_add: 'Add',
   shopping_prompt_skip: 'Not now',
   shopping_prompt_failed_title: 'Not added to the shopping list',
+  shopping_add_unconfirmed_title: 'Add not confirmed',
   shopping_empty_title: 'Your shopping list is empty',
   shopping_empty_subtitle: 'Add the things you need to buy.',
   shopping_section_open: 'To buy',

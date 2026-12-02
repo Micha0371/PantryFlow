@@ -24,7 +24,7 @@ import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { planSingleRestock, restockOutcome } from '@/lib/pantry-shopping';
-import { hasOpenShoppingEntry, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
+import { hasOpenShoppingEntry, isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterPantryItems } from '@/lib/pantry-search';
 import { CATEGORIES, categoryKey } from '@/lib/constants';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
@@ -191,7 +191,8 @@ export default function PantryScreen() {
     }
     const outcome = restockOutcome(done, failure);
     if (outcome === 'failed') {
-      void notice(t('shopping_prompt_failed_title'), t(shoppingErrorKey(failure)), t('common_ok'));
+      void notice(t(isUnconfirmedWrite(failure) ? 'shopping_add_unconfirmed_title' : 'shopping_prompt_failed_title'),
+        `${item.name}\n${t(shoppingErrorKey(failure))}`, t('common_ok'));
     } else {
       announce(t(CART_ANNOUNCE_KEY[outcome]));
     }

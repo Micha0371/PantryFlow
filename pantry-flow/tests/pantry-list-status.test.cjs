@@ -599,11 +599,20 @@ test('a failed add shows the not-added notice with the mapped reason, announces 
     try {
       pressCart(h);
       await h.flush();
-      assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', message]]);
+      assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', `Milk\n${message}`]]);
       assert.deepEqual(h.log.announced, []);
       assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, false);
     } finally { h.unmount(); }
   }
+});
+
+test('an unconfirmed cart add names the item under the unconfirmed title(KAN-173, KAN-174)', async () => {
+  const h = render({ addItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_add_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
+  } finally { h.unmount(); }
 });
 
 test('a failed reactivation shows the same notice', async () => {
@@ -611,6 +620,6 @@ test('a failed reactivation shows the same notice', async () => {
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'err_shopping_missing']]);
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_missing']]);
   } finally { h.unmount(); }
 });

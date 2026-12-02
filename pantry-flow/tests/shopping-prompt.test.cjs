@@ -112,6 +112,19 @@ test('invalidate() before the answer makes a later Add do nothing', async () => 
   } finally { act(() => h.renderer.unmount()); }
 });
 
+test('an unconfirmed add gets the unconfirmed title with the name and message (KAN-174)', async () => {
+  const h = setup({ addItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
+  try {
+    const p = offer(h, { saved: item('low'), previous: 'in_stock', current: yes });
+    await h.flush();
+    await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
+    assert.equal(h.log.alerts[1][0], 'shopping_add_unconfirmed_title');
+    assert.equal(h.log.alerts[1][1], 'Milk\nerr_change_unconfirmed');
+    await act(async () => { h.press('common_ok'); await h.flush(); });
+    await p;
+  } finally { act(() => h.renderer.unmount()); }
+});
+
 test('a failed add shows the translated shopping notice; the hook never touches pantry state', async () => {
   const h = setup({ addItem: async () => { throw { code: '23505' }; } });
   try {
