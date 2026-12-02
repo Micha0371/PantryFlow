@@ -6,13 +6,15 @@ import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
+import { StillSavingHint } from '@/components/StillSavingHint';
+import { useStillSaving } from '@/hooks/useStillSaving';
 import { usePantryItems, type PantryItem } from '@/hooks/usePantryItems';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
 import { bulkActionPlans, endsMarkRun, markOutcome, planRestock, restockFailure, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
-import { SHOPPING_NAME_MAX, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
+import { SHOPPING_NAME_MAX, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 
@@ -35,6 +37,7 @@ function HouseholdShoppingScreen() {
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
   const [busy, setBusy] = useState(false);
+  const addStillSaving = useStillSaving(busy);
   const { error: addError, failures: addFailures, setError: setAddError } = useFormError();
   // A toggle failure belongs to one item: it names the item and is hidden once that item
   // is removed or changed by a later successful write (updated_at is server-set). A
@@ -122,6 +125,7 @@ function HouseholdShoppingScreen() {
   // Bulk actions (KAN-136, KAN-146, KAN-150). One of the four runs at a time (put all back, clear completed, restock,
   // mark in stock): the ref guards a tap burst, the state disables all four buttons meanwhile.
   const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkStillSaving = useStillSaving(bulkBusy);
   const bulking = useRef(false);
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
     if (bulking.current) return;
@@ -164,29 +168,30 @@ function HouseholdShoppingScreen() {
     bulking.current = true;
     setBulkBusy(true);
     setRestockBusy(true);
-    const counts: Record<RestockOutcome, number> = { added: 0, reactivated: 0, skipped: plan.skip.length, failed: 0 };
+    // Item names per outcome, in run order (KAN-172); the pre-skipped ones come first.
+    const names: Record<RestockOutcome, string[]> = { added: [], reactivated: [], skipped: plan.skip.map(it => it.name), failed: [] };
     // A write whose answer was lost ends the run, as in reopenCompleted: the remaining entries stay for a retry.
     let unclear = false;
-    const write = async (done: 'added' | 'reactivated', work: () => Promise<unknown>) => {
+    const write = async (done: 'added' | 'reactivated', name: string, work: () => Promise<unknown>) => {
       if (unclear) return;
-      try { await work(); counts[restockOutcome(done)]++; } catch (e) {
-        counts[restockFailure(e)]++;
-        unclear = isUnconfirmedWrite(e) || isUncodedFailure(e);
+      try { await work(); names[restockOutcome(done)].push(name); } catch (e) {
+        names[restockFailure(e)].push(name);
+        unclear = isUnconfirmedWrite(e) || isUncodedFailure(e) || isSessionWaitTimeout(e);
       }
     };
     try {
-      for (const item of plan.add) await write('added', () => addItem({ name: item.name, pantryItemId: item.id }));
-      for (const entry of plan.reactivate) await write('reactivated', () => reopenItem(entry.id));
+      for (const item of plan.add) await write('added', item.name, () => addItem({ name: item.name, pantryItemId: item.id }));
+      for (const entry of plan.reactivate) await write('reactivated', entry.name, () => reopenItem(entry.id));
     } finally {
       bulking.current = false;
       if (mounted.current) { setBulkBusy(false); setRestockBusy(false); }
     }
     if (!mounted.current) return;
     const message = summaryLines([
-      [t('shopping_restock_added'), counts.added], [t('shopping_restock_reactivated'), counts.reactivated],
-      [t('shopping_restock_skipped'), counts.skipped],
-    ]);
-    Alert.alert(counts.failed > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
+      [t('shopping_restock_added'), names.added], [t('shopping_restock_reactivated'), names.reactivated],
+      [t('shopping_restock_skipped'), names.skipped], [t('shopping_result_check'), names.failed],
+    ], t('result_names_more'));
+    Alert.alert(names.failed.length > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
       [{ text: t('common_done') }]);
   }, [addItem, reopenItem, t]);
   const askRestock = useCallback(() => {
@@ -208,13 +213,13 @@ function HouseholdShoppingScreen() {
     bulking.current = true;
     setBulkBusy(true);
     setMarkBusy(true);
-    const counts: Record<MarkOutcome, number> = { done: 0, already: 0, missing: 0, failed: 0 };
+    const names: Record<MarkOutcome, string[]> = { done: [], already: [], missing: [], failed: [] };
     try {
       for (const item of mark) {
         try {
-          counts[markOutcome(await setItemStatus(item.id, 'in_stock'))]++;
+          names[markOutcome(await setItemStatus(item.id, 'in_stock'))].push(item.name);
         } catch (e) {
-          counts[markOutcome(undefined, e)]++;
+          names[markOutcome(undefined, e)].push(item.name);
           // A write whose answer was lost ends the run, as in the restock: the remaining items stay for a retry.
           if (endsMarkRun(e)) break;
         }
@@ -225,10 +230,10 @@ function HouseholdShoppingScreen() {
     }
     if (!mounted.current) return;
     const message = summaryLines([
-      [t('shopping_mark_in_stock_done'), counts.done], [t('shopping_mark_in_stock_already'), counts.already],
-      [t('shopping_mark_in_stock_missing'), counts.missing],
-    ]);
-    Alert.alert(counts.failed > 0 ? t('err_shopping_mark_in_stock') : t('shopping_mark_in_stock_result_title'), message,
+      [t('shopping_mark_in_stock_done'), names.done], [t('shopping_mark_in_stock_already'), names.already],
+      [t('shopping_mark_in_stock_missing'), names.missing], [t('shopping_result_check'), names.failed],
+    ], t('result_names_more'));
+    Alert.alert(names.failed.length > 0 ? t('err_shopping_mark_in_stock') : t('shopping_mark_in_stock_result_title'), message,
       [{ text: t('common_done') }]);
   }, [setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
@@ -304,10 +309,22 @@ function HouseholdShoppingScreen() {
       />
     </View>
   );
+  // Under the add bar, not inside its row, so the field and button keep their width.
+  const addHint = (
+    <View style={styles.addHint}>
+      <StillSavingHint visible={addStillSaving} testID="shopping-add-still-saving" />
+    </View>
+  );
+  // One hint for the bulk actions, in one place at a time so it is announced once. A restock (started from Add from
+  // pantry at the top) or a list with nothing completed shows it under that button; the other runs (mark, clear, put
+  // back) show it in the completed header, beside the buttons that started them.
+  const hintUnderRestock = restockBusy || completed.length === 0;
+  const bulkHint = <StillSavingHint visible={bulkStillSaving} testID="shopping-bulk-still-saving" />;
 
   return (
     <View style={styles.container} testID="shopping-screen">
       {addBar}
+      {addHint}
       <InlineError
         message={visibleActionError ? `${visibleActionError.name}: ${t(visibleActionError.key)}` : null}
         style={styles.actionError}
@@ -327,6 +344,7 @@ function HouseholdShoppingScreen() {
           style={styles.restockButton}
         />
       ) : null}
+      {hintUnderRestock ? <View style={styles.addHint}>{bulkHint}</View> : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
@@ -346,9 +364,9 @@ function HouseholdShoppingScreen() {
               pending={pendingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, bulkBusy, markBusy, itemsToMark]}
+          extraData={[pendingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
-            <View style={styles.completedHeader}>
+            <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
               <View style={styles.bulkActions}>
                 <Button
@@ -379,6 +397,7 @@ function HouseholdShoppingScreen() {
                   />
                 ) : null}
               </View>
+              {hintUnderRestock ? null : bulkHint}
             </View>
           ) : (
             <Text style={styles.sectionHeader} testID={`shopping-section-${section.key}`}>
@@ -404,6 +423,7 @@ const styles = StyleSheet.create({
   },
   addBar: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.lg, paddingBottom: 0 },
   addField: { flex: 1 },
+  addHint: { paddingHorizontal: spacing.lg },
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
   emptyScroll: { flexGrow: 1 },

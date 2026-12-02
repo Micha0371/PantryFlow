@@ -1,4 +1,4 @@
-import { isMissingPantryItem, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
+import { isMissingPantryItem, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
 import { hasOpenShoppingEntry, normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
 import type { StatusKey } from './theme';
 
@@ -65,9 +65,20 @@ export function restockFailure(error: unknown): 'skipped' | 'failed' {
   return shoppingErrorKey(error) === 'err_duplicate_shopping_item' ? 'skipped' : 'failed';
 }
 
-// "Label: n" per line, leaving out the lines with a zero count.
-export function summaryLines(lines: ReadonlyArray<readonly [string, number]>): string {
-  return lines.filter(([, count]) => count > 0).map(([label, count]) => `${label}: ${count}`).join('\n');
+// At most this many names are listed under a result line; the rest is counted (KAN-172).
+export const RESULT_NAMES_MAX = 5;
+
+// "Label: n" per group, then a line with its first names in run order and, past the limit, the `more` text with
+// `{count}` replaced by the rest. Groups without names are left out.
+export function summaryLines(groups: ReadonlyArray<readonly [label: string, names: readonly string[]]>, more: string): string {
+  const lines: string[] = [];
+  for (const [label, names] of groups) {
+    if (names.length === 0) continue;
+    const rest = names.length - RESULT_NAMES_MAX;
+    const shown = names.slice(0, RESULT_NAMES_MAX).join(', ');
+    lines.push(`${label}: ${names.length}`, rest > 0 ? `${shown} ${more.replace('{count}', String(rest))}` : shown);
+  }
+  return lines.join('\n');
 }
 
 // The pantry items to mark In Stock for the completed, linked shopping entries (KAN-150): the linked items that are
@@ -107,7 +118,7 @@ export function markOutcome(result: StatusWriteResult | undefined, error?: unkno
 export function endsMarkRun(error: unknown): boolean {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   return markOutcome(undefined, error) === 'failed'
-    && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN);
+    && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN || isSessionWaitTimeout(error));
 }
 
 // The bulk-action plans of the shopping screen. Only from two loaded lists: with `stale` set (loading, or a failed

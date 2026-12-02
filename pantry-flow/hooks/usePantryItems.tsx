@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
+import { awaitSessionBeforeWrite } from '@/lib/auth-timeout';
 import { assertUniqueItemName, fetchAllItems, isMissingPantryItem, isUncodedFailure, PANTRY_MISSING, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, parseItem, unconfirmedWrite, validateItem, writeItemStatus, PantryItem, NewItemInput, UpdateItemInput, StatusWriteResult } from '@/lib/pantry-data';
 import type { StatusKey } from '@/lib/theme';
 import { useHouseholdList } from './household-list';
@@ -75,6 +76,7 @@ function usePantryState() {
     assertUniqueItemName(visibleItems, validated.name);
     let reread = beginMutation();
     try {
+      await awaitSessionBeforeWrite(supabase);
       const { data, error: err } = await supabase.from('pantry_items')
         .insert({ ...validated, household_id: householdId, status: 'in_stock', created_by: user!.id })
         .select().single();
@@ -95,6 +97,7 @@ function usePantryState() {
     assertUniqueItemName(visibleItems, validated.name, id);
     let reread = beginItemMutation(id);
     try {
+      await awaitSessionBeforeWrite(supabase);
       const { data, error: err } = await supabase.from('pantry_items')
         .update(validated).eq('id', id).eq('household_id', householdId).select().single();
       if (err) throw err;
@@ -112,6 +115,7 @@ function usePantryState() {
   const deleteItem = async (id: string) => {
     let reread = beginItemMutation(id);
     try {
+      await awaitSessionBeforeWrite(supabase);
       const { data, error: err } = await supabase.from('pantry_items')
         .delete().eq('id', id).eq('household_id', householdId).select('id');
       if (err) throw err;

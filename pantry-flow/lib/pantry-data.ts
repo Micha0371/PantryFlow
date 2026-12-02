@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CATEGORIES, LOCATIONS, STATUSES } from './constants';
-import { awaitSession } from './auth-timeout';
+import { awaitSession, awaitSessionBeforeWrite } from './auth-timeout';
 import { fetchAllPages, PAGE_SIZE } from './pagination';
 import type { StatusKey } from './theme';
 import { isUnconfirmedWrite } from './write-outcome';
 
 export { WRITE_UNCONFIRMED, isUncodedFailure, isUnconfirmedWrite, unconfirmedWrite } from './write-outcome';
+export { isSessionWaitTimeout } from './auth-timeout';
 
 export interface PantryItem {
   id: string;
@@ -95,6 +96,10 @@ export async function writeItemStatus(
     if (!data) throw Object.assign(new Error('Pantry item is missing'), { code: PANTRY_MISSING });
     return parseItem(data);
   };
+  // Every path below sends a request (also the check for an unchanged status). The first session wait, here, is
+  // bounded; a follow-up read or the retry attempt waits through supabase-js's internal session wait, which is not
+  // bounded (the same residual as pages 2+ of a read, UX-14).
+  await awaitSessionBeforeWrite(client);
   // Selecting the status the caller already believes in is only a check, never a write.
   const changed = previous === next ? null : await attempt(previous);
   if (changed) return { kind: 'changed', item: changed, previous };

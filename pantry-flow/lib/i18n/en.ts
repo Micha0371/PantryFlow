@@ -119,6 +119,7 @@ export const en = {
   common_ok: 'OK',
 
   common_retry: 'Try again',
+  still_saving_hint: 'Still saving…',
   auth_check_email_title: 'Check your email',
   auth_resend_confirmation: 'Resend confirmation email',
   auth_confirming: 'Confirming your email…',
@@ -206,6 +207,8 @@ export const en = {
   shopping_mark_in_stock_already: 'Already In Stock',
   shopping_mark_in_stock_missing: 'No longer in the pantry',
   err_shopping_mark_in_stock: 'Some items could not be updated. Check your pantry.',
+  result_names_more: 'and {count} more',
+  shopping_result_check: 'Please check',
   shopping_remove: 'Remove',
   shopping_remove_confirm_title: 'Remove item?',
   shopping_remove_confirm_message: 'This removes the item from your shopping list.',

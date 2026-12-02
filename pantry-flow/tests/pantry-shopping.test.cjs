@@ -85,9 +85,17 @@ test('restockFailure: a caught undefined is a failure, never a success', () => {
   assert.equal(restockFailure(Object.assign(new Error('dup'), { code: '23505' })), 'skipped');
 });
 
-test('summaryLines renders non-zero lines as "Label: n", one per line', () => {
-  assert.equal(summaryLines([['Added', 2], ['Back', 0], ['Skipped', 1]]), 'Added: 2\nSkipped: 1');
-  assert.equal(summaryLines([['Added', 0]]), '');
+test('summaryLines renders "Label: n" and the names under it, leaving out groups without names (KAN-172)', () => {
+  const more = 'and {count} more';
+  assert.equal(summaryLines([['Added', ['Milk', 'Eggs']], ['Back', []], ['Skipped', ['Bread']]], more), 'Added: 2\nMilk, Eggs\nSkipped: 1\nBread');
+  assert.equal(summaryLines([['Added', []]], more), '');
+});
+
+test('summaryLines lists five names and counts the rest; six names give "and 1 more" (KAN-172)', () => {
+  const more = 'and {count} more';
+  assert.equal(summaryLines([['A', ['1', '2', '3', '4', '5']]], more), 'A: 5\n1, 2, 3, 4, 5');
+  assert.equal(summaryLines([['A', ['1', '2', '3', '4', '5', '6']]], more), 'A: 6\n1, 2, 3, 4, 5 and 1 more');
+  assert.equal(summaryLines([['A', ['1', '2', '3', '4', '5', '6', '7']]], 'und {count} weitere'), 'A: 7\n1, 2, 3, 4, 5 und 2 weitere');
 });
 
 // ---- planMarkInStock / markOutcome (KAN-150) ----
@@ -122,6 +130,12 @@ test('markOutcome: a caught undefined or any falsy caught value is failed, never
     assert.equal(markOutcome(undefined, caught), 'failed', String(caught));
   }
   assert.equal(endsMarkRun(undefined), true);
+});
+
+test('endsMarkRun: a timed-out session wait ends the run (KAN-161)', () => {
+  const timeout = Object.assign(new Error('The session wait timed out before the write.'), { code: 'PF_SESSION_WAIT_TIMEOUT' });
+  assert.equal(endsMarkRun(timeout), true);
+  assert.equal(endsMarkRun(Object.assign(new Error('rls'), { code: '42501' })), false);
 });
 
 test('markOutcome: changed is done, already is already', () => {

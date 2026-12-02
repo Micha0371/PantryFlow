@@ -11,10 +11,11 @@ const STATUSES = ['in_stock', 'low', 'out'];
 function setup({ addItem, list = {} } = {}) {
   const log = { alerts: [], adds: [], pantry: 0 };
   const scope = { householdId: 'h' };
+  const live = { ok: true };
   const { useShoppingPrompt } = load('hooks/useShoppingPrompt.ts', {
     'react-native': { Alert: { alert: (...args) => log.alerts.push(args) } },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({
-      items: [], loading: false, error: null, ...list,
+      items: [], loading: false, error: null, ...list, scopeCheck: () => () => live.ok,
       addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); } }) },
     '@/hooks/household-scope': { useHouseholdScope: () => scope },
     // The hook must never reach pantry state: any use of this stub is recorded.
@@ -29,7 +30,7 @@ function setup({ addItem, list = {} } = {}) {
   const press = text => log.alerts.at(-1)[2].find(b => b.text === text).onPress();
   const flush = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
   const rerender = () => act(() => renderer.update(React.createElement(Host)));
-  return { log, scope, press, flush, renderer, rerender, hook: () => api };
+  return { log, scope, live, press, flush, renderer, rerender, hook: () => api };
 }
 const item = (status, extra = {}) => ({ id: '1', household_id: 'h', name: 'Milk', category: 'dairy', location: 'fridge', status, ...extra });
 const yes = () => true;
@@ -119,7 +120,7 @@ test('a failed add shows the translated shopping notice; the hook never touches 
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
     assert.equal(h.log.alerts.length, 2);
     assert.equal(h.log.alerts[1][0], 'shopping_prompt_failed_title');
-    assert.equal(h.log.alerts[1][1], 'err_duplicate_shopping_item');
+    assert.equal(h.log.alerts[1][1], 'Milk\nerr_duplicate_shopping_item');
     await act(async () => { h.press('common_ok'); await h.flush(); });
     await p;
     assert.equal(h.log.pantry, 0);

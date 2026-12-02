@@ -13,7 +13,7 @@ const row = (over = {}) => ({ id: '1', household_id: 'h', name: 'Milk', status: 
 function fixture() {
   let user = { id: 'u' }, household = 'h';
   const queue = [], calls = [], reads = [];
-  const supabase = { from() {
+  const supabase = { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, from() {
     const call = { method: 'select', filters: {}, payload: undefined };
     calls.push(call);
     const chain = {

@@ -48,7 +48,7 @@ function render({ updateItem, deleteItem } = {}) {
     '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping,
     '@/hooks/usePantryItems': { usePantryItems: () => ({ loading: false, error: null, retry: () => {},
       getItem: () => stored,
-      updateItem: updateItem ? (id, input) => { state.saved.push(input); return updateItem(input); } : async (id, input) => { state.saved.push(input); stored = { ...item, ...input }; return stored; },
+      updateItem: updateItem ? async (id, input) => { state.saved.push(input); const row = await updateItem(input); stored = { ...item, ...input }; return row; } : async (id, input) => { state.saved.push(input); stored = { ...item, ...input }; return stored; },
       deleteItem: async id => { state.deleted.push(id); if (deleteItem) await deleteItem(); } }) },
     '@/hooks/useShoppingPrompt': load('hooks/useShoppingPrompt.ts', { 'react-native': native,
       '@/hooks/useShoppingItems': noShopping, '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping,
@@ -228,6 +228,34 @@ test('Keep editing after the save succeeded stays on a clean form that leaves wi
     h.cancel();
     assert.equal(h.state.back, 1);
     assert.equal(h.state.alerts.length, 1, 'no new question');
+  } finally { h.cleanup(); }
+});
+
+test('Keep editing after the save succeeded asks again on the next edit and Back', async () => {
+  const { h, finish } = await askDuringSave();
+  try {
+    await finish();
+    h.press('cancel');
+    h.type('Oat milk 2');
+    assert.equal(h.guard().prevent, true);
+    h.cancel();
+    assert.equal(h.state.alerts.length, 2, 'the question came back');
+    assert.deepEqual(h.state.alerts[1].slice(0, 2), ['item_discard_title', 'item_discard_message']);
+    assert.equal(h.state.back, 0);
+    h.press('destructive');
+    assert.equal(h.state.back, 1, 'Discard still leaves once');
+  } finally { h.cleanup(); }
+});
+
+test('dismissing the question after the save succeeded also asks again on the next edit', async () => {
+  const { h, finish } = await askDuringSave();
+  try {
+    await finish();
+    act(() => h.state.alerts.at(-1)[3].onDismiss());
+    h.type('Oat milk 2');
+    h.cancel();
+    assert.equal(h.state.alerts.length, 2);
+    assert.equal(h.state.back, 0);
   } finally { h.cleanup(); }
 });
 

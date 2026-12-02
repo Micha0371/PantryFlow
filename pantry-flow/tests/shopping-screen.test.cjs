@@ -746,6 +746,21 @@ test('a failed clear shows its message, an unclear one the unconfirmed message; 
   } finally { act(() => r.unmount()); }
 });
 
+test('a timed-out session wait shows the plain clear and reopen messages, never the unconfirmed one (KAN-161)', async () => {
+  const error = await timedOutWait();
+  assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], clearCompleted: async () => { throw error; }, reopenCompleted: async () => { throw error; } });
+  try {
+    press(buttons().clear[0]);
+    await act(async () => { alerts.at(-1)[2][1].onPress(); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+    assert.equal(buttons().clear[0].props.disabled, false);
+    await pressAsync(buttons().reopen[0]);
+    assert.equal(bulkError(r), 'err_shopping_reopen_completed');
+    assert.equal(buttons().reopen[0].props.disabled, false);
+  } finally { act(() => r.unmount()); }
+});
+
 test('put all back reopens through the provider without asking; a failure shows the error (KAN-136)', async () => {
   let calls = 0; let fail = false;
   const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], reopenCompleted: async () => { calls++; if (fail) throw new Error('x'); } });
@@ -803,6 +818,10 @@ test('the bulk error is hidden once no completed entry is left (final review)', 
     assert.equal(bulkError(r), null);
   } finally { act(() => r.unmount()); }
 });
+
+// The error a screen receives when the session wait before a write timed out, made by the real bounded wait.
+const { awaitSessionBeforeWrite, SESSION_WAIT_TIMEOUT } = load('lib/auth-timeout.ts');
+const timedOutWait = () => awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), error => error);
 
 // ---- Add low and out pantry items to the list (KAN-146) ----
 const stock = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry' });
@@ -866,8 +885,16 @@ test('confirming adds and reactivates each entry once and reports the lines (KAN
     assert.deepEqual(calls, [['add', { name: 'Milk', pantryItemId: 'p1' }], ['reopen', 'Eggs']]);
     const [title, message, actions] = alerts.at(-1);
     assert.equal(title, 'shopping_restock_result_title');
-    assert.equal(message, 'shopping_restock_added: 1\nshopping_restock_reactivated: 1\nshopping_restock_skipped: 1');
+    assert.equal(message, 'shopping_restock_added: 1\nMilk\nshopping_restock_reactivated: 1\nEggs\nshopping_restock_skipped: 1\nRice');
     assert.deepEqual(actions.map(a => a.text), ['common_done']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('six names are cut to five with the "more" text, in run order (KAN-172)', async () => {
+  const { r, alerts, confirm } = restock({ pantry: ['A', 'B', 'C', 'D', 'E', 'F'].map((n, i) => stock('p' + i, n)) });
+  try {
+    await confirm();
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 6\nA, B, C, D, E result_names_more');
   } finally { act(() => r.unmount()); }
 });
 
@@ -892,7 +919,7 @@ test('a duplicate answer counts as skipped, not failed (KAN-146)', async () => {
   try {
     await confirm();
     assert.equal(alerts.at(-1)[0], 'shopping_restock_result_title');
-    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1\nshopping_restock_skipped: 1');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1\nEggs\nshopping_restock_skipped: 1\nMilk');
   } finally { act(() => r.unmount()); }
 });
 
@@ -904,7 +931,7 @@ test('a failed write is never reported as a success but lists what succeeded (KA
     await confirm();
     assert.deepEqual(names, ['Milk', 'Eggs', 'Rice']);
     assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
-    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 2');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 2\nMilk, Rice\nshopping_result_check: 1\nEggs');
   } finally { act(() => r.unmount()); }
 });
 
@@ -915,7 +942,7 @@ test('an unconfirmed write counts as failed (KAN-146)', async () => {
   try {
     await confirm();
     assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
-    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1\nMilk\nshopping_result_check: 1\nEggs');
   } finally { act(() => r.unmount()); }
 });
 
@@ -923,7 +950,7 @@ test('when every write fails the error alert has no success lines (KAN-146)', as
   const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk')], addItem: async () => { throw new Error('x'); } });
   try {
     await confirm();
-    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', '']);
+    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', 'shopping_result_check: 1\nMilk']);
   } finally { act(() => r.unmount()); }
 });
 
@@ -931,7 +958,7 @@ test('a write that throws nothing is still a failure, never a success (KAN-146)'
   const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk')], addItem: async () => { throw undefined; } });
   try {
     await confirm();
-    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', '']);
+    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_add_from_pantry', 'shopping_result_check: 1\nMilk']);
   } finally { act(() => r.unmount()); }
 });
 
@@ -943,7 +970,19 @@ test('an unconfirmed write stops the run: later entries are not attempted (KAN-1
     await confirm();
     assert.deepEqual(names, ['Milk', 'Eggs']);
     assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
-    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1\nMilk\nshopping_result_check: 1\nEggs');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a timed-out session wait stops the restock run: later entries are not attempted, counted as failed (KAN-161)', async () => {
+  const names = []; const error = await timedOutWait();
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
+    addItem: async arg => { names.push(arg.name); if (arg.name === 'Eggs') throw error; return row('n'); } });
+  try {
+    await confirm();
+    assert.deepEqual(names, ['Milk', 'Eggs']);
+    assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1\nMilk\nshopping_result_check: 1\nEggs');
   } finally { act(() => r.unmount()); }
 });
 
@@ -1039,7 +1078,7 @@ test('confirming sets each item In Stock once and reports the done line (KAN-150
     assert.deepEqual(calls, [['p1', 'in_stock'], ['p2', 'in_stock']]);
     const [title, message, actions] = alerts.at(-1);
     assert.equal(title, 'shopping_mark_in_stock_result_title');
-    assert.equal(message, 'shopping_mark_in_stock_done: 2');
+    assert.equal(message, 'shopping_mark_in_stock_done: 2\nMilk, Eggs');
     assert.deepEqual(actions.map(a => a.text), ['common_done']);
   } finally { act(() => r.unmount()); }
 });
@@ -1078,7 +1117,7 @@ test('already, a conflict that landed In Stock and a missing item are counted, n
   try {
     await confirm();
     assert.equal(alerts.at(-1)[0], 'shopping_mark_in_stock_result_title');
-    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 1\nshopping_mark_in_stock_already: 2\nshopping_mark_in_stock_missing: 1');
+    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 1\nOil\nshopping_mark_in_stock_already: 2\nMilk, Eggs\nshopping_mark_in_stock_missing: 1\nRice');
   } finally { act(() => r.unmount()); }
 });
 
@@ -1087,7 +1126,7 @@ test('a pantry item that left the loaded list counts as missing (KAN-150)', asyn
   try {
     await confirm();
     assert.equal(alerts.at(-1)[0], 'shopping_mark_in_stock_result_title');
-    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_missing: 2');
+    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_missing: 2\nMilk, Eggs');
   } finally { act(() => r.unmount()); }
 });
 
@@ -1100,8 +1139,33 @@ test('a failed write shows the error title with the succeeded lines and the run 
     await confirm();
     assert.deepEqual(ids, ['p1', 'p2', 'p3']);
     assert.equal(alerts.at(-1)[0], 'err_shopping_mark_in_stock');
-    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 2');
+    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 2\nMilk, Rice\nshopping_result_check: 1\nEggs');
   } finally { act(() => r.unmount()); }
+});
+
+test('a timed-out session wait ends the mark run after one wait: no further write, the failure title, the button usable again (KAN-161)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const writes = []; const waits = { count: 0 };
+    const client = { auth: { getSession: () => { waits.count++; return new Promise(() => {}); } },
+      from() { writes.push('request'); throw new Error('no request may be made'); } };
+    const pantryData = load('lib/pantry-data.ts');
+    const { r, alerts, button } = mark({ items: [linkedDone('c1', 'p1'), linkedDone('c2', 'p2'), linkedDone('c3', 'p3')],
+      pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
+      setItemStatus: (id, next) => pantryData.writeItemStatus(client, 'h', id, 'low', next) });
+    try {
+      press(button()[0]);
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      assert.equal(button()[0].props.disabled, true, 'busy while waiting');
+      await act(async () => { mock.timers.tick(20000); });
+      await act(async () => {});
+      assert.equal(waits.count, 1, 'one wait, not one per item');
+      assert.deepEqual(writes, [], 'no request');
+      assert.equal(alerts.at(-1)[0], 'err_shopping_mark_in_stock');
+      assert.equal(alerts.at(-1)[1], 'shopping_result_check: 1\nMilk');
+      assert.equal(button()[0].props.disabled, false);
+    } finally { act(() => r.unmount()); }
+  } finally { mock.timers.reset(); }
 });
 
 test('an unconfirmed write is an error and ends the run (KAN-150, R6)', async () => {
@@ -1113,7 +1177,7 @@ test('an unconfirmed write is an error and ends the run (KAN-150, R6)', async ()
     await confirm();
     assert.deepEqual(ids, ['p1', 'p2']);
     assert.equal(alerts.at(-1)[0], 'err_shopping_mark_in_stock');
-    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 1');
+    assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 1\nMilk\nshopping_result_check: 1\nEggs');
   } finally { act(() => r.unmount()); }
 });
 
@@ -1123,7 +1187,7 @@ test('an uncoded failure also ends the run; with nothing succeeded the message i
   try {
     await confirm();
     assert.deepEqual(ids, ['p1']);
-    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_mark_in_stock', '']);
+    assert.deepEqual([alerts.at(-1)[0], alerts.at(-1)[1]], ['err_shopping_mark_in_stock', 'shopping_result_check: 1\nMilk']);
   } finally { act(() => r.unmount()); }
 });
 

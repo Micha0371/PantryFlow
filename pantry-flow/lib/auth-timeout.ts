@@ -13,6 +13,7 @@
 // revoke the session.
 export const AUTH_FORM_TIMEOUT_MS = 15000;
 export const DATA_REQUEST_TIMEOUT_MS = 20000;
+export const SESSION_WAIT_TIMEOUT = 'PF_SESSION_WAIT_TIMEOUT';
 
 const FORM_REQUESTS = [/\/auth\/v1\/token\?(.*&)?grant_type=password(&|$)/, /\/auth\/v1\/signup(\?|$)/, /\/auth\/v1\/resend(\?|$)/];
 const DATA_REQUESTS = /\/rest\/v1\//;
@@ -69,4 +70,23 @@ export function boundedWait<T>(work: PromiseLike<T>, ms: number = DATA_REQUEST_T
 // a timed-out wait is started. An error answer is not a hang; the read then fails on its own.
 export async function awaitSession(client: { auth: { getSession(): PromiseLike<unknown> } }, ms: number = DATA_REQUEST_TIMEOUT_MS): Promise<void> {
   await boundedWait(client.auth.getSession(), ms);
+}
+
+// The same wait before a write (KAN-161). A write that waited forever left its screen on its busy
+// state. The write has not started when the wait ends, so this is a confirmed "not sent" failure:
+// it is coded, which keeps it out of isUncodedFailure (no unconfirmed message, no forced re-read),
+// and the screen's own error text for a failed write applies. Other rejections pass unchanged.
+export async function awaitSessionBeforeWrite(client: { auth: { getSession(): PromiseLike<unknown> } }, ms: number = DATA_REQUEST_TIMEOUT_MS): Promise<void> {
+  try {
+    await awaitSession(client, ms);
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw Object.assign(new Error('The session wait timed out before the write.'), { code: SESSION_WAIT_TIMEOUT });
+    }
+    throw error;
+  }
+}
+
+export function isSessionWaitTimeout(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code: unknown }).code === SESSION_WAIT_TIMEOUT;
 }

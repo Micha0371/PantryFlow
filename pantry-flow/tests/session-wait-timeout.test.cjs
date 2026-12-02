@@ -10,7 +10,7 @@ const { load, deferred, inertReactNative } = require('./helpers.cjs');
 // request itself stays excluded from request timeouts (see lib/auth-timeout.ts); only the WAIT for
 // the session ends, after the data timeout, with the screen's load error or sign-out error. The
 // requests that follow keep their own timeouts, one per page. Retry then reads again.
-const { DATA_REQUEST_TIMEOUT_MS, boundedWait, awaitSession } = load('lib/auth-timeout.ts');
+const { DATA_REQUEST_TIMEOUT_MS, boundedWait, awaitSession, awaitSessionBeforeWrite, isSessionWaitTimeout, SESSION_WAIT_TIMEOUT } = load('lib/auth-timeout.ts');
 
 const withFakeTimers = async body => {
   mock.timers.enable({ apis: ['setTimeout'] });
@@ -316,5 +316,219 @@ test('a late answer of the restore call after the timeout is ignored (auth-state
       assert.equal(f.value.user.id, 'u');
       assert.equal(f.value.error, null);
     } finally { f.dispose(); }
+  });
+});
+
+// ---- KAN-161 (UX-32): the session wait before every write ends after the data timeout ----
+// The write has not started then, so the failure is a confirmed "not sent": coded, never unconfirmed,
+// no re-read. A test that waits on a timeout races a named deadline, so a missing timeout fails
+// instead of hanging.
+const NO_TIMEOUT = 'NO_TIMEOUT_WITHIN_DEADLINE';
+// The deadline starts when the outcome is awaited (after the clock was ticked), not when the write starts.
+const settles = promise => {
+  const settled = promise.then(value => ({ value }), error => ({ error }));
+  return { then: (yes, no) => Promise.race([settled, new Promise(resolve => setImmediate(() => resolve({ error: NO_TIMEOUT })))]).then(yes, no) };
+};
+const sessionOk = { data: { session: null }, error: null };
+const writeOutcome = load('lib/write-outcome.ts');
+
+test('awaitSessionBeforeWrite throws the coded error after the data timeout, and the code is a confirmed failure', async () => {
+  await withFakeTimers(async tick => {
+    const wait = settles(awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }));
+    await Promise.resolve();
+    tick(DATA_REQUEST_TIMEOUT_MS - 1);
+    tick(1);
+    const { error } = await wait;
+    assert.notEqual(error, NO_TIMEOUT, 'the wait ended');
+    assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+    assert.equal(SESSION_WAIT_TIMEOUT, 'PF_SESSION_WAIT_TIMEOUT');
+    assert.equal(isSessionWaitTimeout(error), true);
+    assert.equal(writeOutcome.isUncodedFailure(error), false);
+  });
+});
+
+// The error as a screen receives it, made by the real bounded wait (a 1 ms limit, no fake timers).
+const timedOutWait = () => awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), error => error);
+
+test('a timed-out session wait maps to the existing save error keys, never to unconfirmed or missing', async () => {
+  const error = await timedOutWait();
+  assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+  assert.equal(PANTRY_DATA.itemSaveErrorKey(error), 'err_save_item');
+  assert.equal(SHOPPING_DATA.shoppingErrorKey(error), 'err_save_shopping');
+});
+
+test('awaitSessionBeforeWrite passes a quick session and an error answer through unchanged', async () => {
+  await awaitSessionBeforeWrite({ auth: { getSession: async () => sessionOk } });
+  const failure = new Error('offline');
+  const { error } = await settles(awaitSessionBeforeWrite({ auth: { getSession: () => Promise.reject(failure) } }));
+  assert.equal(error, failure);
+  assert.equal(isSessionWaitTimeout(failure), false);
+  assert.equal(isSessionWaitTimeout(undefined), false);
+  assert.equal(isSessionWaitTimeout(null), false);
+});
+
+// A client whose session waits are scripted: each getSession call takes the next script entry
+// ('hang' never answers; anything else answers at once).
+function scriptedClient(script = []) {
+  const log = [];
+  const waits = { count: 0 };
+  const chain = terminal => {
+    const q = {};
+    for (const m of ['select', 'eq', 'in', 'order', 'insert', 'update']) q[m] = () => q;
+    q.delete = () => { q.deleting = true; return q; };
+    q.single = q.maybeSingle = () => Promise.resolve(terminal());
+    q.then = (yes, no) => Promise.resolve(terminal()).then(yes, no);
+    return q;
+  };
+  return { log, waits, script,
+    auth: { getSession: () => { waits.count++; return script.shift() === 'hang' ? new Promise(() => {}) : Promise.resolve(sessionOk); } },
+    from(table) {
+      log.push(table);
+      const make = table === 'pantry_items' ? pantryRow : shoppingRow;
+      const q = chain(() => ({ data: q.deleting ? [{ id: 'w' }] : make('w'), error: null }));
+      return q;
+    } };
+}
+
+const hanging = () => scriptedClient(['hang']);
+const SHOPPING_DATA = load('lib/shopping-data.ts');
+const PANTRY_DATA = load('lib/pantry-data.ts');
+const DATA_WRITES = [
+  ['writeItemStatus', c => PANTRY_DATA.writeItemStatus(c, 'h', 'i', 'low', 'out')],
+  ['insertShoppingItem', c => SHOPPING_DATA.insertShoppingItem(c, 'h', 'u', { name: 'Milk' })],
+  ['renameShoppingItem', c => SHOPPING_DATA.renameShoppingItem(c, 'h', 'i', 'Oats')],
+  ['setShoppingItemChecked', c => SHOPPING_DATA.setShoppingItemChecked(c, 'h', 'i', true)],
+  ['deleteShoppingItem', c => SHOPPING_DATA.deleteShoppingItem(c, 'h', 'i')],
+  ['deleteCompletedShoppingItems', c => SHOPPING_DATA.deleteCompletedShoppingItems(c, 'h', ['a'])],
+];
+for (const [name, run] of DATA_WRITES) {
+  test(`${name}: a session wait that never answers rejects with SESSION_WAIT_TIMEOUT after 20 s and sends no request`, async () => {
+    await withFakeTimers(async tick => {
+      const client = hanging();
+      const outcome = settles(run(client));
+      await Promise.resolve();
+      tick(DATA_REQUEST_TIMEOUT_MS - 1);
+      tick(1);
+      const { error } = await outcome;
+      assert.notEqual(error, NO_TIMEOUT, 'the write ended at the limit');
+      assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+      assert.equal(writeOutcome.isUncodedFailure(error), false, 'a confirmed failure, not an unknown outcome');
+      assert.equal(client.log.length, 0, 'no request was made');
+      assert.equal(client.waits.count, 1);
+    });
+  });
+
+  test(`${name}: a quick session makes exactly one request`, async () => {
+    const client = scriptedClient();
+    await run(client);
+    assert.equal(client.log.length, 1);
+    assert.equal(client.waits.count, 1);
+  });
+}
+
+test('writeItemStatus: a timed-out wait is not mapped to the unknown-outcome code', async () => {
+  await withFakeTimers(async tick => {
+    const outcome = settles(DATA_WRITES[0][1](hanging()));
+    await Promise.resolve();
+    tick(DATA_REQUEST_TIMEOUT_MS);
+    const { error } = await outcome;
+    assert.notEqual(error, NO_TIMEOUT, 'the write ended at the limit');
+    assert.notEqual(error.code, PANTRY_DATA.PANTRY_STATUS_UNKNOWN);
+    assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+  });
+});
+
+test('writeItemStatus with previous === next: a hung session rejects with SESSION_WAIT_TIMEOUT at 20 s and makes no request', async () => {
+  await withFakeTimers(async tick => {
+    const client = hanging();
+    const outcome = settles(PANTRY_DATA.writeItemStatus(client, 'h', 'i', 'low', 'low'));
+    await Promise.resolve();
+    tick(DATA_REQUEST_TIMEOUT_MS);
+    const { error } = await outcome;
+    assert.notEqual(error, NO_TIMEOUT, 'the check ended at the limit');
+    assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+    assert.equal(client.log.length, 0, 'no request was made');
+    assert.equal(client.waits.count, 1);
+  });
+});
+
+// The providers' real write side over the scripted client. The first wait is the initial read.
+function mountWritable([, hookFile, hookName, Provider, dataFile, dataStub], rows = []) {
+  const client = scriptedClient();
+  const base = client.from.bind(client);
+  client.from = table => {
+    const q = base(table);
+    q.range = () => { client.log.push(`${table}.page`); return Promise.resolve({ data: rows, count: rows.length, error: null }); };
+    return q;
+  };
+  const boundary = { 'react-native': inertReactNative, '@/lib/supabase': { supabase: client }, '@/lib/auth': { useAuth: () => ({ user: { id: 'u' } }) },
+    './household-scope': { useHouseholdScope: () => ({ householdId: 'h', loading: false, error: null, refreshHousehold: async () => {} }) } };
+  const hooks = load(hookFile, { ...boundary, './household-list': load('hooks/household-list.ts', boundary), [dataStub]: load(dataFile) });
+  let value;
+  function Probe() { value = hooks[hookName](); return null; }
+  let renderer;
+  act(() => { renderer = create(React.createElement(hooks[Provider], null, React.createElement(Probe))); });
+  return { client, get value() { return value; }, dispose: () => act(() => renderer.unmount()) };
+}
+const completedRow = (id, name = id) => ({ ...shoppingRow(id), name, is_checked: true, completed_at: '2026-01-02' });
+const pantryInput = { name: 'Rice', category: 'other', location: 'pantry' };
+
+const HOOK_WRITES = [
+  ['pantry', LISTS[0], 'addItem', v => v.addItem(pantryInput), []],
+  ['pantry', LISTS[0], 'updateItem', v => v.updateItem('i1', { ...pantryInput, name: 'Oats' }), [pantryRow('i1')]],
+  ['pantry', LISTS[0], 'deleteItem', v => v.deleteItem('i1'), [pantryRow('i1')]],
+  ['shopping', LISTS[1], 'addItem', v => v.addItem({ name: 'Rice' }), []],
+  ['shopping', LISTS[1], 'renameItem', v => v.renameItem('i1', 'Oats'), [shoppingRow('i1')]],
+  ['shopping', LISTS[1], 'completeItem', v => v.completeItem('i1'), [shoppingRow('i1')]],
+  ['shopping', LISTS[1], 'reopenItem', v => v.reopenItem('i1'), [completedRow('i1', 'Tea')]],
+  ['shopping', LISTS[1], 'deleteItem', v => v.deleteItem('i1'), [shoppingRow('i1')]],
+  ['shopping', LISTS[1], 'clearCompleted', v => v.clearCompleted(), [completedRow('w')]],
+];
+for (const [label, list, name, run, rows] of HOOK_WRITES) {
+  test(`${label} ${name}: a timed-out session wait rejects coded at 20 s, sends nothing, re-reads nothing, releases its lock; a retry makes one request`, async () => {
+    await withFakeTimers(async tick => {
+      const m = mountWritable(list, rows);
+      try {
+        await flush();
+        const before = m.client.log.length;
+        assert.equal(m.client.log.filter(entry => entry.endsWith('.page')).length, 1, 'the initial read ran');
+        m.client.script.push('hang');
+        let outcome;
+        act(() => { outcome = settles(run(m.value)); });
+        await flush();
+        tick(DATA_REQUEST_TIMEOUT_MS);
+        await flush();
+        const { error } = await outcome;
+        assert.notEqual(error, NO_TIMEOUT, 'the write ended at the limit');
+        assert.equal(error.code, SESSION_WAIT_TIMEOUT, 'stays coded up to the screen');
+        assert.equal(m.client.log.length, before, 'no write request and no re-read');
+        // The lock is released and the retry, with a quick session, sends exactly one request.
+        await act(async () => { await run(m.value); });
+        assert.equal(m.client.log.slice(before).filter(entry => !entry.endsWith('.page')).length, 1, 'a write, not a read');
+        assert.equal(m.client.log.length, before + 1, 'one request, no re-read');
+      } finally { m.dispose(); }
+    });
+  });
+}
+
+test('shopping reopenCompleted stops at the first timed-out session wait: one wait, not one per entry', async () => {
+  await withFakeTimers(async tick => {
+    const m = mountWritable(LISTS[1], ['a', 'b', 'c'].map(id => completedRow(id, `Item ${id}`)));
+    try {
+      await flush();
+      const before = m.client.waits.count;
+      const requestsBefore = m.client.log.length;
+      m.client.script.push('hang', 'hang', 'hang');
+      let outcome;
+      act(() => { outcome = settles(m.value.reopenCompleted()); });
+      await flush();
+      tick(DATA_REQUEST_TIMEOUT_MS);
+      await flush();
+      const { error } = await outcome;
+      assert.notEqual(error, NO_TIMEOUT, 'the run ended after the first wait');
+      assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+      assert.equal(m.client.waits.count - before, 1, 'one wait');
+      assert.equal(m.client.log.length, requestsBefore, 'no request');
+    } finally { m.dispose(); }
   });
 });
