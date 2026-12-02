@@ -58,11 +58,12 @@ name: Slice 1.1 critical behavioral journey
     id: pantry-fab-add
 - inputText: '  Milk  '
 # Do not hide the keyboard before this tap: reproduces the device defect.
-# The chips sit below the fold at 1080x1920 with the keyboard open; scrolling keeps the keyboard open.
-- scrollUntilVisible:
-    element:
-      id: add-item-category-dairy
-    direction: DOWN
+# The chips sit below the fold at 1080x1920 with the keyboard open. scrollUntilVisible swipes from the
+# screen centre, which is then on the footer and keyboard; swipe from the name field instead (keyboard stays open).
+- swipe:
+    from:
+      id: add-item-name
+    direction: UP
 - tapOn:
     id: add-item-category-dairy
 - hideKeyboard
