@@ -16,6 +16,7 @@ export const en = {
   settings_version: 'Version',
 
   // Auth
+  brand_tagline: 'Your pantry and shopping list in one place.',
   auth_login_title: 'Welcome back',
   auth_register_title: 'Create your account',
   auth_login_button: 'Sign In',

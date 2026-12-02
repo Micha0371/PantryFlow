@@ -20,6 +20,7 @@ export const de: Record<TranslationKey, string> = {
   settings_version: 'Version',
 
   // Auth
+  brand_tagline: 'Dein Vorrat und deine Einkaufsliste an einem Ort.',
   auth_login_title: 'Willkommen zurück',
   auth_register_title: 'Konto erstellen',
   auth_login_button: 'Anmelden',

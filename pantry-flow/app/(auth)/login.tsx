@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useRouter } from 'expo-router';
+import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { useAuth } from '@/lib/auth';
@@ -57,6 +58,7 @@ export default function LoginScreen() {
           contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
           keyboardShouldPersistTaps="handled"
         >
+          <BrandHeader />
           <Text style={styles.title}>{t('auth_login_title')}</Text>
 
           <Input

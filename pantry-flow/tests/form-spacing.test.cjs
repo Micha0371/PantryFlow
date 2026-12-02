@@ -131,7 +131,7 @@ function authStubs() {
     'react-native': native, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }), useLocalSearchParams: () => ({}) },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
-    '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
+    '@/components/BrandHeader': { BrandHeader: 'BrandHeader' }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
     '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     '@/hooks/useFormError': load('hooks/useFormError.ts'),
     '@/lib/auth-error': load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') }),
