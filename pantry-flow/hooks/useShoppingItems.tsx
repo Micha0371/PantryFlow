@@ -172,7 +172,9 @@ function useShoppingState() {
     }
     if (failure) throw isUncodedFailure(failure.error) ? unconfirmedWrite(failure.error) : failure.error;
   };
-  return { ...view, addItem, renameItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
+  // A checker bound to the scope at call time: false after a household or identity change and once the provider unmounts.
+  const scopeCheck = () => { const started = scope; return () => isCurrent(started); };
+  return { ...view, scopeCheck, addItem, renameItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
 }
 
 const ShoppingContext = createContext<ReturnType<typeof useShoppingState> | undefined>(undefined);

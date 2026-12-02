@@ -13,6 +13,8 @@ const t = key => key;
 const baseItem = { id: '1', household_id: 'h', name: 'Milk', category: 'dairy', location: 'fridge', status: 'in_stock' };
 
 function render({ updateItem, addItem, shopping = {}, current = 'in_stock' } = {}) {
+  const live = { ok: true };
+  const scopeCheck = () => () => live.ok;
   const item = { ...baseItem, status: current };
   const log = { back: 0, alerts: [], adds: [], updates: 0, deletes: 0 };
   const focus = { blur: () => {} };
@@ -38,10 +40,10 @@ function render({ updateItem, addItem, shopping = {}, current = 'in_stock' } = {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ loading: false, error: null, retry: () => {},
       getItem: () => item, deleteItem: async () => { log.deletes++; },
       updateItem: async (id, input) => { log.updates++; return updateItem(id, input); } }) },
-    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, items: [], ...shopping,
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, items: [], ...shopping, scopeCheck,
       addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); } }) },
     '@/hooks/useShoppingPrompt': load('hooks/useShoppingPrompt.ts', { 'react-native': native,
-      '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, items: [], ...shopping,
+      '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, items: [], ...shopping, scopeCheck,
         addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); } }) },
       '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping,
       '@/lib/i18n': { useTranslation: () => ({ t }) },
@@ -51,7 +53,7 @@ function render({ updateItem, addItem, shopping = {}, current = 'in_stock' } = {
   act(() => { renderer = create(React.createElement(Screen)); });
   const by = id => renderer.root.findByProps({ testID: id });
   const press = text => log.alerts.at(-1)[2].find(b => b.text === text).onPress();
-  return { renderer, log, by, press, blur: () => focus.blur(), input: () => renderer.root.findByType('Input') };
+  return { renderer, log, live, by, press, blur: () => focus.blur(), input: () => renderer.root.findByType('Input') };
 }
 const saved = status => async () => ({ ...baseItem, status });
 const start = by => { let p; act(() => { p = by('edit-item-save').props.onPress(); }); return p; };
@@ -125,7 +127,8 @@ for (const [code, message] of [['23505', 'err_duplicate_shopping_item'], ['23503
       await act(async () => { press('shopping_prompt_add'); await flush(); });
       assert.equal(log.alerts.length, 2);
       assert.equal(log.alerts[1][0], 'shopping_prompt_failed_title');
-      assert.equal(log.alerts[1][1], message);
+      assert.equal(log.alerts[1][1], `Milk
+${message}`);
       assert.equal(log.back, 0);
       await act(async () => { press('common_ok'); await flush(); });
       await pending;
@@ -312,8 +315,9 @@ test('a prompt answered after the screen lost focus adds nothing and shows no no
   } finally { act(() => renderer.unmount()); }
 });
 
+// KAN-160: once Add was tapped the failure reaches the user even after leaving Edit Item.
 for (const [label, leave] of [['closed', 'unmount'], ['lost focus', 'blur']]) {
-  test(`no failure notice when the screen ${label} while the shopping add was pending`, async () => {
+  test(`a failed shopping add shows one notice naming the item when the screen ${label} while it was pending`, async () => {
     const d = deferred();
     const { renderer, log, by, press, blur } = render({ updateItem: saved('low'),
       addItem: async () => { await d.promise; throw { code: '23505' }; } });
@@ -326,9 +330,48 @@ for (const [label, leave] of [['closed', 'unmount'], ['lost focus', 'blur']]) {
       assert.equal(log.adds.length, 1);
       if (leave === 'unmount') { act(() => renderer.unmount()); unmounted = true; } else blur();
       await act(async () => { d.resolve(); await flush(); });
-      assert.equal(log.alerts.length, 1);
+      assert.equal(log.alerts.length, 2);
+      assert.equal(log.alerts[1][0], 'shopping_prompt_failed_title');
+      assert.equal(log.alerts[1][1], 'Milk\nerr_duplicate_shopping_item');
+      await act(async () => { press('common_ok'); await flush(); });
       await pending;
+      assert.equal(log.alerts.length, 2);
       assert.equal(log.back, 0);
+    } finally { if (!unmounted) act(() => renderer.unmount()); }
+  });
+
+  test(`a successful shopping add stays silent when the screen ${label} while it was pending`, async () => {
+    const d = deferred();
+    const { renderer, log, by, press, blur } = render({ updateItem: saved('low'),
+      addItem: async () => { await d.promise; return {}; } });
+    let unmounted = false;
+    try {
+      setStatus(by, 'low');
+      const pending = start(by);
+      await flush();
+      await act(async () => { press('shopping_prompt_add'); await flush(); });
+      if (leave === 'unmount') { act(() => renderer.unmount()); unmounted = true; } else blur();
+      await act(async () => { d.resolve(); await flush(); });
+      await pending;
+      assert.equal(log.alerts.length, 1);
+    } finally { if (!unmounted) act(() => renderer.unmount()); }
+  });
+
+  test(`no failure notice when the scope ended after the screen ${label} (sign-out or household change)`, async () => {
+    const d = deferred();
+    const { renderer, log, live, by, press, blur } = render({ updateItem: saved('low'),
+      addItem: async () => { await d.promise; throw { code: '23505' }; } });
+    let unmounted = false;
+    try {
+      setStatus(by, 'low');
+      const pending = start(by);
+      await flush();
+      await act(async () => { press('shopping_prompt_add'); await flush(); });
+      if (leave === 'unmount') { act(() => renderer.unmount()); unmounted = true; } else blur();
+      live.ok = false;
+      await act(async () => { d.resolve(); await flush(); });
+      await pending;
+      assert.equal(log.alerts.length, 1);
     } finally { if (!unmounted) act(() => renderer.unmount()); }
   });
 }

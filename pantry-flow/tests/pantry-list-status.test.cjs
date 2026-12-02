@@ -17,7 +17,7 @@ const mk = (id, name, status) => ({ id, household_id: 'h', name, category: 'dair
 
 function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
   const log = { alerts: [], writes: [], adds: [], reopens: [], announced: [], nav: [], onAlert: null };
-  const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', force: () => {}, impl: null, pantryRefreshError: null, shoppingRefreshError: null };
+  const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', scopeLive: true, force: () => {}, impl: null, pantryRefreshError: null, shoppingRefreshError: null };
   const cleanups = [];
   const set = fn => act(() => { fn(); store.force(); });
   store.commit = (id, status) => { store.items = store.items.map(i => (i.id === id ? { ...i, status } : i)); store.force(); };
@@ -41,7 +41,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     } };
   const expoRouter = { useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
-  const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping,
+  const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping, scopeCheck: () => () => store.scopeLive !== false,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
     reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
@@ -185,6 +185,7 @@ test('a failed shopping add after a successful change shows the shopping notice 
     await change(h, '1', 'low');
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
     assert.deepEqual(h.titles(), ['shopping_prompt_title', 'shopping_prompt_failed_title']);
+    assert.equal(h.log.alerts[1][1], 'Milk\nerr_duplicate_shopping_item');
     assert.equal(h.label('1'), 'Milk, status_low');
   } finally { h.unmount(); }
 });
@@ -550,6 +551,35 @@ test('the pending state is per item: another row can still be added meanwhile', 
     pressCart(h, '2');
     await h.flush();
     assert.deepEqual(h.log.adds.map(a => a.pantryItemId), ['1', '2']);
+  } finally { h.unmount(); }
+});
+
+test('a shopping add that fails after the user switched tab shows one notice naming the item (KAN-160)', async () => {
+  const gate = deferred();
+  const h = render({ addItem: async () => { await gate.promise; throw { code: '23505' }; } });
+  h.store.impl = changed('1', 'Milk', 'in_stock', 'low');
+  try {
+    await change(h, '1', 'low');
+    await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
+    h.blur();
+    gate.resolve();
+    await h.flush();
+    assert.deepEqual(h.log.alerts.slice(1).map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_duplicate_shopping_item']]);
+  } finally { h.unmount(); }
+});
+
+test('no notice for a shopping add that fails after the scope ended (KAN-160)', async () => {
+  const gate = deferred();
+  const h = render({ addItem: async () => { await gate.promise; throw { code: '23505' }; } });
+  h.store.impl = changed('1', 'Milk', 'in_stock', 'low');
+  try {
+    await change(h, '1', 'low');
+    await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
+    h.blur();
+    h.store.scopeLive = false;
+    gate.resolve();
+    await h.flush();
+    assert.equal(h.log.alerts.length, 1);
   } finally { h.unmount(); }
 });
 

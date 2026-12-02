@@ -36,7 +36,7 @@ export function notice(title: string, message: string, okLabel: string): Promise
 // dialog or its notice is unanswered (KAN-36).
 export function useShoppingPrompt() {
   const { t } = useTranslation();
-  const { addItem, items, loading, error } = useShoppingItems();
+  const { addItem, items, loading, error, scopeCheck } = useShoppingItems();
   const { householdId } = useHouseholdScope();
   const householdRef = useRef(householdId);
   householdRef.current = householdId;
@@ -85,11 +85,14 @@ export function useShoppingPrompt() {
     try {
       const wanted = await ask(t('shopping_prompt_title'), saved.name, t('shopping_prompt_add'), t('shopping_prompt_skip'));
       if (!wanted || !valid()) return;
+      // Once the add has started its failure must reach the user even after the screen closed or lost
+      // focus (KAN-160); only a sign-out, another account or a household change silences it.
+      const stillInScope = scopeCheck();
       try {
         await addItem({ name: saved.name, pantryItemId: saved.id });
       } catch (shoppingError) {
-        if (!valid()) return;
-        await notice(t('shopping_prompt_failed_title'), t(shoppingErrorKey(shoppingError)), t('common_ok'));
+        if (!stillInScope()) return;
+        await notice(t('shopping_prompt_failed_title'), `${saved.name}\n${t(shoppingErrorKey(shoppingError))}`, t('common_ok'));
       }
     } finally {
       if (mounted.current && token.current === mine) setPrompting(false);
