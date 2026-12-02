@@ -70,6 +70,9 @@ export const de: Record<TranslationKey, string> = {
   cat_cleaning: 'Putzmittel',
   cat_personal: 'Pflege',
   cat_other: 'Sonstiges',
+  cat_meat_deli: 'Fleisch & Wurst',
+  cat_ready_meals: 'Fertiggerichte',
+  cat_bakery: 'Brot & Backwaren',
 
   // Locations
   loc_fridge: 'Kühlschrank',

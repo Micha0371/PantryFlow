@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(43);
+SELECT plan(72);
 
 -- Fixture ids and expected error codes, defined once (KAN-27).
 CREATE TEMP TABLE shopping_keys AS SELECT '00000000-0000-0000-0000-0000000000a2'::uuid AS alice,'00000000-0000-0000-0000-0000000000b2'::uuid AS bob,
@@ -69,6 +69,61 @@ SELECT ok((SELECT pantry_item_id IS NULL FROM public.pantry_shopping_items WHERE
 SELECT is((SELECT name FROM public.pantry_shopping_items WHERE name='Milk'),'Milk','independent name retained');
 SELECT ok((SELECT household_id IS NOT NULL FROM public.pantry_shopping_items WHERE name='Milk'),'shopping household retained');
 
+-- Package G: category and note on shopping entries (KAN-153, KAN-159).
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat dairy',owner_id,'dairy' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category dairy accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat meat_deli',owner_id,'meat_deli' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category meat_deli accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat protein',owner_id,'protein' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category protein accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat produce',owner_id,'produce' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category produce accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat bakery',owner_id,'bakery' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category bakery accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat grains',owner_id,'grains' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category grains accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat canned',owner_id,'canned' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category canned accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat frozen',owner_id,'frozen' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category frozen accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat ready_meals',owner_id,'ready_meals' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category ready_meals accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat beverages',owner_id,'beverages' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category beverages accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat snacks',owner_id,'snacks' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category snacks accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat condiments',owner_id,'condiments' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category condiments accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat cleaning',owner_id,'cleaning' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category cleaning accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat personal',owner_id,'personal' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category personal accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat other',owner_id,'other' FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category other accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat null',owner_id,NULL FROM shopping_links WHERE owner_id=auth.uid()$$,'shopping category NULL accepted');
+SELECT throws_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,category)
+ SELECT household_id,'Cat bread',owner_id,'bread' FROM shopping_links WHERE owner_id=auth.uid()$$,'23514',NULL,'shopping category bread refused');
+SELECT throws_ok($$UPDATE public.pantry_shopping_items SET category='bread' WHERE name='Cat null'$$,'23514',NULL,'shopping category update to bread refused');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,note)
+ SELECT household_id,'Note one',owner_id,'x' FROM shopping_links WHERE owner_id=auth.uid()$$,'one character note accepted');
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,note)
+ SELECT household_id,'Note max',owner_id,repeat('y',80) FROM shopping_links WHERE owner_id=auth.uid()$$,'80 character note accepted');
+SELECT lives_ok($$UPDATE public.pantry_shopping_items SET note=NULL WHERE name='Note one'$$,'NULL note accepted');
+SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note='' WHERE name='Note max'$$,'23514',NULL,'empty note refused');
+SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note='   ' WHERE name='Note max'$$,'23514',NULL,'blank note refused');
+SELECT throws_ok($$UPDATE public.pantry_shopping_items SET note=repeat('z',81) WHERE name='Note max'$$,'23514',NULL,'81 character note refused');
+SELECT ok(has_column_privilege('authenticated','public.pantry_shopping_items','category','INSERT')
+ AND has_column_privilege('authenticated','public.pantry_shopping_items','note','INSERT')
+ AND has_column_privilege('authenticated','public.pantry_shopping_items','category','UPDATE')
+ AND has_column_privilege('authenticated','public.pantry_shopping_items','note','UPDATE'),'category and note are insertable and updatable');
+SELECT ok(NOT has_column_privilege('authenticated','public.pantry_shopping_items','created_by','UPDATE')
+ AND NOT has_column_privilege('authenticated','public.pantry_shopping_items','household_id','UPDATE')
+ AND NOT has_column_privilege('anon','public.pantry_shopping_items','note','SELECT'),'other column grants stay as before');
+DELETE FROM public.pantry_shopping_items WHERE name LIKE 'Cat %' OR name LIKE 'Note %';
+SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by,note)
+ SELECT household_id,'Alice noted',owner_id,'keep' FROM shopping_links WHERE owner_id=auth.uid()$$,'fixture row with note for the foreign check');
+
 RESET ROLE;
 SET LOCAL ROLE anon;
 SELECT throws_ok($$SELECT * FROM public.pantry_shopping_items$$,(SELECT denied FROM shopping_keys),NULL,'anonymous reads denied');
@@ -79,11 +134,15 @@ SELECT set_config('request.jwt.claim.sub',(SELECT bob::text FROM shopping_keys),
 SELECT is((SELECT count(*) FROM public.pantry_shopping_items),0::bigint,'foreign shopping invisible');
 WITH changed AS (UPDATE public.pantry_shopping_items SET name='Stolen' RETURNING id)
  SELECT is((SELECT count(*) FROM changed),0::bigint,'foreign update touches zero');
+WITH noted AS (UPDATE public.pantry_shopping_items SET note='Stolen note' RETURNING id)
+ SELECT is((SELECT count(*) FROM noted),0::bigint,'foreign note update touches zero');
 WITH removed AS (DELETE FROM public.pantry_shopping_items RETURNING id)
  SELECT is((SELECT count(*) FROM removed),0::bigint,'foreign delete touches zero');
 SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by)
  SELECT household_id,'Milk',owner_id FROM shopping_links WHERE owner_id=auth.uid()$$,'different household may use same name');
 RESET ROLE;
+SELECT is((SELECT note FROM public.pantry_shopping_items WHERE name='Alice noted'),'keep','foreign note update left the note');
+DELETE FROM public.pantry_shopping_items WHERE name='Alice noted';
 UPDATE public.pantry_shopping_items SET created_by=(SELECT bob FROM shopping_keys)
  WHERE created_by=(SELECT alice FROM shopping_keys) AND name='Milk';
 DELETE FROM auth.users WHERE id=(SELECT bob FROM shopping_keys);

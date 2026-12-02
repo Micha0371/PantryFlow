@@ -100,3 +100,12 @@ test('the discard-confirmation texts are the owner-approved wording in English a
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+
+// Package G (DATA-03): the new categories, owner-approved wording, and the 15-value order.
+test('the three new categories carry the approved texts and the category order is pinned', () => {
+  assert.deepEqual([en.cat_meat_deli, en.cat_ready_meals, en.cat_bakery], ['Meat & deli', 'Ready meals', 'Bakery']);
+  assert.deepEqual([de.cat_meat_deli, de.cat_ready_meals, de.cat_bakery], ['Fleisch & Wurst', 'Fertiggerichte', 'Brot & Backwaren']);
+  const { CATEGORIES } = load('lib/constants.ts');
+  assert.deepEqual([...CATEGORIES], ['dairy', 'meat_deli', 'protein', 'produce', 'bakery', 'grains', 'canned', 'frozen',
+    'ready_meals', 'beverages', 'snacks', 'condiments', 'cleaning', 'personal', 'other']);
+});

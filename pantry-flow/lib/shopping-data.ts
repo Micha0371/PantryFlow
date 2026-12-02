@@ -12,19 +12,25 @@ export interface ShoppingItem {
   pantry_item_id: string | null;
   name: string;
   is_checked: boolean;
+  category: string | null;
+  note: string | null;
   completed_at: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
 }
 
-export interface NewShoppingItemInput { name: string; pantryItemId?: string | null }
+export interface NewShoppingItemInput {
+  name: string; pantryItemId?: string | null; category?: string | null; note?: string | null;
+}
+export interface ShoppingDetails { name: string; category: string | null; note: string | null }
 
 export type ShoppingErrorKey =
   | 'err_duplicate_shopping_item' | 'err_shopping_permission' | 'err_shopping_missing'
   | 'err_shopping_invalid' | 'err_shopping_link_missing' | 'err_save_shopping' | 'err_change_unconfirmed';
 
 export const SHOPPING_NAME_MAX = 120;
+export const SHOPPING_NOTE_MAX = 80;
 
 const TABLE = 'pantry_shopping_items';
 
@@ -36,6 +42,16 @@ export function validateShoppingName(name: string): string {
   const trimmed = name.trim();
   if (!trimmed || Array.from(trimmed).length > SHOPPING_NAME_MAX) {
     throw coded('Invalid shopping item name', 'PF_INVALID_SHOPPING');
+  }
+  return trimmed;
+}
+
+// A blank note means no note. An older server answer has no note at all.
+export function validateShoppingNote(note: string | null | undefined): string | null {
+  const trimmed = (note ?? '').trim();
+  if (!trimmed) return null;
+  if (Array.from(trimmed).length > SHOPPING_NOTE_MAX) {
+    throw coded('Invalid shopping item note', 'PF_INVALID_SHOPPING');
   }
   return trimmed;
 }
@@ -68,13 +84,18 @@ export function parseShoppingItem(value: unknown): ShoppingItem {
   for (const key of ['pantry_item_id', 'created_by', 'completed_at']) {
     if (row[key] !== null && typeof row[key] !== 'string') throw new Error('Invalid shopping item response');
   }
+  // category and note are missing in an answer from a server without migration 00006; unknown categories are kept.
+  const parsed: Record<string, unknown> = { ...row, category: row.category ?? null, note: row.note ?? null };
+  for (const key of ['category', 'note']) {
+    if (parsed[key] !== null && typeof parsed[key] !== 'string') throw new Error('Invalid shopping item response');
+  }
   if (typeof row.is_checked !== 'boolean' || row.is_checked !== (row.completed_at !== null)) {
     throw new Error('Invalid shopping item state');
   }
   if (validateShoppingName(row.name as string) !== row.name) {
     throw new Error('Invalid shopping item name');
   }
-  return row as unknown as ShoppingItem;
+  return parsed as unknown as ShoppingItem;
 }
 
 // The name message is shown only for a name the client or the name check
@@ -112,16 +133,19 @@ export async function insertShoppingItem(
   client: SupabaseClient, householdId: string, userId: string, input: NewShoppingItemInput,
 ): Promise<ShoppingItem> {
   const name = validateShoppingName(input.name);
+  const details: { category?: string | null; note?: string | null } = {};
+  if (input.category !== undefined) details.category = input.category;
+  if (input.note !== undefined) details.note = validateShoppingNote(input.note);
   await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).insert({
-    household_id: householdId, name, pantry_item_id: input.pantryItemId ?? null, created_by: userId,
+    household_id: householdId, name, pantry_item_id: input.pantryItemId ?? null, created_by: userId, ...details,
   }).select().single();
   if (error) throw error;
   return parseShoppingItem(data);
 }
 
 async function updateShoppingItem(
-  client: SupabaseClient, householdId: string, id: string, patch: { name: string } | { is_checked: boolean },
+  client: SupabaseClient, householdId: string, id: string, patch: { name: string } | { is_checked: boolean } | ShoppingDetails,
 ): Promise<ShoppingItem> {
   await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).update(patch)
@@ -132,6 +156,15 @@ async function updateShoppingItem(
 
 export async function renameShoppingItem(client: SupabaseClient, householdId: string, id: string, name: string) {
   return updateShoppingItem(client, householdId, id, { name: validateShoppingName(name) });
+}
+
+// One update for name, category and note together, so a partial save cannot happen.
+export async function updateShoppingDetails(
+  client: SupabaseClient, householdId: string, id: string, details: ShoppingDetails,
+) {
+  return updateShoppingItem(client, householdId, id, {
+    name: validateShoppingName(details.name), category: details.category, note: validateShoppingNote(details.note),
+  });
 }
 
 export async function setShoppingItemChecked(

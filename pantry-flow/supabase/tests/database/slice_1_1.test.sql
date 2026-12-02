@@ -1,6 +1,6 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(21);
+SELECT plan(25);
 
 -- Fixture ids and expected error codes, defined once (KAN-27).
 CREATE TEMP TABLE fixture_keys AS SELECT '00000000-0000-0000-0000-0000000000a1'::uuid AS alice, '00000000-0000-0000-0000-0000000000b1'::uuid AS bob,
@@ -29,6 +29,10 @@ SELECT throws_ok($$UPDATE public.pantry_items SET name='milk' WHERE name='Milk F
 SELECT throws_ok($$INSERT INTO public.pantry_items(household_id,name,created_by)
  SELECT household_id,'   ',owner_id FROM fixture WHERE owner_id=auth.uid()$$, '23514', NULL, 'blank name blocked');
 SELECT throws_ok($$UPDATE public.pantry_items SET category='invalid'$$, '23514', NULL, 'invalid category blocked');
+SELECT lives_ok($$UPDATE public.pantry_items SET category='bakery'$$, 'bakery category accepted');
+SELECT lives_ok($$UPDATE public.pantry_items SET category='meat_deli'$$, 'meat_deli category accepted');
+SELECT lives_ok($$UPDATE public.pantry_items SET category='ready_meals'$$, 'ready_meals category accepted');
+SELECT throws_ok($$UPDATE public.pantry_items SET category='bread'$$, '23514', NULL, 'bread category refused');
 SELECT throws_ok($$UPDATE public.profiles SET is_premium=true WHERE id=auth.uid()$$, (SELECT denied FROM fixture_keys), NULL, 'premium escalation blocked');
 SELECT lives_ok($$UPDATE public.profiles SET name='Alice',language='de' WHERE id=auth.uid()$$, 'allowed profile fields editable');
 SELECT throws_ok($$UPDATE public.pantry_items SET created_by=(SELECT bob FROM fixture_keys)$$, (SELECT denied FROM fixture_keys), NULL, 'creator immutable');

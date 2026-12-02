@@ -13,7 +13,7 @@ jest.mock('@expo/vector-icons', () => {
 });
 
 // KAN-158 (DATA-04): values written by a newer app version show as Other.
-const unknown = { id: 'u1', name: 'Baguette', category: 'bakery', location: 'garage', status: 'in_stock' } as any;
+const unknown = { id: 'u1', name: 'Baguette', category: 'spices', location: 'garage', status: 'in_stock' } as any;
 
 test('a row with an unknown category and location shows Other for both', async () => {
   await render(<PantryItem item={unknown} onPress={jest.fn()} onStatusPress={jest.fn()} />);

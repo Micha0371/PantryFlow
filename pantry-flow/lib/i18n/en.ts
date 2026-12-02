@@ -66,6 +66,9 @@ export const en = {
   cat_cleaning: 'Cleaning',
   cat_personal: 'Personal',
   cat_other: 'Other',
+  cat_meat_deli: 'Meat & deli',
+  cat_ready_meals: 'Ready meals',
+  cat_bakery: 'Bakery',
 
   // Locations
   loc_fridge: 'Fridge',

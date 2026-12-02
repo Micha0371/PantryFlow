@@ -1,11 +1,14 @@
 // Language-agnostic internal keys. Display is derived via t(`cat_${key}`) / t(`loc_${key}`).
 export const CATEGORIES = [
   'dairy',
-  'grains',
-  'produce',
+  'meat_deli',
   'protein',
+  'produce',
+  'bakery',
+  'grains',
   'canned',
   'frozen',
+  'ready_meals',
   'beverages',
   'snacks',
   'condiments',
