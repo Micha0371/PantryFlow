@@ -746,6 +746,21 @@ test('a failed clear shows its message, an unclear one the unconfirmed message; 
   } finally { act(() => r.unmount()); }
 });
 
+test('a timed-out session wait shows the plain clear and reopen messages, never the unconfirmed one (KAN-161)', async () => {
+  const error = await timedOutWait();
+  assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+  const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], clearCompleted: async () => { throw error; }, reopenCompleted: async () => { throw error; } });
+  try {
+    press(buttons().clear[0]);
+    await act(async () => { alerts.at(-1)[2][1].onPress(); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+    assert.equal(buttons().clear[0].props.disabled, false);
+    await pressAsync(buttons().reopen[0]);
+    assert.equal(bulkError(r), 'err_shopping_reopen_completed');
+    assert.equal(buttons().reopen[0].props.disabled, false);
+  } finally { act(() => r.unmount()); }
+});
+
 test('put all back reopens through the provider without asking; a failure shows the error (KAN-136)', async () => {
   let calls = 0; let fail = false;
   const { r, alerts, buttons } = bulk({ items: [done('d', '2026-01-02')], reopenCompleted: async () => { calls++; if (fail) throw new Error('x'); } });
@@ -803,6 +818,10 @@ test('the bulk error is hidden once no completed entry is left (final review)', 
     assert.equal(bulkError(r), null);
   } finally { act(() => r.unmount()); }
 });
+
+// The error a screen receives when the session wait before a write timed out, made by the real bounded wait.
+const { awaitSessionBeforeWrite, SESSION_WAIT_TIMEOUT } = load('lib/auth-timeout.ts');
+const timedOutWait = () => awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), error => error);
 
 // ---- Add low and out pantry items to the list (KAN-146) ----
 const stock = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry' });
@@ -948,9 +967,9 @@ test('an unconfirmed write stops the run: later entries are not attempted (KAN-1
 });
 
 test('a timed-out session wait stops the restock run: later entries are not attempted, counted as failed (KAN-161)', async () => {
-  const names = [];
+  const names = []; const error = await timedOutWait();
   const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
-    addItem: async arg => { names.push(arg.name); if (arg.name === 'Eggs') throw Object.assign(new Error('wait'), { code: 'PF_SESSION_WAIT_TIMEOUT' }); return row('n'); } });
+    addItem: async arg => { names.push(arg.name); if (arg.name === 'Eggs') throw error; return row('n'); } });
   try {
     await confirm();
     assert.deepEqual(names, ['Milk', 'Eggs']);
@@ -1114,6 +1133,31 @@ test('a failed write shows the error title with the succeeded lines and the run 
     assert.equal(alerts.at(-1)[0], 'err_shopping_mark_in_stock');
     assert.equal(alerts.at(-1)[1], 'shopping_mark_in_stock_done: 2');
   } finally { act(() => r.unmount()); }
+});
+
+test('a timed-out session wait ends the mark run after one wait: no further write, the failure title, the button usable again (KAN-161)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const writes = []; const waits = { count: 0 };
+    const client = { auth: { getSession: () => { waits.count++; return new Promise(() => {}); } },
+      from() { writes.push('request'); throw new Error('no request may be made'); } };
+    const pantryData = load('lib/pantry-data.ts');
+    const { r, alerts, button } = mark({ items: [linkedDone('c1', 'p1'), linkedDone('c2', 'p2'), linkedDone('c3', 'p3')],
+      pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
+      setItemStatus: (id, next) => pantryData.writeItemStatus(client, 'h', id, 'low', next) });
+    try {
+      press(button()[0]);
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      assert.equal(button()[0].props.disabled, true, 'busy while waiting');
+      await act(async () => { mock.timers.tick(20000); });
+      await act(async () => {});
+      assert.equal(waits.count, 1, 'one wait, not one per item');
+      assert.deepEqual(writes, [], 'no request');
+      assert.equal(alerts.at(-1)[0], 'err_shopping_mark_in_stock');
+      assert.equal(alerts.at(-1)[1], '');
+      assert.equal(button()[0].props.disabled, false);
+    } finally { act(() => r.unmount()); }
+  } finally { mock.timers.reset(); }
 });
 
 test('an unconfirmed write is an error and ends the run (KAN-150, R6)', async () => {

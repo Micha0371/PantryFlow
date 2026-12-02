@@ -400,6 +400,18 @@ test('an uncertain outcome shows Status change not confirmed, never prompts, and
   } finally { h.unmount(); }
 });
 
+test('a timed-out session wait shows the plain not-changed message, not the unconfirmed one (KAN-161)', async () => {
+  const h = render();
+  const { awaitSessionBeforeWrite } = load('lib/auth-timeout.ts');
+  const error = await awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), e => e);
+  h.store.impl = async () => { throw error; };
+  try {
+    await change(h, '1', 'low');
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['status_not_changed_title', 'err_save_item']]);
+    assert.equal(h.label('1'), 'Milk, status_in_stock');
+  } finally { h.unmount(); }
+});
+
 test('a conflict shows the conflict message and the reconciled status', async () => {
   const h = render();
   h.store.impl = async () => { h.store.commit('1', 'out'); throw { code: 'PF_PANTRY_STATUS_CONFLICT' }; };

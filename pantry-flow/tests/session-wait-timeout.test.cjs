@@ -347,6 +347,16 @@ test('awaitSessionBeforeWrite throws the coded error after the data timeout, and
   });
 });
 
+// The error as a screen receives it, made by the real bounded wait (a 1 ms limit, no fake timers).
+const timedOutWait = () => awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), error => error);
+
+test('a timed-out session wait maps to the existing save error keys, never to unconfirmed or missing', async () => {
+  const error = await timedOutWait();
+  assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+  assert.equal(PANTRY_DATA.itemSaveErrorKey(error), 'err_save_item');
+  assert.equal(SHOPPING_DATA.shoppingErrorKey(error), 'err_save_shopping');
+});
+
 test('awaitSessionBeforeWrite passes a quick session and an error answer through unchanged', async () => {
   await awaitSessionBeforeWrite({ auth: { getSession: async () => sessionOk } });
   const failure = new Error('offline');
@@ -425,6 +435,20 @@ test('writeItemStatus: a timed-out wait is not mapped to the unknown-outcome cod
     assert.notEqual(error, NO_TIMEOUT, 'the write ended at the limit');
     assert.notEqual(error.code, PANTRY_DATA.PANTRY_STATUS_UNKNOWN);
     assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+  });
+});
+
+test('writeItemStatus with previous === next: a hung session rejects with SESSION_WAIT_TIMEOUT at 20 s and makes no request', async () => {
+  await withFakeTimers(async tick => {
+    const client = hanging();
+    const outcome = settles(PANTRY_DATA.writeItemStatus(client, 'h', 'i', 'low', 'low'));
+    await Promise.resolve();
+    tick(DATA_REQUEST_TIMEOUT_MS);
+    const { error } = await outcome;
+    assert.notEqual(error, NO_TIMEOUT, 'the check ended at the limit');
+    assert.equal(error.code, SESSION_WAIT_TIMEOUT);
+    assert.equal(client.log.length, 0, 'no request was made');
+    assert.equal(client.waits.count, 1);
   });
 });
 

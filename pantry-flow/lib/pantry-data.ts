@@ -96,8 +96,10 @@ export async function writeItemStatus(
     if (!data) throw Object.assign(new Error('Pantry item is missing'), { code: PANTRY_MISSING });
     return parseItem(data);
   };
+  // Every path below sends a request (also the check for an unchanged status), and each waits for the
+  // session first, so the wait is bounded once, before the first request.
+  await awaitSessionBeforeWrite(client);
   // Selecting the status the caller already believes in is only a check, never a write.
-  if (previous !== next) await awaitSessionBeforeWrite(client);
   const changed = previous === next ? null : await attempt(previous);
   if (changed) return { kind: 'changed', item: changed, previous };
   const current = await read();
