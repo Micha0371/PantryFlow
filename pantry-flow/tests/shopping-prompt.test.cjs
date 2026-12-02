@@ -60,7 +60,7 @@ test('adds the saved name and id, not any caller value', async () => {
     assert.equal(h.log.alerts[0][1], 'Whole milk');
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
     await p;
-    assert.deepEqual(h.log.adds, [{ name: 'Whole milk', pantryItemId: '9' }]);
+    assert.deepEqual(h.log.adds, [{ name: 'Whole milk', pantryItemId: '9', category: 'dairy' }]);
   } finally { act(() => h.renderer.unmount()); }
 });
 
@@ -109,6 +109,19 @@ test('invalidate() before the answer makes a later Add do nothing', async () => 
     await p;
     assert.equal(h.log.adds.length, 0);
     assert.equal(h.hook().prompting, false);
+  } finally { act(() => h.renderer.unmount()); }
+});
+
+test('an unconfirmed add gets the unconfirmed title with the name and message (KAN-174)', async () => {
+  const h = setup({ addItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
+  try {
+    const p = offer(h, { saved: item('low'), previous: 'in_stock', current: yes });
+    await h.flush();
+    await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
+    assert.equal(h.log.alerts[1][0], 'shopping_add_unconfirmed_title');
+    assert.equal(h.log.alerts[1][1], 'Milk\nerr_change_unconfirmed');
+    await act(async () => { h.press('common_ok'); await h.flush(); });
+    await p;
   } finally { act(() => h.renderer.unmount()); }
 });
 

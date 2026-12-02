@@ -56,7 +56,7 @@ npm run db:start
 npm run test:local
 ```
 
-The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320–54324. Reset applies migrations 00001–00005 to the LOCAL stack (historical 00001–00003 are unchanged), then runs 21 Slice 1.1 pgTAP assertions, one running-major environment check, 43 shopping assertions, 23 independent write-isolation assertions, and six sign-up trigger privilege/behavior assertions, followed by ordinary-user HTTP/email integration tests. No hosted project is linked or read from .env. The status API URL must equal `http://127.0.0.1:54321` before any test client is constructed. A local admin key is used only for local fixture lifecycle/setup; authorization and shopping behavior assertions use ordinary clients.
+The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320–54324. Reset applies migrations 00001–00006 to the LOCAL stack (historical 00001–00003 are unchanged), then runs 25 Slice 1.1 pgTAP assertions, one running-major environment check, 74 shopping assertions, 23 independent write-isolation assertions, and six sign-up trigger privilege/behavior assertions, followed by ordinary-user HTTP/email integration tests. No hosted project is linked or read from .env. The status API URL must equal `http://127.0.0.1:54321` before any test client is constructed. A local admin key is used only for local fixture lifecycle/setup; authorization and shopping behavior assertions use ordinary clients.
 
 Priority 1's [write-isolation protocol](2026-11-24-rls-write-isolation.md) also runs in the database CI job through `npm run test:rls-mutations`. It temporarily weakens seven restrictions only on this validated disposable stack, demands matching foreign-state SQL failures, records HTTP INSERT detectors and distinguishes full-table HTTP gateway denials from RLS detectors, then restores intact policies. Sanitized logs, policy diffs and commands are retained with database diagnostics. The normal `db:reset`, `test:db`, `test:integration` and `test:local` entry points hold the same machine-wide lock as Android and the mutation runner; children inherit lock ownership. Do not bypass these wrappers with direct CLI/tsx commands while another local suite is running.
 
@@ -65,7 +65,7 @@ negative run used a separate ignored config with major 15 and isolated ports:
 the same assertion rejected PostgreSQL 15.19, and that probe stack was removed.
 The main config remained at major 17 throughout. A future hosted-major upgrade
 must deliberately update the config and this one-assertion test together; the
-original Slice 1.1 file remains at plan(21).
+Slice 1.1 file is not touched by that change (it was plan(21) then; migration 00006 raised it to plan(25)).
 
 For an existing major-15 test stack, stop it from `pantry-flow` with
 `npx --no-install supabase stop --no-backup` before `npm run db:start` and
@@ -115,7 +115,7 @@ The Slice 2 shopping flow (`.maestro/slice-2-shopping.yaml`) runs from its own s
 
 ### Running one flow, seeds and the run lock
 
-Every flow starts from its own seed and ends in its own verify, so each passes alone and none depends on order. The flows are `slice-1-1`, `slice-2-shopping`, `slice-3-status`, `slice-3-search`, `slice-3-entry` and `confirmation` (the confirmation scenario is one test of three Maestro files, because the PKCE link only opens in the app that registered).
+Every flow starts from its own seed and ends in its own verify, so each passes alone and none depends on order. The flows are `slice-1-1`, `slice-2-shopping`, `slice-3-status`, `slice-3-search`, `slice-3-entry`, `slice-3-categories` and `confirmation` (the confirmation scenario is one test of three Maestro files, because the PKCE link only opens in the app that registered).
 
 - Run one flow: `npm run test:e2e -- --flow slice-3-search` (or `node scripts/run-e2e.cjs --flow slice-3-search`). The runner starts its own proxy on 54329, so do not start `e2e-proxy.cjs` yourself for this: a standalone proxy blocks the runner's. Without `--flow` every flow runs in the order above. An unknown flow, a repeated `--flow` or any extra argument is an error; `npm run test:e2e --flow x` (no `--`) passes only `x` to the script and is refused for that reason.
 - Fixture commands: `tsx scripts/e2e-fixtures.ts seed:<flow>` resets the reserved accounts and builds that flow's starting state, `verify:<flow>` reads the outcome back with ordinary clients. `prepare` (env file, accounts), `cleanup` and the `confirmation-*` steps are the other commands.

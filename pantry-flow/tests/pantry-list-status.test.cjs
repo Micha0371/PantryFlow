@@ -39,7 +39,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
       }
       return last.current.out;
     } };
-  const expoRouter = { useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
+  const expoRouter = { useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useScrollToTop: () => {}, useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping, scopeCheck: () => () => store.scopeLive !== false,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
@@ -69,7 +69,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     '@/lib/accessibility': { announce: m => log.announced.push(m) },
     '@/lib/pantry-data': pantryData, '@/lib/pantry-shopping': pantryShopping,
     '@/lib/status-menu': statusMenu,
-    '@/components/SearchField': { SearchField: 'SearchField' }, '@/lib/pantry-search': { filterItemsByName: items => items },
+    '@/components/SearchField': { SearchField: 'SearchField' }, '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/lib/pantry-search': { filterPantryItems: items => items },
     '@/hooks/usePantryItems': { usePantryItems: () => {
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
@@ -150,7 +150,7 @@ test('the prompt uses the returned name and id', async () => {
     await change(h, '1', 'low');
     assert.equal(h.log.alerts[0][1], 'Oat milk');
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
-    assert.deepEqual(h.log.adds, [{ name: 'Oat milk', pantryItemId: '1' }]);
+    assert.deepEqual(h.log.adds, [{ name: 'Oat milk', pantryItemId: '1', category: 'dairy' }]);
   } finally { h.unmount(); }
 });
 
@@ -495,7 +495,7 @@ test('a tap adds the item once with its link, announces it, switches the icon an
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1' }]);
+    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1', category: 'dairy' }]);
     assert.deepEqual(h.log.reopens, []);
     assert.deepEqual(h.log.announced, ['pantry_added_to_shopping']);
     assert.deepEqual(h.log.writes, []);
@@ -599,11 +599,20 @@ test('a failed add shows the not-added notice with the mapped reason, announces 
     try {
       pressCart(h);
       await h.flush();
-      assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', message]]);
+      assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', `Milk\n${message}`]]);
       assert.deepEqual(h.log.announced, []);
       assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, false);
     } finally { h.unmount(); }
   }
+});
+
+test('an unconfirmed cart add names the item under the unconfirmed title(KAN-173, KAN-174)', async () => {
+  const h = render({ addItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_add_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
+  } finally { h.unmount(); }
 });
 
 test('a failed reactivation shows the same notice', async () => {
@@ -611,6 +620,6 @@ test('a failed reactivation shows the same notice', async () => {
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'err_shopping_missing']]);
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_missing']]);
   } finally { h.unmount(); }
 });

@@ -2,8 +2,8 @@ import React, { createContext, useContext, useRef, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import {
-  assertUniqueOpenName, deleteCompletedShoppingItems, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isSessionWaitTimeout, isUncodedFailure, renameShoppingItem,
-  reopenCandidates, setShoppingItemChecked, shoppingErrorKey, unconfirmedWrite, validateShoppingName, ShoppingItem, NewShoppingItemInput,
+  assertUniqueOpenName, deleteCompletedShoppingItems, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isSessionWaitTimeout, isUncodedFailure, renameShoppingItem, updateShoppingDetails,
+  reopenCandidates, setShoppingItemChecked, shoppingErrorKey, unconfirmedWrite, validateShoppingName, validateShoppingNote, ShoppingItem, NewShoppingItemInput, ShoppingDetails,
 } from '@/lib/shopping-data';
 import { useHouseholdList } from './household-list';
 
@@ -98,6 +98,13 @@ function useShoppingState() {
     if (existing && !existing.is_checked) assertUniqueOpenName(visibleItems, validated, id);
     return changeItem(id, () => renameShoppingItem(supabase, householdId!, id, validated));
   };
+  const updateDetails = async (id: string, details: ShoppingDetails) => {
+    const name = validateShoppingName(details.name);
+    validateShoppingNote(details.note);
+    const existing = visibleItems.find(it => it.id === id);
+    if (existing && !existing.is_checked) assertUniqueOpenName(visibleItems, name, id);
+    return changeItem(id, () => updateShoppingDetails(supabase, householdId!, id, { ...details, name }));
+  };
   const completeItem = (id: string) =>
     changeItem(id, () => setShoppingItemChecked(supabase, householdId!, id, true));
   const reopenItem = async (id: string) => {
@@ -126,8 +133,9 @@ function useShoppingState() {
     for (const id of ids) pendingItems.current.add(id);
     return unloaded;
   };
-  const clearCompleted = async () => {
-    const ids = visibleItems.filter(it => it.is_checked).map(it => it.id);
+  // With ids, only those entries are cleared, and only while they are still completed; without, all completed ones.
+  const clearCompleted = async (only?: string[]) => {
+    const ids = visibleItems.filter(it => it.is_checked && (!only || only.includes(it.id))).map(it => it.id);
     if (ids.length === 0) return;
     let reread = beginBulkMutation(ids);
     try {
@@ -177,7 +185,7 @@ function useShoppingState() {
   const epoch = useRef({ scope });
   if (epoch.current.scope !== scope) epoch.current = { scope };
   const scopeCheck = () => { const started = epoch.current; return () => epoch.current === started && isCurrent(started.scope); };
-  return { ...view, scopeCheck, addItem, renameItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
+  return { ...view, scopeCheck, addItem, renameItem, updateDetails, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
 }
 
 const ShoppingContext = createContext<ReturnType<typeof useShoppingState> | undefined>(undefined);

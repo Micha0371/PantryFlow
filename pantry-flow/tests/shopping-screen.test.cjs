@@ -17,13 +17,15 @@ const routerStubs = push => {
   return { 'expo-router': expoRouter, '@/hooks/useSingleOpen': load('hooks/useSingleOpen.ts', { 'expo-router': expoRouter }) };
 };
 const announcing = { Platform: { OS: 'android' }, AccessibilityInfo: { announceForAccessibility: m => announced.push(m) } };
+const accessibility = load('lib/accessibility.ts', { 'react-native': announcing });
 return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
-  '@/hooks/useErrorAnnouncement': load('hooks/useErrorAnnouncement.ts', { '@/lib/accessibility': load('lib/accessibility.ts', { 'react-native': announcing }),
+  '@/lib/accessibility': accessibility,
+  '@/hooks/useErrorAnnouncement': load('hooks/useErrorAnnouncement.ts', { '@/lib/accessibility': accessibility,
     'expo-router': { useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
   '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } }),
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
-  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
+  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
   '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
@@ -607,6 +609,145 @@ test('a missing-item error stays after the row is dropped and names the item', a
   } finally { act(() => renderer.unmount()); }
 });
 
+// ---- Remove (KAN-175) ----
+// renderAdd's Alert records nothing reachable, so these mount the screen with a recording one.
+function renderRemove(state, alerts) {
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared([], [], alerts),
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus }) },
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false, error: null, retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
+  let renderer;
+  act(() => { renderer = create(React.createElement(Screen)); });
+  const rowProps = item => renderer.root.findByType('SectionList').props.renderItem({ item }).props;
+  const errors = () => renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'shopping-action-error');
+  return { renderer, rowProps, errors };
+}
+
+test('each row gets a remove handler; cancel keeps the entry and confirm deletes once (KAN-175)', async () => {
+  const calls = [];
+  const milk = row('1', { name: 'Milk' });
+  const state = { items: [milk, done('2', '2026-01-02')], deleteItem: async id => { calls.push(id); } };
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove(state, alerts);
+  try {
+    assert.equal(typeof rowProps(state.items[1]).onRemove, 'function');
+    act(() => { rowProps(milk).onRemove(); });
+    const [title, message, actions] = alerts[0];
+    assert.equal(title, 'shopping_remove_confirm_title');
+    assert.equal(message, 'shopping_remove_confirm_message');
+    assert.deepEqual(actions.map(a => [a.text, a.style]), [['common_cancel', 'cancel'], ['shopping_remove', 'destructive']]);
+    assert.deepEqual(calls, [], 'asking does not delete');
+    assert.equal(typeof actions[0].onPress, 'function', 'cancel releases the open prompt');
+    await act(async () => { actions[1].onPress(); });
+    assert.deepEqual(calls, ['1']);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a double tap on the confirm sends one delete and the row is pending meanwhile (KAN-175)', async () => {
+  const calls = []; const d = deferred();
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk], deleteItem: id => { calls.push(id); return d.promise; } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    act(() => { alerts[0][2][1].onPress(); alerts[0][2][1].onPress(); });
+    assert.deepEqual(calls, ['1']);
+    assert.equal(rowProps(milk).pending, true);
+    assert.equal(rowProps(milk).removeBusy, true);
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 1, 'no second prompt while the delete runs');
+    await act(async () => { d.resolve(); await d.promise; });
+    assert.equal(rowProps(milk).pending, false);
+    assert.equal(rowProps(milk).removeBusy, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a fast double tap on Remove opens one prompt; Cancel, Remove and dismiss each release it (KAN-175)', async () => {
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk], deleteItem: async () => {} }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 1, 'the second tap opens no second dialog');
+    act(() => { alerts[0][2][0].onPress(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 2, 'after Cancel a new tap asks again');
+    act(() => { alerts[1][3].onDismiss(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 3, 'after a dismiss a new tap asks again');
+    await act(async () => { alerts[2][2][1].onPress(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 4, 'after Remove a new tap asks again');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('no remove prompt while the toggle of the entry is pending (KAN-175)', async () => {
+  const d = deferred(); const deletes = [];
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk],
+    completeItem: () => d.promise, deleteItem: async id => { deletes.push(id); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onToggle(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 0);
+    await act(async () => { d.resolve(); await d.promise; });
+    assert.deepEqual(deletes, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a confirmed prompt does not delete once the entry started a toggle meanwhile (KAN-175)', async () => {
+  const d = deferred(); const deletes = [];
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk],
+    completeItem: () => d.promise, deleteItem: async id => { deletes.push(id); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    act(() => { rowProps(milk).onToggle(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.deepEqual(deletes, []);
+    await act(async () => { d.resolve(); await d.promise; });
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a coded failure of the delete shows the inline action error naming the entry (KAN-175)', async () => {
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps, errors } = renderRemove({ items: [milk],
+    deleteItem: async () => { throw Object.assign(new Error('denied'), { code: '42501' }); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.equal(alertText(errors), 'Milk: err_shopping_permission');
+    assert.equal(rowProps(milk).pending, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('an unconfirmed delete shows the could-not-be-confirmed message (KAN-127)', async () => {
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const real = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') });
+  const { renderer, rowProps, errors } = renderRemove({ items: [milk],
+    deleteItem: async () => { throw real.unconfirmedWrite(new Error('abort')); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.equal(alertText(errors), 'Milk: err_change_unconfirmed');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('removing an entry linked to a pantry item does not write the pantry item (KAN-175)', async () => {
+  const milk = row('1', { name: 'Milk', pantry_item_id: 'p1' });
+  const alerts = []; const pantryWrites = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk], deleteItem: async () => {},
+    setItemStatus: async (...a) => { pantryWrites.push(a); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.deepEqual(pantryWrites, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('a failed toggle error appears inside a live region that was already mounted (KAN-39)', async () => {
   const items = [row('1')];
   const { renderer, rowProps, alerts } = renderToggle({ items, completeItem: async () => {
@@ -882,7 +1023,7 @@ test('confirming adds and reactivates each entry once and reports the lines (KAN
     pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs', 'out'), stock('p3', 'Rice'), stock('p4', 'Salt', 'in_stock')] });
   try {
     await confirm();
-    assert.deepEqual(calls, [['add', { name: 'Milk', pantryItemId: 'p1' }], ['reopen', 'Eggs']]);
+    assert.deepEqual(calls, [['add', { name: 'Milk', pantryItemId: 'p1', category: 'other' }], ['reopen', 'Eggs']]);
     const [title, message, actions] = alerts.at(-1);
     assert.equal(title, 'shopping_restock_result_title');
     assert.equal(message, 'shopping_restock_added: 1\nMilk\nshopping_restock_reactivated: 1\nEggs\nshopping_restock_skipped: 1\nRice');
@@ -1079,7 +1220,7 @@ test('confirming sets each item In Stock once and reports the done line (KAN-150
     const [title, message, actions] = alerts.at(-1);
     assert.equal(title, 'shopping_mark_in_stock_result_title');
     assert.equal(message, 'shopping_mark_in_stock_done: 2\nMilk, Eggs');
-    assert.deepEqual(actions.map(a => a.text), ['common_done']);
+    assert.deepEqual(actions.map(a => a.text), ['common_done', 'shopping_clear_completed']);
   } finally { act(() => r.unmount()); }
 });
 
@@ -1377,5 +1518,199 @@ test('the pantry buttons and the shopping list state follow a good pantry read (
     act(() => r.update(React.createElement(r.root.type)));
     assert.equal(unavailable(r).length, 0);
     assert.equal(button().length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Category filter (KAN-153) ----
+const withCategory = (id, category, over = {}) => row(id, { category, ...over });
+const chips = r => r.root.findAllByType('FilterChips');
+const shownIds = r => r.root.findByType('SectionList').props.sections.map(s => s.data.map(i => i.id));
+// The mutable state object is read on every render, so a test can change the list and update.
+const update = (r, state, patch) => { Object.assign(state, patch); act(() => r.update(React.createElement(r.root.type))); };
+
+test('the filter row offers All and the present categories in category order, and hides with one category', () => {
+  const r = render({ items: [withCategory('a', 'bakery'), withCategory('b', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('c', 'bakery')] });
+  try {
+    assert.equal(chips(r).length, 1);
+    const props = chips(r)[0].props;
+    assert.deepEqual(props.options, ['all', 'dairy', 'bakery']);
+    assert.equal(props.value, 'all');
+    assert.equal(props.accessibilityLabel, 'shopping_filter_label');
+    assert.equal(props.testIDPrefix, 'shopping-filter');
+    assert.deepEqual([props.labelFor('all'), props.labelFor('dairy')], ['filter_all', 'cat_dairy']);
+  } finally { act(() => r.unmount()); }
+  const one = render({ items: [withCategory('a', 'bakery'), row('b', { category: 'bakery' })] });
+  try { assert.equal(chips(one).length, 0); } finally { act(() => one.unmount()); }
+});
+
+test('a linked entry is filed under its pantry item category', () => {
+  const r = render({ items: [withCategory('a', 'bakery', { pantry_item_id: 'p' }), withCategory('b', 'bakery')], pantry: [{ id: 'p', name: 'Milk', status: 'in_stock', category: 'dairy' }] });
+  try { assert.deepEqual(chips(r)[0].props.options, ['all', 'dairy', 'bakery']); } finally { act(() => r.unmount()); }
+});
+
+test('a category filters both sections', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery'),
+    withCategory('d1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('d2', 'bakery', { is_checked: true, completed_at: 'y' })] });
+  try {
+    assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.equal(chips(r)[0].props.value, 'dairy');
+    assert.deepEqual(shownIds(r), [['o1'], ['d1']]);
+    act(() => chips(r)[0].props.onChange('all'));
+    assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('ticking off under a filter keeps the entry visible in Completed', () => {
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.deepEqual(shownIds(r), [['o1']]);
+    update(r, state, { items: [withCategory('o1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('o2', 'bakery')] });
+    assert.equal(chips(r)[0].props.value, 'dairy');
+    assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['completed', ['o1']]]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a category that is no longer present resets the filter to All, and stays reset', () => {
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    update(r, state, { items: [withCategory('o2', 'bakery'), withCategory('o3', 'frozen')] });
+    assert.equal(chips(r)[0].props.value, 'all');
+    assert.deepEqual(shownIds(r), [['o2', 'o3']]);
+    update(r, state, { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+    assert.equal(chips(r)[0].props.value, 'all');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a free add under a category filter is stored with that category, and unfiltered it stays plain', async () => {
+  const calls = [];
+  const state = { householdId: 'h', items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')], addItem: async arg => { calls.push(arg); return row('n'); } };
+  const r = render(state);
+  try {
+    const input = () => r.root.findByType('Input');
+    act(() => input().props.onChangeText('Milk'));
+    await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
+    act(() => chips(r)[0].props.onChange('dairy'));
+    act(() => input().props.onChangeText('Cheese'));
+    await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
+    assert.deepEqual(calls, [{ name: 'Milk' }, { name: 'Cheese', category: 'dairy' }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('each filter change announces the visible count once', () => {
+  const announced = [];
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'dairy'), withCategory('o3', 'bakery')] };
+  const r = render(state, announced);
+  try {
+    assert.deepEqual(announced, []);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.deepEqual(announced, ['2 pantry_search_results_many']);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    update(r, state, { refreshing: true });
+    assert.equal(announced.length, 1);
+    act(() => chips(r)[0].props.onChange('bakery'));
+    assert.deepEqual(announced.slice(1), ['pantry_search_results_one']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('emptying the list under a filter announces nothing', () => {
+  const announced = [];
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state, announced);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.equal(announced.length, 1);
+    update(r, state, { items: [] });
+    assert.equal(chips(r).length, 0);
+    assert.equal(announced.length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a household change resets the filter to All', () => {
+  const state = { householdId: 'h1', items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.equal(chips(r)[0].props.value, 'dairy');
+    update(r, state, { householdId: 'h2' });
+    assert.equal(chips(r)[0].props.value, 'all');
+    assert.deepEqual(shownIds(r), [['o1', 'o2']]);
+  } finally { act(() => r.unmount()); }
+});
+
+// ---- Finish the trip from the In Stock result (KAN-176 / UX-39) ----
+const headerLabels = (r) => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }))
+  .root.findAllByType('Button').map(b => b.props.testID);
+const clearAction = alerts => alerts.at(-1)[2].find(a => a.text === 'shopping_clear_completed');
+
+test('a clean mark run offers Clear completed next to Done and clears exactly the completed entries shown at the run start (KAN-176)', async () => {
+  const cleared = [];
+  const state = { ...markable, clearCompleted: async ids => { cleared.push(ids); } };
+  const { r, alerts, confirm } = mark({ ...state,
+    setItemStatus: async id => { state.items = [...state.items, linkedDone('late', 'p9')]; return inStock(id, id); } });
+  try {
+    await confirm();
+    const actions = alerts.at(-1)[2];
+    assert.deepEqual(actions.map(a => a.text), ['common_done', 'shopping_clear_completed']);
+    assert.equal(actions[1].style, undefined);
+    await act(async () => { actions[1].onPress(); });
+    assert.deepEqual(cleared, [['c1', 'c2']], 'the entry completed during the run stays');
+    assert.equal(alerts.length, 2, 'no second confirmation');
+  } finally { act(() => r.unmount()); }
+});
+
+test('the result dialog Clear completed reports a failed clear through the bulk error (KAN-176)', async () => {
+  const { r, alerts, confirm } = mark({ ...markable, clearCompleted: async () => { throw Object.assign(new Error('x'), { code: 'PF' }); } });
+  try {
+    await confirm();
+    await act(async () => { clearAction(alerts).onPress(); });
+    assert.equal(bulkError(r), 'err_shopping_clear_completed');
+  } finally { act(() => r.unmount()); }
+});
+
+test('a mark run with a failed item offers only Done (KAN-176)', async () => {
+  const { r, alerts, confirm } = mark({ ...markable, setItemStatus: async id => { if (id === 'p2') throw Object.assign(new Error('no'), { code: '42501' }); return inStock(id, id); } });
+  try {
+    await confirm();
+    assert.deepEqual(alerts.at(-1)[2].map(a => a.text), ['common_done']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a mark run that ended early offers only Done (KAN-176)', async () => {
+  const { r, alerts, confirm } = mark({ ...markable, setItemStatus: async () => { throw new Error('x'); } });
+  try {
+    await confirm();
+    assert.deepEqual(alerts.at(-1)[2].map(a => a.text), ['common_done']);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the Completed header order is Mark In Stock, Put all back, Clear completed (KAN-176)', () => {
+  const r = render({ householdId: 'h', ...markable });
+  try {
+    assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
+  } finally { act(() => r.unmount()); }
+  const noMark = render({ householdId: 'h', items: [done('d', '2026-01-02')] });
+  try {
+    assert.deepEqual(headerLabels(noMark), ['shopping-reopen-completed', 'shopping-clear-completed']);
+  } finally { act(() => noMark.unmount()); }
+});
+
+test('with a category filter active the bulk buttons are hidden, the completed entries stay, and All shows them again (KAN-179)', () => {
+  const state = { householdId: 'h', pantry: [{ ...stock('p1', 'Milk'), category: 'dairy' }], items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery'),
+    withCategory('d1', 'dairy', { is_checked: true, completed_at: 'x', pantry_item_id: 'p1' })] };
+  const r = render(state);
+  try {
+    assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.deepEqual(headerLabels(r), []);
+    assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['open', ['o1']], ['completed', ['d1']]]);
+    const header = mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed', title: 'T' } }));
+    assert.equal(header.root.findAllByProps({ testID: 'shopping-section-completed' }).length > 0, true, 'the heading stays');
+    act(() => chips(r)[0].props.onChange('all'));
+    assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
   } finally { act(() => r.unmount()); }
 });

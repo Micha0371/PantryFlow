@@ -45,7 +45,7 @@ function render(kind) {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', loading: false, error: null, retry: () => {},
       addItem: async () => null, getItem: () => undefined, updateItem: async () => null, deleteItem: async () => {} }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, error: null, retry: () => {},
-      getItem: () => undefined, renameItem: async () => {}, deleteItem: async () => {} }) },
+      getItem: () => undefined, items: [], updateDetails: async () => {}, renameItem: async () => {}, deleteItem: async () => {} }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });

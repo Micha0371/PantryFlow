@@ -19,7 +19,7 @@ async function addPantry(alice: Alice, rows: { name: string; category?: string; 
   return new Map(inserted.data!.map(row => [row.name as string, row.id as string]));
 }
 
-async function addShopping(alice: Alice, rows: { name: string; pantry_item_id?: string; is_checked?: boolean }[]) {
+async function addShopping(alice: Alice, rows: { name: string; pantry_item_id?: string; is_checked?: boolean; category?: string; note?: string }[]) {
   const inserted = await alice.client.from('pantry_shopping_items').insert(rows.map(row => ({
     household_id: alice.household, created_by: alice.id, pantry_item_id: null, is_checked: false, ...row,
   })));
@@ -84,6 +84,18 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
   'slice-3-entry': async (stack, alice) => {
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }, { name: 'Rice' }, { name: 'Rye flour' }]);
     await assertSeeded(stack, alice, { pantry: [milkOut, ...stocked], shopping: [] });
+  },
+  // The pantry list is newest first, so the rows go in one by one (the batch insert shares one timestamp):
+  // Cheese 01 is the oldest and sits at the bottom, Milk the newest and first. 15 rows make the list scroll.
+  'slice-3-categories': async (stack, alice) => {
+    const cheeses = Array.from({ length: 14 }, (_, i) => `Cheese ${String(i + 1).padStart(2, '0')}`);
+    for (const name of cheeses) await addPantry(alice, [{ name, category: 'dairy', status: 'in_stock' }]);
+    await addPantry(alice, [{ name: 'Milk', category: 'beverages', status: 'out' }]);
+    await addShopping(alice, [{ name: 'Eggs' }]);
+    await assertSeeded(stack, alice, {
+      pantry: [{ name: 'Milk', category: 'beverages', status: 'out' },
+        ...cheeses.map(name => ({ name, category: 'dairy', status: 'in_stock' }))].sort((a, b) => (a.name < b.name ? -1 : 1)),
+      shopping: [{ name: 'Eggs', linked: false, checked: false }] });
   },
   // The confirmation scenario is one test: the PKCE link only opens in the app that registered.
   // Alice owns one row in another household, so the new user's "empty household" (the flow's
@@ -270,6 +282,33 @@ async function verifySlice3Entry(stack: Stack) {
   console.log('Verified the entry journey: Oats and Tea added with defaults, no duplicate Rice, nothing for the other household.');
 }
 
+async function verifySlice3Categories(stack: Stack) {
+  // Ordinary clients only: the journey added Bread (Bakery, note, completed) and removed Eggs; the pantry is unchanged.
+  const alice = stack.client();
+  assert.equal((await alice.auth.signInWithPassword({ email: emails[0], password })).error, null);
+  const shopping = await alice.from('pantry_shopping_items').select('name, category, note, is_checked, completed_at, pantry_item_id');
+  assert.equal(shopping.error, null);
+  assert.deepEqual(shopping.data?.map(row => row.name), ['Bread'], 'Eggs must be removed and Bread the only shopping row');
+  const bread = shopping.data![0];
+  assert.equal(bread.category, 'bakery', 'The item screen must store the chosen category');
+  assert.equal(bread.note, 'Sliced', 'The item screen must store the note');
+  assert.equal(bread.pantry_item_id, null, 'A free entry has no pantry link');
+  assert.equal(bread.is_checked, true, 'Bread was ticked off under the filter');
+  assert.ok(bread.completed_at, 'A completed entry carries its server-set completion time');
+  const pantry = await alice.from('pantry_items').select('name, status');
+  assert.equal(pantry.error, null);
+  assert.equal(pantry.data?.length, 15, 'The journey must not add or remove pantry items');
+  assert.deepEqual(pantry.data!.filter(row => row.status !== 'in_stock').map(row => `${row.name}:${row.status}`), ['Milk:out'],
+    'Only Milk is out, as seeded');
+  const bob = stack.client();
+  assert.equal((await bob.auth.signInWithPassword({ email: emails[1], password })).error, null);
+  assert.deepEqual((await bob.from('pantry_shopping_items').select('id')).data, []);
+  assert.deepEqual((await bob.from('pantry_items').select('id')).data, []);
+  await alice.auth.signOut();
+  await bob.auth.signOut();
+  console.log('Verified the categories journey: Bread with category and note, completed; Eggs removed; pantry unchanged.');
+}
+
 async function confirmationFirst(stack: Stack) {
   const state = JSON.parse(await fs.readFile(path.join(appRoot, '.verification/confirmation-state.json'), 'utf8'));
   const location = await openVerification(await confirmationLink(emails[3], new Set(state.previousIds)));
@@ -362,6 +401,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:slice-3-status': verifySlice3Status,
   'verify:slice-3-search': verifySlice3Search,
   'verify:slice-3-entry': verifySlice3Entry,
+  'verify:slice-3-categories': verifySlice3Categories,
   'confirmation-first': confirmationFirst,
   'confirmation-reset': confirmationReset,
   'confirmation-expired': confirmationExpired,

@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { withSession, load } = require('./helpers.cjs');
 const pagination = load('lib/pagination.ts');
-const { validateShoppingName, parseShoppingItem, assertUniqueOpenName, hasOpenShoppingEntry, shoppingErrorKey,
+const { validateShoppingName, validateShoppingNote, updateShoppingDetails, parseShoppingItem, assertUniqueOpenName, hasOpenShoppingEntry, shoppingErrorKey,
   fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, setShoppingItemChecked,
   deleteShoppingItem, deleteCompletedShoppingItems, reopenCandidates, splitShoppingItems, unconfirmedWrite } = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': pagination });
 const { en } = load('lib/i18n/en.ts');
@@ -241,4 +241,67 @@ test('reopenCandidates skips open names (case, spaces), repeated completed names
   assert.deepEqual(reopenCandidates(items).map(i => i.id), ['c5', 'c3']);
   assert.deepEqual(reopenCandidates([]), []);
   assert.deepEqual(reopenCandidates([row('o')]), []);
+});
+
+test('parsing accepts a missing category and note as null and keeps unknown categories', () => {
+  assert.equal(parseShoppingItem(row('1')).category, null);
+  assert.equal(parseShoppingItem(row('1')).note, null);
+  const full = parseShoppingItem(row('1', { category: 'dairy', note: 'Oat, 2 cans' }));
+  assert.deepEqual([full.category, full.note], ['dairy', 'Oat, 2 cans']);
+  assert.equal(parseShoppingItem(row('1', { category: 'from_the_future', note: null })).category, 'from_the_future');
+});
+
+test('parsing rejects a category or note that is not a string or null', () => {
+  for (const change of [{ note: 5 }, { note: false }, { category: 5 }, { category: {} }]) {
+    assert.throws(() => parseShoppingItem(row('1', change)));
+  }
+});
+
+test('note validation trims, maps blank to null and bounds code points', () => {
+  assert.equal(validateShoppingNote(undefined), null);
+  assert.equal(validateShoppingNote(null), null);
+  assert.equal(validateShoppingNote('   '), null);
+  assert.equal(validateShoppingNote('  2 cans '), '2 cans');
+  assert.equal(validateShoppingNote('\u{1F34E}'.repeat(80)), '\u{1F34E}'.repeat(80));
+  assert.throws(() => validateShoppingNote('\u{1F34E}'.repeat(81)), e => e.code === 'PF_INVALID_SHOPPING');
+});
+
+function recorder() {
+  const calls = [];
+  const builder = { select() { return this; }, single() { return Promise.resolve({ data: row('1'), error: null }); },
+    eq() { return this; } };
+  const client = { from() { return { insert(v) { calls.push(['insert', v]); return builder; },
+    update(v) { calls.push(['update', v]); return builder; } }; } };
+  return { calls, client: withSession(client) };
+}
+
+test('insert sends category and note only when given', async () => {
+  const bare = recorder();
+  await insertShoppingItem(bare.client, 'h', 'u', { name: 'Milk' });
+  assert.deepEqual(Object.keys(bare.calls[0][1]).sort(), ['created_by', 'household_id', 'name', 'pantry_item_id']);
+  const full = recorder();
+  await insertShoppingItem(full.client, 'h', 'u', { name: 'Milk', category: 'dairy', note: ' 2 l ' });
+  assert.equal(full.calls[0][1].category, 'dairy');
+  assert.equal(full.calls[0][1].note, '2 l');
+  const cleared = recorder();
+  await insertShoppingItem(cleared.client, 'h', 'u', { name: 'Milk', category: null, note: '  ' });
+  assert.equal(cleared.calls[0][1].category, null);
+  assert.equal(cleared.calls[0][1].note, null);
+  await assert.rejects(insertShoppingItem(recorder().client, 'h', 'u', { name: 'Milk', note: 'x'.repeat(81) }),
+    e => e.code === 'PF_INVALID_SHOPPING');
+});
+
+test('updateShoppingDetails sends one update with name, category and note', async () => {
+  const r = recorder();
+  await updateShoppingDetails(r.client, 'h', '1', { name: ' Milk ', category: 'bakery', note: '' });
+  assert.deepEqual(r.calls, [['update', { name: 'Milk', category: 'bakery', note: null }]]);
+  await assert.rejects(updateShoppingDetails(recorder().client, 'h', '1', { name: '', category: null, note: null }),
+    e => e.code === 'PF_INVALID_SHOPPING');
+});
+
+test('completing and reopening send only is_checked, so the note and category stay (KAN-159)', async () => {
+  const r = recorder();
+  await setShoppingItemChecked(r.client, 'h', '1', true);
+  await setShoppingItemChecked(r.client, 'h', '1', false);
+  assert.deepEqual(r.calls, [['update', { is_checked: true }], ['update', { is_checked: false }]]);
 });

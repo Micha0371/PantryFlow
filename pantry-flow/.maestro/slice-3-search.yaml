@@ -59,6 +59,9 @@ name: Slice 3 pantry search journey
 - extendedWaitUntil:
     visible: Milk
     timeout: 15000
+# The filter row (package G) moves the list down, so at 1080x1920 the third row sits under the keyboard that
+# Clear search leaves open; step 5 taps the field again anyway.
+- hideKeyboard
 - assertVisible: Rice
 - assertVisible: Rye flour
 - assertNotVisible:

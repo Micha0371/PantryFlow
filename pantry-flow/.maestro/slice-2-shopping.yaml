@@ -242,13 +242,35 @@ name: Slice 2 shopping journey
 - tapOn:
     id: shopping-item-.*
     text: Eggs
-# Remove is tapped with the keyboard open.
+# Remove is tapped with the keyboard open. It sits below the note field and the category chips. With the keyboard
+# open only a narrow band of the form scrolls (between the header and the footer), and scrollUntilVisible swipes
+# from the screen centre, which is the footer, so the form is swiped inside that band until Remove shows.
 - tapOn:
     id: shopping-edit-name
+- repeat:
+    while:
+      notVisible:
+        id: shopping-edit-remove
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 15%
+          duration: 400
 - tapOn:
     id: shopping-edit-remove
 - tapOn:
     id: android:id/button2
+- repeat:
+    while:
+      notVisible:
+        id: shopping-edit-remove
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 15%
+          duration: 400
 - assertVisible:
     id: shopping-edit-remove
 - tapOn:
@@ -428,8 +450,13 @@ name: Slice 2 shopping journey
 - assertVisible:
     id: android:id/message
     text: "Marked as In Stock: 1\nMilk"
-- tapOn:
+# A clean run also offers Clear completed (KAN-176, the positive button); Done is the negative one.
+# This flow keeps the completed entry, so it taps Done.
+- assertVisible:
     id: android:id/button1
+    text: Clear completed
+- tapOn:
+    id: android:id/button2
 - extendedWaitUntil:
     notVisible:
       id: shopping-mark-in-stock

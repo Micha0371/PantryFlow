@@ -15,13 +15,16 @@ import { FormFooter } from '@/components/FormFooter';
 import { MissingItemState } from '@/components/MissingItemState';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 import { Input } from '@/components/Input';
+import { OptionChips } from '@/components/OptionChips';
 import { AuthGate } from '@/components/AuthGate';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useItemMutation } from '@/hooks/useItemMutation';
 import { StillSavingHint } from '@/components/StillSavingHint';
 import { useStillSaving } from '@/hooks/useStillSaving';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
-import { SHOPPING_NAME_MAX, shoppingErrorKey } from '@/lib/shopping-data';
+import { CATEGORIES, categoryKey } from '@/lib/constants';
+import { orderByUsage } from '@/lib/chip-order';
+import { SHOPPING_NAME_MAX, SHOPPING_NOTE_MAX, shoppingErrorKey } from '@/lib/shopping-data';
 import { useTranslation } from '@/lib/i18n';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
@@ -35,7 +38,7 @@ function EditShoppingItemContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { t } = useTranslation();
-  const { loading, error: loadError, retry, getItem, renameItem, deleteItem } = useShoppingItems();
+  const { loading, error: loadError, retry, getItem, items, updateDetails, deleteItem } = useShoppingItems();
   // Edge-to-edge Android does not resize for the keyboard, so the footer lifts by
   // the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
   const screenRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -45,6 +48,8 @@ function EditShoppingItemContent() {
   const item = id ? getItem(id) : null;
 
   const [name, setName] = useState('');
+  const [note, setNote] = useState('');
+  const [category, setCategory] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const { busy, run } = useItemMutation();
   const stillSaving = useStillSaving(busy);
@@ -56,9 +61,17 @@ function EditShoppingItemContent() {
   useEffect(() => {
     if (item && !hydrated) {
       setName(item.name);
+      setNote(item.note ?? '');
+      setCategory(item.category);
       setHydrated(true);
     }
   }, [item, hydrated]);
+
+  // KAN-153: the chips lead with the categories the open entries use most; the order is fixed on first render.
+  const [categoryOptions] = useState(() => orderByUsage(
+    CATEGORIES,
+    items.filter(it => !it.is_checked).flatMap(it => (it.category ? [it.category] : [])),
+  ));
 
   const missing = !item && !removing.current && !loading;
   useFocusedErrorAnnouncement(missing ? t(loadError ?? 'err_shopping_missing') : null);
@@ -87,7 +100,7 @@ function EditShoppingItemContent() {
     if (busy) return;
     setError(null);
     await run(
-      () => renameItem(item.id, name),
+      () => updateDetails(item.id, { name, category, note }),
       () => router.back(),
       (failure) => setError(t(shoppingErrorKey(failure))),
     );
@@ -135,6 +148,31 @@ function EditShoppingItemContent() {
             error={error}
             announceKey={failures}
           />
+
+          <Input
+            label={t('shopping_note_label')}
+            placeholder={t('shopping_note_placeholder')}
+            editable={!busy}
+            value={note}
+            onChangeText={setNote}
+            maxLength={SHOPPING_NOTE_MAX}
+            testID="shopping-edit-note"
+          />
+
+          {/* A linked entry follows its pantry item's category, so it offers no chips (D-G-2). */}
+          {item.pantry_item_id ? null : (
+            <>
+              <Text style={styles.sectionLabel}>{t('item_category')}</Text>
+              <OptionChips
+                options={categoryOptions}
+                value={categoryKey(category ?? 'other')}
+                onChange={setCategory}
+                labelFor={(k) => t(`cat_${k}`)}
+                testIDPrefix="shopping-edit-category"
+                accessibilityLabel={t('item_category')}
+              />
+            </>
+          )}
 
           <Button
             label={t('shopping_remove')}
@@ -184,6 +222,12 @@ const styles = StyleSheet.create({
     ...typography.title,
     color: colors.text,
     marginBottom: formLayout.titleGap,
+  },
+  sectionLabel: {
+    ...typography.label,
+    color: colors.textMuted,
+    marginBottom: spacing.xs,
+    marginTop: formLayout.sectionGap,
   },
   // The input above brings its own 12 dp: 12 + 12 = the 24 dp field-to-action distance.
   destructive: { marginTop: formLayout.actionGap },

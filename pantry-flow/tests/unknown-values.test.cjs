@@ -11,11 +11,11 @@ const data = load('lib/pantry-data.ts', { './write-outcome': load('lib/write-out
 const theme = load('lib/theme.ts');
 const row = (over = {}) => ({ id: '1', household_id: 'h', name: 'Milk', status: 'in_stock',
   category: 'dairy', location: 'fridge', created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
-const unknown = (over = {}) => row({ category: 'bakery', location: 'garage', ...over });
+const unknown = (over = {}) => row({ category: 'spices', location: 'garage', ...over });
 
 test('parsing a row with an unknown category and location keeps the row and the stored values', () => {
   const parsed = data.parseItem(unknown());
-  assert.equal(parsed.category, 'bakery');
+  assert.equal(parsed.category, 'spices');
   assert.equal(parsed.location, 'garage');
 });
 
@@ -28,7 +28,7 @@ test('parsing still rejects a row without a usable name', () => {
 });
 
 test('an unknown category displays as the Other category key', () => {
-  assert.equal(constants.categoryKey('bakery'), 'other');
+  assert.equal(constants.categoryKey('spices'), 'other');
 });
 
 test('a known category keeps its own key', () => {
@@ -56,8 +56,8 @@ test('a newly chosen unknown location is still rejected on write', () => {
 });
 
 test('a write passes the stored unknown category through when it is unchanged', () => {
-  const out = data.validateItem(row({ category: 'bakery' }), { category: 'bakery', location: 'fridge' });
-  assert.equal(out.category, 'bakery');
+  const out = data.validateItem(row({ category: 'spices' }), { category: 'spices', location: 'fridge' });
+  assert.equal(out.category, 'spices');
 });
 
 test('a write passes the stored unknown location through when it is unchanged', () => {
@@ -66,7 +66,7 @@ test('a write passes the stored unknown location through when it is unchanged', 
 });
 
 test('a different unknown category than the stored one is rejected', () => {
-  assert.throws(() => data.validateItem(row({ category: 'deli' }), { category: 'bakery', location: 'fridge' }));
+  assert.throws(() => data.validateItem(row({ category: 'deli_x' }), { category: 'spices', location: 'fridge' }));
 });
 
 // Provider fixture: scripted Supabase mock that records update payloads.
@@ -102,7 +102,7 @@ test('a loaded item with unknown values stays in the list with its stored values
   const f = fixture();
   await act(async () => f.reads[0].resolve([unknown()]));
   assert.equal(f.api.items.length, 1);
-  assert.equal(f.api.items[0].category, 'bakery');
+  assert.equal(f.api.items[0].category, 'spices');
   assert.equal(f.api.items[0].location, 'garage');
   f.dispose();
 });
@@ -111,8 +111,8 @@ test('renaming an item with unknown values writes the stored category and locati
   const f = fixture();
   await act(async () => f.reads[0].resolve([unknown()]));
   f.queue.push(ok(unknown({ name: 'Oat milk' })));
-  await act(async () => { await f.api.updateItem('1', { name: 'Oat milk', category: 'bakery', location: 'garage', status: 'in_stock' }); });
-  assert.deepEqual(f.calls[0].payload, { name: 'Oat milk', category: 'bakery', location: 'garage', status: 'in_stock' });
+  await act(async () => { await f.api.updateItem('1', { name: 'Oat milk', category: 'spices', location: 'garage', status: 'in_stock' }); });
+  assert.deepEqual(f.calls[0].payload, { name: 'Oat milk', category: 'spices', location: 'garage', status: 'in_stock' });
   f.dispose();
 });
 
@@ -130,7 +130,7 @@ test('an update cannot introduce an unknown value that is not the stored one', a
   const f = fixture();
   await act(async () => f.reads[0].resolve([unknown()]));
   await act(async () => {
-    await assert.rejects(f.api.updateItem('1', { name: 'Milk', category: 'deli', location: 'garage', status: 'in_stock' }), /Invalid pantry item/);
+    await assert.rejects(f.api.updateItem('1', { name: 'Milk', category: 'deli_x', location: 'garage', status: 'in_stock' }), /Invalid pantry item/);
   });
   assert.equal(f.calls.length, 0);
   f.dispose();
@@ -143,7 +143,7 @@ test('a status change on an item with unknown values writes only the status and 
   await act(async () => { await f.api.setItemStatus('1', 'low'); });
   assert.deepEqual(f.calls[0].payload, { status: 'low' });
   assert.equal(f.api.items[0].status, 'low');
-  assert.equal(f.api.items[0].category, 'bakery');
+  assert.equal(f.api.items[0].category, 'spices');
   f.dispose();
 });
 
@@ -193,7 +193,7 @@ test('saving a rename on the edit screen sends the stored unknown category and l
     h.type('Oat milk');
     await h.save();
     assert.equal(h.state.saved.length, 1);
-    assert.equal(h.state.saved[0].category, 'bakery');
+    assert.equal(h.state.saved[0].category, 'spices');
     assert.equal(h.state.saved[0].location, 'garage');
   } finally { h.cleanup(); }
 });
@@ -204,7 +204,7 @@ test('saving a status change on the edit screen sends the stored unknown categor
     h.chooseStatus('low');
     await h.save();
     assert.equal(h.state.saved[0].status, 'low');
-    assert.equal(h.state.saved[0].category, 'bakery');
+    assert.equal(h.state.saved[0].category, 'spices');
     assert.equal(h.state.saved[0].location, 'garage');
   } finally { h.cleanup(); }
 });

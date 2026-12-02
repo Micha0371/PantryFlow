@@ -100,3 +100,29 @@ test('the discard-confirmation texts are the owner-approved wording in English a
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+
+// Package G (DATA-03): the new categories, owner-approved wording, and the 15-value order.
+test('the three new categories carry the approved texts and the category order is pinned', () => {
+  assert.deepEqual([en.cat_meat_deli, en.cat_ready_meals, en.cat_bakery], ['Meat & deli', 'Ready meals', 'Bakery']);
+  assert.deepEqual([de.cat_meat_deli, de.cat_ready_meals, de.cat_bakery], ['Fleisch & Wurst', 'Fertiggerichte', 'Brot & Backwaren']);
+  const { CATEGORIES } = load('lib/constants.ts');
+  assert.deepEqual([...CATEGORIES], ['dairy', 'meat_deli', 'protein', 'produce', 'bakery', 'grains', 'canned', 'frozen',
+    'ready_meals', 'beverages', 'snacks', 'condiments', 'cleaning', 'personal', 'other']);
+});
+// KAN-159: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
+test('the shopping note texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    shopping_note_label: ['Note', 'Notiz'],
+    shopping_note_placeholder: ['e.g. 250 g', 'z. B. 250 g'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});
+
+// KAN-173 / KAN-174: owner-approved shopping-add notice titles.
+test('the shopping-add failure titles are the owner-approved wording in English and German', () => {
+  const approved = {
+    shopping_add_unconfirmed_title: ['Add not confirmed', 'Hinzufügen nicht bestätigt'],
+    shopping_prompt_failed_title: ['Not added to the shopping list', 'Nicht hinzugefügt'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

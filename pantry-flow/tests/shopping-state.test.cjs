@@ -29,7 +29,7 @@ function fixture() {
     '@/lib/shopping-data': { ...real,
       fetchAllShoppingItems: () => { const d = deferred(); reads.push(d); return d.promise; },
       insertShoppingItem: record('insert'), renameShoppingItem: record('rename'),
-      setShoppingItemChecked: record('check'), deleteShoppingItem: record('delete'),
+      setShoppingItemChecked: record('check'), updateShoppingDetails: record('details'), deleteShoppingItem: record('delete'),
       deleteCompletedShoppingItems: record('clearCompleted') },
   });
   function One() { first = useShoppingItems(); return null; }
@@ -463,6 +463,33 @@ test('clear completed deletes only the completed ids the list shows; other delet
   const before = f.reads.length;
   await act(async () => { await f.first.clearCompleted(); });
   assert.equal(f.reads.length, before + 1, 'fewer rows deleted than shown: re-read');
+  f.dispose();
+});
+
+test('updateDetails refuses an 81 code point note with PF_INVALID_SHOPPING and sends no request (UX-30)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk')]));
+  await act(async () => { await assert.rejects(f.first.updateDetails('1', { name: 'Milk', category: null, note: '\u{1F34E}'.repeat(81) }),
+    e => e.code === 'PF_INVALID_SHOPPING'); });
+  assert.deepEqual(f.calls, []);
+  let sent;
+  f.impl.details = async (_c, _h, _id, d) => { sent = d; return row('1', 'Milk'); };
+  await act(async () => { await f.first.updateDetails('1', { name: 'Milk', category: null, note: '\u{1F34E}'.repeat(80) }); });
+  assert.equal(Array.from(sent.note).length, 80, '80 code points are accepted');
+  f.dispose();
+});
+
+test('clearCompleted(ids) deletes only the given ids that are still completed and visible (UX-39)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk'), doneRow('2', 'Eggs'), doneRow('3', 'Rice'), doneRow('4', 'Tea')]));
+  // 3 is re-opened meanwhile, 9 is not in the list, 4 is not given.
+  f.impl.check = async (_c, _h, _id, checked) => row('3', 'Rice', checked);
+  await act(async () => { await f.first.reopenItem('3'); });
+  let args;
+  f.impl.clearCompleted = async (...a) => { args = a; return a[2]; };
+  await act(async () => { await f.first.clearCompleted(['2', '3', '9']); });
+  assert.deepEqual(args[2], ['2']);
+  assert.deepEqual(f.first.items.map(i => i.id).sort(), ['1', '3', '4']);
   f.dispose();
 });
 

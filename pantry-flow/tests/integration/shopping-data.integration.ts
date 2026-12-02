@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withTestUsers } from './local-stack';
 import {
-  fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, setShoppingItemChecked,
+  fetchAllShoppingItems, insertShoppingItem, renameShoppingItem, updateShoppingDetails, setShoppingItemChecked,
   deleteShoppingItem, deleteCompletedShoppingItems, shoppingErrorKey,
 } from '../../lib/shopping-data';
 
@@ -128,4 +128,40 @@ test('clearing completed deletes only the caller household completed rows (KAN-1
   // Ids that are open or already gone are a quiet no-op.
   assert.deepEqual(await deleteCompletedShoppingItems(a.client, a.household, [aOpen.id, aDone1.id]), []);
   assert.deepEqual(await deleteCompletedShoppingItems(a.client, a.household, [aLate.id]), [aLate.id]);
+}));
+
+test('category and note are written and read back per household, and a name-only update keeps both', () => withTestUsers(2, 'shop-details', async ([a, b]) => {
+  const created = await insertShoppingItem(a.client, a.household, a.id, {
+    name: 'Rye bread', category: 'bakery', note: '  sliced  ',
+  });
+  assert.equal(created.category, 'bakery');
+  assert.equal(created.note, 'sliced');
+  const plain = await insertShoppingItem(a.client, a.household, a.id, { name: 'Plain' });
+  assert.equal(plain.category, null);
+  assert.equal(plain.note, null);
+
+  const read = await fetchAllShoppingItems(a.client, a.household);
+  const stored = read.find(item => item.id === created.id)!;
+  assert.deepEqual([stored.category, stored.note], ['bakery', 'sliced']);
+
+  // Review Focus 1: an update that sends only the name leaves category and note alone.
+  const renamed = await renameShoppingItem(a.client, a.household, created.id, 'Dark rye bread');
+  assert.equal(renamed.name, 'Dark rye bread');
+  assert.deepEqual([renamed.category, renamed.note], ['bakery', 'sliced']);
+
+  const changed = await updateShoppingDetails(a.client, a.household, created.id, {
+    name: 'Dark rye bread', category: 'meat_deli', note: null,
+  });
+  assert.deepEqual([changed.category, changed.note], ['meat_deli', null]);
+
+  const own = await insertShoppingItem(b.client, b.household, b.id, { name: 'Rye bread', category: 'grains', note: 'b note' });
+  const fromB = await fetchAllShoppingItems(b.client, b.household);
+  assert.deepEqual(fromB.map(item => [item.id, item.category, item.note]), [[own.id, 'grains', 'b note']]);
+  const fromA = await fetchAllShoppingItems(a.client, a.household);
+  assert.ok(!fromA.some(item => item.id === own.id));
+
+  assert.equal(shoppingErrorKey(await rejection(updateShoppingDetails(b.client, b.household, created.id, {
+    name: 'Hijacked', category: null, note: 'x',
+  }))), 'err_shopping_missing');
+  assert.deepEqual((await fetchAllShoppingItems(a.client, a.household)).find(item => item.id === created.id)!.note, null);
 }));

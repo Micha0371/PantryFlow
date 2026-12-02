@@ -14,28 +14,47 @@ const pantrySearch = load('lib/pantry-search.ts', { './pantry-data': pantryData 
 const t = key => key;
 const i18n = { useTranslation: () => ({ t }) };
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
-const mk = (id, name, status = 'in_stock') => ({ id, household_id: 'h', name, category: 'dairy', location: 'fridge', status });
+const mk = (id, name, status = 'in_stock', category = 'dairy') => ({ id, household_id: 'h', name, category, location: 'fridge', status });
 
 function render(initial) {
-  const log = { refreshes: [], writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0,
+  const log = { refreshes: [], writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0, scrolls: [], tabs: [], focusedTab: true,
     emit: (name, e) => log.listeners.filter(l => l.name === name).forEach(l => l.cb(e)) };
-  const store = { items: initial, household: 'h', force: () => {}, refreshing: false, refreshError: null };
+  const store = { items: initial, household: 'h', shopping: { items: [], error: null }, force: () => {}, refreshing: false, refreshError: null };
   const native = { Text: 'Text', View: 'View', TextInput: 'TextInput', ActivityIndicator: 'Spinner', Pressable: 'Pressable', Modal: 'Modal',
     Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove: () => {} }) }, Keyboard: { dismiss: () => { log.dismissed += 1; },
       addListener: (name, cb) => { const l = { name, cb }; log.listeners.push(l); return { remove: () => { log.removed += 1; log.listeners.splice(log.listeners.indexOf(l), 1); } }; } }, StyleSheet: { create: s => s, absoluteFill: {} },
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
     RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
-    FlatList: props => React.createElement('FlatList', props, props.data.map(item =>
-      React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))) };
+    FlatList: React.forwardRef((props, ref) => {
+      React.useImperativeHandle(ref, () => ({ scrollToOffset: o => log.scrolls.push(o) }));
+      return React.createElement('FlatList', props, props.data.map(item =>
+        React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }))));
+    }) };
   const prompt = { invalidate: () => {}, offer: () => {}, wouldOffer: (saved, previous) => pantryShopping.offersShoppingAdd(previous, saved.status) }; // stable, like the real hook
-  const expoRouter = { useFocusEffect: cb => React.useEffect(() => cb(), [cb]) };
+  // Stand-ins for the tab navigator: `tabPress` listeners on the screen's navigation object, and useScrollToTop as
+  // the library does it (a press on the focused tab scrolls the ref'd list to the top).
+  const navigation = { isFocused: () => log.focusedTab,
+    addListener: (name, cb) => { const l = { name, cb }; log.tabs.push(l); return () => log.tabs.splice(log.tabs.indexOf(l), 1); } };
+  log.pressTab = () => { const e = { defaultPrevented: false }; log.tabs.filter(l => l.name === 'tabPress').forEach(l => l.cb(e)); };
+  // useFocusEffect runs on mount and again on every return to the screen (log.refocus), cleaning up when it blurs.
+  const focusListeners = new Set();
+  log.refocus = () => act(() => focusListeners.forEach(fire => fire()));
+  const expoRouter = { useFocusEffect: cb => {
+    const [returns, setReturns] = React.useState(0);
+    React.useEffect(() => { const fire = () => setReturns(n => n + 1); focusListeners.add(fire); return () => focusListeners.delete(fire); }, []);
+    React.useEffect(() => cb(), [cb, returns]);
+  }, useNavigation: () => navigation,
+    useScrollToTop: ref => React.useEffect(() => navigation.addListener('tabPress', () => {
+      if (navigation.isFocused() && ref.current) ref.current.scrollToOffset({ offset: 0 });
+    }), [ref]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const selector = load('components/StatusSelector.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) },
     '@/lib/theme': theme, '@/lib/i18n': i18n, '@/lib/status-menu': statusMenu });
   const row = load('components/PantryItem.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/constants': constants, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': i18n });
+  const filterChips = load('components/FilterChips.tsx', { 'react-native': native, '@/lib/theme': theme });
   const field = load('components/SearchField.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': i18n });
   const { default: Screen } = load('app/(tabs)/index.tsx', {
@@ -43,7 +62,7 @@ function render(initial) {
     '@/lib/theme': theme, '@/lib/i18n': i18n,
     '@/components/EmptyState': { EmptyState: 'EmptyState' },
     '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': native }), '@/components/Button': { Button: 'Button' },
-    '@/components/PantryItem': row, '@/components/StatusSelector': selector, '@/components/SearchField': field,
+    '@/components/PantryItem': row, '@/components/FilterChips': filterChips, '@/components/StatusSelector': selector, '@/components/SearchField': field,
     '@/hooks/useItemMutation': mutation,
     '@/hooks/useKeyboardOverlap': load('hooks/useKeyboardOverlap.ts', { 'react-native': native }),
     '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => prompt, notice: () => {} },
@@ -51,7 +70,7 @@ function render(initial) {
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} },
     '@/lib/accessibility': { announce: m => log.announced.push(m) },
     '@/lib/pantry-data': pantryData, '@/lib/pantry-shopping': pantryShopping, '@/lib/status-menu': statusMenu,
-    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, addItem: async () => ({}), reopenItem: async () => ({}) }) },
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: store.shopping.items, loading: false, error: store.shopping.error, addItem: async () => ({}), reopenItem: async () => ({}) }) },
     '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
     '@/lib/pantry-search': pantrySearch,
     '@/hooks/usePantryItems': { usePantryItems: () => {
@@ -337,4 +356,222 @@ test('UX-11: the RefreshControl shows refreshing while the list re-reads after a
     h.set(() => { h.store.refreshing = false; });
     assert.equal(h.by('pantry-list').props.refreshControl.props.refreshing, false);
   } finally { h.unmount(); }
+});
+
+// KAN-93 (D-G-5): the filter row under the search field.
+const mixed = () => [mk('1', 'Milk', 'low'), mk('2', 'Bread', 'in_stock', 'bakery'), mk('3', 'Eggs', 'out'), mk('4', 'Rice', 'in_stock', 'pantry')];
+const toggleNames = h => h.renderer.root.findAll(n => n.type === 'Pressable' && n.props.accessibilityRole === 'checkbox').map(n => n.props.testID);
+const chip = (h, id) => act(() => h.by(id).props.onPress());
+
+test('the pantry shows one filter row under the search field, named for screen readers', () => {
+  const h = render(mixed());
+  try {
+    const row = h.renderer.root.findAll(n => n.type === 'ScrollView' && n.props.accessibilityLabel === 'pantry_filter_label');
+    assert.equal(row.length, 1);
+    assert.deepEqual(toggleNames(h), ['pantry-filter-restock', 'pantry-filter-not-on-list']);
+    assert.equal(h.has('pantry-filter-all'), true);
+    assert.equal(h.has('pantry-filter-dairy'), true);
+    assert.equal(h.has('pantry-filter-other'), true);
+    assert.equal(h.has('pantry-filter-bakery'), true);
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+  } finally { h.unmount(); }
+});
+
+test('with one category present the row offers only the toggles and All', () => {
+  const h = render([mk('1', 'Milk', 'low'), mk('2', 'Cheese')]);
+  try {
+    assert.equal(h.has('pantry-filter-restock'), true);
+    assert.equal(h.has('pantry-filter-dairy'), false);
+  } finally { h.unmount(); }
+});
+
+test('an empty pantry shows no filter row', () => {
+  const h = render([]);
+  try {
+    assert.equal(h.has('pantry-filter-restock'), false);
+  } finally { h.unmount(); }
+});
+
+test('Low or out keeps low and out rows, combines with the search, and toggles back', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    assert.deepEqual(h.ids(), ['1', '3']);
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, true);
+    h.type('egg');
+    assert.deepEqual(h.ids(), ['3']);
+    chip(h, 'pantry-filter-restock');
+    assert.deepEqual(h.ids(), ['3']);
+    h.type('');
+    assert.deepEqual(h.ids(), ['1', '2', '3', '4']);
+  } finally { h.unmount(); }
+});
+
+test('the category chips filter, and a category that is no longer present resets to All', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-bakery');
+    assert.deepEqual(h.ids(), ['2']);
+    h.set(() => { h.store.items = h.store.items.filter(i => i.id !== '2'); });
+    assert.deepEqual(h.ids(), ['1', '3', '4']);
+    assert.equal(h.has('pantry-filter-bakery'), false);
+    assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
+  } finally { h.unmount(); }
+});
+
+test('Not on the list keeps rows without an open shopping entry and is hidden when the list failed to load', () => {
+  const h = render(mixed());
+  try {
+    h.set(() => { h.store.shopping = { items: [{ id: 's', name: 'Milk', is_checked: false, pantry_item_id: '1' }], error: null }; });
+    chip(h, 'pantry-filter-not-on-list');
+    assert.deepEqual(h.ids(), ['2', '3', '4']);
+    chip(h, 'pantry-filter-restock');
+    assert.deepEqual(h.ids(), ['3']);
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    assert.deepEqual(toggleNames(h), ['pantry-filter-restock']);
+    assert.deepEqual(h.ids(), ['1', '3'], 'a hidden toggle filters nothing');
+  } finally { h.unmount(); }
+});
+
+test('Not on the list is not offered while the shopping list failed to load', () => {
+  const h = render(mixed());
+  try {
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    assert.deepEqual(toggleNames(h), ['pantry-filter-restock']);
+  } finally { h.unmount(); }
+});
+
+test('Show all clears the query and every filter when the filters leave no result', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    chip(h, 'pantry-filter-bakery');
+    assert.equal(h.has('pantry-filter-no-match'), true);
+    assert.equal(h.has('pantry-search-no-match'), false);
+    assert.equal(h.renderer.root.findAllByType('FlatList').length, 0);
+    assert.equal(h.has('pantry-filter-restock'), true, 'the row stays so a filter can be undone');
+    h.type('milk');
+    const button = h.by('pantry-filter-show-all');
+    assert.equal(button.props.label, 'filter_show_all');
+    act(() => button.props.onPress());
+    assert.equal(h.by('pantry-search').props.value, '');
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+    assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
+    assert.deepEqual(h.ids(), ['1', '2', '3', '4']);
+  } finally { h.unmount(); }
+});
+
+test('with only a query active the existing no-match state stays', () => {
+  const h = render(mixed());
+  try {
+    h.type('zzz');
+    assert.equal(h.has('pantry-search-no-match'), true);
+    assert.equal(h.has('pantry-filter-no-match'), false);
+  } finally { h.unmount(); }
+});
+
+test('filters reset on a household change and when the pantry empties', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    chip(h, 'pantry-filter-bakery');
+    h.set(() => { h.store.household = 'other'; });
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+    assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
+    chip(h, 'pantry-filter-restock');
+    h.set(() => { h.store.items = []; });
+    h.set(() => { h.store.items = mixed(); });
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+    assert.deepEqual(h.ids(), ['1', '2', '3', '4']);
+  } finally { h.unmount(); }
+});
+
+test('a status change to In Stock under Low or out removes the row and closes its selector without a crash', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    act(() => h.by('pantry-item-status-1').props.onPress());
+    assert.equal(h.has('status-modal'), true);
+    h.set(() => { h.store.items = h.store.items.map(i => (i.id === '1' ? { ...i, status: 'in_stock' } : i)); });
+    assert.deepEqual(h.ids(), ['3']);
+    assert.equal(h.has('status-modal'), false);
+  } finally { h.unmount(); }
+});
+
+test('the count is announced once per filter change and nothing when everything is cleared', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    ctx.mock.timers.tick(600);
+    assert.deepEqual(h.log.announced, ['2 pantry_search_results_many']);
+    ctx.mock.timers.tick(5000);
+    assert.equal(h.log.announced.length, 1);
+    chip(h, 'pantry-filter-bakery');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_search_no_match_title');
+    assert.equal(h.log.announced.length, 2);
+    const n = h.log.announced.length;
+    chip(h, 'pantry-filter-restock');
+    chip(h, 'pantry-filter-all');
+    ctx.mock.timers.tick(2000);
+    assert.equal(h.log.announced.length, n, 'no filter is active, so nothing is announced');
+  } finally { h.unmount(); }
+});
+
+test('the filters never call a write', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    chip(h, 'pantry-filter-bakery');
+    act(() => h.by('pantry-filter-show-all').props.onPress());
+    assert.deepEqual(h.log.writes, []);
+  } finally { h.unmount(); }
+});
+
+test('a hidden Not on the list toggle is no filter: clearing the last real filter announces nothing', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-not-on-list');
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    ctx.mock.timers.tick(2000);
+    chip(h, 'pantry-filter-restock');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), '2 pantry_search_results_many');
+    const n = h.log.announced.length;
+    chip(h, 'pantry-filter-restock');
+    ctx.mock.timers.tick(2000);
+    assert.equal(h.log.announced.length, n, 'the list is unfiltered, so nothing is announced');
+  } finally { h.unmount(); }
+});
+
+test('entering the Pantry tab from another tab scrolls the list to the top', () => {
+  const s = render(base());
+  s.log.focusedTab = false; // another tab is showing; pressing the Pantry tab enters it
+  act(() => s.log.pressTab());
+  assert.deepEqual(s.log.scrolls, [{ offset: 0, animated: false }]);
+  s.unmount();
+});
+
+test('pressing the active Pantry tab scrolls the list to the top once', () => {
+  const s = render(base());
+  act(() => s.log.pressTab());
+  assert.deepEqual(s.log.scrolls, [{ offset: 0 }]);
+  s.unmount();
+});
+
+test('returning from Edit Item or Add Item (no tab press) keeps the list position', () => {
+  const s = render(base());
+  s.set(() => { s.log.focusedTab = false; }); // a pushed screen covers the tabs
+  s.set(() => { s.log.focusedTab = true; }); // back on the Pantry tab
+  s.log.refocus(); // the navigator fires the screen's focus effects again; no tab was pressed
+  assert.deepEqual(s.log.scrolls, []);
+  s.unmount();
+});
+
+test('the tab press listeners are removed on unmount', () => {
+  const s = render(base());
+  s.unmount();
+  assert.equal(s.log.tabs.length, 0);
 });
