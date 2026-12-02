@@ -1477,3 +1477,28 @@ test('each filter change announces the visible count once', () => {
     assert.deepEqual(announced.slice(1), ['pantry_search_results_one']);
   } finally { act(() => r.unmount()); }
 });
+
+test('emptying the list under a filter announces nothing', () => {
+  const announced = [];
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state, announced);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.equal(announced.length, 1);
+    update(r, state, { items: [] });
+    assert.equal(chips(r).length, 0);
+    assert.equal(announced.length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a household change resets the filter to All', () => {
+  const state = { householdId: 'h1', items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    act(() => chips(r)[0].props.onChange('dairy'));
+    assert.equal(chips(r)[0].props.value, 'dairy');
+    update(r, state, { householdId: 'h2' });
+    assert.equal(chips(r)[0].props.value, 'all');
+    assert.deepEqual(shownIds(r), [['o1', 'o2']]);
+  } finally { act(() => r.unmount()); }
+});

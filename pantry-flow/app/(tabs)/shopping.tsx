@@ -103,11 +103,11 @@ function HouseholdShoppingScreen() {
   useEffect(() => {
     if (announcedFilter.current === activeFilter) return;
     announcedFilter.current = activeFilter;
+    // A reset that hides the row (the list emptied or fell to one category) is not a filter result to speak.
+    if (!showFilter) return;
     const count = visibleCount.current;
-    announce(count === 0 ? t('pantry_search_no_match_title')
-      : count === 1 ? t('pantry_search_results_one')
-        : `${count} ${t('pantry_search_results_many')}`);
-  }, [activeFilter, t]);
+    announce(count === 1 ? t('pantry_search_results_one') : `${count} ${t('pantry_search_results_many')}`);
+  }, [activeFilter, showFilter, t]);
 
   const submit = useCallback(async () => {
     if (!householdId || lock.current) return;
