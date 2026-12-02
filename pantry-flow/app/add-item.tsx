@@ -20,6 +20,7 @@ import { ITEM_NAME_MAX, itemSaveErrorKey } from '@/lib/pantry-data';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { announce } from '@/lib/accessibility';
+import { orderByUsage } from '@/lib/chip-order';
 import {
   CATEGORIES,
   DEFAULT_CATEGORY,
@@ -38,7 +39,10 @@ export default function AddItemModal() {
 function AddItemModalContent() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { householdId, loading, error: loadError, retry, addItem } = usePantryItems();
+  const { householdId, items = [], loading, error: loadError, retry, addItem } = usePantryItems();
+  // KAN-156: ordered once when the form opens, so the chips do not move while items are added.
+  const [categoryOptions] = useState(() => orderByUsage(CATEGORIES, items.map((it) => it.category)));
+  const [locationOptions] = useState(() => orderByUsage(LOCATIONS, items.map((it) => it.location)));
   // Edge-to-edge Android does not resize for the keyboard, so the footer lifts by
   // the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
   const screenRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -148,7 +152,7 @@ function AddItemModalContent() {
 
           <Text style={styles.sectionLabel}>{t('item_category')}</Text>
           <OptionChips
-            options={[...CATEGORIES]}
+            options={categoryOptions}
             value={category}
             onChange={setCategory}
             labelFor={(k) => t(`cat_${k}`)}
@@ -158,7 +162,7 @@ function AddItemModalContent() {
 
           <Text style={[styles.sectionLabel, styles.sectionLabelFollowing]}>{t('item_location')}</Text>
           <OptionChips
-            options={[...LOCATIONS]}
+            options={locationOptions}
             value={location}
             onChange={setLocation}
             labelFor={(k) => t(`loc_${k}`)}

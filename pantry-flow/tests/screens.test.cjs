@@ -233,7 +233,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
       '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) },
       '@/components/AuthGate': { AuthGate: ({ children }) => children },
       '@/components/Input': { Input: 'Input' }, '@/components/OptionChips': { OptionChips: 'OptionChips' },
-      '@/hooks/useItemMutation': mutation, '@/lib/pantry-data': data, '@/lib/constants': constants,
+      '@/hooks/useItemMutation': mutation, '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
       '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
       '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
       '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
@@ -325,7 +325,7 @@ test('an Add Item load error appears inside a live region that was already mount
     '@/components/Input': { Input: 'Input' }, '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': {
       useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
-    '@/lib/pantry-data': data, '@/lib/constants': constants,
+    '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
     '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
     '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
@@ -368,7 +368,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
       '@/components/Input': input, '@/components/OptionChips': { OptionChips: 'OptionChips' },
       '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': {
         useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
-      '@/lib/pantry-data': data, '@/lib/constants': constants,
+      '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
       '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
       '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
       '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
@@ -488,7 +488,7 @@ test('the Edit Item screen announces a missing item or failed load as an alert (
     '@/components/Input': { Input: 'Input' }, '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': {
       useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
-    '@/lib/pantry-data': data, '@/lib/constants': constants,
+    '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
     '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
     '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),

@@ -148,7 +148,7 @@ test('a status change on an item with unknown values writes only the status and 
 });
 
 // Edit screen: what the form hands to updateItem.
-function renderEdit(item) {
+function renderEdit(item, items) {
   const state = { saved: [] };
   const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Pressable',
     ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'android' },
@@ -161,7 +161,7 @@ function renderEdit(item) {
   const { default: Screen } = load('app/edit-item/[id].tsx', {
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} }, '@/hooks/useFormError': load('hooks/useFormError.ts'),
     '@/hooks/useDiscardGuard': guard,
-    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants,
+    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/components/MissingItemState': { MissingItemState: 'MissingItemState' },
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     '@/lib/i18n': { useTranslation: () => ({ t }) }, 'expo-router': expoRouter,
@@ -170,7 +170,7 @@ function renderEdit(item) {
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
     '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } }),
     '@/lib/pantry-data': data,
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ loading: false, error: null, retry: () => {},
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ ...(items ? { items } : {}), loading: false, error: null, retry: () => {},
       getItem: () => item,
       updateItem: async (id, input) => { state.saved.push(input); return { ...item, ...input }; },
       deleteItem: async () => {} }) },
@@ -237,5 +237,29 @@ test('picking Other on the edit screen replaces the stored unknown category with
     act(() => h.chips('edit-item-category').props.onChange('other'));
     await h.save();
     assert.equal(h.state.saved[0].category, 'other');
+  } finally { h.cleanup(); }
+});
+
+// KAN-156 (UX-28): Edit Item orders the chips by use and still shows the item's own value selected.
+test('the edit screen orders the chips by use and shows the current value of the item selected', () => {
+  const stored = row({ category: 'grains', location: 'cabinet' });
+  const items = [stored, row({ category: 'snacks', location: 'fridge' }), row({ category: 'snacks', location: 'fridge' })];
+  const h = renderEdit(stored, items);
+  try {
+    assert.equal(h.chips('edit-item-category').props.options[0], 'snacks');
+    assert.equal(h.chips('edit-item-location').props.options[0], 'fridge');
+    assert.equal(h.chips('edit-item-category').props.options.at(-1), 'other');
+    assert.equal(h.chips('edit-item-category').props.value, 'grains');
+    assert.equal(h.chips('edit-item-location').props.value, 'cabinet');
+  } finally { h.cleanup(); }
+});
+
+test('the edit screen still shows an unknown stored value as Other with the ordered chips', () => {
+  const stored = unknown();
+  const h = renderEdit(stored, [stored, row({ category: 'dairy' }), row({ category: 'dairy' })]);
+  try {
+    assert.equal(h.chips('edit-item-category').props.options[0], 'dairy');
+    assert.equal(h.chips('edit-item-category').props.value, 'other');
+    assert.equal(h.chips('edit-item-location').props.value, 'other');
   } finally { h.cleanup(); }
 });

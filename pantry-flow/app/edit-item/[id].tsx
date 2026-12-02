@@ -21,6 +21,7 @@ import { AuthGate } from '@/components/AuthGate';
 import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt } from '@/hooks/useShoppingPrompt';
 import { ITEM_NAME_MAX, isUnconfirmedWrite, itemSaveErrorKey } from '@/lib/pantry-data';
+import { orderByUsage } from '@/lib/chip-order';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { CATEGORIES, LOCATIONS, STATUSES, categoryKey, locationKey } from '@/lib/constants';
@@ -38,7 +39,10 @@ function EditItemModalContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { t } = useTranslation();
-  const { loading, error: loadError, retry, updateItem, deleteItem, getItem } = usePantryItems();
+  const { items = [], loading, error: loadError, retry, updateItem, deleteItem, getItem } = usePantryItems();
+  // KAN-156: ordered once when the form opens, so the chips do not move while choosing.
+  const [categoryOptions] = useState(() => orderByUsage(CATEGORIES, items.map((it) => it.category)));
+  const [locationOptions] = useState(() => orderByUsage(LOCATIONS, items.map((it) => it.location)));
   const { prompting, offer } = useShoppingPrompt();
   // Edge-to-edge Android does not resize for the keyboard, so the footer lifts by
   // the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
@@ -202,7 +206,7 @@ function EditItemModalContent() {
 
           <Text style={styles.sectionLabel}>{t('item_category')}</Text>
           <OptionChips
-            options={[...CATEGORIES]}
+            options={categoryOptions}
             value={categoryKey(category)}
             onChange={setCategory}
             labelFor={(k) => t(`cat_${k}`)}
@@ -212,7 +216,7 @@ function EditItemModalContent() {
 
           <Text style={styles.sectionLabel}>{t('item_location')}</Text>
           <OptionChips
-            options={[...LOCATIONS]}
+            options={locationOptions}
             value={locationKey(location)}
             onChange={setLocation}
             labelFor={(k) => t(`loc_${k}`)}

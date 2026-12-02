@@ -39,7 +39,7 @@ function mountForm(kind, { loadError = null } = {}) {
   const FormFooter = load('components/FormFooter.tsx', { 'react-native': native, '@/lib/theme': theme, './footer-fit': footerFit,
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: 0 }) } });
   const { default: Screen } = load(FILES[kind], {
-    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/i18n': { useTranslation: () => ({ t }) },
+    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'), '@/lib/i18n': { useTranslation: () => ({ t }) },
     'expo-router': { useRouter: () => ({ back: () => {} }), useLocalSearchParams: () => ({ id: '1' }) },
     '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
     '@/components/OptionChips': { OptionChips: 'OptionChips' }, '@/components/InlineError': { InlineError: 'InlineError' },

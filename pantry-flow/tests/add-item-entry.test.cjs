@@ -16,7 +16,7 @@ const native = { Text: 'Text', View: 'View', Platform: { OS: 'ios' }, ScrollView
 const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } });
 const inlineError = load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } });
 
-function setup({ addItem } = {}) {
+function setup({ addItem, items } = {}) {
   const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [] };
   const saved = [];
   const defaultAdd = async input => {
@@ -35,7 +35,7 @@ function setup({ addItem } = {}) {
   const guard = load('hooks/useDiscardGuard.ts', { 'react-native': { ...native, ...alertNative(state) }, 'expo-router': expoRouter,
     '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) } });
   const { default: Screen } = load('app/add-item.tsx', {
-    '@/hooks/useDiscardGuard': guard, 'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/pantry-data': pantryData,
+    '@/hooks/useDiscardGuard': guard, 'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'), '@/lib/pantry-data': pantryData,
     '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) },
     '@/lib/accessibility': { announce: m => state.announced.push(m) },
     'expo-router': expoRouter,
@@ -44,7 +44,7 @@ function setup({ addItem } = {}) {
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     '@/hooks/useItemMutation': mutation, '@/hooks/useFormError': load('hooks/useFormError.ts'),
-    '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', loading: false, error: null, retry: () => {}, addItem: add }) },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', ...(items ? { items } : {}), loading: false, error: null, retry: () => {}, addItem: add }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({ focus: () => { state.focused++; } }) }); });
@@ -499,5 +499,33 @@ test('once the pending save has succeeded, leaving no longer asks', async () => 
     back(h);
     assert.equal(h.state.alerts.length, 0);
     assert.equal(h.state.back, 1);
+  } finally { h.cleanup(); }
+});
+
+// KAN-156 (UX-28): the chips are ordered by use once, when the form opens.
+const pantry = (...pairs) => pairs.map(([category, location]) => ({ category, location }));
+
+test('the chips open ordered by the household use and keep that order across two saves', async () => {
+  const h = setup({ items: pantry(['produce', 'fridge'], ['produce', 'fridge'], ['dairy', 'pantry'], ['dairy', 'fridge'], ['produce', 'other']) });
+  try {
+    const order = () => [h.chips('add-item-category').props.options.join(), h.chips('add-item-location').props.options.join()];
+    const opened = order();
+    assert.equal(opened[0].split(',').slice(0, 2).join(), 'produce,dairy');
+    assert.equal(opened[1].split(',')[0], 'fridge');
+    assert.equal(opened[0].split(',').at(-1), 'other');
+    h.choose('category', 'snacks'); h.type('Chips');
+    await act(async () => { h.submit(); });
+    h.type('Crackers');
+    await act(async () => { h.submit(); });
+    assert.equal(h.state.added.length, 2);
+    assert.deepEqual(order(), opened);
+  } finally { h.cleanup(); }
+});
+
+test('without loaded items the chips keep the fixed order', () => {
+  const h = setup();
+  try {
+    assert.deepEqual(h.chips('add-item-category').props.options, [...constants.CATEGORIES]);
+    assert.deepEqual(h.chips('add-item-location').props.options, [...constants.LOCATIONS]);
   } finally { h.cleanup(); }
 });
