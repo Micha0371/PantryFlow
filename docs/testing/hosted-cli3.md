@@ -32,7 +32,9 @@ Hosted project: `PantryFlow_Emergent`, `oiqteedkfwmcertgxqga`.
 | Repair the ledger (owner-approved, confirmed at the prompt) | `migration repair … --linked --project-ref …` | `migration repair <versions> --status applied --remote=oiqteedkfwmcertgxqga --workdir <wd>` |
 | Local query | `db query --local --file <f>` | `db query --file <f>` (`--local` only warns now) |
 
-Checked against `--help` of the pinned CLI 3.2.0; no hosted command was run for this guide. Run them through `node node_modules/supabase/dist/supabase.js` from `pantry-flow/`, as before.
+Checked against `--help` of the pinned CLI 3.2.0; no hosted command was run for this guide.
+
+**Learned on 2026-12-03 (00006 push, [record](2026-12-03-hosted-00006.md)):** `db query --file` resolves relative paths against `--workdir`, so pass absolute paths. `scripts/catalog-snapshot.sql` and `scripts/baseline-inventory.sql` open their own `BEGIN READ ONLY;` transaction, which `--read-only` refuses; run copies without the `BEGIN READ ONLY;` and `COMMIT;` lines. Run them through `node node_modules/supabase/dist/supabase.js` from `pantry-flow/`, as before.
 
 **Historical records stay as executed.** `hosted-baseline-adoption.md`, `profile-baseline-reconciliation.md`, `hosted-shopping-migration.md` and `2026-11-21-sec02-hosted-drift-check.md` record CLI 2 commands that ran on their dates. They aren't templates. Use the CLI 3 forms above for any new run.
 
