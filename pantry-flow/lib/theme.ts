@@ -53,7 +53,6 @@ export const formLayout = {
   paddingTopHeader: spacing.xl,
   paddingBottom: spacing.xxl,
   titleGap: spacing.xl,
-  messageGap: spacing.md,
   sectionGap: spacing.md,
   actionGap: spacing.md,
 } as const;

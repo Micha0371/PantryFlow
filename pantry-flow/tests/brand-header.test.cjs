@@ -12,6 +12,7 @@ const { load } = require('./helpers.cjs');
 const root = path.resolve(__dirname, '..');
 const theme = load('lib/theme.ts');
 const native = { Image: 'Image', Text: 'Text', View: 'View', StyleSheet: { create: s => s } };
+const LOGO_SHA256 = 'ca203ea07f08afeb73a857570ae83158a67e61e5e06731857de9f4d83ec146db';
 const LOGO = 'assets/brand/in-app/pantryflow-logo.png';
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 
@@ -45,6 +46,8 @@ test('the logo is decorative and the name is the only header, read once', () => 
   try {
     const image = r.root.findByType('Image');
     assert.equal(image.props.accessible, false);
+    assert.equal(image.props.importantForAccessibility, 'no-hide-descendants');
+    assert.equal(image.props.accessibilityElementsHidden, true);
     assert.equal(image.props.accessibilityLabel, undefined);
     assert.equal(image.props.alt, undefined);
     const headers = r.root.findAll(n => n.props.accessibilityRole === 'header');
@@ -93,6 +96,7 @@ for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx']) {
 test('the logo asset is present and matches the checksum in the README', () => {
   const bytes = fs.readFileSync(path.join(root, LOGO));
   const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  assert.equal(sha, LOGO_SHA256, 'the approved logo bytes');
   const readme = fs.readFileSync(path.join(root, 'assets/brand/README.md'), 'utf8');
   const row = readme.split('\n').find(line => line.includes('in-app/pantryflow-logo.png'));
   assert.ok(row, 'the README lists the logo');

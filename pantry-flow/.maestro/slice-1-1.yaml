@@ -132,12 +132,20 @@ name: Slice 1.1 critical behavioral journey
 - tapOn:
     id: android:id/button1
 - tapOn: Milk Fridge
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
 - tapOn:
     id: edit-item-delete
 - tapOn:
     id: android:id/button2
 - assertVisible:
     id: edit-item-save
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
 - tapOn:
     id: edit-item-delete
 - tapOn:
@@ -186,6 +194,10 @@ name: Slice 1.1 critical behavioral journey
 - hideKeyboard
 - tapOn:
     id: edit-item-save
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
 - assertVisible:
     id: edit-item-delete
     enabled: false
@@ -259,6 +271,7 @@ name: Slice 1.1 critical behavioral journey
 - tapOn:
     id: register-email
 - inputText: pf.test.signup@example.com
+- hideKeyboard
 - tapOn:
     id: register-password
 - inputText: PF-local-test-only-9281!

@@ -20,3 +20,14 @@ test('category chips are no scroll responder, so the form ScrollView alone decid
     assert.equal(view.root.findAllByType('ScrollView').length, 0);
   } finally { if (view) act(() => view.unmount()); }
 });
+
+test("the add-item and edit-item form ScrollViews carry keyboardShouldPersistTaps='handled'", () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const file of ['app/add-item.tsx', 'app/edit-item/[id].tsx']) {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    const scrollView = source.match(/<ScrollView[\s\S]*?>/);
+    assert.ok(scrollView, `${file} has a ScrollView`);
+    assert.match(scrollView[0], /keyboardShouldPersistTaps="handled"/, file);
+  }
+});

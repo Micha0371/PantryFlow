@@ -15,6 +15,7 @@ name: Confirmation-required native registration
 - tapOn:
     id: register-email
 - inputText: pf.test.confirm@example.com
+- hideKeyboard
 - tapOn:
     id: register-password
 - inputText: PF-local-test-only-9281!

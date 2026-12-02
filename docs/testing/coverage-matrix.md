@@ -516,7 +516,7 @@ Not checked: iOS (PF-IOS-001); the missing-item states on a device. **The owner 
 | LIFE-01 | Foreground starts token refresh; background stops it | New `lifecycle.test.cjs` | Maestro Home/foreground + cold restart | Long-duration expiry/background OS eviction deferred |
 | LIFE-02 | Device connectivity loss recovers after reconnect | Existing failed-read/write retry tests | Native REST 503/recovery through local proxy | Actual airplane-mode/network handover remains manual/deferred; no offline queue is approved |
 | I18N-01 | English, persisted locale, fallback and language-independent keys | Screen translated errors; i18n provider checks; `i18n-catalogue.test.cjs` (EN/DE key parity, missing keys); `i18n-encoding.test.cjs` | Local DB rejects translated enum values | Language selection: LANG-01 to LANG-10 and LANG-PHONE-01. German layout and font scaling: KAN-62 section (L10N-PHONE-A to E, phone 2026-11-26) |
-| DEVICE-01 | First category tap works with keyboard open | New RNTL native-primitives case | Maestro leaves keyboard open and DB verifies Dairy | Catches the confirmed first-tap failure |
+| DEVICE-01 | First category tap works with keyboard open | New RNTL native-primitives case; since KAN-120 chips are a plain wrapping View (no scroll responder) and the add/edit form ScrollViews carry `keyboardShouldPersistTaps='handled'` (`keyboard-contract.test.cjs`) | Maestro leaves keyboard open and DB verifies Dairy | Catches the confirmed first-tap failure |
 | DEVICE-02 | Native fonts/assets initialize without prior AppDirectories failure | SDK-compatible dependency retained | Separate native APK; native autolink prerequisite and Android logcat error gates; screenshots | Pixel-perfect glyph rendering remains manual; absence of errors alone is insufficient |
 
 Excluded product features remain excluded: shopping, invitations, multi-household
@@ -530,7 +530,7 @@ case and separate reviewable fix; it must not silently alter this reference.
 | ID | Behavior | Coverage | Execution status |
 | --- | --- | --- | --- |
 | SDK-01 | Existing acceptance scenarios survive SDK 52 → 58 | Original Node, RNTL, pgTAP, API and Maestro suites retained | Fast, local database/API and two fresh Android/Maestro CI runs pass |
-| SDK-02 | Category first tap remains handled with keyboard open | `keyboard-contract.test.cjs`, async RNTL case, existing Maestro flow | Node/component, Maestro and physical keyboard-open first tap pass |
+| SDK-02 | Category first tap remains handled with keyboard open | `keyboard-contract.test.cjs` (chips are a plain wrapping View; the add-item and edit-item form ScrollViews carry `'handled'`), async RNTL case, existing Maestro flow | Node/component, Maestro and physical keyboard-open first tap pass |
 | SDK-03 | Windows prebuild relocates native package correctly | `native-tooling.test.cjs` exercises actual Expo config plugin; Windows CI job | Original-module replay fails; corrected regression passes locally and on Windows CI |
 | SDK-04 | Fresh native fonts/icons and lifecycle work on SDK 58 | Existing Maestro native font/error checks and physical ARM64 smoke | Maestro and physical Android 16 pass; native icons visually verified |
 
@@ -983,3 +983,24 @@ Owner decision 2026-11-30: the release candidate links the privacy policy and th
 | FIRST-USE-04 | The empty pantry keeps its title, shows the new subtitle and a second, secondary button (`empty-state-secondary`, "Go to shopping list") that switches to the Shopping tab; the Add Item button is unchanged | `tests/first-use.test.cjs` (`EmptyState` optional secondary button, testID, press); `tests/screens.test.cjs` (pantry passes the new texts and navigates to `/(tabs)/shopping`) | No Maestro flow asserts the changed texts; the tab switch on a device is not automated |
 | FIRST-USE-05 | Add Item shows `item_optional_hint` once, directly under the Category label; Edit Item does not | `tests/form-spacing.test.cjs` (one hint, position after the Category label, absent on edit) | Layout and clipping on a device are not automated |
 | FIRST-USE-06 | The approved EN and DE texts for these keys are pinned verbatim | `tests/first-use.test.cjs` (values in both catalogues); `tests/i18n-catalogue.test.cjs` and `tests/i18n-encoding.test.cjs` (key parity and encoding for all keys) | Wording review is owner-approved (2026-12-02), not tested for tone |
+
+## KAN-120 coverage — form spacing, wrapping chips and the compact Shopping add label (UX-06B; package F1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| UX-06B-01 | Form spacing follows the convention in `docs/quality/2026-11-19-form-layout-evaluation.md` section 3, per role (labels, chip groups, hint, error, Delete, confirm-email, callback) | `tests/form-spacing.test.cjs` (dp values asserted per screen) | Computed styles only; how it looks on a device is not asserted |
+| UX-06B-02 | Category and location chips wrap in a plain row (`flexWrap`, gap 8, 48 dp minimum height) instead of scrolling; all options render; radio semantics kept | `tests/form-spacing.test.cjs` (12-option group, no ScrollView); `tests/keyboard-contract.test.cjs` (form ScrollViews carry `'handled'`) | Wrapping depends on screen width and font scale. Not done (skipped, not passed): Maestro at 1080x2400; largest font scale in German for wrapped chips; TalkBack. Maestro slice-1-1 scrolls to Delete because wrapped chips push it below the fold on 1080x1920 |
+| UX-06B-03 | The Shopping add button uses a body-size (`compact`) label; height and the default label stay | `tests/form-spacing.test.cjs` (`Button` compact vs default, 48 dp minimum) | Look at the largest font scale in German not checked on a device (skipped) |
+
+## KAN-156 coverage — chips ordered by usage (UX-28; package F1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| UX-28 | Category and location chips are ordered by how often the household uses each option, most used first; ties and no data keep the fixed order; "other" is last; unknown stored values are ignored. Ruling F1-2: the order is computed from the items loaded when the form opens; a cold open (items not yet loaded) keeps the fixed order for that form session and does not reorder under the user's finger | `tests/chip-order.test.cjs` (`orderByUsage`); `tests/add-item-entry.test.cjs` and `tests/unknown-values.test.cjs` (forms use the order) | The cold-open ruling is asserted at form level only; no device check. Not done (skipped, not passed): Maestro at 1080x2400; largest font scale in German for wrapped chips; TalkBack |
+
+## KAN-130 coverage — brand header on sign-in and registration (package F1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| BRAND-HEADER-01 | Sign-in and registration show the logo, "PantryFlow" as real text (a single TalkBack header) and the tagline `brand_tagline`, inside the form container above the title. The logo is decorative (`accessible=false`, `importantForAccessibility='no-hide-descendants'`, `accessibilityElementsHidden`) | `tests/brand-header.test.cjs` (logo size, texts, hidden-logo props, header position on both screens, tagline in EN and DE) | Not done (skipped, not passed): Maestro at 1080x2400; largest font scale in German for the header, tagline, hints and resend row; TalkBack, including whether the `accessibilityHint` on a DISABLED Sign In / Create Account button is spoken (fallback if not: drop `accessibilityHint` and make the visible hint readable) |
+| BRAND-HEADER-02 | The logo asset `assets/brand/in-app/pantryflow-logo.png` is the approved file: SHA-256 `ca203ea07f08afeb73a857570ae83158a67e61e5e06731857de9f4d83ec146db`, 1024 x 1024 RGBA, listed with its provenance in `pantry-flow/assets/brand/README.md` | `tests/brand-header.test.cjs` (the pinned constant, the README row, PNG size and colour type) | Provenance is documented, not machine-verified |
