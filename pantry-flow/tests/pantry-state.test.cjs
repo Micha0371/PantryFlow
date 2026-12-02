@@ -16,7 +16,7 @@ function fixture() {
   const reads = [];
   const refreshes = [];
   const apiCalls = [];
-  const supabase = { from() { return { insert() { apiCalls.push('insert'); return this; }, update() { apiCalls.push('update'); return this; },
+  const supabase = { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, from() { return { insert() { apiCalls.push('insert'); return this; }, update() { apiCalls.push('update'); return this; },
     delete() { apiCalls.push('delete'); return this; }, eq() { return this; }, select() { return this; },
     single() { return Promise.resolve(mutationResult); },
     then(yes, no) { return Promise.resolve(mutationResult).then(yes, no); } }; } };

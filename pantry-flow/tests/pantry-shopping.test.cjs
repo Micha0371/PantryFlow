@@ -124,6 +124,12 @@ test('markOutcome: a caught undefined or any falsy caught value is failed, never
   assert.equal(endsMarkRun(undefined), true);
 });
 
+test('endsMarkRun: a timed-out session wait ends the run (KAN-161)', () => {
+  const timeout = Object.assign(new Error('The session wait timed out before the write.'), { code: 'PF_SESSION_WAIT_TIMEOUT' });
+  assert.equal(endsMarkRun(timeout), true);
+  assert.equal(endsMarkRun(Object.assign(new Error('rls'), { code: '42501' })), false);
+});
+
 test('markOutcome: changed is done, already is already', () => {
   assert.equal(markOutcome({ kind: 'changed', item: pantry('p1', 'Milk', 'in_stock'), previous: 'low' }), 'done');
   assert.equal(markOutcome({ kind: 'already', item: pantry('p1', 'Milk', 'in_stock') }), 'already');

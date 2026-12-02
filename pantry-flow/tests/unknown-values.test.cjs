@@ -72,7 +72,7 @@ test('a different unknown category than the stored one is rejected', () => {
 // Provider fixture: scripted Supabase mock that records update payloads.
 function fixture() {
   const calls = [], queue = [], reads = [];
-  const supabase = { from() {
+  const supabase = { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, from() {
     const call = { payload: undefined, filters: {} };
     calls.push(call);
     const next = () => Promise.resolve(queue.shift());

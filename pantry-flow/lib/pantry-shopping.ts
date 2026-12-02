@@ -1,4 +1,4 @@
-import { isMissingPantryItem, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
+import { isMissingPantryItem, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
 import { hasOpenShoppingEntry, normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
 import type { StatusKey } from './theme';
 
@@ -107,7 +107,7 @@ export function markOutcome(result: StatusWriteResult | undefined, error?: unkno
 export function endsMarkRun(error: unknown): boolean {
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
   return markOutcome(undefined, error) === 'failed'
-    && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN);
+    && (isUncodedFailure(error) || isUnconfirmedWrite(error) || code === PANTRY_STATUS_UNKNOWN || isSessionWaitTimeout(error));
 }
 
 // The bulk-action plans of the shopping screen. Only from two loaded lists: with `stale` set (loading, or a failed

@@ -12,7 +12,7 @@ import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useTranslation } from '@/lib/i18n';
 import { bulkActionPlans, endsMarkRun, markOutcome, planRestock, restockFailure, restockOutcome, summaryLines, type MarkOutcome, type RestockOutcome } from '@/lib/pantry-shopping';
-import { SHOPPING_NAME_MAX, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
+import { SHOPPING_NAME_MAX, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, shoppingErrorKey, splitShoppingItems, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { colors, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 
@@ -171,7 +171,7 @@ function HouseholdShoppingScreen() {
       if (unclear) return;
       try { await work(); counts[restockOutcome(done)]++; } catch (e) {
         counts[restockFailure(e)]++;
-        unclear = isUnconfirmedWrite(e) || isUncodedFailure(e);
+        unclear = isUnconfirmedWrite(e) || isUncodedFailure(e) || isSessionWaitTimeout(e);
       }
     };
     try {

@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { awaitSession } from './auth-timeout';
+import { awaitSession, awaitSessionBeforeWrite } from './auth-timeout';
 import { fetchAllPages } from './pagination';
 import { WRITE_UNCONFIRMED } from './write-outcome';
 
 export { WRITE_UNCONFIRMED, isUncodedFailure, isUnconfirmedWrite, unconfirmedWrite } from './write-outcome';
+export { isSessionWaitTimeout } from './auth-timeout';
 
 export interface ShoppingItem {
   id: string;
@@ -111,6 +112,7 @@ export async function insertShoppingItem(
   client: SupabaseClient, householdId: string, userId: string, input: NewShoppingItemInput,
 ): Promise<ShoppingItem> {
   const name = validateShoppingName(input.name);
+  await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).insert({
     household_id: householdId, name, pantry_item_id: input.pantryItemId ?? null, created_by: userId,
   }).select().single();
@@ -121,6 +123,7 @@ export async function insertShoppingItem(
 async function updateShoppingItem(
   client: SupabaseClient, householdId: string, id: string, patch: { name: string } | { is_checked: boolean },
 ): Promise<ShoppingItem> {
+  await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).update(patch)
     .eq('id', id).eq('household_id', householdId).select().single();
   if (error) throw error;
@@ -140,6 +143,7 @@ export async function setShoppingItemChecked(
 export async function deleteShoppingItem(
   client: SupabaseClient, householdId: string, id: string,
 ): Promise<void> {
+  await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).delete()
     .eq('id', id).eq('household_id', householdId).select('id');
   if (error) throw error;
@@ -149,6 +153,7 @@ export async function deleteShoppingItem(
 // Deletes the given completed entries of the household and returns the deleted ids (KAN-136). Only the
 // ids the user saw: an entry completed elsewhere in the meantime is not in `ids` and stays.
 export async function deleteCompletedShoppingItems(client: SupabaseClient, householdId: string, ids: string[]): Promise<string[]> {
+  await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).delete()
     .eq('household_id', householdId).eq('is_checked', true).in('id', ids).select('id');
   if (error) throw error;

@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CATEGORIES, LOCATIONS, STATUSES } from './constants';
-import { awaitSession } from './auth-timeout';
+import { awaitSession, awaitSessionBeforeWrite } from './auth-timeout';
 import { fetchAllPages, PAGE_SIZE } from './pagination';
 import type { StatusKey } from './theme';
 import { isUnconfirmedWrite } from './write-outcome';
 
 export { WRITE_UNCONFIRMED, isUncodedFailure, isUnconfirmedWrite, unconfirmedWrite } from './write-outcome';
+export { isSessionWaitTimeout } from './auth-timeout';
 
 export interface PantryItem {
   id: string;
@@ -96,6 +97,7 @@ export async function writeItemStatus(
     return parseItem(data);
   };
   // Selecting the status the caller already believes in is only a check, never a write.
+  if (previous !== next) await awaitSessionBeforeWrite(client);
   const changed = previous === next ? null : await attempt(previous);
   if (changed) return { kind: 'changed', item: changed, previous };
   const current = await read();

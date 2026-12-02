@@ -102,7 +102,7 @@ test('writes send only contract columns and scope by household', async () => {
     return q;
   };
   let next = row('1');
-  const client = { from(t) { log.push(['from', t]); return make(() => next); } };
+  const client = withSession({ from(t) { log.push(['from', t]); return make(() => next); } });
 
   await insertShoppingItem(client, 'h', 'u', { name: ' Milk ' });
   assert.deepEqual(log.find(l => l[0] === 'insert'),
@@ -138,7 +138,7 @@ test('writes reject malformed rows and invalid names before any request', async 
       single() { return Promise.resolve({ data, error: null }); } };
     return q;
   };
-  const client = data => ({ from(t) { calls.push(t); return make(data); } });
+  const client = data => withSession({ from(t) { calls.push(t); return make(data); } });
   const malformed = client(row('1', { is_checked: 'yes' }));
   await assert.rejects(insertShoppingItem(malformed, 'h', 'u', { name: 'Milk' }), /Invalid shopping item/);
   await assert.rejects(renameShoppingItem(malformed, 'h', '1', 'Oats'), /Invalid shopping item/);
@@ -164,7 +164,7 @@ test('every shopping operation reports failures as a rejected promise, never a s
     await assert.rejects(result, e => e.code === 'PF_INVALID_SHOPPING');
   }
   assert.equal(calls.length, 0);
-  const boom = { from() { throw new Error('boom'); } };
+  const boom = withSession({ from() { throw new Error('boom'); } });
   const throwing = [
     ['fetch', () => fetchAllShoppingItems(withSession(boom), 'h')],
     ['check', () => setShoppingItemChecked(boom, 'h', '1', true)],
@@ -218,12 +218,12 @@ test('deleteCompletedShoppingItems filters by household, is_checked and the give
   const q = { delete() { log.push(['delete']); return q; }, eq(...a) { log.push(['eq', ...a]); return q; },
     in(...a) { log.push(['in', ...a]); return q; },
     select(c) { log.push(['select', c]); return Promise.resolve({ data: next, error: null }); } };
-  const client = { from(t) { log.push(['from', t]); return q; } };
+  const client = withSession({ from(t) { log.push(['from', t]); return q; } });
   assert.deepEqual(await deleteCompletedShoppingItems(client, 'h', ['a', 'b']), ['a', 'b']);
   assert.deepEqual(log, [['from', 'pantry_shopping_items'], ['delete'], ['eq', 'household_id', 'h'], ['eq', 'is_checked', true], ['in', 'id', ['a', 'b']], ['select', 'id']]);
   next = [];
   assert.deepEqual(await deleteCompletedShoppingItems(client, 'h', ['a']), []);
-  const boom = { from: () => ({ delete: () => ({ eq: () => ({ eq: () => ({ in: () => ({ select: () => Promise.resolve({ data: null, error: { code: 'x' } }) }) }) }) }) }) };
+  const boom = withSession({ from: () => ({ delete: () => ({ eq: () => ({ eq: () => ({ in: () => ({ select: () => Promise.resolve({ data: null, error: { code: 'x' } }) }) }) }) }) }) });
   await assert.rejects(deleteCompletedShoppingItems(boom, 'h', ['a']), e => e.code === 'x');
 });
 

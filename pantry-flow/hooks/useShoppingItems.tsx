@@ -2,7 +2,7 @@ import React, { createContext, useContext, useRef, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import {
-  assertUniqueOpenName, deleteCompletedShoppingItems, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isUncodedFailure, renameShoppingItem,
+  assertUniqueOpenName, deleteCompletedShoppingItems, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isSessionWaitTimeout, isUncodedFailure, renameShoppingItem,
   reopenCandidates, setShoppingItemChecked, shoppingErrorKey, unconfirmedWrite, validateShoppingName, ShoppingItem, NewShoppingItemInput,
 } from '@/lib/shopping-data';
 import { useHouseholdList } from './household-list';
@@ -159,9 +159,11 @@ function useShoppingState() {
           // Any failed entry may mean the list changed elsewhere; an unclear one also ends the run, so a
           // stalled connection does not cost a timeout per remaining entry.
           dropIfMissing(id, error);
-          reread = true;
+          // A timed-out session wait sent nothing, so it also needs no re-read, and it ends the run too.
+          if (!isSessionWaitTimeout(error)) reread = true;
           failure ??= { error };
           if (isUncodedFailure(error)) { unknownOutcome.current = true; break; }
+          if (isSessionWaitTimeout(error)) break;
         }
       }
     } finally {

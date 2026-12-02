@@ -947,6 +947,18 @@ test('an unconfirmed write stops the run: later entries are not attempted (KAN-1
   } finally { act(() => r.unmount()); }
 });
 
+test('a timed-out session wait stops the restock run: later entries are not attempted, counted as failed (KAN-161)', async () => {
+  const names = [];
+  const { r, alerts, confirm } = restock({ pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs'), stock('p3', 'Rice')],
+    addItem: async arg => { names.push(arg.name); if (arg.name === 'Eggs') throw Object.assign(new Error('wait'), { code: 'PF_SESSION_WAIT_TIMEOUT' }); return row('n'); } });
+  try {
+    await confirm();
+    assert.deepEqual(names, ['Milk', 'Eggs']);
+    assert.equal(alerts.at(-1)[0], 'err_shopping_add_from_pantry');
+    assert.equal(alerts.at(-1)[1], 'shopping_restock_added: 1');
+  } finally { act(() => r.unmount()); }
+});
+
 test('the add-from-pantry button is hidden while the shopping re-read failed and shown again once it clears (KAN-132)', () => {
   const state = { pantry: [stock('p1', 'Milk')], refreshError: 'err_load_shopping' };
   const { r, button, live } = restock(state);
