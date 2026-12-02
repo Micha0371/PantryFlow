@@ -172,8 +172,11 @@ function useShoppingState() {
     }
     if (failure) throw isUncodedFailure(failure.error) ? unconfirmedWrite(failure.error) : failure.error;
   };
-  // A checker bound to the scope at call time: false after a household or identity change and once the provider unmounts.
-  const scopeCheck = () => { const started = scope; return () => isCurrent(started); };
+  // A checker bound to the scope at call time: false after a household or identity change, even if
+  // the scope later returns to the same value, and once the provider unmounts.
+  const epoch = useRef({ scope });
+  if (epoch.current.scope !== scope) epoch.current = { scope };
+  const scopeCheck = () => { const started = epoch.current; return () => epoch.current === started && isCurrent(started.scope); };
   return { ...view, scopeCheck, addItem, renameItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
 }
 
