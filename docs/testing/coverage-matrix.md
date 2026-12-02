@@ -1,7 +1,7 @@
 # PF-TEST-001 behavioral coverage
 
 Reference: validated commit `e6dbcf8f09bf43bc8dc0c08d7eac62eaf46a45a8`.
-Harness branch: `pantryflow/pf-test-001`. The reference branch is unchanged.
+Historical harness branch: `pantryflow/pf-test-001`. The reference branch is unchanged.
 Sources: approved Slice 1 plan E/F, approved strict-duplicate rules in the user
 request, migrations 00001–00003, current app/hooks/lib and device findings in H.
 Later user-approved hardening supersedes the old examples permitting client
@@ -9,6 +9,21 @@ timestamp writes or requiring permanently non-null authors.
 
 “Automated” describes executable coverage, not an assertion that an unexecuted
 suite passed. Execution results are recorded separately in README.md.
+
+### Current scope (documentation reconciliation, 2026-12-02)
+
+The reference commit above is the original baseline, not the current app version.
+Later sections extend coverage through migration 00005 and packages A–E:
+shopping refresh/reuse, bulk restock, row cart actions, marking purchased items
+In Stock, discard guards, and session-wait/sign-out timeouts. Their rows retain
+the distinction between mocked tests, local integration, Maestro and phone checks.
+
+The [0.1.1 (3) release record](../release-readiness/2026-12-01-release-0.1.1-3.md)
+identifies the built source and recorded rollout. The [December 1 usability re-run](../quality/2026-12-01-usability-rerun.md)
+adds exploratory AI-driven emulator observations on the packages A–E tree;
+it is not a representative human study, a physical-phone check, or a substitute
+for the automated and accessibility acceptance limits in this matrix. In
+particular, its bad-connection scenario did not exercise failed-read recovery.
 
 ## Beta Priority 1 write isolation
 
