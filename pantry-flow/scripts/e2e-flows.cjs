@@ -7,6 +7,7 @@ const FLOWS = [
   { name: 'slice-3-status', file: 'slice-3-status', xml: 'slice-3-status.xml', debug: 'slice-3-status' },
   { name: 'slice-3-search', file: 'slice-3-search', xml: 'slice-3-search.xml', debug: 'slice-3-search' },
   { name: 'slice-3-entry', file: 'slice-3-entry', xml: 'slice-3-entry.xml', debug: 'slice-3-entry' },
+  { name: 'slice-3-categories', file: 'slice-3-categories', xml: 'slice-3-categories.xml', debug: 'slice-3-categories' },
   // One test: the PKCE link only opens in the app that registered, so it cannot be split.
   { name: 'confirmation', file: 'confirmation-register', xml: 'confirmation-register.xml', debug: 'confirmation-register' },
 ];

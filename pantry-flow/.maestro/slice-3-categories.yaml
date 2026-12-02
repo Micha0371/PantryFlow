@@ -1,0 +1,194 @@
+appId: com.pantryflow.test
+name: Slice 3 categories and filters journey
+---
+# Seed: seed:slice-3-categories. Starting state: Alice's pantry has Milk (Beverages, Out,
+# the newest row) and 14 Dairy rows "Cheese 01" to "Cheese 14" (In Stock, so the list
+# scrolls); shopping has one open free entry, Eggs. verify:slice-3-categories reads the
+# final rows back: Bread (Bakery, note "Sliced", completed) is the only shopping row.
+# Chips are matched by their testID (shopping-filter-<key>, pantry-filter-<key>).
+- runScript: helpers/restore.js
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/login.yaml
+    env:
+      EMAIL: pf.test.alice@example.com
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000
+
+# 1. Add a free entry, open it, give it a note and a category, save (KAN-153, KAN-159).
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-section-open
+    timeout: 15000
+- assertVisible: Eggs
+- tapOn:
+    id: shopping-add-input
+- inputText: Bread
+- tapOn:
+    id: shopping-add-submit
+- extendedWaitUntil:
+    visible:
+      text: Bread
+      below:
+        id: shopping-section-open
+    timeout: 15000
+- tapOn:
+    id: shopping-item-.*
+    text: Bread
+- extendedWaitUntil:
+    visible:
+      id: shopping-edit-name
+    timeout: 15000
+# The category chips come first, while the keyboard is still closed.
+- scrollUntilVisible:
+    element:
+      id: shopping-edit-category-bakery
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: shopping-edit-category-bakery
+- tapOn:
+    id: shopping-edit-note
+- inputText: Sliced
+- assertVisible:
+    id: shopping-edit-note
+    text: Sliced
+# Save is tapped with the keyboard open.
+- tapOn:
+    id: shopping-edit-save
+- extendedWaitUntil:
+    visible:
+      id: shopping-screen
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      id: shopping-item-note-.*
+      text: Sliced
+    timeout: 15000
+- assertVisible:
+    text: Bread
+    below:
+      id: shopping-section-open
+
+# 2. Two categories are on the list, so the filter row shows. Bakery keeps only Bread;
+# ticking it off moves it to Completed, and the bulk buttons are hidden while a filter
+# is active (KAN-179).
+- extendedWaitUntil:
+    visible:
+      id: shopping-filter-bakery
+    timeout: 15000
+- tapOn:
+    id: shopping-filter-bakery
+- extendedWaitUntil:
+    notVisible: Eggs
+    timeout: 15000
+- assertVisible: Bread
+- tapOn:
+    id: shopping-toggle-.*
+    text: Bread
+- extendedWaitUntil:
+    visible:
+      id: shopping-section-completed
+    timeout: 15000
+- assertVisible:
+    text: Bread
+    below:
+      id: shopping-section-completed
+- assertNotVisible:
+    id: shopping-clear-completed
+- assertNotVisible:
+    id: shopping-reopen-completed
+- assertNotVisible:
+    id: shopping-mark-in-stock
+# All brings Eggs and the bulk buttons back.
+- tapOn:
+    id: shopping-filter-all
+- extendedWaitUntil:
+    visible:
+      id: shopping-clear-completed
+    timeout: 15000
+- assertVisible: Eggs
+
+# 3. Remove Eggs from its row: cancel keeps it, confirm removes it (KAN-175). The open
+# section is above Completed, so the remove button above that header is Eggs's.
+- tapOn:
+    id: shopping-remove-.*
+    above:
+      id: shopping-section-completed
+- extendedWaitUntil:
+    visible:
+      text: Remove item?
+    timeout: 15000
+- tapOn:
+    id: android:id/button2
+- assertVisible: Eggs
+- tapOn:
+    id: shopping-remove-.*
+    above:
+      id: shopping-section-completed
+- extendedWaitUntil:
+    visible:
+      text: Remove item?
+    timeout: 15000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    notVisible: Eggs
+    timeout: 15000
+- assertVisible:
+    text: Bread
+    below:
+      id: shopping-section-completed
+
+# 4. Pantry filters (KAN-93, KAN-154). "Low or out" keeps only Milk.
+- tapOn: Pantry
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- tapOn:
+    id: pantry-filter-restock
+- extendedWaitUntil:
+    notVisible: Cheese 14
+    timeout: 15000
+- assertVisible: Milk
+# Together with the Dairy category nothing matches: the filter's own empty state.
+- tapOn:
+    id: pantry-filter-dairy
+- extendedWaitUntil:
+    visible:
+      id: pantry-filter-no-match
+    timeout: 15000
+- assertNotVisible: Milk
+- tapOn:
+    id: pantry-filter-show-all
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000
+- assertNotVisible:
+    id: pantry-filter-no-match
+- assertVisible: Cheese 14
+
+# 5. The Pantry list starts at the top when the tab is entered again (KAN-177). Milk is
+# the newest row, so it is the first one and Cheese 01 the last.
+- scrollUntilVisible:
+    element: Cheese 01
+    direction: DOWN
+    timeout: 30000
+- assertNotVisible: Milk
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-screen
+    timeout: 15000
+- tapOn: Pantry
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000

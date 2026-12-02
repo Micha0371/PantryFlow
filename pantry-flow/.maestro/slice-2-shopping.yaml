@@ -428,8 +428,13 @@ name: Slice 2 shopping journey
 - assertVisible:
     id: android:id/message
     text: "Marked as In Stock: 1\nMilk"
-- tapOn:
+# A clean run also offers Clear completed (KAN-176, the positive button); Done is the negative one.
+# This flow keeps the completed entry, so it taps Done.
+- assertVisible:
     id: android:id/button1
+    text: Clear completed
+- tapOn:
+    id: android:id/button2
 - extendedWaitUntil:
     notVisible:
       id: shopping-mark-in-stock
