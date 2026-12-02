@@ -151,6 +151,7 @@ function AddItemModalContent() {
           </Text>
 
           <Text style={styles.sectionLabel}>{t('item_category')}</Text>
+          <Text style={styles.optionalHint} testID="add-item-optional-hint">{t('item_optional_hint')}</Text>
           <OptionChips
             options={categoryOptions}
             value={category}
@@ -211,6 +212,11 @@ const styles = StyleSheet.create({
   },
   sectionLabel: {
     ...typography.label,
+    color: colors.textMuted,
+    marginBottom: spacing.xs,
+  },
+  optionalHint: {
+    ...typography.small,
     color: colors.textMuted,
     marginBottom: spacing.xs,
   },

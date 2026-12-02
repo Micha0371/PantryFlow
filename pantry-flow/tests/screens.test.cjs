@@ -51,8 +51,8 @@ return shared;
 const shared = () => makeShared([]);
 const politeRegions = renderer => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
 // The real single-open hook runs with the same router stub; the list stays focused.
-const routerStubs = push => {
-  const expoRouter = { useRouter: () => ({ push }), useFocusEffect: callback => React.useEffect(callback, [callback]) };
+const routerStubs = (push, navigate = () => {}) => {
+  const expoRouter = { useRouter: () => ({ push }), router: { navigate: route => navigate(route) }, useFocusEffect: callback => React.useEffect(callback, [callback]) };
   return { 'expo-router': expoRouter, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 }, '@/hooks/useSingleOpen': load('hooks/useSingleOpen.ts', { 'expo-router': expoRouter }) };
 };
 
@@ -110,6 +110,28 @@ test('empty pantry offers add navigation and populated pantry opens the selected
     const row = renderer.root.findByType('FlatList').props.renderItem({ item: items[0] });
     act(() => row.props.onPress());
     assert.equal(navigation.at(-1), '/edit-item/selected-item');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the empty pantry shows the new subtitle and its second button switches to the Shopping tab (KAN-97)', () => {
+  const navigation = [];
+  const { en } = load('lib/i18n/en.ts');
+  const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(),
+    ...routerStubs(() => {}, route => navigation.push(route)),
+    '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items: [], loading: false, error: null, isUnconfirmed: () => false }) },
+  });
+  let renderer;
+  act(() => { renderer = create(React.createElement(Screen)); });
+  try {
+    const empty = renderer.root.findByType('EmptyState');
+    assert.equal(empty.props.title, 'Your pantry is empty');
+    assert.equal(empty.props.subtitle, en.empty_pantry_subtitle);
+    assert.equal(empty.props.secondaryLabel, 'Go to shopping list');
+    act(() => empty.props.onSecondaryPress());
+    assert.deepEqual(navigation, ['/(tabs)/shopping']);
   } finally { act(() => renderer.unmount()); }
 });
 

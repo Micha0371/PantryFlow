@@ -94,6 +94,22 @@ test('add-item: section labels carry no margin after the input and 12 dp between
   } finally { h.cleanup(); }
 });
 
+test('add-item shows the optional-fields hint once, right under the Category label; edit-item has none (KAN-97)', () => {
+  const h = mountForm('add');
+  try {
+    const hints = h.root.findAll(n => n.props.testID === 'add-item-optional-hint');
+    assert.equal(hints.length, 1);
+    assert.equal(hints[0].props.children, 'item_optional_hint');
+    const texts = h.root.findAllByType('Text').map(n => n.props.children);
+    assert.equal(texts.indexOf('item_optional_hint'), texts.indexOf('item_category') + 1);
+    assert.equal(texts.filter(x => x === 'item_optional_hint').length, 1);
+  } finally { h.cleanup(); }
+  const edit = mountForm('edit');
+  try {
+    assert.equal(edit.root.findAllByType('Text').filter(n => n.props.children === 'item_optional_hint').length, 0);
+  } finally { edit.cleanup(); }
+});
+
 test('edit-item: Status 0, Category 12 and Location 12 dp above their labels; Delete 24 dp below', () => {
   const h = mountForm('edit');
   try {

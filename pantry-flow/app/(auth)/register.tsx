@@ -43,6 +43,8 @@ export default function RegisterScreen() {
   const emailForm = useFormError();
   const submitLock = useRef(false);
 
+  const registerDisabled = !name.trim() || !email.trim() || !password;
+
   const onSubmit = async () => {
     if (submitLock.current) return;
     // A malformed email would come back from Auth as a plain validation_failed (assessment M-01): say so here.
@@ -106,6 +108,7 @@ export default function RegisterScreen() {
             onChangeText={setName}
             maxLength={100}
             autoCapitalize="words"
+            hint={t('auth_name_hint')}
             testID="register-name"
           />
           <Input
@@ -136,10 +139,22 @@ export default function RegisterScreen() {
             onPress={onSubmit}
             loading={submitting}
             // A short password can be submitted: the message then says what the policy needs (section 2.6).
-            disabled={!name.trim() || !email.trim() || !password}
+            disabled={registerDisabled}
+            accessibilityHint={registerDisabled ? t('auth_register_hint') : undefined}
             style={{ marginTop: spacing.md }}
             testID="register-submit"
           />
+          {registerDisabled ? (
+            // Read with the button (its accessibilityHint), so this copy is hidden from TalkBack.
+            <Text
+              style={styles.hint}
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              testID="register-hint"
+            >
+              {t('auth_register_hint')}
+            </Text>
+          ) : null}
 
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>{t('auth_have_account')} </Text>
@@ -182,6 +197,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.xl,
   },
+  hint: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
   switchText: { ...typography.body, color: colors.textMuted },
   switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
 });

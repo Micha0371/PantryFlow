@@ -31,6 +31,8 @@ interface Props {
   disabled?: boolean;
   // KAN-120 (L8): body-size label for a button in an inline row; height stays at least 48 dp.
   compact?: boolean;
+  // Read by TalkBack with the button (for example why it is disabled).
+  accessibilityHint?: string;
   style?: ViewStyle;
   testID?: string;
 }
@@ -42,6 +44,7 @@ export function Button({
   loading = false,
   disabled = false,
   compact = false,
+  accessibilityHint,
   style,
   testID,
 }: Props) {
@@ -63,6 +66,7 @@ export function Button({
       accessibilityRole="button"
       // While loading the label Text is not rendered, so the name comes from here.
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.base,
