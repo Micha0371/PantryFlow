@@ -35,7 +35,7 @@ export default function ShoppingScreen() {
 function HouseholdShoppingScreen() {
   const { t } = useTranslation();
   const openEditor = useSingleOpen();
-  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
+  const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus, refresh: refreshPantry, retry: retryPantry } = usePantryItems();
   const [name, setName] = useState('');
   // The field's latest text, readable when a pending add settles (KAN-37).
@@ -155,6 +155,43 @@ function HouseholdShoppingScreen() {
       if (mounted.current) setPendingIds(new Set(toggling.current));
     }
   }, [completeItem, reopenItem]);
+
+  // Remove (KAN-175). It shares the toggle's per-entry lock, so a delete and a toggle of one entry never overlap and a
+  // tap burst sends one request; removingIds marks the entry whose delete runs. The row is then pending too.
+  const [removingIds, setRemovingIds] = useState<ReadonlySet<string>>(() => new Set());
+  const removing = useRef(new Set<string>());
+  const runRemove = useCallback(async (item: ShoppingItemData) => {
+    if (toggling.current.has(item.id)) return;
+    toggling.current.add(item.id);
+    removing.current.add(item.id);
+    setActionError(null);
+    setBulkError(null);
+    setPendingIds(new Set(toggling.current));
+    setRemovingIds(new Set(removing.current));
+    try {
+      await deleteItem(item.id);
+    } catch (e) {
+      // A coded failure is a confirmed rejection; an unclear outcome arrives as err_change_unconfirmed (KAN-127).
+      if (mounted.current) {
+        setActionError({ itemId: item.id, name: item.name, updatedAt: item.updated_at, key: shoppingErrorKey(e) });
+      }
+    } finally {
+      toggling.current.delete(item.id);
+      removing.current.delete(item.id);
+      if (mounted.current) { setPendingIds(new Set(toggling.current)); setRemovingIds(new Set(removing.current)); }
+    }
+  }, [deleteItem]);
+  const askRemove = useCallback((item: ShoppingItemData) => {
+    if (toggling.current.has(item.id)) return;
+    Alert.alert(
+      t('shopping_remove_confirm_title'),
+      t('shopping_remove_confirm_message'),
+      [
+        { text: t('common_cancel'), style: 'cancel' },
+        { text: t('shopping_remove'), style: 'destructive', onPress: () => { void runRemove(item); } },
+      ],
+    );
+  }, [runRemove, t]);
 
   // Bulk actions (KAN-136, KAN-146, KAN-150). One of the four runs at a time (put all back, clear completed, restock,
   // mark in stock): the ref guards a tap burst, the state disables all four buttons meanwhile.
@@ -406,9 +443,11 @@ function HouseholdShoppingScreen() {
               onToggle={() => { void toggle(item); }}
               onPress={() => { Keyboard.dismiss(); openEditor(`/shopping-item/${item.id}`); }}
               pending={pendingIds.has(item.id)}
+              onRemove={() => askRemove(item)}
+              removeBusy={removingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark]}
+          extraData={[pendingIds, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>

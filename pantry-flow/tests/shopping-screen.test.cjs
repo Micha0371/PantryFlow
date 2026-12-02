@@ -609,6 +609,126 @@ test('a missing-item error stays after the row is dropped and names the item', a
   } finally { act(() => renderer.unmount()); }
 });
 
+// ---- Remove (KAN-175) ----
+// renderAdd's Alert records nothing reachable, so these mount the screen with a recording one.
+function renderRemove(state, alerts) {
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared([], [], alerts),
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus }) },
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ householdId: 'h', items: [], loading: false, error: null, retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
+  let renderer;
+  act(() => { renderer = create(React.createElement(Screen)); });
+  const rowProps = item => renderer.root.findByType('SectionList').props.renderItem({ item }).props;
+  const errors = () => renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'shopping-action-error');
+  return { renderer, rowProps, errors };
+}
+
+test('each row gets a remove handler; cancel keeps the entry and confirm deletes once (KAN-175)', async () => {
+  const calls = [];
+  const milk = row('1', { name: 'Milk' });
+  const state = { items: [milk, done('2', '2026-01-02')], deleteItem: async id => { calls.push(id); } };
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove(state, alerts);
+  try {
+    assert.equal(typeof rowProps(state.items[1]).onRemove, 'function');
+    act(() => { rowProps(milk).onRemove(); });
+    const [title, message, actions] = alerts[0];
+    assert.equal(title, 'shopping_remove_confirm_title');
+    assert.equal(message, 'shopping_remove_confirm_message');
+    assert.deepEqual(actions.map(a => [a.text, a.style]), [['common_cancel', 'cancel'], ['shopping_remove', 'destructive']]);
+    assert.deepEqual(calls, [], 'asking does not delete');
+    assert.equal(actions[0].onPress, undefined);
+    await act(async () => { actions[1].onPress(); });
+    assert.deepEqual(calls, ['1']);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a double tap on the confirm sends one delete and the row is pending meanwhile (KAN-175)', async () => {
+  const calls = []; const d = deferred();
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk], deleteItem: id => { calls.push(id); return d.promise; } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    act(() => { alerts[0][2][1].onPress(); alerts[0][2][1].onPress(); });
+    assert.deepEqual(calls, ['1']);
+    assert.equal(rowProps(milk).pending, true);
+    assert.equal(rowProps(milk).removeBusy, true);
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 1, 'no second prompt while the delete runs');
+    await act(async () => { d.resolve(); await d.promise; });
+    assert.equal(rowProps(milk).pending, false);
+    assert.equal(rowProps(milk).removeBusy, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('no remove prompt while the toggle of the entry is pending (KAN-175)', async () => {
+  const d = deferred(); const deletes = [];
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk],
+    completeItem: () => d.promise, deleteItem: async id => { deletes.push(id); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onToggle(); });
+    act(() => { rowProps(milk).onRemove(); });
+    assert.equal(alerts.length, 0);
+    await act(async () => { d.resolve(); await d.promise; });
+    assert.deepEqual(deletes, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a confirmed prompt does not delete once the entry started a toggle meanwhile (KAN-175)', async () => {
+  const d = deferred(); const deletes = [];
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk],
+    completeItem: () => d.promise, deleteItem: async id => { deletes.push(id); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    act(() => { rowProps(milk).onToggle(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.deepEqual(deletes, []);
+    await act(async () => { d.resolve(); await d.promise; });
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a coded failure of the delete shows the inline action error naming the entry (KAN-175)', async () => {
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const { renderer, rowProps, errors } = renderRemove({ items: [milk],
+    deleteItem: async () => { throw Object.assign(new Error('denied'), { code: '42501' }); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.equal(alertText(errors), 'Milk: err_shopping_permission');
+    assert.equal(rowProps(milk).pending, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('an unconfirmed delete shows the could-not-be-confirmed message (KAN-127)', async () => {
+  const milk = row('1', { name: 'Milk' });
+  const alerts = [];
+  const real = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') });
+  const { renderer, rowProps, errors } = renderRemove({ items: [milk],
+    deleteItem: async () => { throw real.unconfirmedWrite(new Error('abort')); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.equal(alertText(errors), 'Milk: err_change_unconfirmed');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('removing an entry linked to a pantry item does not write the pantry item (KAN-175)', async () => {
+  const milk = row('1', { name: 'Milk', pantry_item_id: 'p1' });
+  const alerts = []; const pantryWrites = [];
+  const { renderer, rowProps } = renderRemove({ items: [milk], deleteItem: async () => {},
+    setItemStatus: async (...a) => { pantryWrites.push(a); } }, alerts);
+  try {
+    act(() => { rowProps(milk).onRemove(); });
+    await act(async () => { alerts[0][2][1].onPress(); });
+    assert.deepEqual(pantryWrites, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('a failed toggle error appears inside a live region that was already mounted (KAN-39)', async () => {
   const items = [row('1')];
   const { renderer, rowProps, alerts } = renderToggle({ items, completeItem: async () => {

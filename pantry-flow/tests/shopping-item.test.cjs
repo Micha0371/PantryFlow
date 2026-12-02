@@ -8,6 +8,7 @@ const { ShoppingItem } = load('components/ShoppingItem.tsx', {
   'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s } },
   '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/theme': load('lib/theme.ts'),
+  '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
 });
 
 const item = (over = {}) => ({ id: 'i1', household_id: 'h', pantry_item_id: null, name: 'Milk', is_checked: false,
@@ -94,5 +95,50 @@ test('without a note the row has no note line and keeps the name as its TalkBack
   withRow({ item: item({ note: null }), onPress: () => {} }, root => {
     assert.equal(root.findAllByProps({ testID: 'shopping-item-note-i1' }).length, 0);
     assert.equal(root.findByProps({ testID: 'shopping-item-i1' }).props.accessibilityLabel, undefined);
+  });
+});
+
+test('an open and a completed row show a 48 dp remove button with a TalkBack name (KAN-175)', () => {
+  for (const over of [{}, { is_checked: true, completed_at: '2026-01-02' }]) {
+    withRow({ item: item(over), onRemove: () => {} }, root => {
+      const remove = root.findByProps({ testID: 'shopping-remove-i1' });
+      assert.equal(remove.props.accessibilityRole, 'button');
+      assert.equal(remove.props.accessibilityLabel, 'Milk, shopping_remove');
+      const s = flat(remove.props.style({ pressed: false }));
+      assert.ok(s.minWidth >= 48 && s.minHeight >= 48, 'touch target');
+      assert.equal(root.findAllByType('Icon').at(-1).props.name, 'trash-outline');
+    });
+  }
+});
+
+test('a row without onRemove has no remove button', () => {
+  withRow({ item: item() }, root => {
+    assert.equal(root.findAllByProps({ testID: 'shopping-remove-i1' }).length, 0);
+  });
+});
+
+test('the remove button is disabled and busy while the row is pending or removing, and calls onRemove', () => {
+  let calls = 0;
+  withRow({ item: item(), onRemove: () => { calls++; }, pending: true }, root => {
+    const remove = root.findByProps({ testID: 'shopping-remove-i1' });
+    assert.equal(remove.props.disabled, true);
+    assert.equal(remove.props.accessibilityState.disabled, true);
+  });
+  withRow({ item: item(), onRemove: () => {}, removeBusy: true }, root => {
+    const remove = root.findByProps({ testID: 'shopping-remove-i1' });
+    assert.equal(remove.props.disabled, true);
+    assert.deepEqual(remove.props.accessibilityState, { disabled: true, busy: true });
+  });
+  withRow({ item: item(), onRemove: () => { calls++; } }, root => {
+    const remove = root.findByProps({ testID: 'shopping-remove-i1' });
+    assert.equal(remove.props.disabled, false);
+    remove.props.onPress();
+    assert.equal(calls, 1);
+  });
+});
+
+test('the name keeps two lines with the remove button present (KAN-175)', () => {
+  withRow({ item: item(), onRemove: () => {}, onPress: () => {} }, root => {
+    assert.equal(root.findByProps({ testID: 'shopping-item-i1' }).findByType('Text').props.numberOfLines, 2);
   });
 });
