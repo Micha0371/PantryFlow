@@ -55,14 +55,102 @@ test('chips are 48 dp radios, the selected one is checked, and a tap reports its
   } finally { act(() => r.unmount()); }
 });
 
-test('the selected chip is scrolled into view once its position is known', () => {
+// Drives the row like the device: viewport width 300, chips laid out at x 0 (all), 120 (dairy), 400 (bakery).
+const LAYOUT = { all: [16, 100], dairy: [124, 100], bakery: [400, 100] };
+function lay(r, viewport = 300) {
+  act(() => r.root.findByType('ScrollView').props.onLayout?.({ nativeEvent: { layout: { width: viewport, x: 0 } } }));
+  const chips = r.root.findAllByType('Pressable').filter(c => c.props.accessibilityRole === 'radio');
+  for (const c of chips) {
+    const [x, width] = LAYOUT[c.props.testID.slice(2)];
+    act(() => c.props.onLayout({ nativeEvent: { layout: { x, width } } }));
+  }
+}
+const scrollTo = (r, x) => act(() => r.root.findByType('ScrollView').props.onScroll?.({ nativeEvent: { contentOffset: { x } } }));
+
+test('no scroll on mount, on layout passes or on a re-render with an unchanged value', () => {
+  const { scrolls, FilterChips } = setup();
+  const r = render({}, FilterChips);
+  try {
+    lay(r);
+    lay(r);
+    act(() => r.update(React.createElement(FilterChips, { options: ['all', 'dairy', 'bakery'], value: 'all',
+      onChange: () => {}, labelFor: k => `L:${k}`, accessibilityLabel: 'Group', testIDPrefix: 'f' })));
+    lay(r, 280);
+    assert.deepEqual(scrolls, []);
+    assert.ok(r.root.findByType('ScrollView').props.scrollEventThrottle > 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a selected chip that is not the first is not scrolled to at mount either', () => {
   const { scrolls, FilterChips } = setup();
   const r = render({ value: 'bakery' }, FilterChips);
   try {
-    const chips = r.root.findAllByType('Pressable');
-    act(() => chips[2].props.onLayout({ nativeEvent: { layout: { x: 300, width: 80 } } }));
-    assert.ok(scrolls.length >= 1);
-    assert.ok(scrolls.at(-1).x > 0 && scrolls.at(-1).x <= 300);
+    lay(r);
+    assert.deepEqual(scrolls, []);
+  } finally { act(() => r.unmount()); }
+});
+
+function change(r, FilterChips, value) {
+  act(() => r.update(React.createElement(FilterChips, { options: ['all', 'dairy', 'bakery'], value,
+    onChange: () => {}, labelFor: k => `L:${k}`, accessibilityLabel: 'Group', testIDPrefix: 'f' })));
+}
+
+test('selecting a chip that is fully visible does not scroll', () => {
+  const { scrolls, FilterChips } = setup();
+  const r = render({}, FilterChips);
+  try {
+    lay(r);
+    change(r, FilterChips, 'dairy');
+    assert.deepEqual(scrolls, []);
+  } finally { act(() => r.unmount()); }
+});
+
+test('selecting a chip off to the right scrolls once by the minimal amount', () => {
+  const { scrolls, FilterChips } = setup();
+  const r = render({}, FilterChips);
+  try {
+    lay(r);
+    change(r, FilterChips, 'bakery');
+    // right edge 500 plus the end padding (spacing.lg) minus the 300 viewport.
+    assert.deepEqual(scrolls, [{ x: 500 + 16 - 300, animated: false }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('selecting a chip off to the left scrolls its left edge to the start padding', () => {
+  const { scrolls, FilterChips } = setup();
+  const r = render({ value: 'bakery' }, FilterChips);
+  try {
+    lay(r);
+    scrollTo(r, 400);
+    change(r, FilterChips, 'dairy');
+    assert.deepEqual(scrolls, [{ x: 124 - 16, animated: false }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('selecting the first option after the row was scrolled goes back to the start', () => {
+  const { scrolls, FilterChips } = setup();
+  const r = render({ value: 'bakery' }, FilterChips);
+  try {
+    lay(r);
+    scrollTo(r, 216);
+    change(r, FilterChips, 'all');
+    assert.deepEqual(scrolls, [{ x: 0, animated: false }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('toggling a toggle chip does not scroll', () => {
+  const { scrolls, FilterChips } = setup();
+  const make = on => React.createElement(FilterChips, { options: ['all', 'dairy', 'bakery'], value: 'all', onChange: () => {},
+    labelFor: k => k, accessibilityLabel: 'Group', testIDPrefix: 'f',
+    toggles: [{ key: 'restock', label: 'Low or out', on, onPress: () => {} }] });
+  const r = render({}, FilterChips);
+  try {
+    act(() => r.update(make(false)));
+    lay(r);
+    act(() => r.root.findByProps({ testID: 'f-restock' }).props.onPress());
+    act(() => r.update(make(true)));
+    lay(r);
+    assert.deepEqual(scrolls, []);
   } finally { act(() => r.unmount()); }
 });
 

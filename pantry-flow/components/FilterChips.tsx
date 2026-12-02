@@ -23,15 +23,30 @@ interface Props {
 
 // KAN-153 (D-G-4): the filter chips share one horizontally scrolling row, so a long category list
 // does not push the list down. Same radio semantics and 48 dp targets as OptionChips; the selected chip
-// is scrolled into view, so a choice made earlier is never hidden at the edge.
+// is scrolled into view when it changes and is not already fully visible, never on layout.
 export function FilterChips({ options, value, onChange, labelFor, accessibilityLabel, testIDPrefix, toggles }: Props) {
   const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const positions = useRef(new Map<string, number>());
-  const reveal = (key: string) => {
-    const x = positions.current.get(key);
-    if (x !== undefined) scroller.current?.scrollTo({ x: Math.max(0, x - spacing.lg), animated: false });
-  };
-  useEffect(() => { reveal(value); }, [value]);
+  const chips = useRef(new Map<string, { x: number; width: number }>());
+  const viewport = useRef(0);
+  const offset = useRef(0);
+  const shown = useRef(value);
+  // Layout passes only record geometry. The row scrolls only when the selection changes: not at mount (it starts at its
+  // beginning, so the toggles and first options are visible), and then only as far as the chip needs to be fully in view.
+  useEffect(() => {
+    if (shown.current === value) return;
+    shown.current = value;
+    if (value === options[0]) {
+      if (offset.current > 0) scroller.current?.scrollTo({ x: 0, animated: false });
+      return;
+    }
+    const chip = chips.current.get(value);
+    if (!chip || viewport.current <= 0) return;
+    if (chip.x < offset.current) {
+      scroller.current?.scrollTo({ x: Math.max(0, chip.x - spacing.lg), animated: false });
+    } else if (chip.x + chip.width > offset.current + viewport.current) {
+      scroller.current?.scrollTo({ x: Math.max(0, chip.x + chip.width + spacing.lg - viewport.current), animated: false });
+    }
+  }, [value, options]);
 
   return (
     <ScrollView
@@ -41,6 +56,9 @@ export function FilterChips({ options, value, onChange, labelFor, accessibilityL
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
       ref={scroller}
+      onLayout={(event) => { viewport.current = event.nativeEvent.layout.width; }}
+      onScroll={(event) => { offset.current = event.nativeEvent.contentOffset.x; }}
+      scrollEventThrottle={16}
       style={styles.scroll}
       contentContainerStyle={styles.row}
     >
@@ -66,8 +84,7 @@ export function FilterChips({ options, value, onChange, labelFor, accessibilityL
             testID={testIDPrefix ? `${testIDPrefix}-${opt}` : undefined}
             onPress={() => onChange(opt)}
             onLayout={(event) => {
-              positions.current.set(opt, event.nativeEvent.layout.x);
-              if (opt === value) reveal(opt);
+              chips.current.set(opt, { x: event.nativeEvent.layout.x, width: event.nativeEvent.layout.width });
             }}
             accessibilityRole="radio"
             accessibilityState={{ checked: selected }}
@@ -84,7 +101,7 @@ export function FilterChips({ options, value, onChange, labelFor, accessibilityL
 }
 
 const styles = StyleSheet.create({
-  scroll: { flexGrow: 0 },
+  scroll: { flexGrow: 0, marginTop: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: spacing.xs, paddingHorizontal: spacing.lg, gap: spacing.sm },
   chip: {
     // KAN-100 (L1): at least a 48 dp touch target.
