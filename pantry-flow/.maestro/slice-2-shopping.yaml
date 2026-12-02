@@ -375,7 +375,7 @@ name: Slice 2 shopping journey
     timeout: 15000
 - assertVisible:
     id: android:id/message
-    text: "Back on the list: 1"
+    text: "Back on the list: 1\nMilk"
 - tapOn:
     id: android:id/button1
 - extendedWaitUntil:
@@ -427,7 +427,7 @@ name: Slice 2 shopping journey
     timeout: 15000
 - assertVisible:
     id: android:id/message
-    text: "Marked as In Stock: 1"
+    text: "Marked as In Stock: 1\nMilk"
 - tapOn:
     id: android:id/button1
 - extendedWaitUntil:

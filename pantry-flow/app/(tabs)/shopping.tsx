@@ -168,29 +168,30 @@ function HouseholdShoppingScreen() {
     bulking.current = true;
     setBulkBusy(true);
     setRestockBusy(true);
-    const counts: Record<RestockOutcome, number> = { added: 0, reactivated: 0, skipped: plan.skip.length, failed: 0 };
+    // Item names per outcome, in run order (KAN-172); the pre-skipped ones come first.
+    const names: Record<RestockOutcome, string[]> = { added: [], reactivated: [], skipped: plan.skip.map(it => it.name), failed: [] };
     // A write whose answer was lost ends the run, as in reopenCompleted: the remaining entries stay for a retry.
     let unclear = false;
-    const write = async (done: 'added' | 'reactivated', work: () => Promise<unknown>) => {
+    const write = async (done: 'added' | 'reactivated', name: string, work: () => Promise<unknown>) => {
       if (unclear) return;
-      try { await work(); counts[restockOutcome(done)]++; } catch (e) {
-        counts[restockFailure(e)]++;
+      try { await work(); names[restockOutcome(done)].push(name); } catch (e) {
+        names[restockFailure(e)].push(name);
         unclear = isUnconfirmedWrite(e) || isUncodedFailure(e) || isSessionWaitTimeout(e);
       }
     };
     try {
-      for (const item of plan.add) await write('added', () => addItem({ name: item.name, pantryItemId: item.id }));
-      for (const entry of plan.reactivate) await write('reactivated', () => reopenItem(entry.id));
+      for (const item of plan.add) await write('added', item.name, () => addItem({ name: item.name, pantryItemId: item.id }));
+      for (const entry of plan.reactivate) await write('reactivated', entry.name, () => reopenItem(entry.id));
     } finally {
       bulking.current = false;
       if (mounted.current) { setBulkBusy(false); setRestockBusy(false); }
     }
     if (!mounted.current) return;
     const message = summaryLines([
-      [t('shopping_restock_added'), counts.added], [t('shopping_restock_reactivated'), counts.reactivated],
-      [t('shopping_restock_skipped'), counts.skipped],
-    ]);
-    Alert.alert(counts.failed > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
+      [t('shopping_restock_added'), names.added], [t('shopping_restock_reactivated'), names.reactivated],
+      [t('shopping_restock_skipped'), names.skipped], [t('shopping_result_check'), names.failed],
+    ], t('result_names_more'));
+    Alert.alert(names.failed.length > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
       [{ text: t('common_done') }]);
   }, [addItem, reopenItem, t]);
   const askRestock = useCallback(() => {
@@ -212,13 +213,13 @@ function HouseholdShoppingScreen() {
     bulking.current = true;
     setBulkBusy(true);
     setMarkBusy(true);
-    const counts: Record<MarkOutcome, number> = { done: 0, already: 0, missing: 0, failed: 0 };
+    const names: Record<MarkOutcome, string[]> = { done: [], already: [], missing: [], failed: [] };
     try {
       for (const item of mark) {
         try {
-          counts[markOutcome(await setItemStatus(item.id, 'in_stock'))]++;
+          names[markOutcome(await setItemStatus(item.id, 'in_stock'))].push(item.name);
         } catch (e) {
-          counts[markOutcome(undefined, e)]++;
+          names[markOutcome(undefined, e)].push(item.name);
           // A write whose answer was lost ends the run, as in the restock: the remaining items stay for a retry.
           if (endsMarkRun(e)) break;
         }
@@ -229,10 +230,10 @@ function HouseholdShoppingScreen() {
     }
     if (!mounted.current) return;
     const message = summaryLines([
-      [t('shopping_mark_in_stock_done'), counts.done], [t('shopping_mark_in_stock_already'), counts.already],
-      [t('shopping_mark_in_stock_missing'), counts.missing],
-    ]);
-    Alert.alert(counts.failed > 0 ? t('err_shopping_mark_in_stock') : t('shopping_mark_in_stock_result_title'), message,
+      [t('shopping_mark_in_stock_done'), names.done], [t('shopping_mark_in_stock_already'), names.already],
+      [t('shopping_mark_in_stock_missing'), names.missing], [t('shopping_result_check'), names.failed],
+    ], t('result_names_more'));
+    Alert.alert(names.failed.length > 0 ? t('err_shopping_mark_in_stock') : t('shopping_mark_in_stock_result_title'), message,
       [{ text: t('common_done') }]);
   }, [setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {

@@ -211,6 +211,8 @@ export const de: Record<TranslationKey, string> = {
   shopping_mark_in_stock_already: 'Schon vorrätig',
   shopping_mark_in_stock_missing: 'Nicht mehr im Vorrat',
   err_shopping_mark_in_stock: 'Einige Artikel konnten nicht aktualisiert werden. Prüf deinen Vorrat.',
+  result_names_more: 'und {count} weitere',
+  shopping_result_check: 'Bitte prüfen',
   shopping_remove: 'Entfernen',
   shopping_remove_confirm_title: 'Artikel entfernen?',
   shopping_remove_confirm_message: 'Der Artikel wird von deiner Einkaufsliste entfernt.',

@@ -85,6 +85,8 @@ test('the mark-in-stock texts are the owner-approved wording in English and Germ
     shopping_mark_in_stock_already: ['Already In Stock', 'Schon vorrätig'],
     shopping_mark_in_stock_missing: ['No longer in the pantry', 'Nicht mehr im Vorrat'],
     err_shopping_mark_in_stock: ['Some items could not be updated. Check your pantry.', 'Einige Artikel konnten nicht aktualisiert werden. Prüf deinen Vorrat.'],
+    result_names_more: ['and {count} more', 'und {count} weitere'],
+    shopping_result_check: ['Please check', 'Bitte prüfen'],
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
