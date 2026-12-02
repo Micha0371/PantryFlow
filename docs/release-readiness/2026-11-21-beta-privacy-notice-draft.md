@@ -2,6 +2,8 @@
 
 **Superseded on 2026-11-30 by the published pages** at `https://householdkit.app/pantryflow/privacy` and `/pantryflow/datenschutz` (source: [`householdkit-site`](https://github.com/Micha0371/householdkit-site)). The published text includes the additions listed below and the approved final wording; for example, it states that Resend stores data in the USA. This draft stays as the record of how the text came about; the [readiness record](2026-11-30-b5-website-legal-readiness.md) section 11 has the publication.
 
+**Corrected 2026-12-02** in step with the published pages ([site PR #6](https://github.com/Micha0371/householdkit-site/pull/6)): app 0.1.1 (versionCode 3) no longer holds `VIBRATE` (package B, #139), so the crash-report permission list reads "internet and network state; in version 0.1.0 also vibration". The pages' date moved to 2 December 2026 (owner approval 2026-12-02).
+
 **Status:** draft, 2026-11-21; deletion and retention wording corrected 2026-11-26. Not published. Before publication it needs:
 - **owner review** and a **legal check**: KAN-72 requires privacy content to match the app's actual collection and retention and to have review ownership. Nothing here is legal advice;
 - the **placeholders** marked `[…]` filled in;
@@ -62,7 +64,7 @@ Please don't put sensitive personal information into item names.
 
 **Crash reports.** When the app crashes or hits an unexpected error, it sends a technical error report to **Sentry** (Functional Software, Inc., USA), which processes it for us as our processor. A report contains:
 - the error, where in the app's code it happened, and the app version;
-- when the app was started, whether it was in the foreground, and which Android permissions the app holds (internet, network state, vibration);
+- when the app was started, whether it was in the foreground, and which Android permissions the app holds (internet and network state; in version 0.1.0 also vibration);
 - technical details of your phone: manufacturer and model, Android version and build, whether the phone is rooted, processor, screen size, memory and storage size and how much is free, battery level, temperature and charging state, language, time zone, connection type, screen orientation and when the phone was last started;
 - after a crash in the app's Android part, also the last system events before it: network type, signal strength and bandwidth, whether a VPN is active, battery changes, and when the app's screen was opened or closed.
 
@@ -109,7 +111,7 @@ Bitte trage keine sensiblen persönlichen Informationen in Artikelnamen ein.
 
 **Absturzberichte.** Wenn die App abstürzt oder auf einen unerwarteten Fehler stößt, sendet sie einen technischen Fehlerbericht an **Sentry** (Functional Software, Inc., USA), das ihn als unser Auftragsverarbeiter für uns verarbeitet. Ein Bericht enthält:
 - den Fehler, die Stelle im Code der App, an der er auftrat, und die App-Version;
-- wann die App gestartet wurde, ob sie im Vordergrund war und welche Android-Berechtigungen die App hat (Internet, Netzwerkstatus, Vibration);
+- wann die App gestartet wurde, ob sie im Vordergrund war und welche Android-Berechtigungen die App hat (Internet und Netzwerkstatus; in Version 0.1.0 auch Vibration);
 - technische Angaben zu deinem Handy: Hersteller und Modell, Android-Version und Build, ob das Handy gerootet ist, Prozessor, Bildschirmgröße, Größe und freier Platz von Arbeits- und Datenspeicher, Akkustand, Akkutemperatur und Ladezustand, Sprache, Zeitzone, Verbindungsart, Bildschirmausrichtung und wann das Handy zuletzt gestartet wurde;
 - nach einem Absturz im Android-Teil der App außerdem die letzten Systemereignisse davor: Netzwerktyp, Signalstärke und Bandbreite, ob ein VPN aktiv ist, Änderungen am Akku und wann der Bildschirm der App geöffnet oder geschlossen wurde.
 
