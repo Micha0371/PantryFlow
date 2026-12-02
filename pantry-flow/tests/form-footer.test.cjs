@@ -60,7 +60,7 @@ function render(kind, os = 'android', opts = {}) {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', loading: false, error: null, retry: () => {},
       addItem: async () => item, getItem: () => item, updateItem: async () => item, deleteItem: async () => {} }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, error: null, retry: () => {},
-      getItem: () => shoppingItem, renameItem: async () => {}, deleteItem: async () => {} }) },
+      getItem: () => shoppingItem, items: [], updateDetails: async () => {}, renameItem: async () => {}, deleteItem: async () => {} }) },
   });
   let renderer;
   const rafs = [];

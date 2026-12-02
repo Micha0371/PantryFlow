@@ -156,7 +156,7 @@ export default function PantryScreen() {
     const done = plan.kind === 'add' ? 'added' : 'reactivated';
     let failure: unknown;
     try {
-      if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id });
+      if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id, category: item.category });
       else await reopenItem(plan.entry.id);
     } catch (e) {
       failure = e ?? new Error('unknown');

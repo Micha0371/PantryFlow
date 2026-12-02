@@ -73,7 +73,7 @@ test('saving a change to low asks once and Yes adds the saved name linked to the
     assert.equal(log.back, 0);
     await act(async () => { press('shopping_prompt_add'); await flush(); });
     await pending;
-    assert.deepEqual(log.adds, [{ name: 'Milk', pantryItemId: '1' }]);
+    assert.deepEqual(log.adds, [{ name: 'Milk', pantryItemId: '1', category: 'dairy' }]);
     assert.equal(log.back, 1);
   } finally { act(() => renderer.unmount()); }
 });
@@ -268,7 +268,7 @@ test('the prompt and the shopping add use the saved name, not the form name', as
     assert.equal(log.alerts[0][1], 'Whole milk');
     await act(async () => { press('shopping_prompt_add'); await flush(); });
     await pending;
-    assert.deepEqual(log.adds, [{ name: 'Whole milk', pantryItemId: '1' }]);
+    assert.deepEqual(log.adds, [{ name: 'Whole milk', pantryItemId: '1', category: 'dairy' }]);
   } finally { act(() => renderer.unmount()); }
 });
 

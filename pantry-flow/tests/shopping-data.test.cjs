@@ -298,3 +298,10 @@ test('updateShoppingDetails sends one update with name, category and note', asyn
   await assert.rejects(updateShoppingDetails(recorder().client, 'h', '1', { name: '', category: null, note: null }),
     e => e.code === 'PF_INVALID_SHOPPING');
 });
+
+test('completing and reopening send only is_checked, so the note and category stay (KAN-159)', async () => {
+  const r = recorder();
+  await setShoppingItemChecked(r.client, 'h', '1', true);
+  await setShoppingItemChecked(r.client, 'h', '1', false);
+  assert.deepEqual(r.calls, [['update', { is_checked: true }], ['update', { is_checked: false }]]);
+});

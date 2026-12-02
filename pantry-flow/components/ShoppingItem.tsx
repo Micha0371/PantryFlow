@@ -36,12 +36,23 @@ export function ShoppingItem({ item, onToggle, onPress, pending }: Props) {
         onPress={onPress}
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityLabel={item.note ? `${item.name}, ${item.note}` : undefined}
         style={({ pressed }) => [styles.nameWrap, pressed && styles.pressed]}
         testID={`shopping-item-${item.id}`}
       >
         <Text style={[styles.name, checked && styles.nameDone]} numberOfLines={2}>
           {item.name}
         </Text>
+        {item.note ? (
+          <Text
+            style={styles.note}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            testID={`shopping-item-note-${item.id}`}
+          >
+            {item.note}
+          </Text>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -62,5 +73,6 @@ const styles = StyleSheet.create({
   nameWrap: { flex: 1, paddingVertical: spacing.sm },
   pressed: { opacity: 0.75 },
   name: { ...typography.body, color: colors.text },
+  note: { ...typography.small, color: colors.textMuted },
   nameDone: { textDecorationLine: 'line-through', color: colors.textMuted },
 });

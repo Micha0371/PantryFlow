@@ -109,3 +109,11 @@ test('the three new categories carry the approved texts and the category order i
   assert.deepEqual([...CATEGORIES], ['dairy', 'meat_deli', 'protein', 'produce', 'bakery', 'grains', 'canned', 'frozen',
     'ready_meals', 'beverages', 'snacks', 'condiments', 'cleaning', 'personal', 'other']);
 });
+// KAN-159: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
+test('the shopping note texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    shopping_note_label: ['Note', 'Notiz'],
+    shopping_note_placeholder: ['e.g. 250 g', 'z. B. 250 g'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

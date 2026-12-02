@@ -882,7 +882,7 @@ test('confirming adds and reactivates each entry once and reports the lines (KAN
     pantry: [stock('p1', 'Milk'), stock('p2', 'Eggs', 'out'), stock('p3', 'Rice'), stock('p4', 'Salt', 'in_stock')] });
   try {
     await confirm();
-    assert.deepEqual(calls, [['add', { name: 'Milk', pantryItemId: 'p1' }], ['reopen', 'Eggs']]);
+    assert.deepEqual(calls, [['add', { name: 'Milk', pantryItemId: 'p1', category: 'other' }], ['reopen', 'Eggs']]);
     const [title, message, actions] = alerts.at(-1);
     assert.equal(title, 'shopping_restock_result_title');
     assert.equal(message, 'shopping_restock_added: 1\nMilk\nshopping_restock_reactivated: 1\nEggs\nshopping_restock_skipped: 1\nRice');

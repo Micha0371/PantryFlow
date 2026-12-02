@@ -150,7 +150,7 @@ test('the prompt uses the returned name and id', async () => {
     await change(h, '1', 'low');
     assert.equal(h.log.alerts[0][1], 'Oat milk');
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
-    assert.deepEqual(h.log.adds, [{ name: 'Oat milk', pantryItemId: '1' }]);
+    assert.deepEqual(h.log.adds, [{ name: 'Oat milk', pantryItemId: '1', category: 'dairy' }]);
   } finally { h.unmount(); }
 });
 
@@ -495,7 +495,7 @@ test('a tap adds the item once with its link, announces it, switches the icon an
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1' }]);
+    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1', category: 'dairy' }]);
     assert.deepEqual(h.log.reopens, []);
     assert.deepEqual(h.log.announced, ['pantry_added_to_shopping']);
     assert.deepEqual(h.log.writes, []);

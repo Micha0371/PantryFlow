@@ -133,7 +133,7 @@ function renderScreen(kind, { busy, prompting = false }) {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', items: [item], loading: false, error: null, retry: () => {},
       addItem: async () => item, getItem: () => item, updateItem: async () => item, deleteItem: async () => {} }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, error: null, retry: () => {}, getItem: () => shoppingItem,
-      renameItem: async () => {}, deleteItem: async () => {} }) },
+      items: [], updateDetails: async () => {}, renameItem: async () => {}, deleteItem: async () => {} }) },
   });
   const renderer = mount(React.createElement(Screen));
   return { renderer, calls };

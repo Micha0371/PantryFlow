@@ -8,7 +8,7 @@ const theme = load('lib/theme.ts');
 const data = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') });
 const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } });
 const t = key => key;
-const existing = { id: '1', household_id: 'h', pantry_item_id: null, name: 'Milk', is_checked: false,
+const existing = { id: '1', household_id: 'h', pantry_item_id: null, name: 'Milk', is_checked: false, category: null, note: null,
   completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' };
 
 function render({ state = {} } = {}) {
@@ -26,10 +26,11 @@ function render({ state = {} } = {}) {
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     'expo-router': { useRouter: () => ({ back: () => { log.back++; } }), useLocalSearchParams: () => ({ id: '1' }) },
     '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
+    '@/components/OptionChips': load('components/OptionChips.tsx', { 'react-native': native, '@/lib/theme': theme }),
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
     '@/hooks/useItemMutation': mutation, '@/lib/shopping-data': data, '@/hooks/useErrorAnnouncement': announcement, '@/hooks/useFormError': load('hooks/useFormError.ts'),
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ loading: false, error: null, retry: () => {},
-      getItem: () => existing, renameItem: async () => {}, deleteItem: async () => {}, ...state }) },
+      getItem: () => existing, items: [existing], updateDetails: async () => {}, renameItem: async () => {}, deleteItem: async () => {}, ...state }) },
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
@@ -40,7 +41,7 @@ const destructive = log => log.alerts.at(-1)[2].find(b => b.style === 'destructi
 
 test('the modal shows the current name and saves a rename, then closes', async () => {
   const calls = [];
-  const { renderer, log, by, field } = render({ state: { renameItem: async (id, name) => { calls.push([id, name]); } } });
+  const { renderer, log, by, field } = render({ state: { updateDetails: async (id, d) => { calls.push([id, d.name]); } } });
   try {
     assert.equal(field().props.value, 'Milk');
     act(() => field().props.onChangeText('Oat milk'));
@@ -51,7 +52,7 @@ test('the modal shows the current name and saves a rename, then closes', async (
 });
 
 test('a duplicate rename keeps the modal open with the typed name', async () => {
-  const { renderer, log, by, field } = render({ state: { renameItem: async () => { throw { code: '23505' }; } } });
+  const { renderer, log, by, field } = render({ state: { updateDetails: async () => { throw { code: '23505' }; } } });
   try {
     act(() => field().props.onChangeText('Bread'));
     await act(async () => by('shopping-edit-save').props.onPress());
@@ -142,7 +143,7 @@ test('a remove that fails after the row was dropped shows the missing state', as
 test('save and remove share one lock', async () => {
   const d = deferred(); const writes = [];
   const { renderer, log, by } = render({ state: {
-    renameItem: async () => { writes.push('rename'); await d.promise; },
+    updateDetails: async () => { writes.push('rename'); await d.promise; },
     deleteItem: async () => { writes.push('delete'); } } });
   try {
     act(() => { by('shopping-edit-save').props.onPress(); });
@@ -210,7 +211,7 @@ test('a missing item or failed load is announced on the detail screen (KAN-39)',
 });
 
 test('each failed rename gives the field a new announceKey, so a repeated error is spoken (final review M3)', async () => {
-  const { renderer, by, field } = render({ state: { renameItem: async () => {
+  const { renderer, by, field } = render({ state: { updateDetails: async () => {
     throw Object.assign(new Error('dup'), { code: '23505' });
   } } });
   try {
@@ -221,5 +222,94 @@ test('each failed rename gives the field a new announceKey, so a repeated error 
     assert.ok(field().props.error);
     assert.notEqual(first, before);
     assert.notEqual(field().props.announceKey, first);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// ---- Category and note (KAN-153, KAN-159) ----
+const linked = { ...existing, pantry_item_id: 'p1', category: 'dairy' };
+function detailsRecorder() {
+  const calls = [];
+  const state = { updateDetails: async (id, d) => { data.validateShoppingNote(d.note); calls.push([id, d]); } };
+  return { calls, state };
+}
+
+test('the screen saves name, note and category in one request, then closes', async () => {
+  const { calls, state } = detailsRecorder();
+  const { renderer, log, by } = render({ state });
+  try {
+    act(() => by('shopping-edit-note').props.onChangeText('250 g'));
+    act(() => by('shopping-edit-category-bakery').props.onPress());
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.deepEqual(calls, [['1', { name: 'Milk', category: 'bakery', note: '250 g' }]]);
+    assert.equal(log.back, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the note field has the approved label and placeholder and shows the stored note', () => {
+  const { renderer, by } = render({ state: { getItem: () => ({ ...existing, note: 'ripe' }) } });
+  try {
+    const note = by('shopping-edit-note');
+    assert.equal(note.props.label, 'shopping_note_label');
+    assert.equal(note.props.placeholder, 'shopping_note_placeholder');
+    assert.equal(note.props.value, 'ripe');
+    assert.equal(note.props.maxLength, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a whitespace note is saved as NULL', async () => {
+  const sent = [];
+  const live = { updateDetails: async (id, d) => { sent.push(d.note); } };
+  const { renderer, by } = render({ state: live });
+  try {
+    act(() => by('shopping-edit-note').props.onChangeText('   '));
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.deepEqual(sent, ['   ']);
+    assert.equal(data.validateShoppingNote(sent[0]), null);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('an 81 character note shows err_shopping_invalid and sends no request', async () => {
+  const { calls, state } = detailsRecorder();
+  const { renderer, log, by, field } = render({ state });
+  try {
+    act(() => by('shopping-edit-note').props.onChangeText('x'.repeat(81)));
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.deepEqual(calls, []);
+    assert.equal(field().props.error, 'err_shopping_invalid');
+    assert.equal(log.back, 0);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a free entry offers the 15 category chips, most used by open entries first, other last', () => {
+  const open = (id, category) => ({ ...existing, id, category });
+  const { renderer, by } = render({ state: { items: [open('a', 'bakery'), open('b', 'bakery'), open('c', 'dairy'),
+    { ...open('d', 'frozen'), is_checked: true, completed_at: 'x' }] } });
+  try {
+    const chips = renderer.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID);
+    assert.equal(chips.length, 15);
+    assert.deepEqual(chips.slice(0, 2), ['shopping-edit-category-bakery', 'shopping-edit-category-dairy']);
+    assert.equal(chips.at(-1), 'shopping-edit-category-other');
+    assert.equal(by('shopping-edit-category-other').props.accessibilityState.checked, true);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the stored category of a free entry is selected and kept when only the name changes', async () => {
+  const { calls, state } = detailsRecorder();
+  const { renderer, by, field } = render({ state: { ...state, getItem: () => ({ ...existing, category: 'dairy' }) } });
+  try {
+    assert.equal(by('shopping-edit-category-dairy').props.accessibilityState.checked, true);
+    act(() => field().props.onChangeText('Oat milk'));
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.equal(calls[0][1].category, 'dairy');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a linked entry shows no category chips and keeps its stored copy on save', async () => {
+  const { calls, state } = detailsRecorder();
+  const { renderer, by } = render({ state: { ...state, getItem: () => linked } });
+  try {
+    assert.equal(renderer.root.findAll(n => n.props.accessibilityRole === 'radio').length, 0);
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.deepEqual(calls, [['1', { name: 'Milk', category: 'dairy', note: '' }]]);
   } finally { act(() => renderer.unmount()); }
 });

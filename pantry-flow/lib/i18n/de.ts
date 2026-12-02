@@ -188,6 +188,8 @@ export const de: Record<TranslationKey, string> = {
   shopping_add_label: 'Neuer Artikel für die Einkaufsliste',
   shopping_add_button: 'Hinzufügen',
   shopping_edit_title: 'Eintrag bearbeiten',
+  shopping_note_label: 'Notiz',
+  shopping_note_placeholder: 'z. B. 250 g',
   shopping_clear_completed: 'Erledigte löschen',
   shopping_clear_completed_title: 'Erledigte Einträge löschen?',
   shopping_clear_completed_message: 'Alle erledigten Einträge werden von deiner Einkaufsliste entfernt.',

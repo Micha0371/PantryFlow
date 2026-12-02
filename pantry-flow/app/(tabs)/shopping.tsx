@@ -180,7 +180,7 @@ function HouseholdShoppingScreen() {
       }
     };
     try {
-      for (const item of plan.add) await write('added', item.name, () => addItem({ name: item.name, pantryItemId: item.id }));
+      for (const item of plan.add) await write('added', item.name, () => addItem({ name: item.name, pantryItemId: item.id, category: item.category }));
       for (const entry of plan.reactivate) await write('reactivated', entry.name, () => reopenItem(entry.id));
     } finally {
       bulking.current = false;

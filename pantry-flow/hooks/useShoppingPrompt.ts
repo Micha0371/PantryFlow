@@ -89,7 +89,7 @@ export function useShoppingPrompt() {
       // focus (KAN-160); only a sign-out, another account or a household change silences it.
       const stillInScope = scopeCheck();
       try {
-        await addItem({ name: saved.name, pantryItemId: saved.id });
+        await addItem({ name: saved.name, pantryItemId: saved.id, category: saved.category });
       } catch (shoppingError) {
         if (!stillInScope()) return;
         await notice(t('shopping_prompt_failed_title'), `${saved.name}\n${t(shoppingErrorKey(shoppingError))}`, t('common_ok'));

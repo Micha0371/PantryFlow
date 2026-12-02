@@ -60,7 +60,7 @@ test('adds the saved name and id, not any caller value', async () => {
     assert.equal(h.log.alerts[0][1], 'Whole milk');
     await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
     await p;
-    assert.deepEqual(h.log.adds, [{ name: 'Whole milk', pantryItemId: '9' }]);
+    assert.deepEqual(h.log.adds, [{ name: 'Whole milk', pantryItemId: '9', category: 'dairy' }]);
   } finally { act(() => h.renderer.unmount()); }
 });
 

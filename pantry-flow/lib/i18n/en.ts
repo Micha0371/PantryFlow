@@ -184,6 +184,8 @@ export const en = {
   shopping_add_label: 'New item for the shopping list',
   shopping_add_button: 'Add',
   shopping_edit_title: 'Edit item',
+  shopping_note_label: 'Note',
+  shopping_note_placeholder: 'e.g. 250 g',
   shopping_clear_completed: 'Clear completed',
   shopping_clear_completed_title: 'Clear completed items?',
   shopping_clear_completed_message: 'This removes all completed items from your shopping list.',

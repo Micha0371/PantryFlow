@@ -78,3 +78,21 @@ test('toggle touch target is at least 44pt including hitSlop', () => {
     assert.ok(size + slop.top + slop.bottom >= 44, 'vertical target');
   });
 });
+
+test('a note shows under the name in one muted line and is part of the TalkBack name (KAN-159)', () => {
+  withRow({ item: item({ note: '250 g' }), onPress: () => {} }, root => {
+    const press = root.findByProps({ testID: 'shopping-item-i1' });
+    assert.equal(press.props.accessibilityLabel, 'Milk, 250 g');
+    const note = root.findByProps({ testID: 'shopping-item-note-i1' });
+    assert.equal(note.props.children, '250 g');
+    assert.equal(note.props.numberOfLines, 1);
+    assert.equal(note.props.ellipsizeMode, 'tail');
+  });
+});
+
+test('without a note the row has no note line and keeps the name as its TalkBack name', () => {
+  withRow({ item: item({ note: null }), onPress: () => {} }, root => {
+    assert.equal(root.findAllByProps({ testID: 'shopping-item-note-i1' }).length, 0);
+    assert.equal(root.findByProps({ testID: 'shopping-item-i1' }).props.accessibilityLabel, undefined);
+  });
+});
