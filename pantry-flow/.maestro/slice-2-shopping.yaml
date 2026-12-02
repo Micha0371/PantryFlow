@@ -242,29 +242,35 @@ name: Slice 2 shopping journey
 - tapOn:
     id: shopping-item-.*
     text: Eggs
-# Remove is tapped with the keyboard open. It sits below the note field and the category chips, so the form is
-# scrolled first: scrollUntilVisible swipes from the screen centre (the keyboard), so one swipe from the name field
-# (keyboard stays open) comes first, as in slice-1-1.
+# Remove is tapped with the keyboard open. It sits below the note field and the category chips. With the keyboard
+# open only a narrow band of the form scrolls (between the header and the footer), and scrollUntilVisible swipes
+# from the screen centre, which is the footer, so the form is swiped inside that band until Remove shows.
 - tapOn:
     id: shopping-edit-name
-- swipe:
-    from:
-      id: shopping-edit-name
-    direction: UP
-- scrollUntilVisible:
-    element:
-      id: shopping-edit-remove
-    direction: DOWN
-    timeout: 10000
+- repeat:
+    while:
+      notVisible:
+        id: shopping-edit-remove
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 15%
+          duration: 400
 - tapOn:
     id: shopping-edit-remove
 - tapOn:
     id: android:id/button2
-- scrollUntilVisible:
-    element:
-      id: shopping-edit-remove
-    direction: DOWN
-    timeout: 10000
+- repeat:
+    while:
+      notVisible:
+        id: shopping-edit-remove
+    times: 8
+    commands:
+      - swipe:
+          start: 50%, 35%
+          end: 50%, 15%
+          duration: 400
 - assertVisible:
     id: shopping-edit-remove
 - tapOn:
