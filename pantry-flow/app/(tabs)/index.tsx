@@ -118,7 +118,7 @@ export default function PantryScreen() {
   // search and every filter announces nothing.
   const resultCount = useRef(0);
   resultCount.current = results.length;
-  const searching = Boolean(trimmedQuery) || restock || notOnList || activeCategory !== 'all';
+  const searching = Boolean(trimmedQuery) || restock || notOnListActive || activeCategory !== 'all';
   useEffect(() => {
     if (!searching) return;
     const timer = setTimeout(() => {
@@ -128,7 +128,7 @@ export default function PantryScreen() {
           : `${count} ${t('pantry_search_results_many')}`);
     }, 600);
     return () => clearTimeout(timer);
-  }, [trimmedQuery, restock, notOnList, activeCategory, searching, t]);
+  }, [trimmedQuery, restock, notOnListActive, activeCategory, searching, t]);
 
   // The selector never outlives its item (deleted elsewhere, filtered out, household change).
   useEffect(() => {

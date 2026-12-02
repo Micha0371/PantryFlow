@@ -510,3 +510,20 @@ test('the filters never call a write', () => {
     assert.deepEqual(h.log.writes, []);
   } finally { h.unmount(); }
 });
+
+test('a hidden Not on the list toggle is no filter: clearing the last real filter announces nothing', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-not-on-list');
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    ctx.mock.timers.tick(2000);
+    chip(h, 'pantry-filter-restock');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), '2 pantry_search_results_many');
+    const n = h.log.announced.length;
+    chip(h, 'pantry-filter-restock');
+    ctx.mock.timers.tick(2000);
+    assert.equal(h.log.announced.length, n, 'the list is unfiltered, so nothing is announced');
+  } finally { h.unmount(); }
+});
