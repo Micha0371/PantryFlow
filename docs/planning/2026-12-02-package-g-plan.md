@@ -28,7 +28,7 @@
 | KAN-93 + KAN-154 (pantry filters) | 4 | ~25 min |
 | KAN-175 (UX-38) | 5 | ~10 min |
 | KAN-173 + KAN-174 | 6 | ~12 min |
-| KAN-176 (UX-39, re-run 5) | 7 | ~12 min |
+| KAN-176 (UX-39, re-run 5) + KAN-179 (UX-42, option C, added 15:00) | 7 | ~12 min + ~5 min |
 | KAN-177 (UX-40, re-run 6) | 8 | ~8 min |
 | package | opus final review, fix wave, e2e build, Maestro at both sizes with one new flow, emulator check, PR, CI | ~100 min |
 | hosted push (after merge, with the owner) | 9 | ~20 min |
@@ -270,7 +270,7 @@
 - An unconfirmed add gets the new title at both call sites, and a coded failure keeps the old one.
 - The DE values are pinned.
 
-### Task 7: Finish the trip from the In Stock result (KAN-176 / UX-39, re-run finding 5)
+### Task 7: Finish the trip from the In Stock result (KAN-176 / UX-39, re-run finding 5; KAN-179 / UX-42 option C)
 **Files:**
 - Modify: `app/(tabs)/shopping.tsx`.
 - Tests: the shopping screen tests.
@@ -282,11 +282,14 @@
 
 **Completed header:** the order becomes Mark In Stock (when shown), Put all back, Clear completed. testIDs are unchanged.
 
+**Bulk actions under a filter (KAN-179 / UX-42, option C, owner 2026-12-02 15:00):** while a shopping category filter other than `all` is active, the three bulk buttons are hidden. The Completed heading and its entries stay visible. Selecting `all` shows the buttons again. No new text. This supersedes ruling G-5.
+
 **Tests:**
 - Clean run: the button clears exactly the run's ids (an entry completed during the run stays).
 - Run with a failure: no button.
 - Header order.
 - Existing clear and put-back tests unchanged.
+- With a category filter active: the bulk buttons are hidden while completed entries stay visible; back to All: the buttons show again.
 
 ### Task 8: Pantry tab starts at the top (KAN-177 / UX-40, re-run finding 6)
 **Files:**
@@ -385,5 +388,6 @@ These existing texts are reused:
 ## Jira
 - KAN-155, KAN-153, KAN-159 (tasks 1–3); KAN-93 and KAN-154 (task 4); KAN-175 (task 5); KAN-173, KAN-174 (task 6).
 - KAN-176 (UX-39, task 7) and KAN-177 (UX-40, task 8), created 2026-12-02 for re-run findings 5 and 6.
+- KAN-179 (UX-42, task 7): option C (bulk actions hidden under a filter), added by the owner on 2026-12-02; closes with G.
 - Fertig after the merge, per ticket, with read-back; KAN-155 after the hosted push.
 - Comment on KAN-51 (D5 status) after approval.
