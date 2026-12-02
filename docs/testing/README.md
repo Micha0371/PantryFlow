@@ -39,7 +39,13 @@ npm ci
 npm run test:fast
 ```
 
-This runs TypeScript, the original Node/React/PGlite regressions plus lifecycle/i18n checks, one focused Jest/RNTL keyboard-category test, and the local-target safety guard. `npm test` runs the original Node suite and fails when it finds no test file; on a machine with little memory use `npm test -- --test-concurrency=2`. Jest uses the SDK 58 `jest-expo` preset and RNTL 14 with React 19; migrating the existing suite to Jest would add duplication without behavioral benefit.
+This runs test-independence checks, TypeScript, the Node/React/PGlite regressions,
+Jest/RNTL component tests, and the local-target safety guard. `npm test` discovers
+top-level `tests/*.test.cjs` files and runs them in randomized order with a
+60-second per-test timeout; it fails when it finds no test file. On a machine
+with little memory use `npm test -- --test-concurrency=2`. Jest uses the SDK 58
+`jest-expo` preset and RNTL 14 with React 19. On Windows, use `npm.cmd` if
+PowerShell blocks `npm.ps1`.
 
 ## Disposable Supabase
 
@@ -50,7 +56,7 @@ npm run db:start
 npm run test:local
 ```
 
-The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320–54324. Reset applies migrations 00001–00004 to the LOCAL stack (historical 00001–00003 are unchanged), then runs 21 Slice 1.1 pgTAP assertions, one running-major environment check, 43 shopping assertions and 23 independent write-isolation assertions, followed by ordinary-user HTTP/email integration tests. No hosted project is linked or read from .env. The status API URL must equal `http://127.0.0.1:54321` before any test client is constructed. A local admin key is used only for local fixture lifecycle/setup; authorization and shopping behavior assertions use ordinary clients.
+The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320–54324. Reset applies migrations 00001–00005 to the LOCAL stack (historical 00001–00003 are unchanged), then runs 21 Slice 1.1 pgTAP assertions, one running-major environment check, 43 shopping assertions, 23 independent write-isolation assertions, and six sign-up trigger privilege/behavior assertions, followed by ordinary-user HTTP/email integration tests. No hosted project is linked or read from .env. The status API URL must equal `http://127.0.0.1:54321` before any test client is constructed. A local admin key is used only for local fixture lifecycle/setup; authorization and shopping behavior assertions use ordinary clients.
 
 Priority 1's [write-isolation protocol](2026-11-24-rls-write-isolation.md) also runs in the database CI job through `npm run test:rls-mutations`. It temporarily weakens seven restrictions only on this validated disposable stack, demands matching foreign-state SQL failures, records HTTP INSERT detectors and distinguishes full-table HTTP gateway denials from RLS detectors, then restores intact policies. Sanitized logs, policy diffs and commands are retained with database diagnostics. The normal `db:reset`, `test:db`, `test:integration` and `test:local` entry points hold the same machine-wide lock as Android and the mutation runner; children inherit lock ownership. Do not bypass these wrappers with direct CLI/tsx commands while another local suite is running.
 

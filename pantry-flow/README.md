@@ -3,8 +3,19 @@
 Mobile household inventory with Expo, React Native, TypeScript, and Supabase.
 The app includes email/password auth, pantry CRUD with search and direct stock
 status changes, a shopping list, and English and German with language selection.
+Pantry rows can add items to shopping regardless of stock status. Shopping also
+supports adding all Low/Out pantry items, reopening completed entries, clearing
+completed entries, and marking purchased linked pantry items In Stock. Restocking
+reuses a matching completed entry where possible and skips items already listed.
+Settings includes account details, language selection with save/retry feedback,
+privacy and account-deletion request links, support email, and the app version.
 Password recovery, in-app account deletion and household invitations are not
 implemented yet, and premium is deferred. No separate API server is used.
+
+The configured version is **0.1.1**, Android version code **3**, package
+`com.householdkit.pantryflow` (`app.json`). The [release record](../docs/release-readiness/2026-12-01-release-0.1.1-3.md)
+documents the December 1, 2026 internal Google Play rollout and owner installation;
+that install check is not a full smoke test.
 
 ## Local setup
 
@@ -21,8 +32,8 @@ npm ci
 cp .env.example .env
 ```
 
-On Windows, copy the template with your editor or file manager if your shell is
-unavailable. The intended hosted project is **pantryflow_emergent**, reference
+On Windows PowerShell, use `Copy-Item .env.example .env`. If PowerShell blocks
+`npm.ps1`, use `npm.cmd` for the npm commands below. The intended hosted project is **pantryflow_emergent**, reference
 `oiqteedkfwmcertgxqga`, URL `https://oiqteedkfwmcertgxqga.supabase.co`. The name is
 user-supplied; management access is needed to independently verify the dashboard
 display name.
@@ -40,9 +51,13 @@ For a new project, apply the migrations in order in its Supabase SQL Editor:
 2. `supabase/migrations/00002_review_hardening.sql` — new and existing projects.
 3. `supabase/migrations/00003_strict_duplicate_prevention.sql` — Slice 1.1.
 4. `supabase/migrations/00004_shopping_items.sql` — Slice 2 shopping list.
+5. `supabase/migrations/00005_revoke_trigger_function_execute.sql` — revoke
+   client EXECUTE privileges on the two sign-up trigger functions.
 
-The hosted project already has 00001–00004, recorded in its migration history
-(last [verified on 2026-11-21](../docs/testing/2026-11-21-sec02-hosted-drift-check.md)).
+The [November 21 drift check](../docs/testing/2026-11-21-sec02-hosted-drift-check.md)
+records hosted migrations 00001–00004. The [coverage matrix, SEC-07](../docs/testing/coverage-matrix.md)
+records the owner-applied hosted migration 00005 and privilege read-back on
+December 1, 2026. These are dated records, not a fresh hosted verification.
 Do not apply migrations to it through the SQL Editor: every later hosted
 migration needs its own drift check, review and owner authorization, as described in
 [the hosted migration record](../docs/testing/hosted-shopping-migration.md).
@@ -99,7 +114,8 @@ PANTRY_TEST_B_EMAIL=your_disposable_account_b
 PANTRY_TEST_B_PASSWORD=its_password
 ```
 
-Run it with `node scripts/verify-hosted.cjs --preflight` first. The script is pinned
+Hosted checks write disposable test data; run them only within an authorized
+hosted verification task. Run `node scripts/verify-hosted.cjs --preflight` first. The script is pinned
 to project `oiqteedkfwmcertgxqga`; it refuses other targets. `--run` creates only
 run-specific inventory, restores test profile fields, deletes exact test item IDs,
 and signs out its own sessions. Results go into ignored `.verification/`.
@@ -115,7 +131,8 @@ app/device that registered or requested the resend: S256 PKCE binds the link to
 its persisted verifier. Opening on another device can confirm the email without
 authenticating the original app; normal password sign-in remains available.
 
-The login screen offers resend/recovery after restart. Invalid or expired callbacks
+The login screen offers confirmation-email resend/recovery after restart
+(not password reset). Invalid or expired callbacks
 show translated recovery without granting access. Hosted delivery and Android
 acceptance status are tracked in `../docs/release-readiness/2026-11-09.md`.
 Local `npm run test:integration` verifies real confirmation, expiry, resend, replay
@@ -137,6 +154,8 @@ Smoke test on a device against a disposable account:
 
 - `app/` and `components/`: forms, navigation, presentation, translated feedback.
 - `lib/auth.tsx`: session lifecycle and authentication outcomes.
+- `lib/auth-timeout.ts`: 15-second auth-form and 20-second data-request timeouts,
+  plus bounded waits for sessions and sign-out without aborting token refresh.
 - `hooks/useHousehold.ts`: household lookup/retry, invoked by the shared provider.
 - `hooks/usePantryItems.tsx`: shared pantry state and CRUD; scoped by user identity.
 - `hooks/household-scope.tsx`: single shared household lookup for providers.
@@ -145,7 +164,14 @@ Smoke test on a device against a disposable account:
 - `lib/pantry-data.ts`: validation, response parsing, and paged inventory reads.
 - `lib/shopping-data.ts`: shopping validation, parsing, error mapping and Supabase operations.
 - `hooks/useShoppingItems.tsx`: ShoppingProvider shared state; mounted at the root inside the household scope; used by the Shopping tab, its edit modal and the pantry edit screen's low/out prompt.
-- `lib/pantry-shopping.ts`: pantry-to-shopping prompt rule (when a status change offers a shopping add).
+- `lib/pantry-shopping.ts`: pantry-to-shopping prompt rules, single/bulk restock
+  planning, and plans/outcomes for marking purchased items In Stock.
+- `hooks/useShoppingPrompt.ts`: shopping prompts after stock changes.
+- `lib/profile-language.ts` and `components/LanguageSync.tsx`: account language
+  persistence, pending choices, and synchronization with the UI locale.
+- `lib/crash-reporting.ts` and `lib/crash-scrub.ts`: optional Sentry initialization
+  and event/breadcrumb scrubbing; reporting is disabled when no DSN is configured.
+- `lib/legal-links.ts`: English/German privacy and account-deletion request URLs.
 - `hooks/useItemMutation.ts`: mutual exclusion and abandoned-screen protection.
 - `supabase/migrations/`: authoritative database permissions and integrity rules.
 
@@ -154,6 +180,12 @@ cannot undo mutations or cross identity changes. Reads use deterministic orderin
 and pages of 200; a server cap below that size causes an explicit error rather
 than silently showing a truncated inventory. This remains an online app without
 realtime or offline synchronization.
+Both lists support pull-to-refresh and refresh on screen focus or app foreground;
+focus/foreground refresh skips reads completed within the last 30 seconds. A
+failed refresh retains existing rows and shows a retryable error. A write with
+an unknown outcome is reconciled by re-reading rather than reported as success.
+Unknown category/location values from newer clients display as Other without
+rewriting the stored value.
 Pending edits/deletes also lock the affected item across screens; leaving a modal
 does not allow a second screen to race another change against that same item.
 
