@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useRouter } from 'expo-router';
+import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { useAuth } from '@/lib/auth';
 import { signInErrorKey } from '@/lib/auth-error';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 
@@ -33,6 +34,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const { error, failures, setError } = useFormError();
+
+  const signInDisabled = !email || !password;
 
   const onSubmit = async () => {
     setError(null);
@@ -54,9 +57,10 @@ export default function LoginScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.container, { paddingBottom: spacing.xl + overlap }]}
+          contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
           keyboardShouldPersistTaps="handled"
         >
+          <BrandHeader />
           <Text style={styles.title}>{t('auth_login_title')}</Text>
 
           <Input
@@ -88,10 +92,22 @@ export default function LoginScreen() {
             label={t('auth_login_button')}
             onPress={onSubmit}
             loading={submitting}
-            disabled={!email || !password}
+            disabled={signInDisabled}
+            accessibilityHint={signInDisabled ? t('auth_login_hint') : undefined}
             style={{ marginTop: spacing.md }}
             testID="login-submit"
           />
+          {signInDisabled ? (
+            // Read with the button (its accessibilityHint), so this copy is hidden from TalkBack.
+            <Text
+              style={styles.hint}
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              testID="login-hint"
+            >
+              {t('auth_login_hint')}
+            </Text>
+          ) : null}
 
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>{t('auth_no_account')} </Text>
@@ -101,11 +117,14 @@ export default function LoginScreen() {
               </Pressable>
             </Link>
           </View>
-          <Link href="/(auth)/confirm-email" asChild>
-            <Pressable testID="login-resend-confirmation">
-              <Text style={[styles.switchLink, styles.resendLink]}>{t('auth_resend_confirmation')}</Text>
-            </Pressable>
-          </Link>
+          <View style={styles.resendRow} testID="login-resend-row">
+            <Text style={styles.switchText}>{t('auth_resend_prompt')} </Text>
+            <Link href="/(auth)/confirm-email" asChild>
+              <Pressable testID="login-resend-confirmation" accessibilityRole="link" style={styles.resendTarget}>
+                <Text style={styles.switchLink}>{t('auth_resend_confirmation')}</Text>
+              </Pressable>
+            </Link>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -118,7 +137,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxl,
-    paddingBottom: spacing.xl,
+    paddingBottom: formLayout.paddingBottom,
   },
   title: {
     ...typography.title,
@@ -132,5 +151,8 @@ const styles = StyleSheet.create({
   },
   switchText: { ...typography.body, color: colors.textMuted },
   switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
-  resendLink: { textAlign: 'center' },
+  hint: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
+  // Prompt and link wrap onto two lines at large font sizes; the link keeps a 48 dp target.
+  resendRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginTop: spacing.md },
+  resendTarget: { minHeight: 48, justifyContent: 'center' },
 });

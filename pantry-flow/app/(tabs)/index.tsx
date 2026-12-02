@@ -10,7 +10,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from '@/components/EmptyState';
 import { PantryItem } from '@/components/PantryItem';
@@ -205,6 +205,8 @@ export default function PantryScreen() {
             subtitle={t('empty_pantry_subtitle')}
             ctaLabel={t('empty_pantry_cta')}
             onCtaPress={() => openScreen('/add-item')}
+            secondaryLabel={t('empty_pantry_shopping_cta')}
+            onSecondaryPress={() => router.navigate('/(tabs)/shopping')}
           />
         </ScrollView>
       ) : (

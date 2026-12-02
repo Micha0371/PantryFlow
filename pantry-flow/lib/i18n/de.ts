@@ -20,7 +20,12 @@ export const de: Record<TranslationKey, string> = {
   settings_version: 'Version',
 
   // Auth
-  auth_login_title: 'Willkommen zurück',
+  brand_tagline: 'Dein Vorrat und deine Einkaufsliste an einem Ort.',
+  auth_login_title: 'Anmelden',
+  auth_login_hint: 'Gib deine E-Mail und dein Passwort ein, um dich anzumelden.',
+  auth_register_hint: 'Füll alle Felder aus, um dein Konto zu erstellen.',
+  auth_resend_prompt: 'Registriert, aber noch nicht bestätigt?',
+  auth_name_hint: 'Wird mit deinem Konto gespeichert. Andere Nutzer sehen ihn nicht.',
   auth_register_title: 'Konto erstellen',
   auth_login_button: 'Anmelden',
   auth_register_button: 'Konto erstellen',
@@ -92,7 +97,9 @@ export const de: Record<TranslationKey, string> = {
 
   // Empty state
   empty_pantry_title: 'Dein Vorrat ist leer',
-  empty_pantry_subtitle: 'Füge deinen ersten Artikel hinzu.',
+  empty_pantry_subtitle: 'Füge hinzu, was du zu Hause hast, oder fang mit deiner Einkaufsliste an.',
+  empty_pantry_shopping_cta: 'Zur Einkaufsliste',
+  item_optional_hint: 'Kategorie und Lagerort sind optional.',
   empty_pantry_cta: 'Artikel hinzufügen',
 
   // Pantry search

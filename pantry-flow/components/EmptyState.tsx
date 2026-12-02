@@ -8,15 +8,26 @@ interface Props {
   subtitle?: string;
   ctaLabel?: string;
   onCtaPress?: () => void;
+  secondaryLabel?: string;
+  onSecondaryPress?: () => void;
 }
 
-export function EmptyState({ title, subtitle, ctaLabel, onCtaPress }: Props) {
+export function EmptyState({ title, subtitle, ctaLabel, onCtaPress, secondaryLabel, onSecondaryPress }: Props) {
   return (
     <View style={styles.wrap} testID="empty-state">
       <Text style={styles.title}>{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       {ctaLabel && onCtaPress ? (
         <Button label={ctaLabel} onPress={onCtaPress} style={styles.cta} testID="empty-state-cta" />
+      ) : null}
+      {secondaryLabel && onSecondaryPress ? (
+        <Button
+          variant="secondary"
+          label={secondaryLabel}
+          onPress={onSecondaryPress}
+          style={styles.secondary}
+          testID="empty-state-secondary"
+        />
       ) : null}
     </View>
   );
@@ -42,4 +53,5 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   cta: { minWidth: 180 },
+  secondary: { minWidth: 180, marginTop: spacing.md },
 });

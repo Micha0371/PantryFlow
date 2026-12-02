@@ -9,10 +9,12 @@ The inputs `app.json` gives `expo prebuild`, which generates the launcher icons 
 | `adaptive-foreground.png` | 1024 × 1024, transparent | `android.adaptiveIcon.foregroundImage`, the adaptive icon on Android 8 and later. The mark sits within 27.8 of the 33-unit safe radius. | `6b54df782956e7c8368b3a2d5d63ae55ca31bc89b01e999e96f93690bb9243da` |
 | `adaptive-monochrome.png` | 1024 × 1024, white on transparent | `android.adaptiveIcon.monochromeImage`, the themed icon on Android 13 and later | `5a3e5cd4e96f450e47ffc67304c36fcf84248aa92f3b369f47072576c6162943` |
 | `play-store-icon.png` | 512 × 512, opaque | The Play Console listing (uploaded by hand under KAN-77; not part of the app) | `f72ef1f4784d8dfc9f01e23476ced36e72e3eb746c3a7d79768f6ec1cdc3db6f` |
+| `in-app/pantryflow-logo.png` | 1024 × 1024, RGBA, transparent background | The logo in the PantryFlow header on sign-in and registration (KAN-130), shown at 64 dp. Decorative: the name next to it is real text | `ca203ea07f08afeb73a857570ae83158a67e61e5e06731857de9f4d83ec146db` |
 
 The adaptive background is the colour `#5B8C6A`, the app's `colors.primary`.
 
 **Checks:**
+- `tests/brand-header.test.cjs` checks that the in-app logo is present and that its SHA-256 matches the table above.
 - `tests/launcher-icons.test.cjs` checks these files and the configuration: the name, the background colour, opacity, the safe zone, and that the monochrome image is white only.
 - `node scripts/release-config.cjs inspect` checks what a real prebuild generated: every density, the v26 XML with the monochrome layer, the colour, the manifest icon references and the app name.
 
@@ -26,5 +28,6 @@ The adaptive background is the colour `#5B8C6A`, the app's `colors.primary`.
   - `adaptive-monochrome.png` from `source/pantryflow_monochrome.svg`;
   - `icon-android-legacy.png` from the same symbol at the package's legacy scale, on a full-canvas rounded square.
 - **The drawings** are written by hand as SVG; they are not traced or generated from images.
-- **Not here:** the in-app logos and wordmarks (KAN-130), which are not part of the beta.
+- `in-app/pantryflow-logo.png` is byte-identical to the package's `in_app/pantryflow_logo.png` (drawn by hand as SVG and rendered by the package's generator, like the images above). It is used with the name "PantryFlow" as real text and the tagline (owner decision D-F1-4).
+- **Not used:** the package's raster wordmarks and the HouseholdKit mark; the header sets the name as text.
 - **Before public distribution:** the rights and trademark disposition (KAN-128 item 6).

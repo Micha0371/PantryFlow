@@ -44,7 +44,7 @@ function render(kind, os = 'android', opts = {}) {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, left: 0, right: 0, bottom: opts.inset || 0 }) } });
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': { useFocusEffect: () => {} } });
   const { default: Screen } = load(SCREENS[kind].file, {
-    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants,
+    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/lib/i18n': { useTranslation: () => ({ t }) },
     'expo-router': { useRouter: () => ({ back: () => {} }), useLocalSearchParams: () => ({ id: '1' }) },
     '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },

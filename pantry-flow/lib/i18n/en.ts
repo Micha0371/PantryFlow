@@ -16,7 +16,12 @@ export const en = {
   settings_version: 'Version',
 
   // Auth
-  auth_login_title: 'Welcome back',
+  brand_tagline: 'Your pantry and shopping list in one place.',
+  auth_login_title: 'Sign in',
+  auth_login_hint: 'Enter your email and password to sign in.',
+  auth_register_hint: 'Fill in all fields to create your account.',
+  auth_resend_prompt: 'Registered but not confirmed yet?',
+  auth_name_hint: "Saved with your account. Other users don't see it.",
   auth_register_title: 'Create your account',
   auth_login_button: 'Sign In',
   auth_register_button: 'Create Account',
@@ -88,7 +93,9 @@ export const en = {
 
   // Empty state
   empty_pantry_title: 'Your pantry is empty',
-  empty_pantry_subtitle: 'Add your first item to get started.',
+  empty_pantry_subtitle: 'Add what you have at home, or start with your shopping list.',
+  empty_pantry_shopping_cta: 'Go to shopping list',
+  item_optional_hint: 'Category and location are optional.',
   empty_pantry_cta: 'Add Item',
 
   // Pantry search

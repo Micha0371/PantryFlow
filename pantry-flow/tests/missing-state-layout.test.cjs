@@ -29,7 +29,7 @@ function render(kind) {
   // The real Button, so the assertions see the style it actually renders.
   const { Button } = load('components/Button.tsx', { 'react-native': native, '@/lib/theme': theme, './footer-fit': footerFit });
   const { default: Screen } = load(SCREENS[kind], {
-    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants,
+    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/lib/i18n': { useTranslation: () => ({ t }) },
     'expo-router': { useRouter: () => ({ back: () => {} }), useLocalSearchParams: () => ({ id: '1' }) },
     '@/components/Button': { Button }, '@/components/Input': { Input: 'Input' },

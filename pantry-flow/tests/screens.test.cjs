@@ -16,7 +16,7 @@ const announcement = load('hooks/useErrorAnnouncement.ts', {
   'expo-router': { useFocusEffect: callback => React.useEffect(callback, [callback]) } });
 const shared = { 'react-native': native, '@/lib/theme': theme,
   '@/components/MissingItemState': load('components/MissingItemState.tsx', { 'react-native': native, '@/lib/theme': theme, '@/components/Button': { Button: 'Button' }, '@/lib/i18n': { useTranslation: () => ({ t }) } }),
-  '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
+  '@/components/BrandHeader': { BrandHeader: 'BrandHeader' }, '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
   '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' },
   '@/hooks/useErrorAnnouncement': announcement, '@/components/InlineError': inlineError,
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/hooks/useDiscardGuard': { useDiscardGuard: () => () => {} },
@@ -51,8 +51,8 @@ return shared;
 const shared = () => makeShared([]);
 const politeRegions = renderer => renderer.root.findAll(n => n.type === 'View' && n.props.accessibilityLiveRegion === 'polite');
 // The real single-open hook runs with the same router stub; the list stays focused.
-const routerStubs = push => {
-  const expoRouter = { useRouter: () => ({ push }), useFocusEffect: callback => React.useEffect(callback, [callback]) };
+const routerStubs = (push, navigate = () => {}) => {
+  const expoRouter = { useRouter: () => ({ push }), router: { navigate: route => navigate(route) }, useFocusEffect: callback => React.useEffect(callback, [callback]) };
   return { 'expo-router': expoRouter, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 }, '@/hooks/useSingleOpen': load('hooks/useSingleOpen.ts', { 'expo-router': expoRouter }) };
 };
 
@@ -110,6 +110,28 @@ test('empty pantry offers add navigation and populated pantry opens the selected
     const row = renderer.root.findByType('FlatList').props.renderItem({ item: items[0] });
     act(() => row.props.onPress());
     assert.equal(navigation.at(-1), '/edit-item/selected-item');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the empty pantry shows the new subtitle and its second button switches to the Shopping tab (KAN-97)', () => {
+  const navigation = [];
+  const { en } = load('lib/i18n/en.ts');
+  const { default: Screen } = load('app/(tabs)/index.tsx', { ...shared(),
+    ...routerStubs(() => {}, route => navigation.push(route)),
+    '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/PantryItem': { PantryItem: 'Item' },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ refresh: () => {}, refreshing: false, refreshError: null, items: [], loading: false, error: null, isUnconfirmed: () => false }) },
+  });
+  let renderer;
+  act(() => { renderer = create(React.createElement(Screen)); });
+  try {
+    const empty = renderer.root.findByType('EmptyState');
+    assert.equal(empty.props.title, 'Your pantry is empty');
+    assert.equal(empty.props.subtitle, en.empty_pantry_subtitle);
+    assert.equal(empty.props.secondaryLabel, 'Go to shopping list');
+    act(() => empty.props.onSecondaryPress());
+    assert.deepEqual(navigation, ['/(tabs)/shopping']);
   } finally { act(() => renderer.unmount()); }
 });
 
@@ -233,7 +255,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
       '@/lib/i18n': { useTranslation: () => ({ t: key => en[key] ?? key }) },
       '@/components/AuthGate': { AuthGate: ({ children }) => children },
       '@/components/Input': { Input: 'Input' }, '@/components/OptionChips': { OptionChips: 'OptionChips' },
-      '@/hooks/useItemMutation': mutation, '@/lib/pantry-data': data, '@/lib/constants': constants,
+      '@/hooks/useItemMutation': mutation, '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
       '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
       '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
       '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
@@ -325,7 +347,7 @@ test('an Add Item load error appears inside a live region that was already mount
     '@/components/Input': { Input: 'Input' }, '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': {
       useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
-    '@/lib/pantry-data': data, '@/lib/constants': constants,
+    '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
     '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
     '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
@@ -368,7 +390,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
       '@/components/Input': input, '@/components/OptionChips': { OptionChips: 'OptionChips' },
       '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': {
         useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
-      '@/lib/pantry-data': data, '@/lib/constants': constants,
+      '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
       '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
       '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
       '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),
@@ -488,7 +510,7 @@ test('the Edit Item screen announces a missing item or failed load as an alert (
     '@/components/Input': { Input: 'Input' }, '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/hooks/useItemMutation': load('hooks/useItemMutation.ts', { 'expo-router': {
       useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
-    '@/lib/pantry-data': data, '@/lib/constants': constants,
+    '@/lib/pantry-data': data, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ addItem: async () => ({}) }) },
     '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
     '@/lib/pantry-shopping': load('lib/pantry-shopping.ts'),

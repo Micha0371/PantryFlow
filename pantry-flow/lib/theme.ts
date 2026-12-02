@@ -45,4 +45,16 @@ export const typography = {
   small: { fontSize: 12, fontWeight: '400' as const },
 } as const;
 
+// KAN-120 (UX-06B, evaluation section 3): one spacing convention for form screens, in dp.
+// Modals under a native header start at paddingTopHeader; screens without one at paddingTop.
+export const formLayout = {
+  paddingHorizontal: spacing.xl,
+  paddingTop: spacing.xxl,
+  paddingTopHeader: spacing.xl,
+  paddingBottom: spacing.xxl,
+  titleGap: spacing.xl,
+  sectionGap: spacing.md,
+  actionGap: spacing.md,
+} as const;
+
 export type StatusKey = 'in_stock' | 'low' | 'out';

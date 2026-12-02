@@ -39,7 +39,7 @@ function fixture({ user = { id: 'u1' }, save = async () => {} } = {}) {
     async mount() { await act(async () => { view = create(el()); }); },
     async external(l) { locale = l; await act(async () => { view.update(el()); }); },
     async setUser(u) { user = u; await act(async () => { view.update(el()); }); },
-    group: () => view.root.findAllByProps({ accessibilityRole: 'radiogroup' }).filter(n => n.type === 'ScrollView')[0],
+    group: () => view.root.findAllByProps({ accessibilityRole: 'radiogroup' }).filter(n => n.type === 'View')[0],
     chip: l => view.root.findByProps({ testID: `settings-language-${l}` }),
     async press(l) { await act(async () => { view.root.findByProps({ testID: `settings-language-${l}` }).props.onPress(); }); },
     errorText: () => view.root.findAllByProps({ testID: 'settings-language-error' }).filter(n => typeof n.type === 'string').map(n => n.props.children),
@@ -168,7 +168,7 @@ test('chips expose radio semantics with the checked state', () => {
   const a = view.root.findByProps({ testID: 'x-a' }), b = view.root.findByProps({ testID: 'x-b' });
   assert.equal(a.props.accessibilityRole, 'radio');
   assert.deepEqual([a.props.accessibilityState, b.props.accessibilityState], [{ checked: false }, { checked: true }]);
-  const group = view.root.findByType('ScrollView');
+  const group = view.root.findByType('View');
   assert.equal(group.props.accessibilityRole, 'radiogroup');
   assert.equal(group.props.accessibilityLabel, undefined);
   act(() => view.unmount());

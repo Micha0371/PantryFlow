@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 
 interface Props {
@@ -21,13 +21,11 @@ export function OptionChips({
   accessibilityLabel,
 }: Props) {
   return (
-    <ScrollView
-      horizontal
+    // KAN-120 (D-F1-1): chips wrap onto further rows, so no choice hides at the right edge.
+    <View
       accessibilityRole="radiogroup"
       accessibilityLabel={accessibilityLabel}
-      keyboardShouldPersistTaps="handled"
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
+      style={styles.row}
     >
       {options.map((opt) => {
         const selected = opt === value;
@@ -54,12 +52,12 @@ export function OptionChips({
           </Pressable>
         );
       })}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { paddingVertical: spacing.xs, gap: spacing.sm },
+  row: { flexDirection: 'row', flexWrap: 'wrap', paddingVertical: spacing.xs, gap: spacing.sm },
   chip: {
     // KAN-100 (L1): at least a 48 dp touch target.
     minHeight: 48,
@@ -68,7 +66,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     borderRadius: radii.pill,
     borderWidth: 1,
-    marginRight: spacing.sm,
   },
   chipIdle: {
     backgroundColor: colors.surface,

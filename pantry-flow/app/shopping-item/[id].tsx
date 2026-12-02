@@ -21,7 +21,7 @@ import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { SHOPPING_NAME_MAX, shoppingErrorKey } from '@/lib/shopping-data';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 
 export default function EditShoppingItemModal() {
@@ -138,7 +138,7 @@ function EditShoppingItemContent() {
             onPress={onRemove}
             variant="danger"
             disabled={busy}
-            style={{ marginTop: spacing.xl }}
+            style={styles.destructive}
             testID="shopping-edit-remove"
           />
         </ScrollView>
@@ -164,7 +164,11 @@ function EditShoppingItemContent() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, paddingBottom: spacing.xxl },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTopHeader,
+    paddingBottom: formLayout.paddingBottom,
+  },
   centered: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -175,6 +179,8 @@ const styles = StyleSheet.create({
   title: {
     ...typography.title,
     color: colors.text,
-    marginBottom: spacing.lg,
+    marginBottom: formLayout.titleGap,
   },
+  // The input above brings its own 12 dp: 12 + 12 = the 24 dp field-to-action distance.
+  destructive: { marginTop: formLayout.actionGap },
 });

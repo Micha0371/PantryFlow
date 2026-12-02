@@ -21,10 +21,11 @@ import { AuthGate } from '@/components/AuthGate';
 import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt } from '@/hooks/useShoppingPrompt';
 import { ITEM_NAME_MAX, isUnconfirmedWrite, itemSaveErrorKey } from '@/lib/pantry-data';
+import { orderByUsage } from '@/lib/chip-order';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { CATEGORIES, LOCATIONS, STATUSES, categoryKey, locationKey } from '@/lib/constants';
-import { colors, radii, spacing, typography, StatusKey } from '@/lib/theme';
+import { colors, formLayout, radii, spacing, typography, StatusKey } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useFormError } from '@/hooks/useFormError';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -38,7 +39,10 @@ function EditItemModalContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { t } = useTranslation();
-  const { loading, error: loadError, retry, updateItem, deleteItem, getItem } = usePantryItems();
+  const { items = [], loading, error: loadError, retry, updateItem, deleteItem, getItem } = usePantryItems();
+  // KAN-156: ordered once when the form opens, so the chips do not move while choosing.
+  const [categoryOptions] = useState(() => orderByUsage(CATEGORIES, items.map((it) => it.category)));
+  const [locationOptions] = useState(() => orderByUsage(LOCATIONS, items.map((it) => it.location)));
   const { prompting, offer } = useShoppingPrompt();
   // Edge-to-edge Android does not resize for the keyboard, so the footer lifts by
   // the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
@@ -173,7 +177,7 @@ function EditItemModalContent() {
             announceKey={failures}
           />
 
-          <Text style={styles.sectionLabel}>{t('item_status')}</Text>
+          <Text style={[styles.sectionLabel, styles.firstSectionLabel]}>{t('item_status')}</Text>
           <View style={styles.statusRow} accessibilityRole="radiogroup" accessibilityLabel={t('item_status')} collapsable={false}>
             {STATUSES.map((s) => {
               const selected = s === status;
@@ -202,7 +206,7 @@ function EditItemModalContent() {
 
           <Text style={styles.sectionLabel}>{t('item_category')}</Text>
           <OptionChips
-            options={[...CATEGORIES]}
+            options={categoryOptions}
             value={categoryKey(category)}
             onChange={setCategory}
             labelFor={(k) => t(`cat_${k}`)}
@@ -210,11 +214,9 @@ function EditItemModalContent() {
             accessibilityLabel={t('item_category')}
           />
 
-          <View style={{ height: spacing.md }} />
-
           <Text style={styles.sectionLabel}>{t('item_location')}</Text>
           <OptionChips
-            options={[...LOCATIONS]}
+            options={locationOptions}
             value={locationKey(location)}
             onChange={setLocation}
             labelFor={(k) => t(`loc_${k}`)}
@@ -227,7 +229,7 @@ function EditItemModalContent() {
             onPress={onDelete}
             variant="danger"
             disabled={busy}
-            style={{ marginTop: spacing.xl }}
+            style={styles.destructive}
             testID="edit-item-delete"
           />
         </ScrollView>
@@ -253,7 +255,11 @@ function EditItemModalContent() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
-  container: { padding: spacing.xl, paddingBottom: spacing.xxl },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTopHeader,
+    paddingBottom: formLayout.paddingBottom,
+  },
   centered: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -264,14 +270,17 @@ const styles = StyleSheet.create({
   title: {
     ...typography.title,
     color: colors.text,
-    marginBottom: spacing.lg,
+    marginBottom: formLayout.titleGap,
   },
   sectionLabel: {
     ...typography.label,
     color: colors.textMuted,
     marginBottom: spacing.xs,
-    marginTop: spacing.md,
+    marginTop: formLayout.sectionGap,
   },
+  // Name input above brings its own 12 dp, so the first label adds none.
+  firstSectionLabel: { marginTop: 0 },
+  destructive: { marginTop: spacing.xl },
   statusRow: { flexDirection: 'row', gap: spacing.sm },
   statusPill: {
     flex: 1,

@@ -58,6 +58,12 @@ name: Slice 1.1 critical behavioral journey
     id: pantry-fab-add
 - inputText: '  Milk  '
 # Do not hide the keyboard before this tap: reproduces the device defect.
+# The chips sit below the fold at 1080x1920 with the keyboard open. scrollUntilVisible swipes from the
+# screen centre, which is then on the footer and keyboard; swipe from the name field instead (keyboard stays open).
+- swipe:
+    from:
+      id: add-item-name
+    direction: UP
 - tapOn:
     id: add-item-category-dairy
 - hideKeyboard
@@ -132,12 +138,20 @@ name: Slice 1.1 critical behavioral journey
 - tapOn:
     id: android:id/button1
 - tapOn: Milk Fridge
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
 - tapOn:
     id: edit-item-delete
 - tapOn:
     id: android:id/button2
 - assertVisible:
     id: edit-item-save
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
 - tapOn:
     id: edit-item-delete
 - tapOn:
@@ -186,6 +200,10 @@ name: Slice 1.1 critical behavioral journey
 - hideKeyboard
 - tapOn:
     id: edit-item-save
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
 - assertVisible:
     id: edit-item-delete
     enabled: false
@@ -259,6 +277,7 @@ name: Slice 1.1 critical behavioral journey
 - tapOn:
     id: register-email
 - inputText: pf.test.signup@example.com
+- hideKeyboard
 - tapOn:
     id: register-password
 - inputText: PF-local-test-only-9281!

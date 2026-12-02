@@ -20,6 +20,7 @@ test('category selection updates the visible selection without editing the name'
   await fireEvent.changeText(screen.getByTestId('name'), 'Milk Fridge');
   await fireEvent.press(screen.getByTestId('category-dairy'));
   expect(screen.getByText('Milk Fridge: dairy')).toBeTruthy();
-  // RNTL 14 exposes host elements only. The unchanged ScrollView tap contract is
-  // retained in keyboard-contract.test.cjs; Maestro verifies the real keyboard.
+  // RNTL 14 exposes host elements only. Chips are a plain wrapping View; the form ScrollViews
+  // carry keyboardShouldPersistTaps='handled' (asserted in keyboard-contract.test.cjs);
+  // Maestro verifies the real keyboard.
 });

@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useRouter } from 'expo-router';
+import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { NewPasswordField, newPasswordMessage } from '@/components/NewPasswordField';
@@ -18,7 +19,7 @@ import { signUpErrorKey } from '@/lib/auth-error';
 import { isEmailShape } from '@/lib/email-shape';
 import { evaluateNewPassword } from '@/lib/password-policy';
 import { useTranslation } from '@/lib/i18n';
-import { colors, spacing, typography } from '@/lib/theme';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 
@@ -41,6 +42,8 @@ export default function RegisterScreen() {
   // The email's own message sits on the email field (review of #129), not on the password field.
   const emailForm = useFormError();
   const submitLock = useRef(false);
+
+  const registerDisabled = !name.trim() || !email.trim() || !password;
 
   const onSubmit = async () => {
     if (submitLock.current) return;
@@ -92,9 +95,10 @@ export default function RegisterScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.container, { paddingBottom: spacing.xl + overlap }]}
+          contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
           keyboardShouldPersistTaps="handled"
         >
+          <BrandHeader />
           <Text style={styles.title}>{t('auth_register_title')}</Text>
 
           <Input
@@ -104,6 +108,7 @@ export default function RegisterScreen() {
             onChangeText={setName}
             maxLength={100}
             autoCapitalize="words"
+            hint={t('auth_name_hint')}
             testID="register-name"
           />
           <Input
@@ -134,10 +139,22 @@ export default function RegisterScreen() {
             onPress={onSubmit}
             loading={submitting}
             // A short password can be submitted: the message then says what the policy needs (section 2.6).
-            disabled={!name.trim() || !email.trim() || !password}
+            disabled={registerDisabled}
+            accessibilityHint={registerDisabled ? t('auth_register_hint') : undefined}
             style={{ marginTop: spacing.md }}
             testID="register-submit"
           />
+          {registerDisabled ? (
+            // Read with the button (its accessibilityHint), so this copy is hidden from TalkBack.
+            <Text
+              style={styles.hint}
+              importantForAccessibility="no-hide-descendants"
+              accessibilityElementsHidden
+              testID="register-hint"
+            >
+              {t('auth_register_hint')}
+            </Text>
+          ) : null}
 
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>{t('auth_have_account')} </Text>
@@ -159,7 +176,7 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingHorizontal: spacing.xl,
     paddingTop: spacing.xxl,
-    paddingBottom: spacing.xl,
+    paddingBottom: formLayout.paddingBottom,
   },
   title: {
     ...typography.title,
@@ -167,7 +184,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
   },
   // The "Check your email" view matches confirm-email.tsx: the gap spaces the stack.
-  confirmContainer: { padding: spacing.xl, paddingTop: spacing.xxl, gap: spacing.md },
+  confirmContainer: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTop,
+    paddingBottom: formLayout.paddingBottom,
+    gap: formLayout.actionGap,
+  },
   confirmTitle: { ...typography.title, color: colors.text },
   message: { ...typography.body, color: colors.textMuted },
   switchRow: {
@@ -175,6 +197,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: spacing.xl,
   },
+  hint: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
   switchText: { ...typography.body, color: colors.textMuted },
   switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
 });

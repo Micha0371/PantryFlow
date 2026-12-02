@@ -29,6 +29,10 @@ interface Props {
   variant?: Variant;
   loading?: boolean;
   disabled?: boolean;
+  // KAN-120 (L8): body-size label for a button in an inline row; height stays at least 48 dp.
+  compact?: boolean;
+  // Read by TalkBack with the button (for example why it is disabled).
+  accessibilityHint?: string;
   style?: ViewStyle;
   testID?: string;
 }
@@ -39,6 +43,8 @@ export function Button({
   variant = 'primary',
   loading = false,
   disabled = false,
+  compact = false,
+  accessibilityHint,
   style,
   testID,
 }: Props) {
@@ -60,6 +66,7 @@ export function Button({
       accessibilityRole="button"
       // While loading the label Text is not rendered, so the name comes from here.
       accessibilityLabel={label}
+      accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={({ pressed }) => [
         styles.base,
@@ -72,7 +79,7 @@ export function Button({
           <ActivityIndicator color={fg} />
         ) : (
           <Text
-            style={[styles.label, { color: fg }]}
+            style={[styles.label, compact && styles.labelCompact, { color: fg }]}
             onTextLayout={reportFit ? event => reportFit(event.nativeEvent.lines.length > 1) : undefined}
           >
             {label}
@@ -95,4 +102,5 @@ const styles = StyleSheet.create({
   },
   inner: { alignItems: 'center', justifyContent: 'center', flexDirection: 'row' },
   label: { ...typography.heading, textAlign: 'center' },
+  labelCompact: { ...typography.body, fontWeight: '600' },
 });

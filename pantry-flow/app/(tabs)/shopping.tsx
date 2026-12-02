@@ -298,6 +298,7 @@ function HouseholdShoppingScreen() {
         onPress={() => { void submit(); }}
         loading={busy}
         disabled={!householdId}
+        compact
         testID="shopping-add-submit"
         style={styles.addButton}
       />

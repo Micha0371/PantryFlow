@@ -37,7 +37,7 @@ function render({ updateItem, deleteItem } = {}) {
   const { default: Screen } = load('app/edit-item/[id].tsx', {
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} }, '@/hooks/useFormError': load('hooks/useFormError.ts'),
     '@/hooks/useDiscardGuard': guard,
-    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants,
+    'react-native': native, '@/lib/theme': theme, '@/lib/constants': constants, '@/lib/chip-order': load('lib/chip-order.ts'),
     '@/components/MissingItemState': { MissingItemState: 'MissingItemState' },
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
     '@/lib/i18n': { useTranslation: () => ({ t }) }, 'expo-router': expoRouter,
