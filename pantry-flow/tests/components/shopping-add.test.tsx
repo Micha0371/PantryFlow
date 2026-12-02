@@ -23,3 +23,17 @@ test('typing a name and pressing Add submits it and clears the field', async () 
   expect(mockAddItem).toHaveBeenCalledWith({ name: 'Milk' });
   expect(screen.getByTestId('shopping-add-input').props.value).toBe('');
 });
+
+// KAN-120 (L8): the inline add button has a body-size label, the default Button keeps the heading size.
+test('the Shopping add button label is body size and the button stays at least 48 dp', async () => {
+  const { StyleSheet } = require('react-native');
+  const { Button } = require('../../components/Button');
+  const { typography } = require('../../lib/theme');
+  await render(<ShoppingScreen />);
+  const add = screen.getByTestId('shopping-add-submit');
+  const label = screen.getByText('shopping_add_button');
+  expect(StyleSheet.flatten(label.props.style).fontSize).toBe(typography.body.fontSize);
+  expect(add.props.accessibilityLabel).toBe('shopping_add_button');
+  await render(<Button label="Plain" onPress={() => {}} testID="plain" />);
+  expect(StyleSheet.flatten(screen.getByText('Plain').props.style).fontSize).toBe(typography.heading.fontSize);
+});

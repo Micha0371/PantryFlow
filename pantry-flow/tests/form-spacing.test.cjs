@@ -207,3 +207,18 @@ test('a 12-option chip group renders every chip in a wrapping row without a scro
     for (const k of twelve) assert.ok(view.root.findAllByType('Text').some(n => n.props.children === k.toUpperCase()));
   } finally { act(() => view.unmount()); }
 });
+
+// KAN-120 (L8): `compact` shrinks only the label; height and the default label stay.
+test('Button: compact label is body size, default is heading size, both keep a 48 dp minimum', () => {
+  const { Button } = load('components/Button.tsx', { 'react-native': native, '@/lib/theme': theme, './footer-fit': load('components/footer-fit.ts') });
+  const labelStyle = props => {
+    let view;
+    act(() => { view = create(React.createElement(Button, { label: 'Add', onPress: () => {}, ...props })); });
+    const text = flat(view.root.findByType('Text').props.style);
+    const base = flat(view.root.findByType('Pressable').props.style({ pressed: false }));
+    act(() => view.unmount());
+    return { fontSize: text.fontSize, minHeight: base.minHeight };
+  };
+  assert.deepEqual(labelStyle({}), { fontSize: theme.typography.heading.fontSize, minHeight: 48 });
+  assert.deepEqual(labelStyle({ compact: true }), { fontSize: theme.typography.body.fontSize, minHeight: 48 });
+});
