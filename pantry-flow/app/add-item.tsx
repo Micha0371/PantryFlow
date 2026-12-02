@@ -16,6 +16,8 @@ import { Input } from '@/components/Input';
 import { OptionChips } from '@/components/OptionChips';
 import { AuthGate } from '@/components/AuthGate';
 import { useItemMutation } from '@/hooks/useItemMutation';
+import { StillSavingHint } from '@/components/StillSavingHint';
+import { useStillSaving } from '@/hooks/useStillSaving';
 import { ITEM_NAME_MAX, itemSaveErrorKey } from '@/lib/pantry-data';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
@@ -53,6 +55,7 @@ function AddItemModalContent() {
   const [category, setCategory] = useState<string>(DEFAULT_CATEGORY);
   const [location, setLocation] = useState<string>(DEFAULT_LOCATION);
   const { busy, run } = useItemMutation();
+  const stillSaving = useStillSaving(busy);
   const { error, failures, setError } = useFormError();
   // The name field stays editable during a pending save, so a success clears it
   // only when it still holds exactly the submitted text.
@@ -172,6 +175,7 @@ function AddItemModalContent() {
           />
 
         </ScrollView>
+        <StillSavingHint visible={stillSaving} testID="add-item-still-saving" inset />
         <FormFooter overlap={overlap}>
           <Button
             label={t(savedAny ? 'common_done' : 'common_cancel')}

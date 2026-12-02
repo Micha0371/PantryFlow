@@ -18,6 +18,10 @@ exports.load = (file, stubs = {}) => {
     if (Object.hasOwn(stubs, name)) return stubs[name];
     // Pure module without native boundaries: the app's own timeout helpers run unstubbed, as the relative sibling imports do.
     if (name === '@/lib/auth-timeout') return exports.load('lib/auth-timeout.ts');
+    // The still-saving hint (KAN-171) is on every save screen: the real timer hook runs, the hint renders as an inert host element.
+    // tests/still-saving.test.cjs and the Shopping component tests check it for real; any test can stub either explicitly.
+    if (name === '@/hooks/useStillSaving') return exports.load('hooks/useStillSaving.ts');
+    if (name === '@/components/StillSavingHint') return { StillSavingHint: 'StillSavingHint' };
     if (name.startsWith('.')) {
       // A relative TypeScript import is compiled the same way, so a module needs no stub for its sibling.
       const target = path.resolve(path.dirname(filename), name);

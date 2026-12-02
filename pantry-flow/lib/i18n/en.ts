@@ -119,6 +119,7 @@ export const en = {
   common_ok: 'OK',
 
   common_retry: 'Try again',
+  still_saving_hint: 'Still saving…',
   auth_check_email_title: 'Check your email',
   auth_resend_confirmation: 'Resend confirmation email',
   auth_confirming: 'Confirming your email…',

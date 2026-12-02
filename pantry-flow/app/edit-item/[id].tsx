@@ -19,6 +19,8 @@ import { Input } from '@/components/Input';
 import { OptionChips } from '@/components/OptionChips';
 import { AuthGate } from '@/components/AuthGate';
 import { useItemMutation } from '@/hooks/useItemMutation';
+import { StillSavingHint } from '@/components/StillSavingHint';
+import { useStillSaving } from '@/hooks/useStillSaving';
 import { useShoppingPrompt } from '@/hooks/useShoppingPrompt';
 import { ITEM_NAME_MAX, isUnconfirmedWrite, itemSaveErrorKey } from '@/lib/pantry-data';
 import { orderByUsage } from '@/lib/chip-order';
@@ -58,6 +60,7 @@ function EditItemModalContent() {
   const [status, setStatus] = useState<StatusKey>('in_stock');
   const [hydrated, setHydrated] = useState(false);
   const { busy, run } = useItemMutation();
+  const stillSaving = useStillSaving(busy && !prompting);
   const { error, failures, setError } = useFormError();
   // The provider drops a deleted row before the delete resolves; until the screen
   // has closed, that is this screen's own delete, not a missing item (KAN-35).
@@ -233,6 +236,7 @@ function EditItemModalContent() {
             testID="edit-item-delete"
           />
         </ScrollView>
+        <StillSavingHint visible={stillSaving} testID="edit-item-still-saving" inset />
         <FormFooter overlap={overlap}>
           <Button
             label={t('common_cancel')}

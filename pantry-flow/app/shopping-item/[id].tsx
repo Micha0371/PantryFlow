@@ -18,6 +18,8 @@ import { Input } from '@/components/Input';
 import { AuthGate } from '@/components/AuthGate';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useItemMutation } from '@/hooks/useItemMutation';
+import { StillSavingHint } from '@/components/StillSavingHint';
+import { useStillSaving } from '@/hooks/useStillSaving';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { SHOPPING_NAME_MAX, shoppingErrorKey } from '@/lib/shopping-data';
 import { useTranslation } from '@/lib/i18n';
@@ -45,6 +47,7 @@ function EditShoppingItemContent() {
   const [name, setName] = useState('');
   const [hydrated, setHydrated] = useState(false);
   const { busy, run } = useItemMutation();
+  const stillSaving = useStillSaving(busy);
   const { error, failures, setError } = useFormError();
   // The provider drops a removed row before the delete resolves; until the screen
   // has closed, that is this screen's own remove, not a missing item (KAN-35).
@@ -142,6 +145,7 @@ function EditShoppingItemContent() {
             testID="shopping-edit-remove"
           />
         </ScrollView>
+        <StillSavingHint visible={stillSaving} testID="shopping-item-still-saving" inset />
         <FormFooter overlap={overlap}>
           <Button
             label={t('common_cancel')}

@@ -125,6 +125,7 @@ export const de: Record<TranslationKey, string> = {
   common_retry: 'Erneut versuchen',
   auth_check_email_title: 'Prüfe deine E-Mails',
   auth_resend_confirmation: 'Bestätigungs-E-Mail erneut senden',
+  still_saving_hint: 'Wird noch gespeichert …',
   auth_confirming: 'E-Mail wird bestätigt…',
   auth_already_signed_in: 'Du bist bereits angemeldet',
   auth_confirmation_invalid: 'Dieser Bestätigungslink ist ungültig oder abgelaufen',

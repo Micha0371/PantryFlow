@@ -6,6 +6,8 @@ import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
+import { StillSavingHint } from '@/components/StillSavingHint';
+import { useStillSaving } from '@/hooks/useStillSaving';
 import { usePantryItems, type PantryItem } from '@/hooks/usePantryItems';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
@@ -35,6 +37,7 @@ function HouseholdShoppingScreen() {
   // The field's latest text, readable when a pending add settles (KAN-37).
   const fieldText = useRef('');
   const [busy, setBusy] = useState(false);
+  const addStillSaving = useStillSaving(busy);
   const { error: addError, failures: addFailures, setError: setAddError } = useFormError();
   // A toggle failure belongs to one item: it names the item and is hidden once that item
   // is removed or changed by a later successful write (updated_at is server-set). A
@@ -122,6 +125,7 @@ function HouseholdShoppingScreen() {
   // Bulk actions (KAN-136, KAN-146, KAN-150). One of the four runs at a time (put all back, clear completed, restock,
   // mark in stock): the ref guards a tap burst, the state disables all four buttons meanwhile.
   const [bulkBusy, setBulkBusy] = useState(false);
+  const bulkStillSaving = useStillSaving(bulkBusy);
   const bulking = useRef(false);
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
     if (bulking.current) return;
@@ -304,10 +308,20 @@ function HouseholdShoppingScreen() {
       />
     </View>
   );
+  // Under the add bar, not inside its row, so the field and button keep their width.
+  const addHint = (
+    <View style={styles.addHint}>
+      <StillSavingHint visible={addStillSaving} testID="shopping-add-still-saving" />
+    </View>
+  );
+  // One hint for the bulk actions: under their buttons in the completed header, or, with nothing
+  // completed (only Add from pantry can run), under that button. Never both, so it is announced once.
+  const bulkHint = <StillSavingHint visible={bulkStillSaving} testID="shopping-bulk-still-saving" />;
 
   return (
     <View style={styles.container} testID="shopping-screen">
       {addBar}
+      {addHint}
       <InlineError
         message={visibleActionError ? `${visibleActionError.name}: ${t(visibleActionError.key)}` : null}
         style={styles.actionError}
@@ -327,6 +341,7 @@ function HouseholdShoppingScreen() {
           style={styles.restockButton}
         />
       ) : null}
+      {completed.length === 0 ? <View style={styles.addHint}>{bulkHint}</View> : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
@@ -346,7 +361,7 @@ function HouseholdShoppingScreen() {
               pending={pendingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, bulkBusy, markBusy, itemsToMark]}
+          extraData={[pendingIds, bulkBusy, bulkStillSaving, markBusy, itemsToMark]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader}>
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
@@ -379,6 +394,7 @@ function HouseholdShoppingScreen() {
                   />
                 ) : null}
               </View>
+              {bulkHint}
             </View>
           ) : (
             <Text style={styles.sectionHeader} testID={`shopping-section-${section.key}`}>
@@ -404,6 +420,7 @@ const styles = StyleSheet.create({
   },
   addBar: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.lg, paddingBottom: 0 },
   addField: { flex: 1 },
+  addHint: { paddingHorizontal: spacing.lg },
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
   emptyScroll: { flexGrow: 1 },
