@@ -11,3 +11,10 @@ export function gateTarget(op: CredentialOp | null | undefined, recoverySession:
   if (op) return op.phase === 'reauth_required' ? 'login' : 'reset';
   return recoverySession ? 'reset' : null;
 }
+
+// The key of the data providers above the navigator (they re-key per user so old results cannot leak). A recovery session is the guest
+// scope: it never shows data, and the proven logout that ends it must not change the key, because a changed key remounts the whole
+// navigator and with it the reset screen that is still waiting for the update's outcome.
+export function dataScopeKey(user: { id: string } | null | undefined, recoverySession: boolean | undefined): string {
+  return recoverySession ? 'guest' : user?.id ?? 'guest';
+}

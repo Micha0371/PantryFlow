@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useRef, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
+import { dataScopeKey } from '@/lib/credential-gate';
 import {
   assertUniqueOpenName, deleteCompletedShoppingItems, deleteShoppingItem, fetchAllShoppingItems, insertShoppingItem, isSessionWaitTimeout, isUncodedFailure, renameShoppingItem, updateShoppingDetails,
   reopenCandidates, setShoppingItemChecked, shoppingErrorKey, unconfirmedWrite, validateShoppingName, validateShoppingNote, ShoppingItem, NewShoppingItemInput, ShoppingDetails,
@@ -190,8 +191,8 @@ function useShoppingState() {
 
 const ShoppingContext = createContext<ReturnType<typeof useShoppingState> | undefined>(undefined);
 export function ShoppingProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  return <ScopedShoppingProvider key={user?.id ?? 'guest'}>{children}</ScopedShoppingProvider>;
+  const { user, recoverySession } = useAuth();
+  return <ScopedShoppingProvider key={dataScopeKey(user, recoverySession)}>{children}</ScopedShoppingProvider>;
 }
 function ScopedShoppingProvider({ children }: { children: ReactNode }) {
   const value = useShoppingState();
