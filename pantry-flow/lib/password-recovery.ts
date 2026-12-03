@@ -234,19 +234,24 @@ export function resumeFinalSignOut(options: RecoveryUpdateOptions = {}): Promise
   });
 }
 
+// The request is aborted at `timeoutMs` (lib/auth-timeout.ts) and auth-js then answers with a transport error by itself. This wait ends
+// a short grace later, only as a backstop for a fetch that ignores the abort: ending the wait FIRST would let FinalSignOut remove the
+// session while the request is still open, and the SDK would save a late answer over it.
+const UPDATE_ABORT_GRACE_MS = 500;
 async function boundedUpdate(password: string, timeoutMs: number) {
   const wake: { cancel?: () => void } = {};
   try {
     return await Promise.race([
       supabase.auth.updateUser({ password }),
-      sleep(timeoutMs, wake).then(() => ({ data: { user: null }, error: new Error('update unanswered') as unknown })),
+      sleep(timeoutMs + Math.min(UPDATE_ABORT_GRACE_MS, timeoutMs), wake).then(() => ({ data: { user: null }, error: new Error('update unanswered') as unknown })),
     ]);
   } finally { wake.cancel?.(); }
 }
 
 // Recovery password update. Refuses while any credential marker exists (an unresolved operation must finish first). The marker is
 // written BEFORE the request, so a crash or a lost answer is an unknown outcome on restart. The call may stay unanswered for
-// `updateTimeoutMs` (the fetch is not aborted; a late commit is the documented residual, spec 3.3 "Late commits").
+// `updateTimeoutMs`. The request itself is aborted at the same deadline by lib/auth-timeout.ts, so auth-js never saves a late answer
+// (a saved one would bring the revoked recovery session back); only the server's own late commit remains (spec 3.3 "Late commits").
 export function updateRecoveredPassword(password: string, options: RecoveryUpdateOptions = {}): Promise<RecoveredPasswordResult> {
   return withAuthLock(async () => {
     if (await readCredentialOp()) throw new Error('A credential operation is already pending');
