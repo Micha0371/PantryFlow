@@ -1184,3 +1184,14 @@ No P rows: the password-policy rows P08 to P17 belong to the reset screen and `N
 | FR-C4 | The reset exchange's wait for the app lock is bounded and checks the marker inside the lock | `tests/password-recovery-reauth-link.test.cjs` (C4) | The confirmation-callback exchange is still outside the lock (follow-up, spec 3.4 residuals) |
 | FR-C5 | The crash scrubber lets no reset-link code, token or password through | `tests/crash-reporting.test.cjs` (C5) | Free-text passwords are redacted only in `password=`/`"password":` shapes |
 | FR-C10 | Residuals recorded: refreshSession unbounded inside FinalSignOut; confirmation exchange outside the lock | Comments in `lib/password-recovery.ts` and `lib/email-confirmation.ts`; spec 3.4 | No code change |
+
+## TEST-08 coverage — large-font regression flow (KAN-192)
+
+Contract: `.maestro/large-font.yaml` (flow `large-font`, last in `FLOWS`, `fontScale: 2`) runs at 1080x1920 with the device font at 2.0; the runner sets `font_scale` before it and restores 1.0 in a `finally` around the flow and again in the outer `finally`. The flow signs in with its own steps (no `hideKeyboard`, not the shared login helper). Device RED/GREEN by the controller (ruling H2-3): RED against the pre-fix H1 APK, GREEN against the H2 APK.
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| LF-01 | With the keyboard open at font 2.0, `login-password` and `login-submit` are reachable on the sign-in screen without `hideKeyboard` (KAN-184) | `.maestro/large-font.yaml` (size 1080x1920, font 2.0); `tests/run-e2e-flows.test.cjs` (flow registered with `fontScale` 2, runner sets and restores the font, the YAML never uses `hideKeyboard` or the shared login helper) | Device RED/GREEN by the controller (ruling H2-3); not run by Node tests; 1080x2400 and German are not covered |
+| LF-02 | "Create one" (`go-register`) is reachable at font 2.0, opens registration (`register-email`) and `go-login` returns to sign-in (KAN-187) | `.maestro/large-font.yaml` (1080x1920, font 2.0) | Device RED/GREEN by the controller (ruling H2-3) |
+| LF-03 | Edit Item scrolled to its end: `edit-item-delete` is fully visible and tappable at font 2.0, "Delete this item?" opens and Cancel leaves the item (UI-01 guard); `verify:large-font` reads back Milk and Rice unchanged | `.maestro/large-font.yaml` (1080x1920, font 2.0); `scripts/e2e-fixtures.ts` `seed:large-font` and `verify:large-font` (checked by the every-flow seed and verify pin in `tests/run-e2e-flows.test.cjs`) | Device RED/GREEN by the controller (ruling H2-3); Edit Item's Delete is reachable today, so this is a guard, not a fix |
+| LF-04 | The pantry list shows the Filters button (`pantry-filter-open`) at font 2.0 (KAN-191) | `.maestro/large-font.yaml` (1080x1920, font 2.0; the seed has two categories) | Device RED/GREEN by the controller (ruling H2-3) |

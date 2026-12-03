@@ -2,13 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles } = require('../scripts/e2e-flows.cjs');
+const { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles, fontScaleSteps } = require('../scripts/e2e-flows.cjs');
 
 const names = FLOWS.map(flow => flow.name);
 
 test('no --flow selects every flow in the fixed order', () => {
   assert.deepEqual(selectFlows([]).map(flow => flow.name),
-    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'slice-3-categories', 'confirmation', 'recovery']);
+    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'slice-3-categories', 'confirmation', 'recovery', 'large-font']);
 });
 
 test('--flow <name> and --flow=<name> select exactly that flow', () => {
@@ -75,7 +75,7 @@ test('every flow has a seed and a verify command in e2e-fixtures', () => {
 
 test('flowFiles names every Maestro file the runner starts, each once', () => {
   assert.deepEqual(flowFiles(), ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry',
-    'slice-3-categories', 'confirmation-register', 'recovery-request', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
+    'slice-3-categories', 'confirmation-register', 'recovery-request', 'large-font', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
 });
 
 // Source-text pins for the wiring between the recovery files. Each check is a function of the three texts, so the tests below also
@@ -113,4 +113,63 @@ test('recovery wiring pins fail on broken copies', () => {
   assert.match(recoveryWiringProblems(runner.replace('MAESTRO_RESET_URL', 'MAESTRO_RESET_LINK'), yaml, fixtures).join(), /must use/);
   assert.match(recoveryWiringProblems(runner, yaml, fixtures.replace("'PF-local-recovered-4417!'", "'PF-local-recovered-9999!'")).join(), /recoveredPassword literal/);
   assert.match(recoveryWiringProblems(runner, yaml.replace('inputText: PF-local-recovered-4417!', 'inputText: PF-local-recovered-0000!'), fixtures).join(), /recoveredPassword literal/);
+});
+
+// TEST-08 (KAN-192, ruling H2-5): the large-font flow runs at font scale 2.0; only flows with a fontScale change the device font.
+test('large-font is the last flow and the only one with a fontScale, 2', () => {
+  const flow = FLOWS.at(-1);
+  assert.deepEqual(flow, { name: 'large-font', file: 'large-font', xml: 'large-font.xml', debug: 'large-font', fontScale: 2 });
+  assert.deepEqual(FLOWS.filter(f => f.fontScale !== undefined).map(f => f.name), ['large-font']);
+});
+
+test('fontScaleSteps sets the scale for a flow with fontScale and restores 1.0, and does nothing for other flows', () => {
+  assert.deepEqual(fontScaleSteps({ name: 'x', fontScale: 2 }), {
+    set: ['shell', 'settings', 'put', 'system', 'font_scale', '2'],
+    restore: ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+  });
+  assert.equal(fontScaleSteps({ name: 'slice-1-1' }), null);
+  for (const flow of FLOWS.filter(f => f.fontScale === undefined)) assert.equal(fontScaleSteps(flow), null);
+});
+
+// Source pins on the runner: set before the flow, restore in a finally around that flow and again in the outer finally.
+function fontWiringProblems(runner) {
+  const problems = [];
+  if (!/fontScaleSteps\(flow\)/.test(runner)) problems.push('run-e2e.cjs must call fontScaleSteps(flow) per flow');
+  if (!/try \{\s*if \(fontSteps\) run\(adb, fontSteps\.set\);[\s\S]*?\} finally \{ if \(fontSteps\) run\(adb, fontSteps\.restore\); \}/.test(runner)) {
+    problems.push('the flow must run in a try that sets the font first and restores it in its own finally');
+  }
+  if (!/finally \{\s*const logs[\s\S]*?restoreFont\(\)/.test(runner)) problems.push('the outer finally must restore the font scale too');
+  if (/PANTRY_E2E_FONT_SCALE/.test(runner)) problems.push('no global font env var (ruling H2-5)');
+  return problems;
+}
+test('font scale wiring in run-e2e.cjs: set, per-flow restore, outer restore', () => {
+  assert.deepEqual(fontWiringProblems(read('scripts/run-e2e.cjs')), []);
+});
+test('font scale wiring pins fail on broken copies', () => {
+  const runner = read('scripts/run-e2e.cjs');
+  assert.match(fontWiringProblems(runner.replaceAll('fontScaleSteps(flow)', 'null')).join(), /must call/);
+  assert.match(fontWiringProblems(runner.replace('if (fontSteps) run(adb, fontSteps.restore);', '')).join(), /own finally/);
+  assert.match(fontWiringProblems(runner.replaceAll('restoreFont()', '')).join(), /outer finally/);
+  assert.match(fontWiringProblems(runner + ' PANTRY_E2E_FONT_SCALE').join(), /no global/);
+});
+
+// The flow must fail on the pre-fix app, so it may not use the shared helper nor hide the keyboard (KAN-184).
+function largeFontYamlProblems(yaml) {
+  const problems = [];
+  if (/helpers\/login\.yaml/.test(yaml)) problems.push('must not use helpers/login.yaml');
+  if (/^\s*-?\s*hideKeyboard/m.test(yaml)) problems.push('must not hideKeyboard');
+  if (!yaml.includes('Seed: seed:large-font')) problems.push('must name its seed');
+  for (const id of ['go-register', 'login-password', 'login-submit', 'pantry-filter-open', 'edit-item-delete']) {
+    if (!yaml.includes(`id: ${id}`)) problems.push(`must use ${id}`);
+  }
+  return problems;
+}
+test('large-font.yaml: own sign-in without hideKeyboard, covers the four guarded controls', () => {
+  assert.deepEqual(largeFontYamlProblems(read('.maestro/large-font.yaml')), []);
+});
+test('large-font.yaml pins fail on broken copies', () => {
+  const yaml = read('.maestro/large-font.yaml');
+  assert.match(largeFontYamlProblems(yaml + '\n- hideKeyboard\n').join(), /hideKeyboard/);
+  assert.match(largeFontYamlProblems(yaml + '\nfile: helpers/login.yaml').join(), /login\.yaml/);
+  assert.match(largeFontYamlProblems(yaml.replace('id: pantry-filter-open', '')).join(), /pantry-filter-open/);
 });

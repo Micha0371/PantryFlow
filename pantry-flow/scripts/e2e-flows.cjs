@@ -12,6 +12,8 @@ const FLOWS = [
   { name: 'confirmation', file: 'confirmation-register', xml: 'confirmation-register.xml', debug: 'confirmation-register' },
   // One test: the reset link is a PKCE link and only opens in the app that requested it (KAN-55).
   { name: 'recovery', file: 'recovery-request', xml: 'recovery-request.xml', debug: 'recovery-request' },
+  // TEST-08 (KAN-192): the layout guards at Android font scale 2.0; the runner sets and restores the device font around this flow only.
+  { name: 'large-font', file: 'large-font', xml: 'large-font.xml', debug: 'large-font', fontScale: 2 },
 ];
 
 // The Maestro files the confirmation flow runs as one unit (run-e2e.cjs starts them by these names).
@@ -23,6 +25,13 @@ const RECOVERY_FILES = { request: 'recovery-request', reset: 'recovery-reset' };
 // Every Maestro file the runner starts, each once.
 function flowFiles() {
   return [...new Set([...FLOWS.map(flow => flow.file), ...Object.values(CONFIRMATION_FILES), ...Object.values(RECOVERY_FILES)])];
+}
+
+// Pure: the adb arguments that set the device font scale for a flow with a fontScale and put it back to 1.0; null for every other flow.
+function fontScaleSteps(flow) {
+  if (flow.fontScale === undefined) return null;
+  const put = value => ['shell', 'settings', 'put', 'system', 'font_scale', String(value)];
+  return { set: put(flow.fontScale), restore: put('1.0') };
 }
 
 // Pure: no --flow runs every flow in order; --flow <name> runs exactly that one.
@@ -45,4 +54,4 @@ function selectFlows(argv) {
   }
   return chosen ? [chosen] : FLOWS;
 }
-module.exports = { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles };
+module.exports = { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles, fontScaleSteps };

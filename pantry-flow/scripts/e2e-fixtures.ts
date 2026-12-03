@@ -103,6 +103,11 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
     await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
   },
+  // TEST-08 (KAN-192): two categories so the Filters button exists; Edit Item's Delete is opened and cancelled.
+  'large-font': async (stack, alice) => {
+    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }, { name: 'Rice' }]);
+    await assertSeeded(stack, alice, { pantry: [milkOut, stocked[0]], shopping: [] });
+  },
   // The confirmation scenario is one test: the PKCE link only opens in the app that registered.
   // Alice owns one row in another household, so the new user's "empty household" (the flow's
   // "Your pantry is empty" and verify:confirmation) also proves it cannot see foreign rows.
@@ -366,6 +371,19 @@ async function recoveryLink(stack: Stack) {
   await fs.writeFile(recoveryState, JSON.stringify({ reset: location.toString() }));
 }
 
+async function verifyLargeFont(stack: Stack) {
+  // The flow cancels Delete's confirmation, so nothing may have changed. Ordinary clients only.
+  const alice = stack.client();
+  assert.equal((await alice.auth.signInWithPassword({ email: emails[0], password })).error, null);
+  const pantry = await alice.from('pantry_items').select('name, category, status').order('name');
+  assert.equal(pantry.error, null);
+  assert.deepEqual(pantry.data, [milkOut, stocked[0]], 'The large-font flow must leave Milk (Out) and Rice as seeded; Delete was cancelled');
+  const shopping = await alice.from('pantry_shopping_items').select('id');
+  assert.deepEqual(shopping.data, []);
+  await alice.auth.signOut();
+  console.log('Verified the large-font flow wrote nothing: Milk and Rice unchanged.');
+}
+
 // The flow reset Alice's password on the app. Prove it through independent clients, then put the fixture password back so a later
 // flow's login helper still works. Only the reserved accounts Alice and Bob are touched. The restore runs in a finally, but only once
 // the sign-in with the recovered password has shown that the password really was changed; a failed restore fails the command.
@@ -465,6 +483,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:confirmation': verifyConfirmation,
   'recovery-link': recoveryLink,
   'verify:recovery': verifyRecovery,
+  'verify:large-font': verifyLargeFont,
   'outside-write': outsideWrite,
   'cleanup': cleanupCommand,
 };

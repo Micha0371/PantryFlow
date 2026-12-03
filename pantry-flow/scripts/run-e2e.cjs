@@ -2,7 +2,7 @@ const { spawnSync, fork } = require('node:child_process');
 const fs = require('node:fs');
 const { lockFile, isAlive, acquireRunLock, releaseRunLock } = require('./e2e-lock.cjs');
 const path = require('node:path');
-const { selectFlows, CONFIRMATION_FILES, RECOVERY_FILES } = require('./e2e-flows.cjs');
+const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
@@ -30,6 +30,8 @@ const run = (exe, args, options = {}) => {
 const fixture = command => run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/e2e-fixtures.ts', command],
   { env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) } });
 let proxy;
+// Put the device font back to 1.0 (idempotent). Used in the per-flow and the outer finally so a failing flow never leaves the device at 2.0.
+const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system', 'font_scale', '1.0']); } catch (error) { console.error(`Could not restore font_scale 1.0: ${error.message}`); } };
 async function runAll(flows) {
 let failure;
 proxy = fork(path.join(__dirname, 'e2e-proxy.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
@@ -54,6 +56,9 @@ await new Promise((resolve, reject) => {
   const readRecovery = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/recovery-state.json'), 'utf8'));
   for (const flow of flows) {
     fixture(`seed:${flow.name}`);
+    const fontSteps = fontScaleSteps(flow);
+    try {
+    if (fontSteps) run(adb, fontSteps.set);
     if (flow.name === 'confirmation') {
       // One test: the PKCE link only opens in the app that registered, so the steps run as a unit.
       maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
@@ -74,6 +79,7 @@ await new Promise((resolve, reject) => {
     } else {
       maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
     }
+    } finally { if (fontSteps) run(adb, fontSteps.restore); }
     fixture(`verify:${flow.name}`);
   }
 } catch (error) { failure = error; }
@@ -82,6 +88,7 @@ finally {
   fs.writeFileSync(path.join(out, 'android-logcat.txt'), logs.stdout || logs.stderr || 'No logs captured');
   const problem = logcatProblem(logs);
   if (problem) failure ||= Error(problem);
+  if (flows.some(flow => fontScaleSteps(flow))) restoreFont();
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
   proxy.kill();
 }
