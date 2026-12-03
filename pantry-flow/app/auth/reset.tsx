@@ -45,8 +45,10 @@ export default function ResetPassword() {
   // The form's update is in flight. The form stays mounted until it has reported its outcome, whatever the session and the marker
   // do meanwhile (a fast update removes the session before the answer arrives; a slow one writes its marker first).
   const [updating, setUpdating] = useState(false);
-  // Cancel's local sign-out is running: it clears the session, and the form must stay mounted to navigate when it resolves.
+  // Cancel's local sign-out is running. The operation belongs to this component, so it completes whether or not the form is mounted
+  // when the sign-out resolves (it clears the session, and the form may be gone by then).
   const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const mounted = useRef(true);
   const attempted = useRef<string | undefined>(undefined);
@@ -97,6 +99,15 @@ export default function ResetPassword() {
     });
   }, [loading, blocked, leaving, code]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const cancelRecovery = () => {
+    if (updating || cancelling) return;
+    setCancelling(true); setCancelError(null);
+    signOutLocal().then(() => { if (mounted.current) toLogin(); }, () => {
+      if (!mounted.current) return;
+      setCancelling(false); setCancelError(t('err_generic'));
+    });
+  };
+
   const goForgot = () => router.replace('/(auth)/forgot-password');
   const goLogin = () => router.replace('/(auth)/login');
 
@@ -106,7 +117,8 @@ export default function ResetPassword() {
   else if (credentialOp?.phase === 'reauth_required') return <Redirect href="/(auth)/login" />;
   else if (credentialOp || recoverySession || updating || cancelling) {
     const form = recoverySession || updating || cancelling ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
-      hidden={!!credentialOp} onUpdating={setUpdating} onCancelling={setCancelling} onExpired={() => setExpired(true)} onDone={toLogin} onCancelled={() => toLogin()} /> : null;
+      hidden={!!credentialOp} onUpdating={setUpdating} cancelling={cancelling} cancelError={cancelError} onCancel={cancelRecovery}
+      onExpired={() => setExpired(true)} onDone={toLogin} /> : null;
     body = credentialOp ? <>{updating ? form : null}<Finishing phase={credentialOp.phase} refresh={refreshCredentialOp} /></> : form;
   } else if (result === 'already_signed_in') {
     body = <ActiveSessionBlock email={session?.user.email ?? ''} busy={busy} error={blockError}
@@ -163,9 +175,9 @@ function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; 
 
 // RecoveryPending (spec 3.3, section 2.6): the new-password field with the registration behaviour. No tabs and no way back to them;
 // Cancel ends this recovery session.
-function NewPasswordForm({ email, refresh, hidden, onUpdating, onCancelling, onExpired, onDone, onCancelled }: Readonly<{
-  email: string; refresh: () => Promise<void>; hidden: boolean; onUpdating: (updating: boolean) => void; onCancelling: (cancelling: boolean) => void;
-  onExpired: () => void; onDone: (notice: Notice) => void; onCancelled: () => void;
+function NewPasswordForm({ email, refresh, hidden, onUpdating, cancelling, cancelError, onCancel, onExpired, onDone }: Readonly<{
+  email: string; refresh: () => Promise<void>; hidden: boolean; onUpdating: (updating: boolean) => void;
+  cancelling: boolean; cancelError: string | null; onCancel: () => void; onExpired: () => void; onDone: (notice: Notice) => void;
 }>) {
   const { t } = useTranslation();
   const { credentialOp } = useAuth();
@@ -174,7 +186,6 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, onCancelling, onE
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [cancelling, setCancelling] = useState(false);
   const { error, failures, setError } = useFormError();
   const lock = useRef(false);
   const mounted = useRef(true);
@@ -219,14 +230,10 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, onCancelling, onE
     }
   };
 
-  const onCancel = () => {
-    if (lock.current || cancelling) return;
-    setCancelling(true); onCancelling(true);
-    signOutLocal().then(() => { if (mounted.current) onCancelled(); }, () => {
-      if (!mounted.current) return;
-      setCancelling(false); onCancelling(false); setError(t('err_generic'));
-    });
-  };
+  // The parent runs Cancel; its failure comes back as a text for the field.
+  useEffect(() => { if (cancelError) setError(cancelError); }, [cancelError]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const onCancelPress = () => { if (!lock.current) onCancel(); };
 
   return <View ref={screenRef} style={[{ flex: 1 }, hidden && styles.hidden]}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <ScrollView contentContainerStyle={[styles.form, { paddingBottom: formLayout.paddingBottom + overlap }]} keyboardShouldPersistTaps="handled">
@@ -243,7 +250,7 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, onCancelling, onE
         <Button label={t('reset_submit')} onPress={onSubmit} loading={submitting} disabled={!password || cancelling}
           style={{ marginTop: spacing.md }} testID="reset-submit" />
         <StillSavingHint visible={stillSaving} testID="reset-still-saving" />
-        <Button label={t('common_cancel')} variant="secondary" onPress={onCancel} loading={cancelling} disabled={submitting}
+        <Button label={t('common_cancel')} variant="secondary" onPress={onCancelPress} loading={cancelling} disabled={submitting}
           style={{ marginTop: spacing.md }} testID="reset-cancel" />
       </View>
     </ScrollView>

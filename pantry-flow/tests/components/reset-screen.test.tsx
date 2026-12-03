@@ -321,6 +321,22 @@ describe('RecoveryPending', () => {
     expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
   });
 
+  test('H1-fix3: the form unmounts while Cancel is pending: the parent still completes it and goes to sign-in', async () => {
+    const out = pending();
+    mockSignOutLocal.mockReturnValue(out.promise);
+    const view = await render(<ResetPassword />);
+    await press('reset-cancel');
+    mockAuth.mockReturnValue({ ...base, loading: true });
+    await view.rerender(<ResetPassword />);
+    expect(screen.queryByTestId('reset-title')).toBeNull();
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await act(async () => { out.resolve(undefined); });
+    expect(screen.queryByText(en.reset_session_expired)).toBeNull();
+    expect(mockAnnounceError).not.toHaveBeenCalledWith(en.reset_session_expired);
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
   test('H1-fix2: a failed Cancel sign-out shows the generic error on the form and allows another try', async () => {
     mockSignOutLocal.mockRejectedValueOnce(new Error('x'));
     await render(<ResetPassword />);
