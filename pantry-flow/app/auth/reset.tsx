@@ -276,7 +276,8 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, cancelling, cance
   return <View ref={screenRef} style={[{ flex: 1 }, hidden && styles.hidden]}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
       <View>
-        <Text style={styles.title} testID="reset-title">{t('reset_new_password_title').replace('{email}', email)}</Text>
+        <Text style={styles.title} testID="reset-title">{t('reset_new_password_title')}</Text>
+        <Text style={styles.email} testID="reset-email">{t('reset_new_password_for').replace('{email}', email)}</Text>
         <NewPasswordField
           label={t('auth_password')}
           value={password}
@@ -304,7 +305,8 @@ const styles = StyleSheet.create({
     gap: formLayout.actionGap,
   },
   form: { flexGrow: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.xxl, paddingBottom: formLayout.paddingBottom },
-  title: { ...typography.title, color: colors.text, marginBottom: spacing.xl },
+  title: { ...typography.title, color: colors.text, marginBottom: spacing.sm },
+  email: { ...typography.body, color: colors.text, marginBottom: spacing.xl },
   spinner: { alignSelf: 'center' },
   hidden: { display: 'none' },
   message: { ...typography.body, color: colors.text },
