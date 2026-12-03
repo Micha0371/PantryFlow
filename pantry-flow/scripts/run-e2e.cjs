@@ -2,7 +2,7 @@ const { spawnSync, fork } = require('node:child_process');
 const fs = require('node:fs');
 const { lockFile, isAlive, acquireRunLock, releaseRunLock } = require('./e2e-lock.cjs');
 const path = require('node:path');
-const { selectFlows, CONFIRMATION_FILES } = require('./e2e-flows.cjs');
+const { selectFlows, CONFIRMATION_FILES, RECOVERY_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
@@ -51,6 +51,7 @@ await new Promise((resolve, reject) => {
     '--output', `.verification/maestro/${report.xml}`, '--debug-output', `.verification/maestro/${report.debug}`,
     `.maestro/${file}.yaml`], { shell: process.platform === 'win32', env: maestroEnv(extra) });
   const readState = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/confirmation-state.json'), 'utf8'));
+  const readRecovery = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/recovery-state.json'), 'utf8'));
   for (const flow of flows) {
     fixture(`seed:${flow.name}`);
     if (flow.name === 'confirmation') {
@@ -64,6 +65,12 @@ await new Promise((resolve, reject) => {
       maestroFlow(CONFIRMATION_FILES.resend, { xml: 'confirmation-resend.xml', debug: 'confirmation-resend' }, { MAESTRO_CONFIRMATION_URL: readState().expired });
       fixture('confirmation-resent');
       maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-complete.xml', debug: 'confirmation-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
+    } else if (flow.name === 'recovery') {
+      // One test: the reset link only opens in the app that requested it. The fixture reads the link from Mailpit and
+      // Maestro gets it in an environment variable; it is never printed.
+      maestroFlow(RECOVERY_FILES.request, { xml: 'recovery-request.xml', debug: 'recovery-request' });
+      fixture('recovery-link');
+      maestroFlow(RECOVERY_FILES.reset, { xml: 'recovery-reset.xml', debug: 'recovery-reset' }, { MAESTRO_RESET_URL: readRecovery().reset });
     } else {
       maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
     }

@@ -1,0 +1,118 @@
+appId: com.pantryflow.test
+name: Password recovery, part 2 - reset, cold start, active session and expired link
+---
+# Part of the single test `recovery` (Seed: seed:recovery). MAESTRO_RESET_URL is the real reset link from the local Mailpit
+# mail, already verified by the recovery-link fixture (a PKCE code for the app that requested it). It is never printed.
+# The app is still running from recovery-request.yaml (no clearState), so the stored PKCE verifier is there.
+
+# Warm link -> RecoveryPending.
+- openLink: ${MAESTRO_RESET_URL}
+- extendedWaitUntil:
+    visible:
+      id: reset-title
+    timeout: 30000
+
+# R03: kill after the exchange, then start again: RecoveryPending is restored from the stored recovery session.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: reset-title
+    timeout: 30000
+- assertNotVisible:
+    id: pantry-screen
+
+# Too short: the policy line shows and nothing is saved.
+# The first typed character can be lost while the keyboard comes up, so the typing is retried from a clean field.
+- tapOn:
+    id: reset-new-password
+- retry:
+    maxRetries: 3
+    commands:
+      - eraseText
+      - inputText: short
+      - assertVisible: 10 more characters needed
+- assertVisible: Use at least 15 characters.*
+- tapOn:
+    id: reset-submit
+- assertVisible: 10 more characters needed
+- assertVisible:
+    id: reset-title
+
+# A valid new password (also in e2e-fixtures.ts, recoveredPassword): the sign-in screen with the changed notice.
+- eraseText: 5
+- inputText: PF-local-recovered-4417!
+- tapOn:
+    id: reset-submit
+- extendedWaitUntil:
+    visible:
+      id: login-notice
+    timeout: 60000
+- assertVisible: Your password was changed. Please sign in with your new password.
+
+# Sign in with the new password.
+# Taps go to the field's centre: the eye button (KAN-182) sits at the right edge of a password field, so a tap there does not focus
+# the field and the typing would land in the previously focused field (seen 2026-12-03: the password typed into the email field).
+- tapOn:
+    id: login-email
+- inputText: pf.test.alice@example.com
+- tapOn:
+    id: login-password
+- inputText: PF-local-recovered-4417!
+# Catches typing into the wrong field: the email field still holds exactly the email (a password typed into it would change it).
+- assertVisible:
+    id: login-email
+    text: pf.test.alice@example.com
+# Close the keyboard by tapping plain text (never hideKeyboard, which can act as Back), then bring the button into view.
+- tapOn:
+    id: login-notice
+- scrollUntilVisible:
+    element:
+      id: login-submit
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 30000
+
+# R06: signed in, a reset link shows the active session first. Any code works, as nothing is exchanged while a session exists.
+- openLink: pantryflowtest://auth/reset?code=active-session-code
+- extendedWaitUntil:
+    visible:
+      id: reset-active-session
+    timeout: 15000
+- assertVisible:
+    id: reset-active-email
+    text: pf.test.alice@example.com
+- tapOn:
+    id: reset-stay-signed-in
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000
+- assertNotVisible:
+    id: reset-active-session
+
+# An expired link: a real expired link from local Auth redirects with an error_code=otp_expired fragment and no code, which the
+# app sees as a link without a code. Signed out first, so the link is judged.
+- tapOn: Settings
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: settings-signout
+- extendedWaitUntil:
+    visible:
+      id: login-submit
+    timeout: 30000
+- openLink: pantryflowtest://auth/reset#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired
+- extendedWaitUntil:
+    visible:
+      id: reset-problem
+    timeout: 15000
+- assertVisible: This link has expired or was already used. Request a new one.
+- assertNotVisible:
+    id: reset-title
