@@ -22,7 +22,14 @@ function setup(ctx, { announced = [], initial = '', error = null, os = 'android'
   ctx.mock.timers.enable({ apis: ['setTimeout'] });
   const { NewPasswordField } = load('components/NewPasswordField.tsx', {
     'react-native': { Text: 'Text', View: 'View', Pressable: 'Pressable', StyleSheet: { create: s => s }, Platform: { OS: os } },
-    '@/lib/theme': theme, '@/components/Input': { Input: 'Input' },
+    '@/lib/theme': theme,
+    // The stub field renders its trailing control, so the eye (KAN-182) is part of the tree like on the device.
+    '@/components/Input': { Input: props => React.createElement('Input', props, props.trailing) },
+    '@/components/PasswordVisibilityToggle': load('components/PasswordVisibilityToggle.tsx', {
+      'react-native': { Pressable: 'Pressable', StyleSheet: { create: s => s } },
+      '@expo/vector-icons': { Ionicons: 'Icon' },
+      '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/lib/theme': theme,
+    }),
     '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/lib/accessibility': { announce: message => announced.push(message) },
     '@/lib/password-policy': load('lib/password-policy.ts'),
@@ -43,7 +50,7 @@ function setup(ctx, { announced = [], initial = '', error = null, os = 'android'
     policy: () => renderer.root.findByProps({ testID: 'pw-policy' }),
     status: () => renderer.root.findAllByProps({ testID: 'pw-status' }).filter(n => typeof n.type === 'string')[0] ?? null,
     statusText: () => { const s = api.status(); return s ? textOf(s) : null; },
-    toggle: () => renderer.root.findByProps({ testID: 'pw-toggle' }),
+    toggle: () => renderer.root.find(n => n.type === 'Pressable' && n.props.testID === 'pw-toggle'),
     tick: ms => act(() => ctx.mock.timers.tick(ms)),
     allText: () => renderer.root.findAll(n => n.type === 'Text').map(textOf).join('\n'),
   };
@@ -158,6 +165,7 @@ test('P12: the visibility toggle switches secureTextEntry only, with label, stat
   assert.equal(f.toggle().props.accessibilityLabel, 'Show password');
   assert.equal(f.toggle().props.accessibilityState.selected, false);
   assert.equal(f.input().props.secureTextEntry, true);
+  assert.equal(f.toggle().findByType('Icon').props.name, 'eye-outline', 'KAN-182: an eye icon inside the field, not a text button');
   const size = Object.assign({}, ...[f.toggle().props.style].flat(Infinity).filter(Boolean));
   assert.ok(size.minHeight >= 48, 'minHeight');
   assert.ok(size.minWidth >= 48, 'minWidth');
@@ -165,6 +173,7 @@ test('P12: the visibility toggle switches secureTextEntry only, with label, stat
   assert.equal(f.input().props.secureTextEntry, false);
   assert.equal(f.toggle().props.accessibilityLabel, 'Hide password');
   assert.equal(f.toggle().props.accessibilityState.selected, true);
+  assert.equal(f.toggle().findByType('Icon').props.name, 'eye-off-outline', 'KAN-182: the eye shows the hide state');
   assert.equal(f.input().props.value, before, 'the value is untouched');
   assert.equal(f.announced.length, spoken, 'toggling announces nothing');
   act(() => f.toggle().props.onPress());

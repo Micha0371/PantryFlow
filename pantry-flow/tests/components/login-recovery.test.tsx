@@ -150,3 +150,19 @@ test('every recovery text is pinned in English and German', () => {
   expect(de.reset_request_new).toBe('Fordere unter „Passwort vergessen?" einen neuen Link an.');
   expect(de.reauth_wrong_account).toBe('Melde dich mit dem Konto an, dessen Passwort geändert wurde.');
 });
+
+test('KAN-182: the eye inside the sign-in password field shows and hides the password without changing it', async () => {
+  await render(<LoginScreen />);
+  const field = screen.getByTestId('login-password');
+  await fireEvent.changeText(field, ' my password ');
+  const eye = screen.getByTestId('login-password-toggle');
+  expect(eye.props.accessibilityRole).toBe('button');
+  expect(eye.props.accessibilityLabel).toBe(en.auth_password_show);
+  expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(true);
+  await fireEvent.press(eye);
+  expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(false);
+  expect(screen.getByTestId('login-password-toggle').props.accessibilityLabel).toBe(en.auth_password_hide);
+  expect(screen.getByTestId('login-password').props.value).toBe(' my password ');
+  await fireEvent.press(screen.getByTestId('login-password-toggle'));
+  expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(true);
+});

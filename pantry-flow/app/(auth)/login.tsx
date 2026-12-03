@@ -13,6 +13,7 @@ import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
+import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
 import { announce } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
 import { signInErrorKey } from '@/lib/auth-error';
@@ -46,6 +47,8 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // KAN-182: the eye shows the typed password; it never changes the value.
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { error, failures, setError } = useFormError();
 
@@ -100,7 +103,7 @@ export default function LoginScreen() {
           <Input
             label={t('auth_password')}
             // KAN-82: no minimum here; accounts from before the 15-character policy still sign in.
-            secureTextEntry
+            secureTextEntry={!passwordVisible}
             autoComplete="current-password"
             textContentType="password"
             autoCorrect={false}
@@ -110,6 +113,7 @@ export default function LoginScreen() {
             testID="login-password"
             error={error}
             announceKey={failures}
+            trailing={<PasswordVisibilityToggle visible={passwordVisible} onToggle={() => setPasswordVisible(v => !v)} testID="login-password-toggle" />}
           />
           <Pressable
             testID="login-forgot-password"

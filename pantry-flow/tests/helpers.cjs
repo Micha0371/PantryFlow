@@ -33,6 +33,8 @@ exports.load = (file, stubs = {}) => {
     if (name === '@/components/StillSavingHint') return { StillSavingHint: 'StillSavingHint' };
     // The one-shot "other devices are signed out" notice on the pantry list (package H1): inert here; tests/components covers it.
     if (name === '@/components/ReauthDoneNotice') return { ReauthDoneNotice: 'ReauthDoneNotice' };
+    // The password eye (KAN-182) is part of every password field: the real component, with the screen's own stubs for its imports.
+    if (name === '@/components/PasswordVisibilityToggle') return exports.load('components/PasswordVisibilityToggle.tsx', { '@expo/vector-icons': { Ionicons: 'Icon' }, ...stubs });
     if (name.startsWith('.')) {
       // A relative TypeScript import is compiled the same way, so a module needs no stub for its sibling.
       const target = path.resolve(path.dirname(filename), name);
