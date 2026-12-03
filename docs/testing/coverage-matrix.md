@@ -1125,6 +1125,8 @@ H1 is local only: Auth v2.198.0 with Mailpit, the fault proxy and the Android em
 
 ## KAN-54 coverage — recovery lib, auth lock, credential marker, FinalSignOut (package H1)
 
+No P rows: the password-policy rows P08 to P17 belong to the reset screen and `NewPasswordField` (KAN-55, package H1 task 5); KAN-54 is the lib, the lock, the marker and FinalSignOut.
+
 | ID | Observable outcome | Automated coverage | Limit |
 | --- | --- | --- | --- |
 | R01 | Known and unknown addresses both show "sent"; Mailpit gets mail only for the known one | `tests/integration/password-recovery.integration.ts` (R01) | Local Auth |
@@ -1144,7 +1146,7 @@ H1 is local only: Auth v2.198.0 with Mailpit, the fault proxy and the Android em
 | --- | --- | --- | --- |
 | R02 | Double submit sends one request; neutral text, 60 s cooldown (it restarts when the screen is reopened), failure text without cooldown | `tests/components/forgot-password.test.tsx` | |
 | R03 | Valid link -> RecoveryPending -> confirmed; kill after the exchange -> restart opens RecoveryPending | Maestro `recovery` flow (`.maestro/recovery-request.yaml`, `.maestro/recovery-reset.yaml`); `tests/credential-restart.test.cjs` (R03); `tests/auth-gate.test.cjs` (R09) | Emulator; device pending, controller |
-| R04 | An expired link (error fragment, no code) shows `reset_link_expired` and no recovery UI | Maestro `recovery` flow (expired-link step: the real expired shape, a redirect with `error_code=otp_expired` and no code); `tests/components/reset-screen.test.tsx` | Emulator; device pending, controller. A link with a bogus code while signed out and with no stored verifier is `missing_verifier`, not expired (unit and integration) |
+| R04 | An expired link (error fragment, no code) shows `reset_link_expired` and no recovery UI | Maestro `recovery` flow (expired-link step: a hand-built link in the shape the FV-A3 and R04 integration tests observed from local Auth, a redirect with an `error_code=otp_expired` fragment and no code); `tests/components/reset-screen.test.tsx` | Emulator; device pending, controller. A link with a bogus code while signed out and with no stored verifier is `missing_verifier`, not expired (unit and integration) |
 | R06 | Signed in plus a reset link: ActiveSessionBlock, no exchange; Stay signed in returns to the tabs unchanged | Maestro `recovery` flow (R06 step); `tests/components/reset-screen.test.tsx`; `tests/password-recovery.test.cjs` (no exchange while signed in) | The flow shows the tabs unchanged but does not compare session ids; same-session-id proof is the controller's phone pass (R16). Device pending, controller |
 | R09 | Background or kill before submit restores RecoveryPending; nothing routes to the tabs | `tests/components/reset-screen.test.tsx` (R09); `tests/auth-gate.test.cjs` | Android kill is covered by R03 |
 | P08-P13 | Policy line, remaining count, met line, refused submit, exact value sent once | `tests/components/reset-screen.test.tsx`; `tests/new-password-field.test.cjs`; Maestro `recovery` flow (too-short policy and count, then a valid password) | |
