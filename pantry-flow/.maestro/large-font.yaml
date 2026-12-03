@@ -4,8 +4,16 @@ name: Large-font regression flow (font scale 2.0)
 # TEST-08 (KAN-192). Seed: seed:large-font. Starting state: Alice (pf.test.alice@example.com) has Milk (dairy, Out) and
 # Rice (other, In stock), so the pantry has two categories and shows the Filters button. No shopping entries.
 # The runner sets the device font to 2.0 before this flow and restores 1.0 afterwards (FLOWS fontScale); size 1080x1920.
-# Signs in with its own steps: the shared login helper fails at font 2.0 (it calls hideKeyboard, which hides what this flow proves).
+# Signs in with its own steps: the shared login helper calls hideKeyboard first, which hides what this flow proves.
 # The flow opens Delete's confirmation but cancels, so verify:large-font finds the data unchanged.
+# KAN-184 is proven on the register screen: after typing in register-email, that focused field is asserted visible with
+# its text. On the pre-fix app (H1 APK) it sat entirely under the keyboard at 1080x1920, and this assertion fails there.
+# The one hideKeyboard comes after that proof, only to leave registration.
+# Sign-in then asserts login-email with its text right after typing, and reaches the password and Sign In by
+# scrollUntilVisible with the keyboard open.
+# visibilityPercentage: 100 sits at the scrollUntilVisible level; Maestro 2.12 rejects it nested under element.
+# "Create one" (KAN-187) is only reachability here: Maestro taps the clipped link on the pre-fix app too, so its proof is
+# the screenshot.
 - runScript: helpers/restore.js
 - launchApp:
     clearState: true
@@ -24,6 +32,15 @@ name: Large-font regression flow (font scale 2.0)
     visible:
       id: register-email
     timeout: 15000
+# KAN-184: the focused register email stays above the keyboard (pre-fix at 1080x1920 it sat entirely under it).
+- tapOn:
+    id: register-email
+- inputText: large.font@example.com
+- assertVisible:
+    id: register-email
+    text: large.font@example.com
+# Leaving registration may close the keyboard: the KAN-184 proof above is done.
+- hideKeyboard
 - scrollUntilVisible:
     element:
       id: go-login
@@ -34,13 +51,20 @@ name: Large-font regression flow (font scale 2.0)
       id: login-email
     timeout: 15000
 
-# KAN-184: with the keyboard open, password and Sign In stay reachable. No hideKeyboard anywhere in this flow.
+# KAN-184: with the keyboard open, password and Sign In stay reachable by scrolling (no hideKeyboard in this section).
 - tapOn:
     id: login-email
     point: "95%,50%"
 - inputText: pf.test.alice@example.com
+# The focused field itself sits above the keyboard (pre-fix it was entirely under it).
 - assertVisible:
-    id: login-password
+    id: login-email
+    text: pf.test.alice@example.com
+- scrollUntilVisible:
+    element:
+      id: login-password
+    direction: DOWN
+    visibilityPercentage: 100
 - tapOn:
     id: login-password
     point: "75%,50%"
@@ -73,8 +97,8 @@ name: Large-font regression flow (font scale 2.0)
 - scrollUntilVisible:
     element:
       id: edit-item-delete
-      visibilityPercentage: 100
     direction: DOWN
+    visibilityPercentage: 100
 - tapOn:
     id: edit-item-delete
 - extendedWaitUntil:

@@ -167,23 +167,41 @@ test('font scale wiring pins fail on broken copies', () => {
   assert.match(fontWiringProblems(runner + ' PANTRY_E2E_FONT_SCALE').join(), /no global/);
 });
 
-// The flow must fail on the pre-fix app, so it may not use the shared helper nor hide the keyboard (KAN-184).
+// The flow must fail on the pre-fix app (KAN-184): the register-email assertion comes before the only hideKeyboard, and sign-in
+// never hides the keyboard, so it reaches password and Sign In by scrolling with the keyboard open.
 function largeFontYamlProblems(yaml) {
   const problems = [];
-  if (/helpers\/login\.yaml/.test(yaml)) problems.push('must not use helpers/login.yaml');
-  if (/^\s*-?\s*hideKeyboard/m.test(yaml)) problems.push('must not hideKeyboard');
+  const code = yaml.split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
+  if (/helpers\/login\.yaml/.test(code)) problems.push('must not use helpers/login.yaml');
   if (!yaml.includes('Seed: seed:large-font')) problems.push('must name its seed');
   for (const id of ['go-register', 'login-password', 'login-submit', 'pantry-filter-open', 'edit-item-delete']) {
     if (!yaml.includes(`id: ${id}`)) problems.push(`must use ${id}`);
   }
+  const hides = [...code.matchAll(/^\s*-\s*hideKeyboard/gm)].map(m => m.index);
+  if (hides.length !== 1) problems.push(`exactly one hideKeyboard, found ${hides.length}`);
+  const proof = code.search(/assertVisible:\s*\n\s*id: register-email\s*\n\s*text: \S+/);
+  if (proof < 0) problems.push('register-email must be asserted visible with its text');
+  else if (hides.length > 0 && hides[0] < proof) problems.push('the register-email assertion must come before hideKeyboard');
+  const tapEmail = code.search(/tapOn:\s*\n\s*id: login-email/);
+  const tapSubmit = code.search(/tapOn:\s*\n\s*id: login-submit/);
+  if (tapEmail < 0 || tapSubmit < tapEmail) problems.push('sign-in steps must run login-email to login-submit');
+  else if (hides.some(h => h > tapEmail && h < tapSubmit)) problems.push('no hideKeyboard between login-email and login-submit');
+  // An element block is its id line plus any deeper-indented lines; visibilityPercentage there is nested (Maestro 2.12 rejects it).
+  if (/element:\s*\n(?:\s{6,}\S.*\n)*\s{6,}visibilityPercentage/.test(code)) problems.push('visibilityPercentage must sit at the scrollUntilVisible level, not under element');
   return problems;
 }
-test('large-font.yaml: own sign-in without hideKeyboard, covers the four guarded controls', () => {
+test('large-font.yaml: register-email proof before the one hideKeyboard, sign-in by scrolling, guarded controls covered', () => {
   assert.deepEqual(largeFontYamlProblems(read('.maestro/large-font.yaml')), []);
 });
 test('large-font.yaml pins fail on broken copies', () => {
-  const yaml = read('.maestro/large-font.yaml');
-  assert.match(largeFontYamlProblems(yaml + '\n- hideKeyboard\n').join(), /hideKeyboard/);
+  const yaml = read('.maestro/large-font.yaml').replace(/\r\n/g, '\n');
+  const swap = (from, to) => { assert.ok(yaml.includes(from), `fixture text present: ${from}`); return yaml.replace(from, to); };
+  assert.match(largeFontYamlProblems(yaml + '\n- hideKeyboard\n').join(), /exactly one hideKeyboard/);
+  assert.match(largeFontYamlProblems(swap('- hideKeyboard\n', '')).join(), /exactly one hideKeyboard/);
+  assert.match(largeFontYamlProblems(swap('- inputText: pf.test.alice@example.com', '- hideKeyboard\n- inputText: pf.test.alice@example.com')).join(), /between login-email and login-submit/);
+  assert.match(largeFontYamlProblems(swap('- hideKeyboard\n', '').replace('- inputText: large.font@example.com', '- hideKeyboard\n- inputText: large.font@example.com')).join(), /before hideKeyboard/);
+  assert.match(largeFontYamlProblems(swap('    text: large.font@example.com\n', '')).join(), /register-email must be asserted/);
+  assert.match(largeFontYamlProblems(swap('      id: edit-item-delete\n    direction: DOWN\n    visibilityPercentage: 100', '      id: edit-item-delete\n      visibilityPercentage: 100\n    direction: DOWN')).join(), /not under element/);
   assert.match(largeFontYamlProblems(yaml + '\nfile: helpers/login.yaml').join(), /login\.yaml/);
   assert.match(largeFontYamlProblems(yaml.replace('id: pantry-filter-open', '')).join(), /pantry-filter-open/);
 });
