@@ -323,6 +323,27 @@ test('keyboard submit without a household does not add', async () => {
   } finally { act(() => renderer.unmount()); }
 });
 
+test('the add bar wraps so the field keeps a usable width at large fonts (UX-50, KAN-189)', async () => {
+  const calls = [];
+  const { renderer, input, submit } = renderAdd({ addItem: async arg => { calls.push(arg); return row('m'); } });
+  try {
+    const bar = renderer.root.findAll(n => n.type === 'View' && n.props.style && n.props.style.flexDirection === 'row' && n.props.style.flexWrap === 'wrap'
+      && n.findAllByProps({ testID: 'shopping-add-submit' }).length > 0)[0];
+    assert.ok(bar, 'the add bar wraps');
+    assert.equal(bar.props.style.flexDirection, 'row');
+    assert.equal(bar.props.style.flexWrap, 'wrap');
+    const field = bar.children.find(c => c.type === 'View');
+    assert.equal(field.props.style.flexGrow, 1);
+    assert.equal(field.props.style.flexBasis, 200);
+    // The add error and the field stay in one container.
+    assert.equal(field.findAllByType('Input').length, 1);
+    assert.equal(submit().props.style.alignSelf, 'flex-end');
+    act(() => input().props.onChangeText('Eggs'));
+    await act(async () => { input().props.onSubmitEditing(); });
+    assert.deepEqual(calls, [{ name: 'Eggs' }]);
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('the add field limits the name length like the edit modal', () => {
   const { renderer, input } = renderAdd({});
   try { assert.equal(input().props.maxLength, 120); } finally { act(() => renderer.unmount()); }
