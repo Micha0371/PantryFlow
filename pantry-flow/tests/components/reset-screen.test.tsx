@@ -105,7 +105,8 @@ describe('link exchange', () => {
     mockAuth.mockReturnValue(recovery);
     await view.rerender(<ResetPassword />);
     expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password');
-    expect(screen.getByTestId('reset-email').props.children).toBe('For ada@example.test');
+    expect(screen.getByTestId('reset-email-label').props.children).toBe('For');
+    expect(screen.getByTestId('reset-email').props.children).toBe('ada@example.test');
     expect(mockExchange).toHaveBeenCalledTimes(1);
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -168,7 +169,8 @@ describe('RecoveryPending', () => {
     await view.rerender(<ResetPassword key="second" />);
     await flush();
     expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password');
-    expect(screen.getByTestId('reset-email').props.children).toBe('For ada@example.test');
+    expect(screen.getByTestId('reset-email-label').props.children).toBe('For');
+    expect(screen.getByTestId('reset-email').props.children).toBe('ada@example.test');
     expect(mockExchange).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
   });
@@ -274,7 +276,8 @@ describe('RecoveryPending', () => {
     mockAuth.mockReturnValue({ ...base });
     await view.rerender(<ResetPassword />);
     expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password');
-    expect(screen.getByTestId('reset-email').props.children).toBe('For ada@example.test');
+    expect(screen.getByTestId('reset-email-label').props.children).toBe('For');
+    expect(screen.getByTestId('reset-email').props.children).toBe('ada@example.test');
     expect(mockExchange).not.toHaveBeenCalled();
     await act(async () => { update.resolve('signed_out_changed'); });
     expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed' } });
@@ -512,7 +515,8 @@ describe('ReauthRequired: a reset link with no session on the device (final revi
     mockAuth.mockReturnValue(recovery);
     await view.rerender(<ResetPassword />);
     expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password');
-    expect(screen.getByTestId('reset-email').props.children).toBe('For ada@example.test');
+    expect(screen.getByTestId('reset-email-label').props.children).toBe('For');
+    expect(screen.getByTestId('reset-email').props.children).toBe('ada@example.test');
     expect(mockReplace).not.toHaveBeenCalled();
     expect(mockArm).not.toHaveBeenCalled();
     expect(mockExchange).toHaveBeenCalledTimes(1);

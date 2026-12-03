@@ -307,7 +307,7 @@ export default function PantryScreen() {
             showNotOnList={cartVisible}
             notOnList={notOnListActive}
             onNotOnListChange={() => setNotOnList(on => !on)}
-            onClearAll={() => { setCategoryFilter('all'); setNotOnList(false); }}
+            onClearAll={() => { setCategoryFilter('all'); setNotOnList(false); setRestock(false); }}
             returnFocusTo={filterButton}
           />
           {filtersActive && results.length === 0 ? (

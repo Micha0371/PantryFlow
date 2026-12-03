@@ -463,7 +463,7 @@ test('the Filters button counts the category and Not on the list, not Low or out
   } finally { h.unmount(); }
 });
 
-test('Clear all resets the category and Not on the list, keeps the search and Low or out, and stays open', () => {
+test('Clear all resets the category, Not on the list and Low or out, keeps the search, and stays open', () => {
   const h = render(mixed());
   try {
     h.type('e');
@@ -475,7 +475,7 @@ test('Clear all resets the category and Not on the list, keeps the search and Lo
     assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
     assert.equal(h.by('pantry-filter-not-on-list').props.accessibilityState.checked, false);
     assert.equal(h.by('pantry-search').props.value, 'e');
-    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, true);
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
     assert.equal(h.has('pantry-filter-active-category'), false);
   } finally { h.unmount(); }
 });

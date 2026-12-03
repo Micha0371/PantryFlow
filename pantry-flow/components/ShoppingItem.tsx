@@ -43,6 +43,7 @@ export function ShoppingItem({ item, onToggle, onPress, pending, onRemove, remov
         disabled={!onPress}
         accessibilityRole={onPress ? 'button' : undefined}
         accessibilityLabel={item.note ? `${item.name}, ${item.note}` : undefined}
+        accessibilityHint={onPress ? t('item_edit_hint') : undefined}
         style={({ pressed }) => [styles.nameWrap, pressed && styles.pressed]}
         testID={`shopping-item-${item.id}`}
       >
