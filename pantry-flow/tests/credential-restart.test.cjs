@@ -70,7 +70,7 @@ function fixture({ marker, rawMarker, session = null, getSession, readThrows = f
   function Consumer() { value = useAuth(); renders.push({ loading: value.loading, phase: value.credentialOp?.phase ?? null }); return null; }
   act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
   return { state, store, phases, queues, renders, emit: (event, next) => act(() => emit(event, next)), get value() { return value; }, marker: () => (store.has(KEY) ? JSON.parse(store.get(KEY)) : null),
-    stored: () => stored, foreground: () => act(async () => { appListener('active'); }),
+    stored: () => stored, session: () => supabase.auth.getSession(), foreground: () => act(async () => { appListener('active'); }),
     dispose() { act(() => renderer.unmount()); } };
 }
 async function until(f, condition, ms = 3000) {
@@ -376,5 +376,59 @@ test('C3: a failing first marker read still ends loading after the session event
   await act(async () => { gate.resolve(); });
   await until(f, () => f.value.loading === false);
   assert.equal(f.value.user.id, 'u1');
+  f.dispose();
+});
+
+// Re-review finding 1: a kill after the exchange stored a session under a `reauth_required` marker and before `reauthPass` wrote
+// `reauth_cleanup`. The next start finds the marker plus a live session; without a restart rule the session keeps refreshing and
+// every reset link redirects to sign-in. The drive removes that session locally (never a scope=others or global logout).
+test('restart: a reauth_required marker with a stored session removes that session locally and keeps the marker', async () => {
+  const f = fixture({ marker: op('reauth_required', { reason: 'unknown' }), session: sessionOf('u1', 'r-orphan') });
+  await settled(f);
+  await until(f, () => f.stored() === null);
+  assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
+  assert.deepEqual(f.state.calls, [], 'no raw logout of any scope');
+  assert.equal(f.marker().phase, 'reauth_required');
+  assert.equal(f.value.credentialOp.phase, 'reauth_required');
+  f.dispose();
+});
+
+test('restart: after that removal a following reset link may exchange (no session left, marker still reauth_required)', async () => {
+  const f = fixture({ marker: op('reauth_required', { reason: 'unknown' }), session: sessionOf('u1', 'r-orphan') });
+  await settled(f);
+  await until(f, () => f.stored() === null);
+  const read = await f.session();
+  assert.equal(read.data.session, null, 'exchangeRecoveryLink would see no session');
+  assert.equal(f.marker().phase, 'reauth_required');
+  f.dispose();
+});
+
+test('restart: a foreground drive with the marker and no session does nothing', async () => {
+  const f = fixture({ marker: op('reauth_required', { reason: 'unknown' }) });
+  await settled(f);
+  await f.foreground();
+  assert.deepEqual(f.state.calls, []);
+  assert.equal(f.marker().phase, 'reauth_required');
+  f.dispose();
+});
+
+test('a same-account sign-in under reauth_required is never cut short by the restart rule, even with a drive queued behind it', async () => {
+  const gate = deferred();
+  const f = fixture({ marker: op('reauth_required', { reason: 'unknown' }), signIns: [{ session: sessionOf('u1', 'r1') }], logouts: { others: [() => gate.promise] } });
+  await settled(f);
+  await act(async () => { await delay(20); }); // the start-up drive has finished (it removes nothing here: no session was stored)
+  const before = f.state.signOuts.length;
+  let signedIn;
+  await act(async () => { signedIn = f.value.signIn('u1@example.test', 'fake-pw'); await delay(10); });
+  await until(f, () => f.state.calls.length === 1); // the cleanup request is open, the lock is held
+  await f.foreground(); // a drive waits for the lock
+  assert.equal(f.state.signOuts.length, before, 'the session is not removed while the sign-in holds the lock');
+  assert.equal(f.stored().user.id, 'u1');
+  await act(async () => { gate.resolve('proven'); await signedIn; });
+  await act(async () => { await delay(20); });
+  assert.deepEqual(f.state.calls.map(c => c.scope), ['others']);
+  assert.equal(f.state.signOuts.length, before, 'the queued drive found no marker left to act on');
+  assert.equal(f.marker(), null);
+  assert.equal(f.value.session.user.id, 'u1');
   f.dispose();
 });

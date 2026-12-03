@@ -442,6 +442,14 @@ export async function resolveCredentialOp(options: RecoveryUpdateOptions = {}): 
       // The cleanup was proven; only the clearing was interrupted. The session stays.
       await withAuthLock(async () => { if ((await readCredentialOp())?.phase === 'complete') await clearCredentialOp(); });
       return readCredentialOp();
+    case 'reauth_required':
+      // A kill can land after the exchange (or a sign-in) stored a session and before the cleanup wrote `reauth_cleanup`. Under the
+      // lock no sign-in or link exchange is mid-way, so a session stored beside this marker is not cleanup authority: it is removed
+      // locally (scope=local only; no scope=others or global logout) and the next link exchanges. The marker stays.
+      await withAuthLock(async () => {
+        if ((await readCredentialOp())?.phase === 'reauth_required') await removeLocalSession();
+      }).catch(() => undefined);
+      return readCredentialOp();
     default:
       return marker;
   }

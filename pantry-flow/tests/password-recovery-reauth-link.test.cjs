@@ -149,3 +149,20 @@ test('C4: the wait for the app lock is bounded; the exchange is not started and 
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.state.exchanges, 0, 'an abandoned waiter never runs later');
 });
+
+// Re-review finding 1: a kill between the exchange and the marker write leaves a stored session beside a `reauth_required` marker.
+test('B10: restart with a session beside the reauth_required marker: removed locally only, then the next link exchanges and completes', async () => {
+  const f = fixture();
+  f.signIn('u1'); // the session the killed run had stored
+  assert.equal(await f.service.exchangeRecoveryLink(link), 'already_signed_in', 'without the restart rule the link is blocked');
+  assert.equal(f.state.exchanges, 0);
+  const left = await f.service.resolveCredentialOp();
+  assert.equal(left.phase, 'reauth_required');
+  assert.deepEqual(f.state.signOuts, ['local']);
+  assert.deepEqual(f.state.logouts, [], 'no scope=others or global logout');
+  assert.equal(f.session(), null);
+  assert.equal(f.marker().phase, 'reauth_required');
+  assert.equal(await f.service.exchangeRecoveryLink(link), 'recovery');
+  assert.deepEqual(f.state.logouts.map(l => l.scope), ['others']);
+  assert.equal(f.marker(), null);
+});
