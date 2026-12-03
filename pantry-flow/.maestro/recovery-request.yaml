@@ -24,6 +24,9 @@ name: Password recovery, part 1 - request the reset link
 - assertVisible:
     id: forgot-email
     text: pf.test.alice@example.com
+# At 1080x1920 (CI) the sent confirmation below the button sits under the open keyboard. Close it by tapping the plain
+# title (never hideKeyboard, which can act as Back; the screen keeps taps "handled").
+- tapOn: "Reset password|Passwort zurücksetzen"
 - tapOn:
     id: forgot-submit
 - extendedWaitUntil:
