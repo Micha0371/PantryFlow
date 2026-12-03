@@ -121,6 +121,14 @@ export default function SettingsScreen() {
                 <Text style={styles.email} testID="settings-account-email">{user.email}</Text>
               </View>
             ) : null}
+            {/* KAN-183: account actions live in the Account section; secondary, because red stays for Delete account. */}
+            <Button
+              label={t('auth_logout')}
+              onPress={onSignOut}
+              variant="secondary"
+              loading={submitting}
+              testID="settings-signout"
+            />
           </SettingsSection>
           <SettingsSection title={t('settings_language')}>
             <OptionChips
@@ -164,13 +172,6 @@ export default function SettingsScreen() {
               <Text style={styles.muted} testID="settings-version">{`${t('settings_version')} ${version}`}</Text>
             ) : null}
           </SettingsSection>
-          <Button
-            label={t('auth_logout')}
-            onPress={onSignOut}
-            variant="danger"
-            loading={submitting}
-            testID="settings-signout"
-          />
         </View>
       </ScrollView>
     </SafeAreaView>
