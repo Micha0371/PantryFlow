@@ -337,7 +337,10 @@ test('the add bar wraps so the field keeps a usable width at large fonts (UX-50,
     assert.equal(field.props.style.flexBasis, 200);
     // The add error and the field stay in one container.
     assert.equal(field.findAllByType('Input').length, 1);
-    assert.equal(submit().props.style.alignSelf, 'flex-end');
+    // Right-aligned when wrapped; alignSelf would push it down beside an error.
+    assert.equal(bar.props.style.justifyContent, 'flex-end');
+    assert.equal(bar.props.style.alignItems, 'flex-start');
+    assert.equal(submit().props.style.alignSelf, undefined);
     act(() => input().props.onChangeText('Eggs'));
     await act(async () => { input().props.onSubmitEditing(); });
     assert.deepEqual(calls, [{ name: 'Eggs' }]);
