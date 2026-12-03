@@ -6,7 +6,7 @@ import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
 import { accessTokenClaims, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
-import { resolveCredentialOp, resumeFinalSignOut, resumeReauthCleanup, reauthSignInStep } from './password-recovery';
+import { resolveCredentialOp, reauthSignInStep } from './password-recovery';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
 
@@ -33,9 +33,6 @@ function formLock<T>(op: () => Promise<T>): Promise<T> {
     throw isAuthLockTimeout(error) ? new AuthRetryableFetchError('The wait for another sign-in operation timed out.', 0) : error;
   });
 }
-// Phases a returning network can finish: FinalSignOut waits in a backoff of up to 30 s and the reauth cleanup likewise.
-const PENDING_LOGOUT_PHASES: readonly CredentialOp['phase'][] = ['dispatching', 'signout_pending', 'revoked'];
-
 function hasRecoveryMethod(session: Session | null): boolean {
   try { return !!session && accessTokenClaims(session.access_token).amr.includes('recovery'); } catch { return false; }
 }
@@ -74,13 +71,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The marker decides what the session means (restart rules, spec 3.3), so it is published before the session. The restore's
       // bounded wait starts at once: reading the marker must not delay its timeout.
       const restore = boundedWait(supabase.auth.getSession());
-      await syncCredentialOp();
+      restore.catch(() => undefined); // awaited below; this only keeps a rejection from being unhandled while the marker is read
+      try { await syncCredentialOp(); } catch { /* the restore result still applies; a later trigger reads the marker again */ }
+      // The restart rules read the stored session themselves, so they do not wait for, or depend on, the restore: an offline
+      // cold start (restore error) must still resume FinalSignOut or the reauth cleanup.
+      if (credentialOpRef.current) void driveCredentialOp();
       // A restore whose token refresh never answers ends in the restore error after the data timeout (KAN-137);
       // a session that arrives later is ignored here, and Retry asks again.
       const { data, error: err } = await restore;
       if (err) throw err;
       if (mounted.current && request === generation.current) setSession(data.session);
-      if (credentialOpRef.current) void driveCredentialOp();
     } catch {
       if (mounted.current && request === generation.current) {
         setSession(null); setError('err_restore_session');
@@ -94,12 +94,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     mounted.current = true;
     void retrySession();
     // A returning network must not wait out a 30 s backoff: a foreground wakes the pending logout or cleanup.
-    const appState = AppState.addEventListener('change', state => {
-      const phase = credentialOpRef.current?.phase;
-      if (state !== 'active' || !phase) return;
-      if (PENDING_LOGOUT_PHASES.includes(phase)) void resumeFinalSignOut().then(() => syncCredentialOp(), () => undefined);
-      else if (phase === 'reauth_cleanup') void resumeReauthCleanup().then(() => syncCredentialOp(), () => undefined);
-    });
+    // The single entry re-reads the marker from storage (a marker written outside this provider is picked up) and wakes a running loop.
+    const appState = AppState.addEventListener('change', state => { if (state === 'active') void driveCredentialOp(); });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       generation.current++;
       if (mounted.current) {

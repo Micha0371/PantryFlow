@@ -15,7 +15,7 @@ const sessionOf = (userId, sessionId, { amr = [], exp = farFuture() } = {}) =>
 const op = (phase, extra = {}) => ({ user_id: 'u1', session_id: 's0', email: 'u1@example.test', flow: 'recovery', phase, ...extra });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function fixture({ marker, rawMarker, session = null, logouts = {}, signIns = [], backoffMs = [5] } = {}) {
+function fixture({ marker, rawMarker, session = null, getSession, readThrows = false, logouts = {}, signIns = [], backoffMs = [5] } = {}) {
   const store = new Map();
   if (marker) store.set(KEY, JSON.stringify(marker));
   if (rawMarker !== undefined) store.set(KEY, rawMarker);
@@ -28,10 +28,10 @@ function fixture({ marker, rawMarker, session = null, logouts = {}, signIns = []
     },
     './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
   });
-  let stored = session, authListener, appListener;
+  let stored = session, authListener, appListener, restoreCalled = 0;
   const state = { calls: [], refreshes: 0, signOuts: [] };
   const queues = { global: [], others: [], local: [], ...Object.fromEntries(Object.entries(logouts).map(([k, v]) => [k, [...v]])) };
-  const fakeLifecycle = { ...lifecycle, rawLogout: async (scope, accessToken) => {
+  const fakeLifecycle = { ...lifecycle, readCredentialOp: async () => { if (readThrows) { readThrows = false; throw new Error('storage'); } return lifecycle.readCredentialOp(); }, rawLogout: async (scope, accessToken) => {
     state.calls.push({ scope, accessToken });
     const queue = queues[scope];
     const next = queue.length > 1 ? queue.shift() : queue[0] ?? 'proven';
@@ -39,7 +39,8 @@ function fixture({ marker, rawMarker, session = null, logouts = {}, signIns = []
   } };
   const emit = (event, next) => authListener?.(event, next);
   const supabase = { auth: {
-    getSession: async () => ({ data: { session: stored }, error: null }),
+    // `getSession` overrides only the first call (the provider's restore); later reads answer from storage, as a recovered network would.
+    getSession: () => (getSession && !restoreCalled++ ? getSession() : Promise.resolve({ data: { session: stored }, error: null })),
     onAuthStateChange: cb => { authListener = cb; return { data: { subscription: { unsubscribe() {} } } }; },
     signInWithPassword: async () => {
       const next = signIns.length > 1 ? signIns.shift() : signIns[0];
@@ -262,12 +263,13 @@ test('signIn under reauth_cleanup: an expired answer refreshes the replacement a
 });
 
 test('signIn under reauth_cleanup: a failed request does not block the sign-in; the cleanup retries in the background', async () => {
-  const f = fixture({ marker: op('reauth_required', { reason: 'unknown' }), signIns: [{ session: sessionOf('u1', 'r1') }], logouts: { others: ['retry', 'retry', 'proven'] } });
+  const f = fixture({ marker: op('reauth_required', { reason: 'unknown' }), signIns: [{ session: sessionOf('u1', 'r1') }], logouts: { others: ['retry', 'retry', 'proven'] }, backoffMs: [60000] });
   await settled(f);
   await act(async () => { await f.value.signIn('u1@example.test', 'fake-pw'); });
   assert.equal(f.value.session.user.id, 'u1');
-  assert.notEqual(f.value.credentialOp, null);
-  assert.equal(f.marker().phase === 'reauth_cleanup' || f.marker() === null, true);
+  assert.equal(f.value.credentialOp.phase, 'reauth_cleanup');
+  assert.equal(f.marker().phase, 'reauth_cleanup');
+  await f.foreground();
   await cleared(f);
   assert.deepEqual(f.state.calls.map(c => c.scope), ['others', 'others', 'others']);
   f.dispose();
@@ -294,5 +296,49 @@ test('signIn without any marker sends no logout', async () => {
   assert.deepEqual(f.state.calls, []);
   assert.deepEqual(f.phases, []);
   assert.equal(f.value.session.user.id, 'u1');
+  f.dispose();
+});
+
+test('an offline cold start (the restore rejects) still resumes FinalSignOut', async () => {
+  const f = fixture({ marker: op('signout_pending', { reason: 'unknown' }), session: sessionOf('u1', 's0'), getSession: async () => { throw new Error('offline'); } });
+  await until(f, () => f.state.calls.length >= 1);
+  assert.equal(f.state.calls[0].scope, 'global');
+  f.dispose();
+});
+
+test('a restore that never answers does not hold back the FinalSignOut resume', async () => {
+  const f = fixture({ marker: op('signout_pending', { reason: 'unknown' }), session: sessionOf('u1', 's0'), getSession: () => new Promise(() => {}) });
+  await until(f, () => f.state.calls.length >= 1);
+  assert.equal(f.state.calls[0].scope, 'global');
+  f.dispose();
+});
+
+test('a failing marker read leaves no unhandled rejection and the restore result still applies', async () => {
+  const unhandled = [];
+  const onUnhandled = reason => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    const f = fixture({ session: sessionOf('u1', 's0'), readThrows: true });
+    await settled(f);
+    assert.equal(f.value.user.id, 'u1');
+    assert.equal(f.value.error, null);
+    f.dispose();
+    const g = fixture({ readThrows: true, getSession: async () => { throw new Error('offline'); } });
+    await settled(g);
+    assert.equal(g.value.error, 'err_restore_session');
+    await delay(20);
+    g.dispose();
+    assert.deepEqual(unhandled, []);
+  } finally { process.off('unhandledRejection', onUnhandled); }
+});
+
+test('a marker written to storage outside the context is picked up on the next foreground', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0') });
+  await settled(f);
+  assert.equal(f.value.credentialOp, null);
+  f.store.set(KEY, JSON.stringify(op('signout_pending', { reason: 'changed' })));
+  await f.foreground();
+  await cleared(f);
+  assert.deepEqual(f.state.calls.map(c => c.scope), ['global']);
   f.dispose();
 });
