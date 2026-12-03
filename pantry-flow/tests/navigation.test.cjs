@@ -22,6 +22,8 @@ test('tab layout orders Pantry, Shopping, Settings behind the session gate', () 
     'expo-router': { Tabs }, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/components/AuthGate': { AuthGate: host('Gate') },
     '@/lib/i18n': { useTranslation: () => ({ t }) },
+    'react-native': { useWindowDimensions: () => ({ fontScale: 1 }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '@/lib/theme': { colors: {} },
   });
   let renderer;
@@ -77,6 +79,8 @@ test('each tab icon has its Ionicons name and the focused or muted color', () =>
     '@/components/AuthGate': { AuthGate: host('Gate') },
     '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/lib/theme': theme,
+    'react-native': { useWindowDimensions: () => ({ fontScale: 1 }) },
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   });
   let renderer;
   try {
