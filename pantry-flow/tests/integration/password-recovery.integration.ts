@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createServer, type Server } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 import { localStack, localUrl, password, removeUserByEmail, runThenCleanup } from './local-stack';
-import { confirmationLink, messages, otpExpirySeconds } from './confirmation-mail';
+import { confirmationLink, messages, openRecoveryVerification, otpExpirySeconds } from './confirmation-mail';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { load } = require('../helpers.cjs');
@@ -48,16 +48,7 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
 }
 
 async function openRecovery(link: string): Promise<string> {
-  const url = new URL(link);
-  assert.equal(url.origin, localUrl);
-  assert.equal(url.pathname, '/auth/v1/verify');
-  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
-  assert.equal(response.status, 303);
-  const target = new URL(response.headers.get('location')!);
-  assert.equal(target.protocol, 'pantryflowtest:');
-  assert.equal(target.hostname, 'auth');
-  assert.equal(target.pathname, '/reset');
-  const code = target.searchParams.get('code');
+  const code = (await openRecoveryVerification(link)).searchParams.get('code');
   assert.ok(code, 'the recovery redirect carries a code');
   return code;
 }
@@ -555,4 +546,37 @@ test('R20 case 3: the replacement session lost before the 204 asks for another s
     assert.equal(markerOf(a.own), null);
     assert.equal(await refreshWorks(stack, a2.refresh_token), false);
   }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+// FV-A3 (spec 3.4, owner accepted 2026-12-03): the app requests link A, later link B on the same installation, then the user opens A.
+// Observed on local Auth v2.198.0: a second ACCEPTED request replaces the account's recovery token, so A's verify redirects to the reset
+// route with an otp_expired fragment and no code, and the app classifies the code-less link 'invalid' (reset_link_expired). A is opened
+// within its otp_expiry, so this is the replacement, not time. A request inside the send rate limit answers 429 and sends no mail;
+// B is therefore retried until it is accepted. Links and codes are never part of an assertion message.
+test('FV-A3: after a second accepted request the older link redirects with otp_expired and no code, and is classified invalid', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    id = await createUser(stack, email);
+    const own = installation(stack.key);
+    const before = new Set((await messages()).map(m => m.ID));
+    assert.equal(await own.app.requestPasswordReset(email), 'sent');
+    const started = Date.now();
+    const linkA = await confirmationLink(email, before);
+    const afterA = new Set((await messages()).map(m => m.ID));
+    let accepted = false;
+    for (let attempt = 0; attempt < 10 && !accepted; attempt++) {
+      const raw = await own.client.auth.resetPasswordForEmail(email, { redirectTo });
+      if (raw.error) { assert.equal(raw.error.status, 429); await delay(2000); } else accepted = true;
+    }
+    assert.ok(accepted, 'request B was accepted after the send rate limit');
+    await confirmationLink(email, afterA); // mail B arrived
+    assert.ok(Date.now() - started < otpExpirySeconds() * 1000 - 10000, 'A is opened well inside its own expiry');
+    const target = await openRecoveryVerification(linkA);
+    assert.equal(target.searchParams.get('code'), null, 'the older link redirects without a code');
+    assert.equal(new URLSearchParams(target.hash.slice(1)).get('error_code'), 'otp_expired');
+    assert.equal(await own.app.exchangeRecoveryLink(Object.fromEntries(target.searchParams)), 'invalid');
+    assert.equal((await own.client.auth.getSession()).data.session, null);
+  }, () => removeUserByEmail(stack.admin, email, id));
 });

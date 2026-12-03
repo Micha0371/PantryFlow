@@ -59,3 +59,17 @@ export async function openVerification(link: string) {
   assert.equal(target.pathname, '/callback');
   return target;
 }
+// The recovery counterpart: same verification request, but the app redirect must be the reset route. Returns the redirect target
+// (code in the query for a valid link, error_code in the fragment for an expired one); callers assert on it, never print it.
+export async function openRecoveryVerification(link: string) {
+  const url = new URL(link);
+  assert.equal(url.origin, localUrl);
+  assert.equal(url.pathname, '/auth/v1/verify');
+  const response = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(15000) });
+  assert.equal(response.status, 303);
+  const target = new URL(response.headers.get('location')!);
+  assert.equal(target.protocol, 'pantryflowtest:');
+  assert.equal(target.hostname, 'auth');
+  assert.equal(target.pathname, '/reset');
+  return target;
+}
