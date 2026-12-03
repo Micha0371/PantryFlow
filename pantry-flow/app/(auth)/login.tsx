@@ -85,7 +85,7 @@ export default function LoginScreen() {
         >
           <BrandHeader />
           <Text style={styles.title}>{t('auth_login_title')}</Text>
-          {notice ? <Text style={styles.notice} accessibilityLiveRegion="polite" testID="login-notice">{notice}</Text> : null}
+          {notice ? <Text style={styles.notice} testID="login-notice">{notice}</Text> : null}
 
           <Input
             label={t('auth_email')}

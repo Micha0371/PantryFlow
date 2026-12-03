@@ -65,6 +65,8 @@ for (const [param, text] of [['changed', en.reset_done_changed], ['unknown', en.
     expect(notice()).toBe(text);
     expect(mockAnnounce).toHaveBeenCalledTimes(1);
     expect(mockAnnounce).toHaveBeenCalledWith(text);
+    // Announced once: the text itself is no live region, so TalkBack does not read it a second time.
+    expect(screen.getByTestId('login-notice').props.accessibilityLiveRegion).toBeUndefined();
   });
 }
 
