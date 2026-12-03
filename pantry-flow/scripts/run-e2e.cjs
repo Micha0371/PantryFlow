@@ -31,8 +31,9 @@ const fixture = command => run(process.execPath, ['node_modules/tsx/dist/cli.mjs
   { env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) } });
 let proxy;
 // Put the device font back to 1.0 (idempotent). Used per flow, in the outer finally and on Ctrl-C so the device is never left at 2.0.
-// Never throws, so it cannot replace a flow's own error; returns null on success or the problem text, which runAll records with ||=.
-const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system', 'font_scale', '1.0']); return null; } catch (error) { console.error(`Could not restore font_scale 1.0: ${error.message}`); return `Could not restore font_scale 1.0: ${error.message}`; } };
+// Always call it unconditionally and keep the first problem (a short-circuiting assignment would skip the restore).
+// A hung adb is cut off after 15 s (counts as a problem), so it cannot block a finally or the signal handler. Never throws, so it cannot replace a flow's own error; returns null on success or the problem text, which runAll records with ||=.
+const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'], { timeout: 15000 }); return null; } catch (error) { console.error(`Could not restore font_scale 1.0: ${error.message}`); return `Could not restore font_scale 1.0: ${error.message}`; } };
 async function runAll(flows) {
 let failure;
 let fontRestoreProblem;
@@ -81,7 +82,7 @@ await new Promise((resolve, reject) => {
       } else {
         maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
       }
-    } finally { if (fontSteps) fontRestoreProblem ||= restoreFont(); }
+    } finally { if (fontSteps) { const restored = restoreFont(); fontRestoreProblem ||= restored; } }
     fixture(`verify:${flow.name}`);
   }
 } catch (error) { failure = error; }
@@ -90,7 +91,7 @@ finally {
   fs.writeFileSync(path.join(out, 'android-logcat.txt'), logs.stdout || logs.stderr || 'No logs captured');
   const problem = logcatProblem(logs);
   if (problem) failure ||= Error(problem);
-  if (flows.some(flow => fontScaleSteps(flow))) fontRestoreProblem ||= restoreFont();
+  if (flows.some(flow => fontScaleSteps(flow))) { const restored = restoreFont(); fontRestoreProblem ||= restored; }
   if (fontRestoreProblem) failure ||= Error(fontRestoreProblem);
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
   proxy.kill();
