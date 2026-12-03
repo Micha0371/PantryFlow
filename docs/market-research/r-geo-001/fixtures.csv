@@ -1,0 +1,6 @@
+fixture_version,key,name_en,name_de,category,location,initial_status,after_t2,after_t4
+1,milk,Milk,Milch,dairy,fridge,in_stock,low,in_stock
+1,rice,Rice,Reis,grains,pantry,out,out,in_stock
+1,apples,Apples,Äpfel,produce,counter,in_stock,in_stock,in_stock
+1,peas,Frozen peas,Tiefkühlerbsen,frozen,freezer,in_stock,in_stock,in_stock
+1,soap,Dish soap,Spülmittel,cleaning,cabinet,in_stock,in_stock,in_stock

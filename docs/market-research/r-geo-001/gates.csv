@@ -1,0 +1,9 @@
+gate_id,gate,status,evidence_or_action,owner
+G1,Candidate Android build,recorded_not_revalidated,0.1.2 (4) release record; complete protocol device preflight,study_owner
+G2,Synthetic household fixtures,prepared_not_rehearsed,fixtures.csv; rehearse all six tasks with isolated account,moderator
+G3,Participant information and privacy review,pending,Resolve draft fields and review expanded 12-person scope before invitations,study_owner
+G4,Research storage and retention,pending,Approve private storage access and deletion schedule; no participant data in Git,study_owner
+G5,Recruitment and session readiness,pending,Approve EN/DE pack and quotas; confirm install eligibility and support route,study_owner
+G6,Actual customer validation,not_started,12 sessions plus return visits; results.csv is empty,moderator
+G7,Country selection,hold,Original evidence workbook unavailable; national adoption not established,study_owner
+G8,Premium commitment,hold,Concept questions only; behavioral payment validation outstanding,study_owner
