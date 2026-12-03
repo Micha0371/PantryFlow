@@ -334,6 +334,6 @@ The order puts shared infrastructure first. Task 1 changes five screens (and the
 - **D-UI-4:** decided after Task 1's GREEN screenshots (the controller shows them to the owner).
 - **D-UI-5:** (i) the tab bar grows with the label.
 - **D-UI-6:** TEST-08 runs in the CI Android job.
-- **Jira:** create UX-50, UX-51, TEST-08, UX-52 and post the four comments (§3), preview before `--apply`.
+- **Jira (done 2026-12-03 22:02-22:04, read back):** UX-50 = KAN-189 (KAN-45), UX-51 = KAN-190 (KAN-87, discovery, post-beta, not in H2), UX-52 = KAN-191 (KAN-87), TEST-08 = KAN-192 (KAN-88); comments KAN-184 10108, KAN-185 10109, KAN-187 10110, KAN-188 10111.
 - **Estimates:** §5 as recorded (no change given).
 - **Names:** this package is H2; KAN-56 becomes H3, KAN-181 becomes H4. H1's CSV rows are added with 20 owner minutes.
