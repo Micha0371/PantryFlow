@@ -306,6 +306,33 @@ describe('RecoveryPending', () => {
     expect(mockExchange).not.toHaveBeenCalled();
   });
 
+  test('H1-fix2: the session clears before the Cancel sign-out resolves: no expiry text, and sign-in follows', async () => {
+    const out = pending();
+    mockSignOutLocal.mockReturnValue(out.promise);
+    const view = await render(<ResetPassword />);
+    await press('reset-cancel');
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(screen.queryByTestId('reset-problem')).toBeNull();
+    expect(screen.queryByTestId('reset-progress')).toBeNull();
+    await act(async () => { out.resolve(undefined); });
+    expect(screen.queryByText(en.reset_session_expired)).toBeNull();
+    expect(mockAnnounceError).not.toHaveBeenCalledWith(en.reset_session_expired);
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
+  test('H1-fix2: a failed Cancel sign-out shows the generic error on the form and allows another try', async () => {
+    mockSignOutLocal.mockRejectedValueOnce(new Error('x'));
+    await render(<ResetPassword />);
+    await press('reset-cancel');
+    await flush();
+    expect(screen.getByText(en.err_generic)).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    await press('reset-cancel');
+    await flush();
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
   test('a slow update shows FinalSignOut when its marker appears, keeps the typed form underneath, and a rejection brings the form back', async () => {
     const update = pending();
     mockUpdate.mockReturnValue(update.promise);

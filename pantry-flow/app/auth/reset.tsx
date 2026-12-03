@@ -45,6 +45,8 @@ export default function ResetPassword() {
   // The form's update is in flight. The form stays mounted until it has reported its outcome, whatever the session and the marker
   // do meanwhile (a fast update removes the session before the answer arrives; a slow one writes its marker first).
   const [updating, setUpdating] = useState(false);
+  // Cancel's local sign-out is running: it clears the session, and the form must stay mounted to navigate when it resolves.
+  const [cancelling, setCancelling] = useState(false);
   const [blockError, setBlockError] = useState<string | null>(null);
   const mounted = useRef(true);
   const attempted = useRef<string | undefined>(undefined);
@@ -102,9 +104,9 @@ export default function ResetPassword() {
   if (leaving || loading) body = <Progress />;
   else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={goForgot} onLogin={goLogin} />;
   else if (credentialOp?.phase === 'reauth_required') return <Redirect href="/(auth)/login" />;
-  else if (credentialOp || recoverySession || updating) {
-    const form = recoverySession || updating ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
-      hidden={!!credentialOp} onUpdating={setUpdating} onExpired={() => setExpired(true)} onDone={toLogin} onCancelled={() => toLogin()} /> : null;
+  else if (credentialOp || recoverySession || updating || cancelling) {
+    const form = recoverySession || updating || cancelling ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
+      hidden={!!credentialOp} onUpdating={setUpdating} onCancelling={setCancelling} onExpired={() => setExpired(true)} onDone={toLogin} onCancelled={() => toLogin()} /> : null;
     body = credentialOp ? <>{updating ? form : null}<Finishing phase={credentialOp.phase} refresh={refreshCredentialOp} /></> : form;
   } else if (result === 'already_signed_in') {
     body = <ActiveSessionBlock email={session?.user.email ?? ''} busy={busy} error={blockError}
@@ -161,8 +163,8 @@ function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; 
 
 // RecoveryPending (spec 3.3, section 2.6): the new-password field with the registration behaviour. No tabs and no way back to them;
 // Cancel ends this recovery session.
-function NewPasswordForm({ email, refresh, hidden, onUpdating, onExpired, onDone, onCancelled }: Readonly<{
-  email: string; refresh: () => Promise<void>; hidden: boolean; onUpdating: (updating: boolean) => void;
+function NewPasswordForm({ email, refresh, hidden, onUpdating, onCancelling, onExpired, onDone, onCancelled }: Readonly<{
+  email: string; refresh: () => Promise<void>; hidden: boolean; onUpdating: (updating: boolean) => void; onCancelling: (cancelling: boolean) => void;
   onExpired: () => void; onDone: (notice: Notice) => void; onCancelled: () => void;
 }>) {
   const { t } = useTranslation();
@@ -219,10 +221,10 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, onExpired, onDone
 
   const onCancel = () => {
     if (lock.current || cancelling) return;
-    setCancelling(true);
+    setCancelling(true); onCancelling(true);
     signOutLocal().then(() => { if (mounted.current) onCancelled(); }, () => {
       if (!mounted.current) return;
-      setCancelling(false); setError(t('err_generic'));
+      setCancelling(false); onCancelling(false); setError(t('err_generic'));
     });
   };
 
