@@ -109,13 +109,13 @@ const sleep = (ms: number, wake: { cancel?: () => void }) => new Promise<void>(r
 // lock it holds (the lock is not reentrant and the loop holds it until the logout is proven).
 let active: { promise: Promise<FinalSignOutResult | null>; wake: { cancel?: () => void } } | null = null;
 
-type SessionRead = { kind: 'session'; accessToken: string } | { kind: 'gone' } | { kind: 'retry' };
+type SessionRead = { kind: 'session'; accessToken: string; userId: string } | { kind: 'gone' } | { kind: 'retry' };
 
 async function readStoredSession(): Promise<SessionRead> {
   try {
     const { data, error } = await supabase.auth.getSession();
     if (error) return { kind: 'retry' };
-    return data.session ? { kind: 'session', accessToken: data.session.access_token } : { kind: 'gone' };
+    return data.session ? { kind: 'session', accessToken: data.session.access_token, userId: data.session.user.id } : { kind: 'gone' };
   } catch { return { kind: 'retry' }; }
 }
 
@@ -284,4 +284,129 @@ export function updateRecoveredPassword(password: string, options: RecoveryUpdat
     await writeCredentialOp(pending);
     return runFinalSignOut(pending, options);
   });
+}
+
+// --- Restart rules and ReauthRequired (spec 3.3 FinalSignOut restart rules, ReauthRequired, V7-1 to V7-3) ---------------------------
+// The sign-in after a lost session must prove, by a raw `scope=others` 204 from the replacement session, that the account's other
+// sessions are gone. Only that 204 clears the marker. A different account never becomes cleanup authority.
+
+export type ReauthResult = 'complete' | 'reauth_required' | 'retry' | 'wrong_account';
+
+// Ends a session of another account that signed in while A's marker exists: a raw local logout with the same evidence discipline
+// (an expired token is refreshed once), then the local copy is removed whatever the answer. This session belongs to the account that
+// just proved its own password, so an unproven server-side end is not reported to anyone as a claim about A.
+async function endForeignSession(accessToken: string): Promise<void> {
+  let result = await rawLogout('local', accessToken);
+  if (result === 'expired' && await refreshStored() === 'ok') {
+    const again = await readStoredSession();
+    if (again.kind === 'session') result = await rawLogout('local', again.accessToken);
+  }
+  await removeLocalSession();
+}
+
+// One attempt at the cleanup for a marker in `reauth_required` (right after a sign-in) or `reauth_cleanup` (resumed). Assumes the auth
+// lock is held. `reauth_required` is rewritten without the replacement id whenever the replacement is lost.
+async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
+  const backToRequired = async (): Promise<ReauthResult> => {
+    const { replacement_session_id: _dropped, ...rest } = marker;
+    void _dropped;
+    await writeCredentialOp({ ...rest, phase: 'reauth_required' });
+    return 'reauth_required';
+  };
+  // At most one refresh per pass; the next asks again with the new token.
+  for (let refreshed = false; ;) {
+    let read = await readStoredSession();
+    if (read.kind === 'retry') return 'retry';
+    if (read.kind === 'gone') return marker.phase === 'reauth_cleanup' ? backToRequired() : 'reauth_required';
+    // An unreadable marker has no user id: there is nothing to bind to, so any account may finish it, and only the 204 below ends it.
+    if (marker.user_id !== '' && read.userId !== marker.user_id) {
+      await endForeignSession(read.accessToken);
+      return marker.phase === 'reauth_cleanup' ? (await backToRequired(), 'wrong_account') : 'wrong_account';
+    }
+    if (expiresSoon(read.accessToken) && !refreshed) {
+      const result = await refreshStored();
+      if (result === 'gone') { await removeLocalSession(); return backToRequired(); }
+      if (result === 'retry') return 'retry';
+      refreshed = true;
+      read = await readStoredSession();
+      if (read.kind === 'retry') return 'retry';
+      if (read.kind === 'gone') return backToRequired();
+    }
+    let sessionId: string;
+    try { sessionId = accessTokenClaims(read.accessToken).session_id; } catch { await removeLocalSession(); return backToRequired(); }
+    if (marker.phase !== 'reauth_cleanup' || marker.replacement_session_id !== sessionId) {
+      marker = { ...marker, phase: 'reauth_cleanup', replacement_session_id: sessionId };
+      await writeCredentialOp(marker);
+    }
+    const result = await rawLogout('others', read.accessToken);
+    if (result === 'proven') {
+      await writeCredentialOp({ ...marker, phase: 'complete' });
+      await clearCredentialOp();
+      return 'complete';
+    }
+    if (result === 'session_gone') { await removeLocalSession(); return backToRequired(); }
+    if (result === 'expired' && !refreshed) {
+      const again = await refreshStored();
+      if (again === 'gone') { await removeLocalSession(); return backToRequired(); }
+      if (again === 'ok') { refreshed = true; continue; }
+    }
+    return 'retry';
+  }
+}
+
+// Called by sign-in with the auth lock held, after the SDK stored the new session. 'no_marker' means this sign-in is not part of a
+// credential operation.
+export async function reauthSignInStep(): Promise<ReauthResult | 'no_marker'> {
+  const marker = await readCredentialOp();
+  if (!marker || (marker.phase !== 'reauth_required' && marker.phase !== 'reauth_cleanup')) return 'no_marker';
+  return reauthPass(marker);
+}
+
+let reauthActive: { promise: Promise<ReauthResult>; wake: { cancel?: () => void } } | null = null;
+
+// Resumes a marker in `reauth_cleanup` with the retry schedule of FinalSignOut. The lock is taken per attempt and never held while
+// waiting, so the sign-in screen and sign-out stay usable. A second trigger wakes the wait instead of starting another run.
+export function resumeReauthCleanup(options: RecoveryUpdateOptions = {}): Promise<ReauthResult> {
+  if (reauthActive) { reauthActive.wake.cancel?.(); return reauthActive.promise; }
+  const wake: { cancel?: () => void } = {};
+  const backoffMs = options.backoffMs ?? FINAL_SIGNOUT_BACKOFF_MS;
+  const promise = (async (): Promise<ReauthResult> => {
+    for (let failures = 0; ; failures++) {
+      const result = await withAuthLock(async (): Promise<ReauthResult> => {
+        const marker = await readCredentialOp();
+        if (!marker) return 'complete';
+        if (marker.phase !== 'reauth_cleanup') return 'reauth_required';
+        return reauthPass(marker);
+      });
+      if (result !== 'retry') return result;
+      await sleep(backoffMs[Math.min(failures, backoffMs.length - 1)], wake);
+    }
+  })();
+  reauthActive = { promise, wake };
+  const clear = () => { if (reauthActive?.promise === promise) reauthActive = null; };
+  promise.then(clear, clear);
+  return promise;
+}
+
+// The restart rules (spec 3.3): reads the marker and drives it as far as it can go without the user. Returns the marker that is
+// left, or null when none is. A phase that needs the user (reauth_required) is only reported.
+export async function resolveCredentialOp(options: RecoveryUpdateOptions = {}): Promise<CredentialOp | null> {
+  const marker = await readCredentialOp();
+  if (!marker) return null;
+  switch (marker.phase) {
+    case 'dispatching':
+    case 'signout_pending':
+    case 'revoked':
+      await resumeFinalSignOut(options);
+      return readCredentialOp();
+    case 'reauth_cleanup':
+      await resumeReauthCleanup(options);
+      return readCredentialOp();
+    case 'complete':
+      // The cleanup was proven; only the clearing was interrupted. The session stays.
+      await withAuthLock(async () => { if ((await readCredentialOp())?.phase === 'complete') await clearCredentialOp(); });
+      return readCredentialOp();
+    default:
+      return marker;
+  }
 }

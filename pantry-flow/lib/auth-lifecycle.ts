@@ -55,6 +55,14 @@ export type CredentialOp = {
 // blocked and the next sign-in completes the cleanup. It carries no user data.
 const UNREADABLE: CredentialOp = { user_id: '', session_id: '', email: '', flow: 'recovery', phase: 'reauth_required', reason: 'unknown' };
 
+// Thrown by sign-in while a marker binds the app to another account: the account that signed in is not the one whose password
+// was changed. Coded so the sign-in screen can pick its message.
+export const REAUTH_WRONG_ACCOUNT = 'PF_REAUTH_WRONG_ACCOUNT';
+
+export function wrongAccountError(): Error & { code: string } {
+  return Object.assign(new Error('Signed in with another account than the one whose password was changed.'), { code: REAUTH_WRONG_ACCOUNT });
+}
+
 const isString = (value: unknown): value is string => typeof value === 'string';
 
 function parseCredentialOp(raw: string): CredentialOp | null {

@@ -216,7 +216,7 @@ for (const outcome of ['signed_in', 'confirmation_required']) {
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
       signUp: async () => ({ data: { user: { id: 'u1' }, session }, error: null }),
     };
-    const { AuthProvider, useAuth } = load('lib/auth.tsx', {
+    const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(),
       './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'x' },
       './native-auth-crypto': { assertSecurePkce() {} },
       './i18n': { useTranslation: () => ({ locale: 'de' }) },

@@ -45,3 +45,13 @@ exports.deferred = () => {
 exports.inertReactNative = { AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // A supabase stand-in answers the session wait that every read makes first (KAN-137), without a session.
 exports.withSession = client => Object.assign(client, { auth: client.auth ?? { getSession: async () => ({ data: { session: null }, error: null }) } });
+// The part of the AuthProvider context that every screen stub carries since package H1 (controller ruling H1-3).
+exports.defaultAuth = (extra = {}) => ({ credentialOp: null, recoverySession: false, ...extra });
+// An in-memory AsyncStorage for tests that load lib/auth.tsx (it reads the credential marker).
+exports.memoryAsyncStorage = () => { const store = new Map(); return { getItem: async k => (store.has(k) ? store.get(k) : null), setItem: async (k, v) => { store.set(k, v); }, removeItem: async k => { store.delete(k); } }; };
+// Stubs for the boundaries lib/auth.tsx gained in package H1: AppState, the marker storage and the recovery module (no marker, nothing to resume).
+exports.authProviderBoundary = () => ({
+  'react-native': exports.inertReactNative,
+  '@react-native-async-storage/async-storage': exports.memoryAsyncStorage(),
+  './password-recovery': { resolveCredentialOp: async () => null, reauthSignInStep: async () => 'no_marker', resumeFinalSignOut: async () => null, resumeReauthCleanup: async () => 'complete' },
+});

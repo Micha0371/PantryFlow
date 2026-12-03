@@ -1,10 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { AuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js';
+import { AppState } from 'react-native';
 import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
-import { isAuthLockTimeout, withAuthLock } from './auth-lifecycle';
+import { accessTokenClaims, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
+import { resolveCredentialOp, resumeFinalSignOut, resumeReauthCleanup, reauthSignInStep } from './password-recovery';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
 
@@ -13,6 +15,12 @@ interface AuthContextType {
   user: User | null;
   loading: boolean;
   error: string | null;
+  // The credential marker (package H1): while it exists the tabs never render, whatever the session says. `recoverySession` is a
+  // stored session whose amr contains 'recovery' (cold start opens the new-password screen).
+  credentialOp: CredentialOp | null;
+  recoverySession: boolean;
+  // Re-reads the marker after an operation outside this provider changed it (the new-password screen's update).
+  refreshCredentialOp: () => Promise<void>;
   retrySession: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<'signed_in' | 'confirmation_required'>;
@@ -25,12 +33,20 @@ function formLock<T>(op: () => Promise<T>): Promise<T> {
     throw isAuthLockTimeout(error) ? new AuthRetryableFetchError('The wait for another sign-in operation timed out.', 0) : error;
   });
 }
+// Phases a returning network can finish: FinalSignOut waits in a backoff of up to 30 s and the reauth cleanup likewise.
+const PENDING_LOGOUT_PHASES: readonly CredentialOp['phase'][] = ['dispatching', 'signout_pending', 'revoked'];
+
+function hasRecoveryMethod(session: Session | null): boolean {
+  try { return !!session && accessTokenClaims(session.access_token).amr.includes('recovery'); } catch { return false; }
+}
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [credentialOp, setCredentialOp] = useState<CredentialOp | null>(null);
+  const credentialOpRef = useRef<CredentialOp | null>(null);
   const { locale } = useTranslation();
   const localeRef = useRef(locale);
   localeRef.current = locale;
@@ -39,15 +55,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // The actions read state only through refs and setters, so they are created
   // once and the context value changes only with session, loading or error (KAN-27).
+  const syncCredentialOp = useCallback(async () => {
+    const next = await readCredentialOp();
+    credentialOpRef.current = next;
+    if (mounted.current) setCredentialOp(next);
+  }, []);
+  // Applies the restart rules to the marker (FinalSignOut resumes, the reauth cleanup resumes, a finished marker clears) and
+  // publishes what is left. It never throws: a failure leaves the marker as it is, and the next trigger asks again.
+  const driveCredentialOp = useCallback(async () => {
+    try { await resolveCredentialOp(); } catch { /* the marker is unchanged; a foreground or restart tries again */ }
+    try { await syncCredentialOp(); } catch { /* keep the last published marker */ }
+  }, [syncCredentialOp]);
+
   const retrySession = useCallback(async () => {
     const request = ++generation.current;
     setLoading(true); setError(null);
     try {
+      // The marker decides what the session means (restart rules, spec 3.3), so it is published before the session. The restore's
+      // bounded wait starts at once: reading the marker must not delay its timeout.
+      const restore = boundedWait(supabase.auth.getSession());
+      await syncCredentialOp();
       // A restore whose token refresh never answers ends in the restore error after the data timeout (KAN-137);
       // a session that arrives later is ignored here, and Retry asks again.
-      const { data, error: err } = await boundedWait(supabase.auth.getSession());
+      const { data, error: err } = await restore;
       if (err) throw err;
       if (mounted.current && request === generation.current) setSession(data.session);
+      if (credentialOpRef.current) void driveCredentialOp();
     } catch {
       if (mounted.current && request === generation.current) {
         setSession(null); setError('err_restore_session');
@@ -55,11 +88,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       if (mounted.current && request === generation.current) setLoading(false);
     }
-  }, []);
+  }, [syncCredentialOp, driveCredentialOp]);
 
   useEffect(() => {
     mounted.current = true;
     void retrySession();
+    // A returning network must not wait out a 30 s backoff: a foreground wakes the pending logout or cleanup.
+    const appState = AppState.addEventListener('change', state => {
+      const phase = credentialOpRef.current?.phase;
+      if (state !== 'active' || !phase) return;
+      if (PENDING_LOGOUT_PHASES.includes(phase)) void resumeFinalSignOut().then(() => syncCredentialOp(), () => undefined);
+      else if (phase === 'reauth_cleanup') void resumeReauthCleanup().then(() => syncCredentialOp(), () => undefined);
+    });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       generation.current++;
       if (mounted.current) {
@@ -69,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       mounted.current = false; generation.current++;
       sub.subscription.unsubscribe();
+      appState.remove();
     };
   }, []);
 
@@ -76,9 +117,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
     if (err) throw err;
     if (!data.session) throw new Error('No session returned');
+    // A marker from an earlier password reset binds this sign-in (spec 3.3 ReauthRequired): the cleanup runs here, under the same
+    // lock, and a different account is ended again instead of becoming the user.
+    const step = await reauthSignInStep();
+    if (step !== 'no_marker') await syncCredentialOp();
+    if (step === 'wrong_account') throw wrongAccountError();
     generation.current++;
-    if (mounted.current) { setSession(data.session); setError(null); setLoading(false); }
-  }), []);
+    // A replacement session lost before the 204 is gone from storage: the sign-in screen stays and asks again.
+    if (mounted.current) { setSession(step === 'reauth_required' ? null : data.session); setError(null); setLoading(false); }
+    // A request that failed is retried in the background with backoff; the marker, and so the blocked tabs, stay until the 204.
+    if (step === 'retry') void driveCredentialOp();
+  }), [syncCredentialOp, driveCredentialOp]);
   const signUp = useCallback<AuthContextType['signUp']>((name, email, password) => formLock(async () => {
     if (!name.trim() || Array.from(name.trim()).length > 100) throw new Error('Invalid name');
     assertSecurePkce();
@@ -103,8 +152,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     generation.current++;
     if (mounted.current) { setSession(null); setError(null); }
   }, { waitMs: DATA_REQUEST_TIMEOUT_MS }), []);
-  const value = useMemo(() => ({ session, user: session?.user ?? null, loading, error,
-    retrySession, signIn, signUp, signOut }), [session, loading, error, retrySession, signIn, signUp, signOut]);
+  const recoverySession = useMemo(() => hasRecoveryMethod(session), [session]);
+  const refreshCredentialOp = useCallback(() => syncCredentialOp(), [syncCredentialOp]);
+  const value = useMemo(() => ({ session, user: session?.user ?? null, loading, error, credentialOp, recoverySession, refreshCredentialOp,
+    retrySession, signIn, signUp, signOut }), [session, loading, error, credentialOp, recoverySession, refreshCredentialOp, retrySession, signIn, signUp, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {

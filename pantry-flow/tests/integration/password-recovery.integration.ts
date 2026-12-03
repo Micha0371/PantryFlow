@@ -19,6 +19,8 @@ type Recovery = {
   exchangeRecoveryLink(params: Record<string, unknown>): Promise<string>;
   updateRecoveredPassword(password: string, options?: { backoffMs?: number[]; updateTimeoutMs?: number }): Promise<string>;
   resumeFinalSignOut(options?: { backoffMs?: number[] }): Promise<string | null>;
+  resolveCredentialOp(options?: { backoffMs?: number[] }): Promise<{ phase: string; user_id: string; replacement_session_id?: string } | null>;
+  reauthSignInStep(): Promise<'complete' | 'reauth_required' | 'retry' | 'wrong_account' | 'no_marker'>;
 };
 
 // One "installation": a client with its own storage and its own copy of the app modules (own lock, own coalescing state).
@@ -460,4 +462,97 @@ test('R18: other 403 codes, 5xx and network failures stay pending and retry unti
   assert.equal(run.proxy.seen.filter(isLogout).length, 5);
   assert.deepEqual(phases, Array(5).fill('signout_pending'));
   assert.equal(await refreshWorks(run.stack, run.refresh), false);
+});
+
+// --- Package H1 / KAN-54 Task 4: R20, the re-authentication path against real Auth ----------------------------------------------
+const isOthers = (r: Seen) => r.method === 'POST' && r.path === '/auth/v1/logout?scope=others';
+const isLocal = (r: Seen) => r.method === 'POST' && r.path === '/auth/v1/logout?scope=local';
+
+// Account A with this device's session A1 and another device's session A2. Only A1 is revoked (admin local sign-out); the restart rule for
+// signout_pending then finds A1 gone and leaves the marker in reauth_required.
+async function reauthSetup(stack: ReturnType<typeof localStack>, email: string, proxyUrl: string) {
+  const user = await signedInUser(stack, email, proxyUrl);
+  const [a2] = await otherSessions(stack, email, 1);
+  const a1 = (await user.own.client.auth.getSession()).data.session!;
+  const sessionId = JSON.parse(Buffer.from(a1.access_token.split('.')[1], 'base64url').toString()).session_id as string;
+  assert.equal((await stack.admin.auth.admin.signOut(a1.access_token, 'local')).error, null);
+  await user.own.lifecycle.writeCredentialOp({ user_id: user.id, session_id: sessionId, email, flow: 'recovery', phase: 'signout_pending', reason: 'unknown' });
+  const left = await user.own.app.resolveCredentialOp(fastRetry);
+  assert.equal(left?.phase, 'reauth_required');
+  assert.equal(left?.user_id, user.id);
+  assert.equal((await user.own.client.auth.getSession()).data.session, null);
+  return { ...user, a2, email };
+}
+const markerOf = (own: ReturnType<typeof installation>) => { const raw = own.markers.get('pf.auth.credential_op'); return raw ? JSON.parse(raw) : null; };
+
+test('R20 case 1: A1 revoked only; A2 still refreshes; a same-account sign-in and a scope=others 204 end A2', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(() => 'forward');
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const a = await reauthSetup(stack, email, proxy.url);
+    id = a.id;
+    assert.equal(await refreshWorks(stack, a.a2), true, 'A2 is not reported revoked');
+    const a2 = (await stack.client().auth.signInWithPassword({ email, password })).data.session!; // a fresh other device (the refresh above rotated A2)
+    assert.equal((await a.own.client.auth.signInWithPassword({ email, password })).error, null);
+    assert.equal(await a.own.app.reauthSignInStep(), 'complete');
+    assert.equal(proxy.seen.filter(isOthers).length, 1);
+    assert.equal(markerOf(a.own), null);
+    assert.equal(await refreshWorks(stack, a2.refresh_token), false, 'the other session is really ended');
+    assert.notEqual((await a.own.client.auth.getSession()).data.session, null, 'the user stays signed in');
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+test('R20 case 2: the wrong account B is ended, A keeps the marker, no others-logout is sent and A2 stays unresolved', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const other = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(() => 'forward');
+  let id: string | undefined, otherId: string | undefined;
+  await runThenCleanup(async () => {
+    const a = await reauthSetup(stack, email, proxy.url);
+    id = a.id;
+    otherId = await createUser(stack, other);
+    const login = await a.own.client.auth.signInWithPassword({ email: other, password });
+    assert.equal(login.error, null);
+    const bRefresh = login.data.session!.refresh_token;
+    assert.equal(await a.own.app.reauthSignInStep(), 'wrong_account');
+    assert.equal(proxy.seen.filter(isOthers).length, 0, 'B never becomes cleanup authority');
+    assert.equal(proxy.seen.filter(isLocal).length >= 1, true);
+    assert.equal(markerOf(a.own).phase, 'reauth_required');
+    assert.equal(markerOf(a.own).user_id, a.id);
+    assert.equal((await a.own.client.auth.getSession()).data.session, null);
+    assert.equal(await refreshWorks(stack, bRefresh), false, 'the new session of B is ended on the server');
+    assert.equal(await refreshWorks(stack, a.a2), true, 'A2 is explicitly unresolved, not ended');
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); await removeUserByEmail(stack.admin, other, otherId); });
+});
+
+test('R20 case 3: the replacement session lost before the 204 asks for another same-account sign-in, once, with the marker kept', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  // The replacement is revoked at the moment the cleanup request would go out.
+  let revoke: (() => Promise<void>) | null = null;
+  const proxy = await faultProxy(async (request): Promise<Action> => { if (isOthers(request) && revoke) { await revoke(); revoke = null; } return 'forward'; });
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const a = await reauthSetup(stack, email, proxy.url);
+    id = a.id;
+    assert.equal((await a.own.client.auth.signInWithPassword({ email, password })).error, null);
+    const replacement = (await a.own.client.auth.getSession()).data.session!;
+    revoke = async () => { assert.equal((await stack.admin.auth.admin.signOut(replacement.access_token, 'local')).error, null); };
+    assert.equal(await a.own.app.reauthSignInStep(), 'reauth_required');
+    assert.equal(proxy.seen.filter(isOthers).length, 1, 'no endless retry');
+    assert.equal(markerOf(a.own).phase, 'reauth_required');
+    assert.equal(markerOf(a.own).replacement_session_id, undefined);
+    assert.equal(await refreshWorks(stack, a.a2), true, 'A2 is still unresolved');
+    // A restart asks for the same sign-in again and sends nothing.
+    assert.equal((await a.own.app.resolveCredentialOp(fastRetry))?.phase, 'reauth_required');
+    assert.equal(proxy.seen.filter(isOthers).length, 1);
+    const a2 = (await stack.client().auth.signInWithPassword({ email, password })).data.session!;
+    assert.equal((await a.own.client.auth.signInWithPassword({ email, password })).error, null);
+    assert.equal(await a.own.app.reauthSignInStep(), 'complete');
+    assert.equal(markerOf(a.own), null);
+    assert.equal(await refreshWorks(stack, a2.refresh_token), false);
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
 });
