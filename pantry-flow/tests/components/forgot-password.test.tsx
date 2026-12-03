@@ -95,6 +95,21 @@ for (const [name, arrange] of [
   });
 }
 
+test('H1-10: a second request that fails after the cooldown shows only the failure, not the sent text', async () => {
+  mockRequest.mockResolvedValueOnce('sent').mockResolvedValueOnce('failed');
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByTestId('forgot-sent')).toBeTruthy();
+  await act(async () => { jest.advanceTimersByTime(60000); });
+  await press(submit());
+  await act(async () => { await Promise.resolve(); });
+  expect(mockRequest).toHaveBeenCalledTimes(2);
+  expect(screen.getByTestId('forgot-failed').props.children).toBe(en.reset_request_failed);
+  expect(screen.queryByTestId('forgot-sent')).toBeNull();
+});
+
 test('a malformed address sends nothing and says so on the field', async () => {
   await render(<ForgotPassword />);
   await typeEmail('not-an-address');

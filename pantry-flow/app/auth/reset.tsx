@@ -117,7 +117,9 @@ export default function ResetPassword() {
         });
       }} />;
   } else {
-    const key = LINK_PROBLEM[result as RecoveryExchangeResult];
+    // A marker or a recovery session owned this screen and none applies any more (a sign-out after a failed refresh, a server revoke):
+    // the link is spent and nothing re-runs the exchange, so this is the expired session, never an endless spinner.
+    const key = owned.current ? 'reset_session_expired' : LINK_PROBLEM[result as RecoveryExchangeResult];
     body = key ? <LinkProblem message={t(key)} onForgot={goForgot} onLogin={goLogin} /> : <Progress />;
   }
 

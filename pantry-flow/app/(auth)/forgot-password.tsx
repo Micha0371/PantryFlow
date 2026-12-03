@@ -56,7 +56,7 @@ export default function ForgotPasswordScreen() {
     const address = email.trim();
     if (!isEmailShape(address)) { setError(t('err_email_invalid')); return; }
     submitLock.current = true;
-    setError(null); failure.setError(null);
+    setError(null); failure.setError(null); setSent(false);
     setSubmitting(true);
     let result: 'sent' | 'failed';
     try { result = await requestPasswordReset(address); } catch { result = 'failed'; }

@@ -277,6 +277,35 @@ describe('RecoveryPending', () => {
     expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed' } });
   });
 
+  test('H1-fix: the recovery session vanishes with no update in flight: the expiry text with a way out, not a spinner', async () => {
+    const view = await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-title')).toBeTruthy();
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await flush();
+    expect(screen.queryByTestId('reset-progress')).toBeNull();
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
+    expect(screen.getByTestId('reset-forgot')).toBeTruthy();
+    expect(screen.getByTestId('reset-login')).toBeTruthy();
+    expect(mockExchange).not.toHaveBeenCalled();
+    await press('reset-login');
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
+  test('H1-fix: a session that vanishes right after a cold-start restore (owned, no form shown yet) also offers the way out', async () => {
+    mockAuth.mockReturnValue({ ...recovery, loading: true });
+    const view = await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    mockAuth.mockReturnValue({ ...recovery });
+    await view.rerender(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await flush();
+    expect(screen.queryByTestId('reset-progress')).toBeNull();
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
+    expect(mockExchange).not.toHaveBeenCalled();
+  });
+
   test('a slow update shows FinalSignOut when its marker appears, keeps the typed form underneath, and a rejection brings the form back', async () => {
     const update = pending();
     mockUpdate.mockReturnValue(update.promise);
