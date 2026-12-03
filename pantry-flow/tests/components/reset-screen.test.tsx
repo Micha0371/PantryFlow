@@ -552,6 +552,32 @@ describe('ReauthRequired: a reset link with no session on the device (final revi
     expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
   });
 
+  // Re-review Minor 3: the branches follow the exchange outcome, not the context snapshot, which may still be (or be again) without the marker.
+  test('reauth_required outcome while the context shows no marker: sign-in, not an endless spinner', async () => {
+    mockExchange.mockImplementation(async () => { mockAuth.mockReturnValue({ ...base }); return 'reauth_required'; });
+    const view = await render(<ResetPassword />);
+    await flush();
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
+  });
+
+  test('wrong_account outcome while the context never showed the marker: the wrong-account text, not an endless spinner', async () => {
+    mockAuth.mockReturnValue({ ...base });
+    mockExchange.mockResolvedValue('wrong_account');
+    const view = await render(<ResetPassword />);
+    await flush();
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reauth_wrong_account);
+  });
+
+  test('wrong_account outcome while the context snapshot lost the marker after the exchange: still the wrong-account text', async () => {
+    mockExchange.mockImplementation(async () => { mockAuth.mockReturnValue({ ...base }); return 'wrong_account'; });
+    const view = await render(<ResetPassword />);
+    await flush();
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reauth_wrong_account);
+  });
+
   for (const [outcome, text] of [['unknown', en.reset_exchange_unknown], ['invalid', en.reset_link_expired], ['missing_verifier', en.reset_link_other_device]] as const) {
     test(`${outcome}: the link problem with its way out, the marker stays (no Finishing view)`, async () => {
       mockExchange.mockResolvedValue(outcome);

@@ -116,9 +116,11 @@ export default function ResetPassword() {
         // An unproven cleanup keeps retrying in the background, with the recovery session kept.
         if (outcome === 'cleanup_pending') void resumeReauthCleanup().catch(() => undefined).then(() => refreshCredentialOp()).catch(() => undefined);
         await refreshCredentialOp().catch(() => undefined);
-        if (mounted.current) { if (outcome === 'wrong_account') setWrongAccount(true); setReauthBusy(false); }
+        if (mounted.current) setReauthBusy(false);
       }
       if (!mounted.current) return;
+      // The outcome decides these screens, not the context snapshot (which may lag behind the exchange or never have shown the marker).
+      if (outcome === 'wrong_account') setWrongAccount(true);
       if (outcome === 'not_recovery') { leavingRef.current = true; setLeaving(true); router.replace('/(tabs)'); } // same as the confirmation callback
       setResult(outcome);
     });
@@ -141,7 +143,7 @@ export default function ResetPassword() {
   else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={goForgot} onLogin={goLogin} />;
   else if (wrongAccount) body = <LinkProblem message={t('reauth_wrong_account')} onForgot={goForgot} onLogin={goLogin} />;
   else if (reauthBusy) body = <Progress />;
-  else if (credentialOp?.phase === 'reauth_required' && (session || !code || result === 'reauth_required')) return <Redirect href="/(auth)/login" />;
+  else if (result === 'reauth_required' || (credentialOp?.phase === 'reauth_required' && (session || !code))) return <Redirect href="/(auth)/login" />;
   else if ((credentialOp && credentialOp.phase !== 'reauth_required') || recoverySession || updating || cancelling) {
     const form = recoverySession || updating || cancelling ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
       hidden={!!credentialOp} onUpdating={setUpdating} cancelling={cancelling} cancelError={cancelError} onCancel={cancelRecovery}
