@@ -369,29 +369,38 @@ async function recoveryLink(stack: Stack) {
 }
 
 // The flow reset Alice's password on the app. Prove it through independent clients, then put the fixture password back so a later
-// flow's login helper still works. Only the reserved accounts Alice and Bob are touched.
+// flow's login helper still works. Only the reserved accounts Alice and Bob are touched. The restore runs in a finally, but only once
+// the sign-in with the recovered password has shown that the password really was changed; a failed restore fails the command.
 async function verifyRecovery(stack: Stack) {
-  const old = stack.client();
-  assert.notEqual((await old.auth.signInWithPassword({ email: emails[0], password })).error, null, 'The old password must no longer work');
-  const changed = stack.client();
-  const login = await changed.auth.signInWithPassword({ email: emails[0], password: recoveredPassword });
-  assert.equal(login.error, null, 'The new password must work');
-  const rows = await changed.from('pantry_items').select('name, category, status');
-  assert.deepEqual(rows.data, [milkLow], "Alice's household data must be unchanged");
-  await changed.auth.signOut({ scope: 'local' });
-  const bob = stack.client();
-  assert.equal((await bob.auth.signInWithPassword({ email: emails[1], password })).error, null, "Bob's password must be untouched");
-  await bob.auth.signOut({ scope: 'local' });
-  const users = await stack.admin.auth.admin.listUsers({ perPage: 1000 });
-  assert.equal(users.error, null);
-  const alice = users.data.users.find(user => user.email === emails[0]);
-  assert.ok(alice, 'Alice must exist');
-  // Only reserved accounts were touched: Bob's password is untouched (above), and no account outside the reserved fixtures has a
-  // recovery request or a recovery token (Auth clears Alice's own once her link is used).
-  const stray = users.data.users.filter(user => !emails.includes(user.email ?? '') && user.recovery_sent_at);
-  assert.deepEqual(stray.map(user => user.id), [], 'No non-reserved account may have a recovery request');
-  assert.equal(users.data.users.find(user => user.email === emails[1])?.recovery_sent_at ?? null, null, "Bob must have no recovery request");
-  assert.equal((await stack.admin.auth.admin.updateUserById(alice.id, { password })).error, null);
+  let changedAliceId: string | undefined;
+  try {
+    const old = stack.client();
+    // Only a wrong-credentials answer proves the old password is gone; a network or rate-limit error must not pass.
+    assert.equal((await old.auth.signInWithPassword({ email: emails[0], password })).error?.code, 'invalid_credentials', 'The old password must be rejected as invalid_credentials');
+    const changed = stack.client();
+    const login = await changed.auth.signInWithPassword({ email: emails[0], password: recoveredPassword });
+    assert.equal(login.error, null, 'The new password must work');
+    changedAliceId = login.data.user?.id;
+    const rows = await changed.from('pantry_items').select('name, category, status');
+    assert.deepEqual(rows.data, [milkLow], "Alice's household data must be unchanged");
+    await changed.auth.signOut({ scope: 'local' });
+    const bob = stack.client();
+    assert.equal((await bob.auth.signInWithPassword({ email: emails[1], password })).error, null, "Bob's password must be untouched");
+    await bob.auth.signOut({ scope: 'local' });
+    const users = await stack.admin.auth.admin.listUsers({ perPage: 1000 });
+    assert.equal(users.error, null);
+    // Only reserved accounts were touched: Bob's password is untouched (above), and no account outside the reserved fixtures has a
+    // recovery request or a recovery token (Auth clears Alice's own once her link is used).
+    const stray = users.data.users.filter(user => !emails.includes(user.email ?? '') && user.recovery_sent_at);
+    assert.deepEqual(stray.map(user => user.id), [],
+      'No non-reserved account may have a recovery request (a leftover non-reserved account from an aborted run also fails here)');
+    assert.equal(users.data.users.find(user => user.email === emails[1])?.recovery_sent_at ?? null, null, 'Bob must have no recovery request');
+  } finally {
+    if (changedAliceId) {
+      const restored = await stack.admin.auth.admin.updateUserById(changedAliceId, { password });
+      assert.equal(restored.error, null, "Alice's fixture password must be restored");
+    }
+  }
   console.log('Verified the reset: old password rejected, new password accepted, household data and Bob unchanged; Alice restored.');
 }
 
