@@ -13,6 +13,7 @@ import {
 import { router, useFocusEffect, useNavigation, useScrollToTop } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from '@/components/EmptyState';
+import { ReauthDoneNotice } from '@/components/ReauthDoneNotice';
 import { PantryItem } from '@/components/PantryItem';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
@@ -232,6 +233,7 @@ export default function PantryScreen() {
 
   return (
     <View ref={screenRef} style={styles.container} testID="pantry-screen">
+      <ReauthDoneNotice />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.refreshError} testID="pantry-refresh-error" />
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.

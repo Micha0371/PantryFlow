@@ -184,7 +184,7 @@ test('fast repeated add taps open one add screen (KAN-38)', () => {
 test('email-confirmation signup shows instructions and does not navigate to the pantry', async () => {
   const navigation = [];
   const { default: Register } = load('app/(auth)/register.tsx', { ...shared(),
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: path => navigation.push(path) }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: path => navigation.push(path) }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/auth': { useAuth: () => ({ signUp: async () => 'confirmation_required' }) },
@@ -424,7 +424,7 @@ for (const [file, fill, failing] of [
 ]) {
   test(`${file}: each failed submit gives the error field a new announceKey (KAN-84)`, async () => {
     const { default: Screen } = load(file, { ...shared(),
-      'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+      'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
       'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
       '@/components/Input': { Input: 'Input' },
       '@/lib/auth': { useAuth: () => failing },
@@ -450,7 +450,7 @@ test('sign-in shows the connection message for an unreachable server and the cre
   const { AuthApiError, AuthRetryableFetchError } = require('@supabase/supabase-js');
   let failure;
   const { default: Screen } = load('app/(auth)/login.tsx', { ...shared(),
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/auth': { useAuth: () => ({ signIn: async () => { throw failure; } }) },
@@ -474,7 +474,7 @@ test('registration shows the connection message for an unreachable server and it
   const { AuthApiError, AuthRetryableFetchError } = require('@supabase/supabase-js');
   let failure;
   const { default: Screen } = load('app/(auth)/register.tsx', { ...shared(),
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/auth': { useAuth: () => ({ signUp: async () => { throw failure; } }) },
@@ -576,7 +576,7 @@ function passwordScreen(file, auth, extra = {}) {
   const base = shared();
   const i18n = { useTranslation: () => ({ t: tEn }) };
   const { default: Screen } = load(file, { ...base,
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/i18n': i18n,
@@ -698,7 +698,7 @@ test('P16: a client-valid password rejected by the server shows the mapped messa
   let failure;
   const replaced = [];
   const s = passwordScreen('app/(auth)/register.tsx', { signUp: async () => { throw failure; } },
-    { 'expo-router': { Link: 'Link', useRouter: () => ({ replace: route => replaced.push(route) }) } });
+    { 'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: route => replaced.push(route) }) } });
   try {
     s.fill('milk and eggs on tuesday');
     for (const [error, expected] of [

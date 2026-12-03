@@ -1,0 +1,118 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+
+// Package H1 / KAN-55: the Forgot-password screen. The request itself is covered by tests/password-recovery.test.cjs.
+const mockRequest = jest.fn();
+const mockAnnounce = jest.fn();
+const mockParams = jest.fn<Record<string, string>, []>(() => ({}));
+jest.mock('@/lib/password-recovery', () => ({ RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: (email: string) => mockRequest(email) }));
+jest.mock('@/lib/accessibility', () => ({ announce: (m: string) => mockAnnounce(m), announceError: jest.fn() }));
+jest.mock('@/lib/i18n', () => {
+  const { en } = jest.requireActual('@/lib/i18n/en');
+  return { useTranslation: () => ({ t: (key: string) => en[key] ?? key }) };
+});
+jest.mock('expo-router', () => ({ Link: ({ children }: { children: React.ReactNode }) => children, useLocalSearchParams: () => mockParams() }));
+jest.mock('@/hooks/useKeyboardOverlap', () => ({ useKeyboardOverlap: () => 0 }));
+jest.mock('@/components/BrandHeader', () => ({ BrandHeader: () => null }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: jest.requireActual('react-native').View }));
+
+import ForgotPassword from '../../app/(auth)/forgot-password';
+import { en } from '../../lib/i18n/en';
+
+const pending = () => { let resolve!: (v: unknown) => void; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
+const submit = () => screen.getByTestId('forgot-submit');
+// A press whose handler waits on a pending request must not be awaited: fireEvent returns the handler's promise.
+const press = async (el: ReturnType<typeof submit>) => { await act(async () => { void fireEvent.press(el); }); };
+const disabled = () => screen.getByTestId('forgot-submit').props.accessibilityState.disabled;
+
+beforeEach(() => { jest.useFakeTimers(); mockRequest.mockReset(); mockAnnounce.mockReset(); mockParams.mockReturnValue({}); });
+afterEach(() => { jest.useRealTimers(); });
+
+async function typeEmail(value = 'a@example.com') { await fireEvent.changeText(screen.getByTestId('forgot-email'), value); }
+
+test('the sign-in email is prefilled, and an empty field keeps the button disabled', async () => {
+  mockParams.mockReturnValue({ email: 'typed@example.com' });
+  await render(<ForgotPassword />);
+  expect(screen.getByTestId('forgot-email').props.value).toBe('typed@example.com');
+  await fireEvent.changeText(screen.getByTestId('forgot-email'), '');
+  expect(disabled()).toBe(true);
+  expect(screen.getByText(en.reset_request_title)).toBeTruthy();
+  expect(screen.getByText(en.reset_request_hint)).toBeTruthy();
+});
+
+test('R02: a double submit sends one request; the neutral text and the cooldown follow, announced once', async () => {
+  const request = pending();
+  mockRequest.mockReturnValue(request.promise);
+  await render(<ForgotPassword />);
+  await typeEmail(' a@example.com ');
+  await press(submit());
+  await press(submit());
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+  expect(mockRequest).toHaveBeenCalledWith('a@example.com');
+  await act(async () => { request.resolve('sent'); });
+  expect(screen.getByTestId('forgot-sent').props.children).toBe(en.reset_sent);
+  expect(mockAnnounce).toHaveBeenCalledTimes(1);
+  expect(mockAnnounce).toHaveBeenCalledWith(en.reset_sent);
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 60 s.');
+  expect(disabled()).toBe(true);
+  await press(submit());
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+});
+
+test('R02: the cooldown counts down as feedback and ends after 60 s, when another link can be requested', async () => {
+  mockRequest.mockResolvedValue('sent');
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { jest.advanceTimersByTime(10000); });
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 50 s.');
+  await act(async () => { jest.advanceTimersByTime(49000); });
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 1 s.');
+  expect(disabled()).toBe(true);
+  await act(async () => { jest.advanceTimersByTime(1000); });
+  expect(screen.queryByTestId('forgot-wait')).toBeNull();
+  expect(disabled()).toBe(false);
+  expect(screen.getByTestId('forgot-sent')).toBeTruthy();
+  await press(submit());
+  expect(mockRequest).toHaveBeenCalledTimes(2);
+});
+
+for (const [name, arrange] of [
+  ['a failed request', () => mockRequest.mockResolvedValue('failed')],
+  ['a request that throws (one is already running)', () => mockRequest.mockRejectedValue(new Error('Reset request already running'))],
+] as const) {
+  test(`R02: ${name} shows the failure text, no cooldown, and can be retried`, async () => {
+    arrange();
+    await render(<ForgotPassword />);
+    await typeEmail();
+    await press(submit());
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByTestId('forgot-failed').props.children).toBe(en.reset_request_failed);
+    expect(screen.queryByTestId('forgot-sent')).toBeNull();
+    expect(screen.queryByTestId('forgot-wait')).toBeNull();
+    expect(disabled()).toBe(false);
+  });
+}
+
+test('a malformed address sends nothing and says so on the field', async () => {
+  await render(<ForgotPassword />);
+  await typeEmail('not-an-address');
+  await press(submit());
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(screen.getByText(en.err_email_invalid)).toBeTruthy();
+});
+
+test('KAN-171: the still-saving hint shows after 5 s of waiting and goes with the answer', async () => {
+  const request = pending();
+  mockRequest.mockReturnValue(request.promise);
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  await act(async () => { jest.advanceTimersByTime(4999); });
+  expect(screen.queryByText(en.still_saving_hint)).toBeNull();
+  await act(async () => { jest.advanceTimersByTime(1); });
+  expect(screen.getByTestId('forgot-still-saving')).toBeTruthy();
+  await act(async () => { request.resolve('failed'); });
+  expect(screen.queryByTestId('forgot-still-saving')).toBeNull();
+});

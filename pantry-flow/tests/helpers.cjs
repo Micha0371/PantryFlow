@@ -19,6 +19,11 @@ exports.load = (file, stubs = {}) => {
     // Pure module without native boundaries: the app's own timeout helpers run unstubbed, as the relative sibling imports do.
     if (name === '@/lib/auth-timeout') return exports.load('lib/auth-timeout.ts');
     // Pure data modules the shopping item screen shares with the pantry screens.
+    // Pure modules of the password-recovery gating and its one-shot notice (package H1).
+    if (name === '@/lib/credential-gate') return exports.load('lib/credential-gate.ts');
+    if (name === '@/lib/reauth-notice') return exports.load('lib/reauth-notice.ts');
+    // Screen-reader announcements are inert unless a test stubs them to observe.
+    if (name === '@/lib/accessibility') return { announce: () => {}, announceError: () => {} };
     if (name === '@/lib/constants') return exports.load('lib/constants.ts');
     if (name === '@/lib/shopping-category') return exports.load('lib/shopping-category.ts');
     if (name === '@/lib/chip-order') return exports.load('lib/chip-order.ts');
@@ -26,6 +31,8 @@ exports.load = (file, stubs = {}) => {
     // tests/still-saving.test.cjs and the Shopping component tests check it for real; any test can stub either explicitly.
     if (name === '@/hooks/useStillSaving') return exports.load('hooks/useStillSaving.ts');
     if (name === '@/components/StillSavingHint') return { StillSavingHint: 'StillSavingHint' };
+    // The one-shot "other devices are signed out" notice on the pantry list (package H1): inert here; tests/components covers it.
+    if (name === '@/components/ReauthDoneNotice') return { ReauthDoneNotice: 'ReauthDoneNotice' };
     if (name.startsWith('.')) {
       // A relative TypeScript import is compiled the same way, so a module needs no stub for its sibling.
       const target = path.resolve(path.dirname(filename), name);

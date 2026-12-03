@@ -11,7 +11,11 @@ function transportErrorKey(error: unknown): TranslationKey | null {
   return null;
 }
 
+// Same value as REAUTH_WRONG_ACCOUNT in auth-lifecycle.ts (not imported: that module reads storage); a test pins the two together.
+const WRONG_ACCOUNT_CODE = 'PF_REAUTH_WRONG_ACCOUNT';
+
 export function signInErrorKey(error: unknown): TranslationKey {
+  if ((error as { code?: unknown } | null)?.code === WRONG_ACCOUNT_CODE) return 'reauth_wrong_account';
   const transport = transportErrorKey(error);
   if (transport) return transport;
   if (!isAuthApiError(error)) return 'err_generic';

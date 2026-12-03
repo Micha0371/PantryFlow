@@ -410,3 +410,13 @@ export async function resolveCredentialOp(options: RecoveryUpdateOptions = {}): 
       return marker;
   }
 }
+
+// Ends this device's session only (scope 'local'), which also removes the PKCE verifiers. It revokes no other session. Used by
+// Cancel on the new-password screen (the recovery session is revoked on the server) and by Sign out on the active-session block.
+// auth-js removes the stored session before it sends the request, so a failed request leaves nothing stored; it still throws.
+export function signOutLocal(): Promise<void> {
+  return withAuthLock(async () => {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+  }, { waitMs: DATA_REQUEST_TIMEOUT_MS });
+}

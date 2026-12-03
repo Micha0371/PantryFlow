@@ -1,4 +1,262 @@
-// Placeholder route for the password-recovery link (KAN-54); the screen is built in a later task.
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { ActiveSessionBlock } from '@/components/ActiveSessionBlock';
+import { Button } from '@/components/Button';
+import { NewPasswordField, newPasswordMessage } from '@/components/NewPasswordField';
+import { StillSavingHint } from '@/components/StillSavingHint';
+import { announceError } from '@/lib/accessibility';
+import { useAuth } from '@/lib/auth';
+import type { CredentialOp } from '@/lib/auth-lifecycle';
+import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n/en';
+import { evaluateNewPassword } from '@/lib/password-policy';
+import {
+  exchangeRecoveryLink, resumeFinalSignOut, resumeReauthCleanup, signOutLocal, updateRecoveredPassword,
+  type RecoveryExchangeResult,
+} from '@/lib/password-recovery';
+import { armReauthDone } from '@/lib/reauth-notice';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
+import { useFormError } from '@/hooks/useFormError';
+import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
+import { useStillSaving } from '@/hooks/useStillSaving';
+
+// The password-recovery link target (package H1, spec 3.2 and 3.3). The view follows the credential marker and the session first
+// (they survive a restart: RecoveryPending, FinalSignOut, the reauth cleanup); only without them does the link in the route
+// parameters get exchanged.
+const LINK_PROBLEM: Partial<Record<RecoveryExchangeResult, TranslationKey>> = {
+  missing_verifier: 'reset_link_other_device',
+  invalid: 'reset_link_expired',
+  unknown: 'reset_exchange_unknown',
+};
+
+type Notice = 'changed' | 'unknown';
+
 export default function ResetPassword() {
-  return null;
+  const params = useLocalSearchParams();
+  const { loading, session, user, credentialOp, recoverySession, refreshCredentialOp } = useAuth();
+  const { t } = useTranslation();
+  const router = useRouter();
+  const [result, setResult] = useState<RecoveryExchangeResult | 'exchanging'>('exchanging');
+  const [expired, setExpired] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // The form's update is in flight. The form stays mounted until it has reported its outcome, whatever the session and the marker
+  // do meanwhile (a fast update removes the session before the answer arrives; a slow one writes its marker first).
+  const [updating, setUpdating] = useState(false);
+  const [blockError, setBlockError] = useState<string | null>(null);
+  const mounted = useRef(true);
+  const attempted = useRef<string | undefined>(undefined);
+  const lastOp = useRef<CredentialOp | null>(null);
+  const code = typeof params.code === 'string' ? params.code : '';
+  const blocked = !!credentialOp || recoverySession;
+  // Once a marker or a recovery session owned this screen, the link in the route is spent or stale: it is never exchanged afterwards
+  // (a finished logout or a Cancel clears the state before the navigation away has happened).
+  const owned = useRef(false);
+  // The address shown in the title survives the session that carried it.
+  const emailRef = useRef('');
+  if (user?.email) emailRef.current = user.email;
+  if (blocked) owned.current = true;
+
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  const toLogin = (notice?: Notice | 'request_new') => {
+    setLeaving(true);
+    if (notice) router.replace({ pathname: '/(auth)/login', params: { notice } });
+    else router.replace('/(auth)/login');
+  };
+
+  // A marker seen on this screen that is gone now: the sign-out of the other devices (or the reauth cleanup) was proven.
+  useEffect(() => {
+    if (credentialOp) { lastOp.current = credentialOp; return; }
+    const finished = lastOp.current;
+    if (!finished || leaving) return;
+    lastOp.current = null;
+    // A vanished `dispatching` marker is a rejected update (the form reports it); only the later phases prove the logout.
+    if (finished.phase === 'dispatching') return;
+    // The cleanup was proven ('complete' is the same proof with the clearing still to do): the session stays, so it is the pantry.
+    if (finished.phase === 'reauth_cleanup' || finished.phase === 'complete') {
+      if (finished.user_id) armReauthDone();
+      setLeaving(true);
+      router.replace('/(tabs)');
+    } else toLogin(finished.reason === 'changed' ? 'changed' : 'unknown');
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The exchange runs once per link and only while nothing else owns the screen.
+  useEffect(() => {
+    if (loading || blocked || owned.current || leaving || attempted.current === code) return;
+    attempted.current = code;
+    setResult('exchanging');
+    void exchangeRecoveryLink(params).then(outcome => {
+      if (!mounted.current) return;
+      if (outcome === 'not_recovery') { setLeaving(true); router.replace('/(tabs)'); } // same as the confirmation callback
+      setResult(outcome);
+    });
+  }, [loading, blocked, leaving, code]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const goForgot = () => router.replace('/(auth)/forgot-password');
+  const goLogin = () => router.replace('/(auth)/login');
+
+  let body: React.ReactNode;
+  if (leaving || loading) body = <Progress />;
+  else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={goForgot} onLogin={goLogin} />;
+  else if (credentialOp?.phase === 'reauth_required') return <Redirect href="/(auth)/login" />;
+  else if (credentialOp || recoverySession || updating) {
+    const form = recoverySession || updating ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
+      hidden={!!credentialOp} onUpdating={setUpdating} onExpired={() => setExpired(true)} onDone={toLogin} onCancelled={() => toLogin()} /> : null;
+    body = credentialOp ? <>{updating ? form : null}<Finishing phase={credentialOp.phase} refresh={refreshCredentialOp} /></> : form;
+  } else if (result === 'already_signed_in') {
+    body = <ActiveSessionBlock email={session?.user.email ?? ''} busy={busy} error={blockError}
+      onStay={() => { setLeaving(true); router.replace('/(tabs)'); }}
+      onSignOut={() => {
+        setBusy(true); setBlockError(null);
+        signOutLocal().then(() => { if (mounted.current) toLogin('request_new'); }, () => {
+          if (!mounted.current) return;
+          setBusy(false); setBlockError(t('err_generic')); announceError(t('err_generic'));
+        });
+      }} />;
+  } else {
+    const key = LINK_PROBLEM[result as RecoveryExchangeResult];
+    body = key ? <LinkProblem message={t(key)} onForgot={goForgot} onLogin={goLogin} /> : <Progress />;
+  }
+
+  return <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>{body}</SafeAreaView>;
 }
+
+function Progress() {
+  return <View style={styles.container}><ActivityIndicator testID="reset-progress" color={colors.primary} style={styles.spinner} /></View>;
+}
+
+// A link that cannot be used: the reason, then a way to ask for a new link and a way to sign in. Nothing here claims anything about
+// an account.
+function LinkProblem({ message, onForgot, onLogin }: Readonly<{ message: string; onForgot: () => void; onLogin: () => void }>) {
+  const { t } = useTranslation();
+  useEffect(() => { announceError(message); }, [message]);
+  return <View style={styles.container}>
+    <Text style={styles.message} accessibilityRole="alert" testID="reset-problem">{message}</Text>
+    <Button testID="reset-forgot" label={t('auth_forgot_password')} onPress={onForgot} />
+    <Button testID="reset-login" variant="secondary" label={t('auth_go_to_login')} onPress={onLogin} />
+  </View>;
+}
+
+// FinalSignOut and the reauth cleanup (D-H1-4): the other devices are being signed out; no tabs. Retry wakes the running loop.
+function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; refresh: () => Promise<void> }>) {
+  const { t } = useTranslation();
+  const [waiting, setWaiting] = useState(false);
+  const retry = () => {
+    setWaiting(true);
+    // A lock wait that fails while the logout loop holds the lock is expected; the marker decides what the screen shows.
+    const run: Promise<unknown> = phase === 'reauth_cleanup' ? resumeReauthCleanup() : resumeFinalSignOut();
+    run.catch(() => undefined).then(() => refresh()).catch(() => undefined).then(() => setWaiting(false));
+  };
+  return <View style={styles.container}>
+    <Text style={styles.title} accessibilityLiveRegion="polite" testID="reset-finishing">{t('signout_finishing')}</Text>
+    <ActivityIndicator testID="reset-progress" color={colors.primary} style={styles.spinner} />
+    <Button testID="reset-retry" label={t('common_retry')} onPress={retry} disabled={waiting} />
+  </View>;
+}
+
+// RecoveryPending (spec 3.3, section 2.6): the new-password field with the registration behaviour. No tabs and no way back to them;
+// Cancel ends this recovery session.
+function NewPasswordForm({ email, refresh, hidden, onUpdating, onExpired, onDone, onCancelled }: Readonly<{
+  email: string; refresh: () => Promise<void>; hidden: boolean; onUpdating: (updating: boolean) => void;
+  onExpired: () => void; onDone: (notice: Notice) => void; onCancelled: () => void;
+}>) {
+  const { t } = useTranslation();
+  const { credentialOp } = useAuth();
+  const screenRef = useRef<React.ComponentRef<typeof View>>(null);
+  const keyboardOverlap = useKeyboardOverlap(screenRef);
+  const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const { error, failures, setError } = useFormError();
+  const lock = useRef(false);
+  const mounted = useRef(true);
+  const stillSaving = useStillSaving(submitting);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+
+  // A slow update may already have written its marker; the screen then switches to the FinalSignOut view, so the context has to
+  // see it. The password stays here, in this state, only until the update returns.
+  useEffect(() => {
+    if (!stillSaving) return undefined;
+    const timer = setInterval(() => { void refresh().catch(() => undefined); }, 2000);
+    return () => clearInterval(timer);
+  }, [stillSaving, refresh]);
+
+  const onSubmit = async () => {
+    if (lock.current || cancelling) return;
+    const evaluation = evaluateNewPassword(password);
+    if (!evaluation.meetsMinimum || evaluation.tooLong) { setError(newPasswordMessage(evaluation, t)); return; }
+    // The marker guard of updateRecoveredPassword: an unresolved operation finishes first, so no form is offered.
+    if (credentialOp) return;
+    lock.current = true;
+    setError(null); setSubmitting(true); onUpdating(true);
+    try {
+      const outcome = await updateRecoveredPassword(password);
+      if (!mounted.current) return;
+      switch (outcome) {
+        case 'rejected_weak': setError(t('err_password_unusable')); break;
+        case 'rejected_too_long': setError(t('auth_password_too_long')); break;
+        case 'rejected_same': setError(t('reset_same_password')); break;
+        case 'session_expired': onExpired(); break;
+        case 'signed_out_changed': await refresh().catch(() => undefined); onDone('changed'); break;
+        case 'signed_out_unknown': await refresh().catch(() => undefined); onDone('unknown'); break;
+        default: await refresh().catch(() => undefined); // reauth_required: the marker sends the screen to the sign-in
+      }
+    } catch {
+      // A marker write failed or a marker already exists; nothing was confirmed.
+      if (mounted.current) { setError(t('err_generic')); void refresh().catch(() => undefined); }
+    } finally {
+      lock.current = false;
+      onUpdating(false);
+      if (mounted.current) setSubmitting(false);
+    }
+  };
+
+  const onCancel = () => {
+    if (lock.current || cancelling) return;
+    setCancelling(true);
+    signOutLocal().then(() => { if (mounted.current) onCancelled(); }, () => {
+      if (!mounted.current) return;
+      setCancelling(false); setError(t('err_generic'));
+    });
+  };
+
+  return <View ref={screenRef} style={[{ flex: 1 }, hidden && styles.hidden]}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+    <ScrollView contentContainerStyle={[styles.form, { paddingBottom: formLayout.paddingBottom + overlap }]} keyboardShouldPersistTaps="handled">
+      <View>
+        <Text style={styles.title} testID="reset-title">{t('reset_new_password_title').replace('{email}', email)}</Text>
+        <NewPasswordField
+          label={t('auth_password')}
+          value={password}
+          onChangeText={value => { setPassword(value); if (error) setError(null); }}
+          testID="reset-new-password"
+          error={error}
+          announceKey={failures}
+        />
+        <Button label={t('reset_submit')} onPress={onSubmit} loading={submitting} disabled={!password || cancelling}
+          style={{ marginTop: spacing.md }} testID="reset-submit" />
+        <StillSavingHint visible={stillSaving} testID="reset-still-saving" />
+        <Button label={t('common_cancel')} variant="secondary" onPress={onCancel} loading={cancelling} disabled={submitting}
+          style={{ marginTop: spacing.md }} testID="reset-cancel" />
+      </View>
+    </ScrollView>
+  </KeyboardAvoidingView></View>;
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg },
+  container: {
+    paddingHorizontal: formLayout.paddingHorizontal,
+    paddingTop: formLayout.paddingTop,
+    paddingBottom: formLayout.paddingBottom,
+    gap: formLayout.actionGap,
+  },
+  form: { flexGrow: 1, paddingHorizontal: spacing.xl, paddingTop: spacing.xxl },
+  title: { ...typography.title, color: colors.text, marginBottom: spacing.xl },
+  spinner: { alignSelf: 'center' },
+  hidden: { display: 'none' },
+  message: { ...typography.body, color: colors.text },
+});
