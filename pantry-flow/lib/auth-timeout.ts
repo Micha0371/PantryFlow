@@ -18,10 +18,19 @@ export const SESSION_WAIT_TIMEOUT = 'PF_SESSION_WAIT_TIMEOUT';
 
 const FORM_REQUESTS = [/\/auth\/v1\/token\?(.*&)?grant_type=password(&|$)/, /\/auth\/v1\/signup(\?|$)/, /\/auth\/v1\/resend(\?|$)/, /\/auth\/v1\/recover(\?|$)/];
 const DATA_REQUESTS = /\/rest\/v1\//;
-// The password update (PUT /auth/v1/user) is ended at the same deadline as the recovery screen's own wait. A request that only
-// stopped being awaited would still be answered later, and auth-js saves the session from that answer: the recovery session that
-// FinalSignOut had already removed would come back. An aborted request is never saved (final review finding A).
+// The password update (PUT /auth/v1/user) is ended at the same deadline as the recovery screen's own wait, and its body is read under that
+// deadline too. A request that only stopped being awaited would still be answered later, and auth-js saves the session from that answer:
+// the recovery session that FinalSignOut had already removed would come back. An aborted request is not saved (final review finding A).
+// Guaranteed: an answer, headers or body, arriving after this deadline or after the screen's wait ended (abortPendingUserUpdates) is
+// dropped. Not covered: a request the SDK has not sent yet when the wait ends (its session read stalled), and the server's late commit.
 const USER_UPDATE = /\/auth\/v1\/user(\?|$)/;
+
+// Password updates (PUT /auth/v1/user) that are on the wire. The recovery screen's wait can end before a request's own deadline when the
+// SDK sent it late (its session read came first), so the screen ends the pending request itself: abortPendingUserUpdates().
+const pendingUserUpdates = new Set<AbortController>();
+export function abortPendingUserUpdates(): void {
+  for (const controller of pendingUserUpdates) controller.abort();
+}
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {
   if (typeof input === 'string') return input;
@@ -41,12 +50,32 @@ export function withRequestTimeouts(
   { formMs = AUTH_FORM_TIMEOUT_MS, dataMs = DATA_REQUEST_TIMEOUT_MS, updateMs = DATA_REQUEST_TIMEOUT_MS }: { formMs?: number; dataMs?: number; updateMs?: number } = {},
 ): typeof fetch {
   return async (input, init) => {
-    const ms = timeoutFor(requestUrl(input), (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase(), formMs, dataMs, updateMs);
+    const url = requestUrl(input);
+    const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase();
+    const ms = timeoutFor(url, method, formMs, dataMs, updateMs);
     if (init?.signal || ms === null) return fetcher(input, init);
+    const isUserUpdate = method === 'PUT' && USER_UPDATE.test(url);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
+    if (isUserUpdate) pendingUserUpdates.add(controller);
     try {
-      return await fetcher(input, { ...init, signal: controller.signal });
+      const response = await fetcher(input, { ...init, signal: controller.signal });
+      if (!isUserUpdate) return response;
+      // expo/fetch streams the body: the headers can arrive in time and the body after the deadline. The abort stays armed until the
+      // body is read, and the read also races the abort signal, so a stream that ignores the signal loses too.
+      const onAbort = new Promise<never>((_, reject) => {
+        const fail = () => reject(new Error('The request body timed out.'));
+        if (controller.signal.aborted) fail(); else controller.signal.addEventListener('abort', fail, { once: true });
+      });
+      onAbort.catch(() => {});
+      try {
+        const buffered = await Promise.race([response.arrayBuffer(), onAbort]);
+        const bodiless = buffered.byteLength === 0;
+        return new Response(bodiless ? null : buffered, { status: response.status, statusText: response.statusText, headers: response.headers });
+      } catch (bodyError) {
+        void Promise.resolve(response.body?.cancel()).catch(() => {});
+        throw bodyError;
+      }
     } catch (error) {
       // expo/fetch, the phone's global fetch since Expo 58, rejects an aborted request with a plain
       // FetchError. postgrest-js retries a GET on any rejection except an AbortError, so each of four
@@ -56,6 +85,7 @@ export function withRequestTimeouts(
       throw error;
     } finally {
       clearTimeout(timer);
+      pendingUserUpdates.delete(controller);
     }
   };
 }

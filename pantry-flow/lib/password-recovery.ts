@@ -5,7 +5,7 @@ import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
 import { confirmationCode } from './email-confirmation';
 import { accessTokenClaims, clearCredentialOp, isAuthLockTimeout, rawLogout, readCredentialOp, withAuthLock, writeCredentialOp, type CredentialOp } from './auth-lifecycle';
-import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
+import { abortPendingUserUpdates, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
 
@@ -276,13 +276,20 @@ async function boundedUpdate(password: string, timeoutMs: number) {
       supabase.auth.updateUser({ password }),
       sleep(timeoutMs + Math.min(UPDATE_ABORT_GRACE_MS, timeoutMs), wake).then(() => ({ data: { user: null }, error: new Error('update unanswered') as unknown })),
     ]);
-  } finally { wake.cancel?.(); }
+  } finally {
+    wake.cancel?.();
+    // The request's own deadline runs from when the SDK sent it, which can be later than this wait's start (the SDK reads the session
+    // first). A request still open when the wait ends is ended here, before FinalSignOut removes the session.
+    abortPendingUserUpdates();
+  }
 }
 
 // Recovery password update. Refuses while any credential marker exists (an unresolved operation must finish first). The marker is
 // written BEFORE the request, so a crash or a lost answer is an unknown outcome on restart. The call may stay unanswered for
-// `updateTimeoutMs`. The request itself is aborted at the same deadline by lib/auth-timeout.ts, so auth-js never saves a late answer
-// (a saved one would bring the revoked recovery session back); only the server's own late commit remains (spec 3.3 "Late commits").
+// `updateTimeoutMs`. The request itself is aborted at the same deadline by lib/auth-timeout.ts (body included), and boundedUpdate aborts
+// it when its own wait ends, so auth-js does not save an answer that arrives later (a saved one would bring the revoked recovery
+// session back). Remaining: the server's own late commit, and a request the SDK has not yet sent when the wait ends (the SDK stalled
+// in its session read for longer than the deadline plus grace); see spec 3.3 "Late commits".
 export function updateRecoveredPassword(password: string, options: RecoveryUpdateOptions = {}): Promise<RecoveredPasswordResult> {
   return withAuthLock(async () => {
     if (await readCredentialOp()) throw new Error('A credential operation is already pending');
