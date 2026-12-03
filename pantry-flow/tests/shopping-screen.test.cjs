@@ -333,11 +333,13 @@ test('the add bar wraps so the field keeps a usable width at large fonts (UX-50,
     assert.equal(bar.props.style.flexDirection, 'row');
     assert.equal(bar.props.style.flexWrap, 'wrap');
     const field = bar.children.find(c => c.type === 'View');
-    assert.equal(field.props.style.flexGrow, 1);
-    assert.equal(field.props.style.flexBasis, 200);
+    // Styles only: flex 1 keeps the old sizing, minWidth sets where the row wraps (the device screenshot proves the wrap).
+    assert.equal(field.props.style.flex, 1);
+    assert.equal(field.props.style.minWidth, 160);
+    assert.equal(field.props.style.flexBasis, undefined);
     // The add error and the field stay in one container.
     assert.equal(field.findAllByType('Input').length, 1);
-    // Right-aligned when wrapped; alignSelf would push it down beside an error.
+    // Style values only; alignSelf would push the button down beside an error.
     assert.equal(bar.props.style.justifyContent, 'flex-end');
     assert.equal(bar.props.style.alignItems, 'flex-start');
     assert.equal(submit().props.style.alignSelf, undefined);

@@ -519,8 +519,8 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   addBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.lg, paddingBottom: 0 },
-  // At large fonts the button wraps under the field instead of squeezing it to a sliver.
-  addField: { flexGrow: 1, flexBasis: 200 },
+  // The button wraps under the field once the field's minimum width no longer fits.
+  addField: { flex: 1, minWidth: 160 },
   addHint: { paddingHorizontal: spacing.lg },
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
