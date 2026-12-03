@@ -121,7 +121,7 @@ export default function SettingsScreen() {
                 <Text style={styles.email} testID="settings-account-email">{user.email}</Text>
               </View>
             ) : null}
-            {/* KAN-183: account actions live in the Account section; secondary, because red stays for Delete account. */}
+            {/* KAN-183: account actions live in the Account section; secondary, because it is a routine action; Delete account is a plain text link (LegalLinks), not a red button. */}
             <Button
               label={t('auth_logout')}
               onPress={onSignOut}

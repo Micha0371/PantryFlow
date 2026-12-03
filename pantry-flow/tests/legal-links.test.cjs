@@ -142,7 +142,7 @@ test('KAN-183: Sign Out sits in the Account section as a secondary button, befor
   const order = view.root.findAll(n => n.type === 'OptionChips' || n.type === 'LegalLinks' || (n.type === 'Button' && n.props.testID === 'settings-signout')).map(n => n.type);
   assert.deepEqual(order, ['Button', 'OptionChips', 'LegalLinks']);
   const button = view.root.findAll(n => n.type === 'Button' && n.props.testID === 'settings-signout')[0];
-  assert.equal(button.props.variant, 'secondary', 'red stays for Delete account');
+  assert.equal(button.props.variant, 'secondary', 'Sign Out is a routine action: secondary; Delete account is a text link in LegalLinks');
   // renderSettings loads its own SettingsSection, so the section is found by its title (t returns the key here).
   let section = button.parent;
   while (section && section.props.title === undefined) section = section.parent;
