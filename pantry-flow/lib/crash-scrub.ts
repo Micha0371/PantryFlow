@@ -11,11 +11,20 @@ const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
 const SUPABASE_KEY = /\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+/g;
 // Postgres quotes the offending values in constraint errors: Key (columns)=(values).
 const DB_KEY_VALUES = /Key \([^)]*(?:\([^)]*\))*[^)]*\)=\([^)]*\)/g;
+// A URL in free text keeps scheme, host and path only: a password-recovery link carries its one-time code in the query, a callback
+// its tokens in the fragment (final review C5).
+const URL_WITH_DATA = /\b([a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
+// A secret named in text, as `password=...`, `"password":"..."`, `access_token=...` or `code=...`. The name is kept, the value is not.
+const NAMED_SECRET = /\b(password|access_token|refresh_token|token_hash|token)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&;}"']+)/gi;
+const NAMED_CODE = /\b(code=)[^\s&;,}"']+/gi;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 export function scrubText(text: string): string {
   return text
     .replace(DB_KEY_VALUES, 'Key ([redacted])')
+    .replace(URL_WITH_DATA, '$1')
+    .replace(NAMED_SECRET, '$1$2[redacted]')
+    .replace(NAMED_CODE, '$1[redacted]')
     .replace(JWT, '[jwt]')
     .replace(SUPABASE_KEY, '[key]')
     .replace(EMAIL, '[email]');
