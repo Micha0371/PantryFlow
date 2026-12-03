@@ -548,6 +548,54 @@ test('R20 case 3: the replacement session lost before the 204 asks for another s
   }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
 });
 
+// Final review B (controller ruling H1-12, owner 2026-12-03): a reset link opened in ReauthRequired with no session on the device. The
+// exchange runs through the real lib (inside the app lock) and a recovery session of the marker's account runs the reauth cleanup.
+async function requestedRecoveryCode(own: ReturnType<typeof installation>, email: string) {
+  const previous = new Set((await messages()).map(m => m.ID));
+  assert.equal(await own.app.requestPasswordReset(email), 'sent');
+  return openRecovery(await confirmationLink(email, previous));
+}
+
+test('R20 + link, same account: the exchange runs, the recovery session ends the other session with a 204 and clears the marker', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(() => 'forward');
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const a = await reauthSetup(stack, email, proxy.url);
+    id = a.id;
+    assert.equal(markerOf(a.own).phase, 'reauth_required');
+    const code = await requestedRecoveryCode(a.own, email);
+    const a2 = (await stack.client().auth.signInWithPassword({ email, password })).data.session!; // another device, signed in before the link opens
+    assert.equal(await a.own.app.exchangeRecoveryLink({ code }), 'recovery');
+    assert.equal(proxy.seen.filter(isOthers).length, 1, 'one raw scope=others, sent by the recovery session');
+    assert.equal(markerOf(a.own), null, 'only the 204 cleared the marker');
+    assert.equal(await refreshWorks(stack, a2.refresh_token), false, 'the other device can no longer refresh');
+    assert.notEqual((await a.own.client.auth.getSession()).data.session, null, 'the recovery session stays for RecoveryPending');
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+test('R20 + link, another account: the recovery session of B is ended like a wrong-account sign-in and the marker stays', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const other = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(() => 'forward');
+  let id: string | undefined, otherId: string | undefined;
+  await runThenCleanup(async () => {
+    const a = await reauthSetup(stack, email, proxy.url);
+    id = a.id;
+    otherId = await createUser(stack, other);
+    const code = await requestedRecoveryCode(a.own, other);
+    assert.equal(await a.own.app.exchangeRecoveryLink({ code }), 'wrong_account');
+    assert.equal(proxy.seen.filter(isOthers).length, 0, 'B never becomes cleanup authority');
+    assert.equal(proxy.seen.filter(isLocal).length >= 1, true);
+    assert.equal(markerOf(a.own).phase, 'reauth_required');
+    assert.equal(markerOf(a.own).user_id, a.id);
+    assert.equal((await a.own.client.auth.getSession()).data.session, null);
+    assert.equal(await refreshWorks(stack, a.a2), true, 'A2 is explicitly unresolved, not ended');
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); await removeUserByEmail(stack.admin, other, otherId); });
+});
+
 // FV-A3 (spec 3.4, owner accepted 2026-12-03): the app requests link A, later link B on the same installation, then the user opens A.
 // Observed on local Auth v2.198.0: a second ACCEPTED request replaces the account's recovery token, so A's verify redirects to the reset
 // route with an otp_expired fragment and no code, and the app classifies the code-less link 'invalid' (reset_link_expired). A is opened

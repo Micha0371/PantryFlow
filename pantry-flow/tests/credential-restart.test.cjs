@@ -15,7 +15,7 @@ const sessionOf = (userId, sessionId, { amr = [], exp = farFuture() } = {}) =>
 const op = (phase, extra = {}) => ({ user_id: 'u1', session_id: 's0', email: 'u1@example.test', flow: 'recovery', phase, ...extra });
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function fixture({ marker, rawMarker, session = null, getSession, readThrows = false, logouts = {}, signIns = [], backoffMs = [5] } = {}) {
+function fixture({ marker, rawMarker, session = null, getSession, readThrows = false, readGate = null, logouts = {}, signIns = [], backoffMs = [5] } = {}) {
   const store = new Map();
   if (marker) store.set(KEY, JSON.stringify(marker));
   if (rawMarker !== undefined) store.set(KEY, rawMarker);
@@ -31,7 +31,7 @@ function fixture({ marker, rawMarker, session = null, getSession, readThrows = f
   let stored = session, authListener, appListener, restoreCalled = 0;
   const state = { calls: [], refreshes: 0, signOuts: [] };
   const queues = { global: [], others: [], local: [], ...Object.fromEntries(Object.entries(logouts).map(([k, v]) => [k, [...v]])) };
-  const fakeLifecycle = { ...lifecycle, readCredentialOp: async () => { if (readThrows) { readThrows = false; throw new Error('storage'); } return lifecycle.readCredentialOp(); }, rawLogout: async (scope, accessToken) => {
+  const fakeLifecycle = { ...lifecycle, readCredentialOp: async () => { if (readGate) { const gate = readGate; readGate = null; await gate.promise; } if (readThrows) { readThrows = false; throw new Error('storage'); } return lifecycle.readCredentialOp(); }, rawLogout: async (scope, accessToken) => {
     state.calls.push({ scope, accessToken });
     const queue = queues[scope];
     const next = queue.length > 1 ? queue.shift() : queue[0] ?? 'proven';
@@ -66,9 +66,10 @@ function fixture({ marker, rawMarker, session = null, getSession, readThrows = f
     './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
     'react-native': { AppState: { addEventListener: (type, cb) => { appListener = cb; return { remove() {} }; } } } });
   let value, renderer;
-  function Consumer() { value = useAuth(); return null; }
+  const renders = [];
+  function Consumer() { value = useAuth(); renders.push({ loading: value.loading, phase: value.credentialOp?.phase ?? null }); return null; }
   act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
-  return { state, store, phases, queues, get value() { return value; }, marker: () => (store.has(KEY) ? JSON.parse(store.get(KEY)) : null),
+  return { state, store, phases, queues, renders, emit: (event, next) => act(() => emit(event, next)), get value() { return value; }, marker: () => (store.has(KEY) ? JSON.parse(store.get(KEY)) : null),
     stored: () => stored, foreground: () => act(async () => { appListener('active'); }),
     dispose() { act(() => renderer.unmount()); } };
 }
@@ -340,5 +341,40 @@ test('a marker written to storage outside the context is picked up on the next f
   await f.foreground();
   await cleared(f);
   assert.deepEqual(f.state.calls.map(c => c.scope), ['global']);
+  f.dispose();
+});
+
+// Final review C3: INITIAL_SESSION used to settle `loading` before the first marker read had finished, so a signed-in cold start could
+// render the tabs for a moment while a reauth_cleanup / complete marker was still unread.
+test('C3: a session event that arrives before the first marker read finishes keeps loading true; no marker-blind tabs', async () => {
+  for (const phase of ['reauth_cleanup', 'complete']) {
+    const gate = deferred();
+    const session = sessionOf('u1', 'r1');
+    const f = fixture({ marker: op(phase, { replacement_session_id: 'r1' }), session, readGate: gate, logouts: { others: ['retry'] } });
+    await f.emit('INITIAL_SESSION', session);
+    await act(async () => { await delay(10); });
+    assert.equal(f.value.loading, true, `${phase}: still loading while the marker is unread`);
+    assert.equal(f.value.credentialOp, null);
+    await act(async () => { gate.resolve(); });
+    await until(f, () => f.value.loading === false);
+    // A `complete` marker is cleared in the same flush, so only the phase that stays can show the order.
+    const firstReady = f.renders.find(r => !r.loading);
+    if (phase === 'reauth_cleanup') assert.equal(firstReady.phase, phase, `${phase}: the marker is published before loading ends (the tabs never see it unread)`);
+    assert.equal(f.value.user.id, 'u1');
+    f.queues.others.length = 0; // the next attempt is proven, so no retry loop outlives the test
+    await cleared(f);
+    f.dispose();
+  }
+});
+
+test('C3: a failing first marker read still ends loading after the session event', async () => {
+  const gate = deferred();
+  const session = sessionOf('u1', 's0');
+  const f = fixture({ session, readGate: gate, readThrows: true });
+  await f.emit('INITIAL_SESSION', session);
+  assert.equal(f.value.loading, true);
+  await act(async () => { gate.resolve(); });
+  await until(f, () => f.value.loading === false);
+  assert.equal(f.value.user.id, 'u1');
   f.dispose();
 });

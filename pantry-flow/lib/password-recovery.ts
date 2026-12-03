@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
 import { confirmationCode } from './email-confirmation';
-import { accessTokenClaims, clearCredentialOp, rawLogout, readCredentialOp, withAuthLock, writeCredentialOp, type CredentialOp } from './auth-lifecycle';
+import { accessTokenClaims, clearCredentialOp, isAuthLockTimeout, rawLogout, readCredentialOp, withAuthLock, writeCredentialOp, type CredentialOp } from './auth-lifecycle';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
@@ -37,7 +37,13 @@ export async function requestPasswordReset(email: string): Promise<ResetRequestR
   } finally { requestActive = false; }
 }
 
-export type RecoveryExchangeResult = 'recovery' | 'not_recovery' | 'already_signed_in' | 'missing_verifier' | 'invalid' | 'unknown';
+// Only a reset link opened while a `reauth_required` marker waits (no session on the device) gives the last three: the recovery session
+// is the same-account session ReauthRequired needs, so its cleanup (raw scope=others) runs before RecoveryPending. 'recovery' then
+// means the 204 is proven and the marker is cleared; 'cleanup_pending' keeps the recovery session with the marker in `reauth_cleanup`
+// (resumeReauthCleanup finishes it); 'wrong_account' ended a recovery session of another account; 'reauth_required' lost the session
+// before the 204 and the marker waits for a sign-in again.
+export type RecoveryExchangeResult = 'recovery' | 'not_recovery' | 'already_signed_in' | 'missing_verifier' | 'invalid' | 'unknown'
+  | 'cleanup_pending' | 'wrong_account' | 'reauth_required';
 
 const INVALID_CODE_ERRORS: ReadonlySet<string> = new Set(['flow_state_not_found', 'flow_state_expired', 'bad_code_verifier', 'validation_failed']);
 
@@ -45,8 +51,24 @@ function hasRecoveryMethod(accessToken: unknown): boolean {
   try { return typeof accessToken === 'string' && accessTokenClaims(accessToken).amr.includes('recovery'); } catch { return false; }
 }
 
+// Runs inside the app lock, after the exchange stored `marker`'s replacement candidate. Only a 204 clears the marker (reauthPass).
+async function reauthForRecoverySession(marker: CredentialOp): Promise<RecoveryExchangeResult> {
+  try {
+    const step = await reauthPass(marker);
+    if (step === 'complete') return 'recovery';
+    if (step === 'wrong_account' || step === 'reauth_required') return step;
+    // A request that could not be proven keeps the session only with the marker advanced to `reauth_cleanup` (the resume's state).
+    if ((await readCredentialOp())?.phase === 'reauth_cleanup') return 'cleanup_pending';
+  } catch { /* the session is ended below; the marker is unchanged or already advanced */ }
+  await removeLocalSession().catch(() => false);
+  return 'unknown';
+}
+
 async function exchange(code: string): Promise<RecoveryExchangeResult> {
   try {
+    // Checked inside the lock: only a marker that waits for a sign-in lets a link through (it is the ReauthRequired way out).
+    const marker = await readCredentialOp();
+    if (marker && marker.phase !== 'reauth_required') return 'unknown';
     const current = await supabase.auth.getSession();
     if (current.error) return 'unknown';
     // Never exchange while a session exists: the exchange would replace that session.
@@ -63,7 +85,12 @@ async function exchange(code: string): Promise<RecoveryExchangeResult> {
     const { session, redirectType } = result.data as { session: typeof result.data.session; redirectType?: string | null };
     if (!session) return 'unknown';
     // The trusted purpose needs both: the verifier this installation stored for a reset request AND the server's recovery method.
-    return redirectType === 'recovery' && hasRecoveryMethod(session.access_token) ? 'recovery' : 'not_recovery';
+    const recovery = redirectType === 'recovery' && hasRecoveryMethod(session.access_token);
+    if (!marker) return recovery ? 'recovery' : 'not_recovery';
+    if (recovery) return reauthForRecoverySession(marker);
+    // Not a recovery under a marker: never cleanup authority, and no tabs behind the marker. It is ended like a foreign session.
+    await endForeignSession(session.access_token);
+    return 'unknown';
   } catch {
     return 'unknown';
   }
@@ -76,7 +103,9 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
   if (!code) return Promise.resolve('invalid');
   const active = exchanges.get(code);
   if (active) return active;
-  const request = withAuthLock(() => exchange(code));
+  // The wait for the lock is bounded: a long-running operation must not leave the screen on its spinner. Nothing was started then.
+  const request = withAuthLock(() => exchange(code), { waitMs: AUTH_FORM_TIMEOUT_MS })
+    .catch((error): RecoveryExchangeResult => { if (isAuthLockTimeout(error)) return 'unknown'; throw error; });
   exchanges.set(code, request);
   void request.finally(() => exchanges.delete(code)).catch(() => undefined);
   return request;

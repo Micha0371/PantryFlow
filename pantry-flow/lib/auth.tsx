@@ -49,6 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   localeRef.current = locale;
   const generation = useRef(0);
   const mounted = useRef(true);
+  // `loading` ends only after the first marker read has finished (success or failure): the marker decides what a session means, so
+  // a session event that arrives first (INITIAL_SESSION) must not let the tabs render before the marker is known (final review C3).
+  const markerRead = useRef(false);
+  const eventBeforeMarker = useRef(false);
 
   // The actions read state only through refs and setters, so they are created
   // once and the context value changes only with session, loading or error (KAN-27).
@@ -73,6 +77,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const restore = boundedWait(supabase.auth.getSession());
       restore.catch(() => undefined); // awaited below; this only keeps a rejection from being unhandled while the marker is read
       try { await syncCredentialOp(); } catch { /* the restore result still applies; a later trigger reads the marker again */ }
+      markerRead.current = true;
+      // A session event that came first left `loading` for this point; its generation bump stops the finally below from ending it.
+      if (eventBeforeMarker.current) { eventBeforeMarker.current = false; if (mounted.current) setLoading(false); }
       // The restart rules read the stored session themselves, so they do not wait for, or depend on, the restore: an offline
       // cold start (restore error) must still resume FinalSignOut or the reauth cleanup.
       if (credentialOpRef.current) void driveCredentialOp();
@@ -99,7 +106,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       generation.current++;
       if (mounted.current) {
-        setSession(next); setError(null); setLoading(false);
+        setSession(next); setError(null);
+        if (markerRead.current) setLoading(false); else eventBeforeMarker.current = true;
       }
     });
     return () => {

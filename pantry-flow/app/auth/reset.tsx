@@ -33,6 +33,9 @@ const LINK_PROBLEM: Partial<Record<RecoveryExchangeResult, TranslationKey>> = {
 
 type Notice = 'changed' | 'unknown';
 
+// How long Retry stays disabled when the wake-up it sent has not been answered (the logout loop sleeps or an attempt is still running).
+const RETRY_BOUND_MS = 3000;
+
 export default function ResetPassword() {
   const params = useLocalSearchParams();
   const { loading, session, user, credentialOp, recoverySession, refreshCredentialOp } = useAuth();
@@ -41,6 +44,11 @@ export default function ResetPassword() {
   const [result, setResult] = useState<RecoveryExchangeResult | 'exchanging'>('exchanging');
   const [expired, setExpired] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // Leaving is decided once: the parent's marker effect and the form's own outcome can both want to go to sign-in.
+  const leavingRef = useRef(false);
+  // A link opened in ReauthRequired (no session on the device, marker waiting): the exchange, and the cleanup it runs, own the screen.
+  const [reauthBusy, setReauthBusy] = useState(false);
+  const [wrongAccount, setWrongAccount] = useState(false);
   const [busy, setBusy] = useState(false);
   // The form's update is in flight. The form stays mounted until it has reported its outcome, whatever the session and the marker
   // do meanwhile (a fast update removes the session before the answer arrives; a slow one writes its marker first).
@@ -54,18 +62,21 @@ export default function ResetPassword() {
   const attempted = useRef<string | undefined>(undefined);
   const lastOp = useRef<CredentialOp | null>(null);
   const code = typeof params.code === 'string' ? params.code : '';
-  const blocked = !!credentialOp || recoverySession;
+  const reauthWaiting = credentialOp?.phase === 'reauth_required' && !session;
+  const blocked = (!!credentialOp && !reauthWaiting) || recoverySession;
   // Once a marker or a recovery session owned this screen, the link in the route is spent or stale: it is never exchanged afterwards
   // (a finished logout or a Cancel clears the state before the navigation away has happened).
   const owned = useRef(false);
   // The address shown in the title survives the session that carried it.
   const emailRef = useRef('');
   if (user?.email) emailRef.current = user.email;
-  if (blocked) owned.current = true;
+  if (blocked && !reauthBusy) owned.current = true;
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   const toLogin = (notice?: Notice | 'request_new') => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
     setLeaving(true);
     if (notice) router.replace({ pathname: '/(auth)/login', params: { notice } });
     else router.replace('/(auth)/login');
@@ -77,11 +88,15 @@ export default function ResetPassword() {
     const finished = lastOp.current;
     if (!finished || leaving) return;
     lastOp.current = null;
-    // A vanished `dispatching` marker is a rejected update (the form reports it); only the later phases prove the logout.
-    if (finished.phase === 'dispatching') return;
-    // The cleanup was proven ('complete' is the same proof with the clearing still to do): the session stays, so it is the pantry.
+    // A vanished `dispatching` marker is a rejected update (the form reports it); only the later phases prove the logout. A vanished
+    // `reauth_required` marker is the 204 of the cleanup that this screen's own link ran.
+    if (finished.phase === 'dispatching' || finished.phase === 'reauth_required') return;
+    // The cleanup was proven ('complete' is the same proof with the clearing still to do): the session stays. A recovery session
+    // stays on this route for its new password (the link's own cleanup); any other session is the pantry.
     if (finished.phase === 'reauth_cleanup' || finished.phase === 'complete') {
+      if (recoverySession) return;
       if (finished.user_id) armReauthDone();
+      leavingRef.current = true;
       setLeaving(true);
       router.replace('/(tabs)');
     } else toLogin(finished.reason === 'changed' ? 'changed' : 'unknown');
@@ -90,11 +105,21 @@ export default function ResetPassword() {
   // The exchange runs once per link and only while nothing else owns the screen.
   useEffect(() => {
     if (loading || blocked || owned.current || leaving || attempted.current === code) return;
+    if (reauthWaiting && !code) return; // nothing to exchange: the marker's own way is the sign-in
     attempted.current = code;
     setResult('exchanging');
-    void exchangeRecoveryLink(params).then(outcome => {
+    const underMarker = reauthWaiting;
+    if (underMarker) setReauthBusy(true);
+    void exchangeRecoveryLink(params).then(async outcome => {
+      if (underMarker) {
+        // The cleanup the link ran left its marker as it is (or proved it); the context has to see that before the screen decides.
+        // An unproven cleanup keeps retrying in the background, with the recovery session kept.
+        if (outcome === 'cleanup_pending') void resumeReauthCleanup().catch(() => undefined).then(() => refreshCredentialOp()).catch(() => undefined);
+        await refreshCredentialOp().catch(() => undefined);
+        if (mounted.current) { if (outcome === 'wrong_account') setWrongAccount(true); setReauthBusy(false); }
+      }
       if (!mounted.current) return;
-      if (outcome === 'not_recovery') { setLeaving(true); router.replace('/(tabs)'); } // same as the confirmation callback
+      if (outcome === 'not_recovery') { leavingRef.current = true; setLeaving(true); router.replace('/(tabs)'); } // same as the confirmation callback
       setResult(outcome);
     });
   }, [loading, blocked, leaving, code]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -114,15 +139,17 @@ export default function ResetPassword() {
   let body: React.ReactNode;
   if (leaving || loading) body = <Progress />;
   else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={goForgot} onLogin={goLogin} />;
-  else if (credentialOp?.phase === 'reauth_required') return <Redirect href="/(auth)/login" />;
-  else if (credentialOp || recoverySession || updating || cancelling) {
+  else if (wrongAccount) body = <LinkProblem message={t('reauth_wrong_account')} onForgot={goForgot} onLogin={goLogin} />;
+  else if (reauthBusy) body = <Progress />;
+  else if (credentialOp?.phase === 'reauth_required' && (session || !code || result === 'reauth_required')) return <Redirect href="/(auth)/login" />;
+  else if ((credentialOp && credentialOp.phase !== 'reauth_required') || recoverySession || updating || cancelling) {
     const form = recoverySession || updating || cancelling ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
       hidden={!!credentialOp} onUpdating={setUpdating} cancelling={cancelling} cancelError={cancelError} onCancel={cancelRecovery}
       onExpired={() => setExpired(true)} onDone={toLogin} /> : null;
     body = credentialOp ? <>{updating ? form : null}<Finishing phase={credentialOp.phase} refresh={refreshCredentialOp} /></> : form;
   } else if (result === 'already_signed_in') {
     body = <ActiveSessionBlock email={session?.user.email ?? ''} busy={busy} error={blockError}
-      onStay={() => { setLeaving(true); router.replace('/(tabs)'); }}
+      onStay={() => { leavingRef.current = true; setLeaving(true); router.replace('/(tabs)'); }}
       onSignOut={() => {
         setBusy(true); setBlockError(null);
         signOutLocal().then(() => { if (mounted.current) toLogin('request_new'); }, () => {
@@ -160,11 +187,20 @@ function LinkProblem({ message, onForgot, onLogin }: Readonly<{ message: string;
 function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; refresh: () => Promise<void> }>) {
   const { t } = useTranslation();
   const [waiting, setWaiting] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const retry = () => {
     setWaiting(true);
     // A lock wait that fails while the logout loop holds the lock is expected; the marker decides what the screen shows.
+    // The promise is the whole loop's, and offline it never ends: Retry wakes the loop and is available again after a short bound
+    // (or at once when the loop ends), so it is never stuck disabled for the whole offline period.
     const run: Promise<unknown> = phase === 'reauth_cleanup' ? resumeReauthCleanup() : resumeFinalSignOut();
-    run.catch(() => undefined).then(() => refresh()).catch(() => undefined).then(() => setWaiting(false));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const bound = new Promise<void>(resolve => { timer = setTimeout(resolve, RETRY_BOUND_MS); });
+    Promise.race([run.catch(() => undefined), bound]).then(() => refresh()).catch(() => undefined).then(() => {
+      clearTimeout(timer);
+      if (mounted.current) setWaiting(false);
+    });
   };
   return <View style={styles.container}>
     <Text style={styles.title} accessibilityLiveRegion="polite" testID="reset-finishing">{t('signout_finishing')}</Text>
