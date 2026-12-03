@@ -245,7 +245,7 @@ test('a sign-out that finishes after the screen gave up still clears the session
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     signOut: () => finished.promise,
   };
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
     './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   let value;
   function Consumer() { value = useAuth(); return null; }
@@ -264,7 +264,7 @@ test('a sign-out that finishes after the screen gave up still clears the session
 // KAN-137, cold start: the provider's own session restore waits on the same refresh.
 function restoreFixture(getSession) {
   const auth = { getSession, onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), signOut: async () => ({ error: null }) };
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
     './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   let value;
   function Consumer() { value = useAuth(); return null; }

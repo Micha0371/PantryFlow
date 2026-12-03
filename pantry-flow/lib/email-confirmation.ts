@@ -21,6 +21,8 @@ export function confirmEmail(params: Readonly<Record<string, unknown>>): Promise
     const current = await supabase.auth.getSession();
     if (current.error) throw current.error;
     if (current.data.session) throw new Error('Already signed in');
+    // Known residual (final review C10, pre-existing): this exchange does not run under the app auth lock (lib/auth-lifecycle.ts), so it
+    // can interleave with another app auth operation. The reset-link exchange (lib/password-recovery.ts) does run under it. Follow-up.
     // The persisted PKCE verifier binds the email link to this app installation.
     const result = await supabase.auth.exchangeCodeForSession(code);
     if (result.error) throw result.error;

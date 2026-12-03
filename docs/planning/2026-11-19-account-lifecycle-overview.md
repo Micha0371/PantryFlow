@@ -224,16 +224,16 @@ Status after the 2026-11-19 experiments: **done** A2 (Auth behavior), A4, A5 (lo
 | OD-A2 | Maximum = 72 UTF-8 bytes (provider) with the stated guidance | Approve | **Approved** (provider-supported byte maximum) |
 | OD-A3 | Reset link while signed in | Block the exchange; offer Stay signed in or Sign out plus a new link. An isolated-exchange variant was rejected: it depends on SDK-internal verifier storage. | **Approved**; native warm, cold and interruption runs required |
 | OD-A4 | Enable `update_password_require_current_password` and ship the in-app Change password in Slice 3 | Approve both (the hosted change under separate authorization) | **Direction approved**; exemption verified by R15; no hosted change yet |
-| OD-A5 | Hint for legacy short passwords | None in Slice 3 | Open |
-| OD-A6 | Compromised-password protection | Read entitlement; enable fail-open if included; otherwise record the limitation; no purchase | Open (decision record: enable when included in the plan) |
-| OD-A7 | CAPTCHA on auth forms | Not in Slice 3 | Open |
-| OD-A8 | Access-token lifetime | Keep 3600 s and document the window | Open |
+| OD-A5 | Hint for legacy short passwords | None in Slice 3 | **Settled, owner 2026-12-03:** by the KAN-82 decision: no hint for legacy short passwords; `weakPassword` is ignored at sign-in |
+| OD-A6 | Compromised-password protection | Read entitlement; enable fail-open if included; otherwise record the limitation; no purchase | **Settled, owner 2026-12-03:** by the KAN-81 decision: no compromised-password check on the Free plan for the beta (B2 deviation); recorded as a limitation, no purchase |
+| OD-A7 | CAPTCHA on auth forms | Not in Slice 3 | **Accepted, owner 2026-12-03:** no CAPTCHA in Slice 3 |
+| OD-A8 | Access-token lifetime | Keep 3600 s and document the window | **Accepted, owner 2026-12-03:** keep the 3600 s access-token lifetime and document the window |
 | OD-B1 | Freshness mechanism | B: fresh isolated sign-in plus a 300 s `amr` check | **Conditionally approved**: exact checks, temporary sessions, FV-B4 and FV-B6 |
 | OD-B2 | Guard scope | Active only for self-service requests (keeps the existing author-deletion semantics and tests); alternative: unconditional guard and rewritten tests | **Conditionally approved**: trusted activation (deletion spec §2.1), concurrency tests |
 | OD-B3 | Request limits | 5 per user per 24 h; 5-minute in-flight window | Open |
 | OD-B4 | Auth audit-log and support-record retention | Owner and legal to set periods; until then "retained, period undecided" in the privacy notice | Open |
 | OD-B5 | Restore ledger | UUID-plus-time notification per deletion to the owner mailbox, kept longer than backups | **Requirement approved**; ledger design in deletion spec §7 for review; OD-B5a: how often to check for `ledger_failed` |
-| OD-A9 | Signup enumeration (FV-A7: the API reveals existing confirmed accounts) | Accept for Slice 3 and document; keep it explicit and separate from neutral UI wording; revisit with OD-A7 | Open |
+| OD-A9 | Signup enumeration (FV-A7: the API reveals existing confirmed accounts) | Accept for Slice 3 and document; keep it explicit and separate from neutral UI wording; revisit with OD-A7 | **Accepted, owner 2026-12-03:** accept and document that sign-up reveals existing accounts |
 | OD-A10 | Session after a password reset or an uncertain outcome | **Close the session:** a proven global logout, then sign-in with the new password; a confirmed in-app change keeps this device signed in | **Accepted 2026-11-19** (decision record Amendment 1) |
 | OD-B8 | Unresolved ledger intents at restore | Restoration blocked per unresolved intent. Default completion only with explicit owner approval per UUID, after a request-validity check, with an auditable resolution record | **Accepted 2026-11-19** (Codex conditions included) |
 | OD-B9 | Deletion execution path (Codex V5-1) | **Option X:** one service-only database function bound to the request id, instead of the Auth Admin API | **Accepted 2026-11-19** (decision record Amendment 1) |

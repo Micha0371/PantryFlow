@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { localStack, fixtures, cleanup, appRoot, emails, password } from '../tests/integration/local-stack';
-import { confirmationLink, messages, openVerification } from '../tests/integration/confirmation-mail';
+import { localStack, fixtures, cleanup, appRoot, emails, password, recoveredPassword } from '../tests/integration/local-stack';
+import { confirmationLink, messages, openRecoveryVerification, openVerification } from '../tests/integration/confirmation-mail';
 import { e2eLocaleEnv } from './e2e-locale';
 import { assertNoOtherRun, isAlive, lockFile } from './e2e-lock.cjs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -97,6 +97,12 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
         ...cheeses.map(name => ({ name, category: 'dairy', status: 'in_stock' }))].sort((a, b) => (a.name < b.name ? -1 : 1)),
       shopping: [{ name: 'Eggs', linked: false, checked: false }] });
   },
+  // Password recovery (KAN-55) is one test too. Alice (reserved) is the account whose password is reset; her one Milk row is what
+  // the signed-in tabs show after the reset, and Bob's untouched password is what verify:recovery checks.
+  recovery: async (stack, alice) => {
+    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
+    await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
+  },
   // The confirmation scenario is one test: the PKCE link only opens in the app that registered.
   // Alice owns one row in another household, so the new user's "empty household" (the flow's
   // "Your pantry is empty" and verify:confirmation) also proves it cannot see foreign rows.
@@ -114,6 +120,8 @@ export function assertCommandAllowed(env: NodeJS.ProcessEnv = process.env) {
 }
 
 type Stack = ReturnType<typeof localStack>;
+// Holds the reset link between the two Maestro files; the link is a secret, so the file lives only under .verification and is never printed.
+const recoveryState = path.join(appRoot, '.verification/recovery-state.json');
 
 async function runSeed(stack: Stack, flow: string) {
   const seed = Object.hasOwn(seeds, flow) ? seeds[flow] : undefined;
@@ -126,6 +134,10 @@ async function runSeed(stack: Stack, flow: string) {
       await fs.writeFile(path.join(appRoot, '.verification/confirmation-state.json'), JSON.stringify({
         previousIds: (await messages()).map(message => message.ID),
       }));
+    }
+    if (flow === 'recovery') {
+      await fs.mkdir(path.join(appRoot, '.verification'), { recursive: true });
+      await fs.writeFile(recoveryState, JSON.stringify({ previousIds: (await messages()).map(message => message.ID) }));
     }
     console.log(`Seeded ${flow}.`);
   } catch (error) { await cleanup(stack.admin); throw error; }
@@ -347,6 +359,49 @@ async function confirmationResent(stack: Stack) {
   await fs.writeFile(path.join(appRoot, '.verification/confirmation-state.json'), JSON.stringify({ ...state, confirmed: location.toString() }));
 }
 
+async function recoveryLink(stack: Stack) {
+  const state = JSON.parse(await fs.readFile(recoveryState, 'utf8'));
+  const location = await openRecoveryVerification(await confirmationLink(emails[0], new Set(state.previousIds)));
+  assert.ok(location.searchParams.get('code'), 'The recovery email must return a PKCE code');
+  await fs.writeFile(recoveryState, JSON.stringify({ reset: location.toString() }));
+}
+
+// The flow reset Alice's password on the app. Prove it through independent clients, then put the fixture password back so a later
+// flow's login helper still works. Only the reserved accounts Alice and Bob are touched. The restore runs in a finally, but only once
+// the sign-in with the recovered password has shown that the password really was changed; a failed restore fails the command.
+async function verifyRecovery(stack: Stack) {
+  let changedAliceId: string | undefined;
+  try {
+    const old = stack.client();
+    // Only a wrong-credentials answer proves the old password is gone; a network or rate-limit error must not pass.
+    assert.equal((await old.auth.signInWithPassword({ email: emails[0], password })).error?.code, 'invalid_credentials', 'The old password must be rejected as invalid_credentials');
+    const changed = stack.client();
+    const login = await changed.auth.signInWithPassword({ email: emails[0], password: recoveredPassword });
+    assert.equal(login.error, null, 'The new password must work');
+    changedAliceId = login.data.user?.id;
+    const rows = await changed.from('pantry_items').select('name, category, status');
+    assert.deepEqual(rows.data, [milkLow], "Alice's household data must be unchanged");
+    await changed.auth.signOut({ scope: 'local' });
+    const bob = stack.client();
+    assert.equal((await bob.auth.signInWithPassword({ email: emails[1], password })).error, null, "Bob's password must be untouched");
+    await bob.auth.signOut({ scope: 'local' });
+    const users = await stack.admin.auth.admin.listUsers({ perPage: 1000 });
+    assert.equal(users.error, null);
+    // Only reserved accounts were touched: Bob's password is untouched (above), and no account outside the reserved fixtures has a
+    // recovery request or a recovery token (Auth clears Alice's own once her link is used).
+    const stray = users.data.users.filter(user => !emails.includes(user.email ?? '') && user.recovery_sent_at);
+    assert.deepEqual(stray.map(user => user.id), [],
+      'No non-reserved account may have a recovery request (a leftover non-reserved account from an aborted run also fails here)');
+    assert.equal(users.data.users.find(user => user.email === emails[1])?.recovery_sent_at ?? null, null, 'Bob must have no recovery request');
+  } finally {
+    if (changedAliceId) {
+      const restored = await stack.admin.auth.admin.updateUserById(changedAliceId, { password });
+      assert.equal(restored.error, null, "Alice's fixture password must be restored");
+    }
+  }
+  console.log('Verified the reset: old password rejected, new password accepted, household data and Bob unchanged; Alice restored.');
+}
+
 async function verifyConfirmation(stack: Stack) {
   const users = await stack.admin.auth.admin.listUsers({ perPage: 1000 });
   assert.equal(users.error, null);
@@ -390,6 +445,7 @@ async function cleanupCommand(stack: Stack) {
   await cleanup(stack.admin);
   await fs.rm(path.join(appRoot, '.verification/e2e-env.json'), { force: true });
   await fs.rm(path.join(appRoot, '.verification/confirmation-state.json'), { force: true });
+  await fs.rm(recoveryState, { force: true });
   console.log('Removed only reserved local test accounts and their cascading household data.');
 }
 
@@ -407,6 +463,8 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'confirmation-expired': confirmationExpired,
   'confirmation-resent': confirmationResent,
   'verify:confirmation': verifyConfirmation,
+  'recovery-link': recoveryLink,
+  'verify:recovery': verifyRecovery,
   'outside-write': outsideWrite,
   'cleanup': cleanupCommand,
 };
@@ -417,7 +475,7 @@ export async function runCommand(command: string | undefined, env: NodeJS.Proces
   const seedMatch = /^seed:(.+)$/.exec(command ?? '');
   if (seedMatch) return runSeed(stack, seedMatch[1]);
   const handler = command !== undefined && Object.hasOwn(handlers, command) ? handlers[command] : undefined;
-  if (!handler) throw new Error(`Expected prepare, seed:<flow>, verify:<flow> (${Object.keys(seeds).join(', ')}), confirmation-first/reset/expired/resent or cleanup`);
+  if (!handler) throw new Error(`Expected prepare, seed:<flow>, verify:<flow> (${Object.keys(seeds).join(', ')}), confirmation-first/reset/expired/resent, recovery-link or cleanup`);
   await handler(stack);
 }
 // Only the command line runs it; tests load this file and call runCommand with stubs.

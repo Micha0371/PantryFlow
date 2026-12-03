@@ -1,0 +1,35 @@
+appId: com.pantryflow.test
+name: Password recovery, part 1 - request the reset link
+---
+# Part of the single test `recovery` (Seed: seed:recovery): the reset link is a PKCE link and only opens in
+# the app that requested it, so request, link, reset and sign-in run as one scenario. The recovery-link fixture
+# reads the mail from Mailpit between the two files; verify:recovery reads the outcome back afterwards.
+# Starting state: Alice (pf.test.alice@example.com) exists with one pantry row (Milk).
+- runScript: helpers/restore.js
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: login-forgot-password
+    timeout: 30000
+- tapOn:
+    id: login-forgot-password
+- extendedWaitUntil:
+    visible:
+      id: forgot-email
+    timeout: 15000
+- tapOn:
+    id: forgot-email
+- inputText: pf.test.alice@example.com
+- assertVisible:
+    id: forgot-email
+    text: pf.test.alice@example.com
+# At 1080x1920 (CI) the sent confirmation below the button sits under the open keyboard. Close it by tapping the plain
+# title (never hideKeyboard, which can act as Back; the screen keeps taps "handled").
+- tapOn: "Reset password|Passwort zurücksetzen"
+- tapOn:
+    id: forgot-submit
+- extendedWaitUntil:
+    visible:
+      id: forgot-sent
+    timeout: 30000

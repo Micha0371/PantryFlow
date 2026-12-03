@@ -184,7 +184,7 @@ test('fast repeated add taps open one add screen (KAN-38)', () => {
 test('email-confirmation signup shows instructions and does not navigate to the pantry', async () => {
   const navigation = [];
   const { default: Register } = load('app/(auth)/register.tsx', { ...shared(),
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: path => navigation.push(path) }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: path => navigation.push(path) }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/auth': { useAuth: () => ({ signUp: async () => 'confirmation_required' }) },
@@ -424,7 +424,7 @@ for (const [file, fill, failing] of [
 ]) {
   test(`${file}: each failed submit gives the error field a new announceKey (KAN-84)`, async () => {
     const { default: Screen } = load(file, { ...shared(),
-      'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+      'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
       'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
       '@/components/Input': { Input: 'Input' },
       '@/lib/auth': { useAuth: () => failing },
@@ -450,7 +450,7 @@ test('sign-in shows the connection message for an unreachable server and the cre
   const { AuthApiError, AuthRetryableFetchError } = require('@supabase/supabase-js');
   let failure;
   const { default: Screen } = load('app/(auth)/login.tsx', { ...shared(),
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/auth': { useAuth: () => ({ signIn: async () => { throw failure; } }) },
@@ -474,7 +474,7 @@ test('registration shows the connection message for an unreachable server and it
   const { AuthApiError, AuthRetryableFetchError } = require('@supabase/supabase-js');
   let failure;
   const { default: Screen } = load('app/(auth)/register.tsx', { ...shared(),
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/Input': { Input: 'Input' },
     '@/lib/auth': { useAuth: () => ({ signUp: async () => { throw failure; } }) },
@@ -572,16 +572,19 @@ const tEn = key => english[key];
 const AE = String.fromCodePoint(0xe4);
 const EMOJI = String.fromCodePoint(0x1f600);
 const TOO_LONG = english.auth_password_too_long;
+// A stub field that renders its trailing control (the KAN-182 eye), so the tree has it like the device.
+const inputWithTrailing = props => React.createElement('Input', props, props.trailing);
+
 function passwordScreen(file, auth, extra = {}) {
   const base = shared();
   const i18n = { useTranslation: () => ({ t: tEn }) };
   const { default: Screen } = load(file, { ...base,
-    'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    '@/components/Input': { Input: 'Input' },
+    '@/components/Input': { Input: inputWithTrailing },
     '@/lib/i18n': i18n,
     '@/components/NewPasswordField': load('components/NewPasswordField.tsx', { 'react-native': native, '@/lib/theme': theme,
-      '@/components/Input': { Input: 'Input' }, '@/lib/i18n': i18n, '@/lib/accessibility': { announce: () => {} },
+      '@/components/Input': { Input: inputWithTrailing }, '@/lib/i18n': i18n, '@/lib/accessibility': { announce: () => {} },
       '@/lib/password-policy': base['@/lib/password-policy'] }),
     '@/lib/auth': { useAuth: () => auth }, ...extra,
   });
@@ -698,7 +701,7 @@ test('P16: a client-valid password rejected by the server shows the mapped messa
   let failure;
   const replaced = [];
   const s = passwordScreen('app/(auth)/register.tsx', { signUp: async () => { throw failure; } },
-    { 'expo-router': { Link: 'Link', useRouter: () => ({ replace: route => replaced.push(route) }) } });
+    { 'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: route => replaced.push(route) }) } });
   try {
     s.fill('milk and eggs on tuesday');
     for (const [error, expected] of [
@@ -734,7 +737,8 @@ test('P12: registration shows the policy line and the toggle on its password fie
     assert.equal(p.textContentType, 'newPassword');
     assert.equal(p.placeholder, undefined);
     assert.equal(p.accessibilityHint, english.auth_password_policy);
-    assert.equal(s.renderer.root.findAll(n => n.props.testID === 'register-password-toggle').length, 1);
+    // One rendered (host) eye button (KAN-182); the component wrapping it carries the same testID.
+    assert.equal(s.renderer.root.findAll(n => typeof n.type === 'string' && n.props.testID === 'register-password-toggle').length, 1);
     assert.equal(s.renderer.root.findAll(n => n.props.testID === 'register-password-policy').length, 1);
   } finally { act(() => s.renderer.unmount()); }
 });
@@ -754,7 +758,9 @@ test('P15: sign-in shows no policy or length feedback, asks for the saved passwo
     act(() => { s.inputs()[0].props.onChangeText('a@example.com'); s.password().props.onChangeText('abc123'); });
     const text = s.renderer.root.findAll(n => n.type === 'Text').map(n => [n.props.children].flat().join('')).join('|');
     assert.doesNotMatch(text, /15|characters|needed|Minimum|at least/i);
-    assert.equal(s.renderer.root.findAll(n => /policy|status|toggle/.test(String(n.props.testID))).length, 0);
+    // P15 forbids policy and length feedback only; the eye (KAN-182, owner 2026-12-03) is on every password field, sign-in included.
+    assert.equal(s.renderer.root.findAll(n => /policy|status/.test(String(n.props.testID))).length, 0);
+    assert.equal(s.renderer.root.findAll(n => typeof n.type === 'string' && n.props.testID === 'login-password-toggle').length, 1);
     assert.equal(s.renderer.root.findByType('Button').props.disabled, false);
     await s.submit();
     assert.deepEqual(signedIn, [['a@example.com', 'abc123']]);

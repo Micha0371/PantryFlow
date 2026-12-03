@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -9,21 +9,36 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
+import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
+import { announce } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
 import { signInErrorKey } from '@/lib/auth-error';
 import { useTranslation } from '@/lib/i18n';
+import type { TranslationKey } from '@/lib/i18n/en';
+import { armReauthDone, disarmReauthDone } from '@/lib/reauth-notice';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 
+// What the screen says before the form (package H1): the credential marker wins, then the outcome the reset screen sent along.
+const NOTICE_BY_PARAM: Record<string, TranslationKey> = {
+  changed: 'reset_done_changed', unknown: 'reset_done_unknown', request_new: 'reset_request_new',
+};
+
 export default function LoginScreen() {
   const { t } = useTranslation();
-  const { signIn } = useAuth();
+  const { signIn, credentialOp } = useAuth();
   const router = useRouter();
+  const params = useLocalSearchParams<{ notice?: string | string[] }>();
+  const noticeParam = Array.isArray(params.notice) ? params.notice[0] : params.notice;
+  const reauth = credentialOp?.phase === 'reauth_required';
+  const noticeKey: TranslationKey | null = reauth ? 'reauth_required' : (noticeParam && NOTICE_BY_PARAM[noticeParam]) || null;
+  const notice = noticeKey ? t(noticeKey) : null;
+  useEffect(() => { if (notice) announce(notice); }, [notice]);
   // Edge-to-edge Android does not resize for the keyboard, so the ScrollView pads
   // by the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
   const screenRef = useRef<React.ComponentRef<typeof SafeAreaView>>(null);
@@ -32,18 +47,29 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  // KAN-182: the eye shows the typed password; it never changes the value.
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { error, failures, setError } = useFormError();
 
   const signInDisabled = !email || !password;
 
+  // The marker's address is offered once, while the field is still empty. A marker with no address (unreadable) offers none.
+  const markerEmail = reauth ? credentialOp?.email : '';
+  useEffect(() => { if (markerEmail) setEmail(current => current || markerEmail); }, [markerEmail]);
+
   const onSubmit = async () => {
     setError(null);
     setSubmitting(true);
+    // A sign-in that completes a re-authentication ends with "other devices are signed out" on the pantry list. An unreadable
+    // marker (no account) never claims it (ruling H1-6).
+    if (reauth && credentialOp?.user_id) armReauthDone();
     try {
       await signIn(email.trim(), password);
+      // A lost replacement session or an unfinished cleanup keeps the marker: the gate sends the app back to sign-in or to the reset screen.
       router.replace('/(tabs)');
     } catch (cause) {
+      disarmReauthDone();
       setError(t(signInErrorKey(cause)));
     } finally {
       setSubmitting(false);
@@ -62,6 +88,7 @@ export default function LoginScreen() {
         >
           <BrandHeader />
           <Text style={styles.title}>{t('auth_login_title')}</Text>
+          {notice ? <Text style={styles.notice} testID="login-notice">{notice}</Text> : null}
 
           <Input
             label={t('auth_email')}
@@ -76,7 +103,7 @@ export default function LoginScreen() {
           <Input
             label={t('auth_password')}
             // KAN-82: no minimum here; accounts from before the 15-character policy still sign in.
-            secureTextEntry
+            secureTextEntry={!passwordVisible}
             autoComplete="current-password"
             textContentType="password"
             autoCorrect={false}
@@ -86,7 +113,16 @@ export default function LoginScreen() {
             testID="login-password"
             error={error}
             announceKey={failures}
+            trailing={<PasswordVisibilityToggle visible={passwordVisible} onToggle={() => setPasswordVisible(v => !v)} testID="login-password-toggle" />}
           />
+          <Pressable
+            testID="login-forgot-password"
+            accessibilityRole="link"
+            onPress={() => router.push({ pathname: '/(auth)/forgot-password', params: email.trim() ? { email: email.trim() } : {} })}
+            style={styles.forgotTarget}
+          >
+            <Text style={styles.switchLink}>{t('auth_forgot_password')}</Text>
+          </Pressable>
 
           <Button
             label={t('auth_login_button')}
@@ -144,6 +180,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.xl,
   },
+  notice: { ...typography.body, color: colors.text, marginBottom: spacing.lg },
+  forgotTarget: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'center',

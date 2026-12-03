@@ -92,7 +92,7 @@ for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx']) {
       KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, StyleSheet: { create: s => s } };
     const { default: Screen } = load(file, {
       'react-native': screenNative, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-      'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }) },
+      'expo-router': { useLocalSearchParams: () => ({}), Link: 'Link', useRouter: () => ({ replace: () => {} }) },
       '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
       '@/components/BrandHeader': { BrandHeader: 'BrandHeader' },
       '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },

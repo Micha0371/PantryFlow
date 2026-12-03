@@ -15,7 +15,7 @@ function fixture() {
     signUp: async request => { signupRequest = request; return response; }, signInWithPassword: async () => response,
     signOut: async () => ({ error: signoutError }),
   };
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   function Consumer() { value = useAuth(); return null; }
   let renderer;
   act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
@@ -103,7 +103,7 @@ test('the auth context value is stable across a parent re-render and changes wit
     signUp: async () => ({ data: { session: null }, error: null }), signInWithPassword: async () => ({ data: {}, error: null }),
     signOut: async () => ({ error: null }),
   };
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } },
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } },
     'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   const seen = [];
   function Consumer() { seen.push(useAuth()); return null; }
@@ -135,7 +135,7 @@ function realClientProvider(answer) {
     global: { fetch: async () => answer() },
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { './i18n': { useTranslation: () => ({ locale: 'en' }) },
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) },
     './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: client },
     'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   let value;
@@ -191,5 +191,58 @@ test('KAN-82: an answer without a session is rejected even when error is null', 
   await act(async () => { await assert.rejects(f.value.signIn('existing@example.com', 'short-pass'), /No session returned/); });
   assert.equal(f.value.session, null);
   assert.equal(f.value.user, null);
+  f.dispose();
+});
+
+test('signIn and signOut run under the auth-operation lock, one at a time', async () => {
+  const gate = deferred();
+  const events = [];
+  const f = fixture();
+  f.auth.signInWithPassword = async () => { events.push('signIn start'); await gate.promise; events.push('signIn end'); return { data: { session: { user: { id: 'u' } } }, error: null }; };
+  f.auth.signOut = async () => { events.push('signOut'); return { error: null }; };
+  await act(async () => f.restored.resolve({ data: { session: null }, error: null }));
+  let pending;
+  await act(async () => {
+    pending = Promise.all([f.value.signIn('a@example.com', 'password'), f.value.signOut()]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ['signIn start']);
+    gate.resolve();
+    await pending;
+  });
+  assert.deepEqual(events, ['signIn start', 'signIn end', 'signOut']);
+  f.dispose();
+});
+
+// A hung sign-out keeps the lock (releasing it could let a late sign-out remove a newer session); the waiters give up instead.
+test('a signIn, signUp or signOut stuck behind a held lock fails after its wait without sending a request', async () => {
+  const timers = require('node:timers');
+  const { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } = load('lib/auth-timeout.ts');
+  const { AuthRetryableFetchError } = require('@supabase/supabase-js');
+  const f = fixture();
+  const sent = [];
+  const hold = deferred();
+  f.auth.signOut = async () => { sent.push('signOut'); await hold.promise; return { error: null }; };
+  f.auth.signInWithPassword = async () => { sent.push('signIn'); return { data: {}, error: null }; };
+  f.auth.signUp = async () => { sent.push('signUp'); return { data: {}, error: null }; };
+  await act(async () => f.restored.resolve({ data: { session: null }, error: null }));
+  const realSet = global.setTimeout, waits = [];
+  global.setTimeout = (fn, ms, ...rest) => { waits.push(ms); return realSet(fn, ms > 1000 ? 5 : ms, ...rest); };
+  try {
+    await act(async () => {
+      const hung = f.value.signOut();
+      const signIn = f.value.signIn('a@example.com', 'password');
+      const signUp = f.value.signUp('Ann', 'a@example.com', 'password');
+      const lateOut = f.value.signOut();
+      await assert.rejects(signIn, error => error instanceof AuthRetryableFetchError && error.status === 0);
+      await assert.rejects(signUp, error => error instanceof AuthRetryableFetchError && error.status === 0);
+      await assert.rejects(lateOut, error => error.code === 'PF_AUTH_LOCK_TIMEOUT');
+      assert.deepEqual(sent, ['signOut']);
+      hold.resolve();
+      await hung;
+      await f.value.signOut();
+      assert.deepEqual(sent, ['signOut', 'signOut']);
+    });
+  } finally { global.setTimeout = realSet; }
+  assert.ok(waits.includes(AUTH_FORM_TIMEOUT_MS) && waits.includes(DATA_REQUEST_TIMEOUT_MS));
   f.dispose();
 });

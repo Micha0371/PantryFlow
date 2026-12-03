@@ -165,3 +165,23 @@ test('the app client sends its requests through the request timeouts', async () 
     }
   }
 });
+
+// Follow-up re-review: the password update's body is buffered under the abort. A rejection Auth names in its body (weak_password,
+// same_password) must still reach auth-js unchanged, or the screen would show an unknown outcome and sign the user out.
+test('a buffered PUT /user rejection keeps its status, headers and named error body', async () => {
+  const answer = { code: 'weak_password', msg: 'Password is too weak', weak_password: { reasons: ['length'] } };
+  const timed = withRequestTimeouts(async () => new Response(JSON.stringify(answer),
+    { status: 422, statusText: 'Unprocessable Entity', headers: { 'Content-Type': 'application/json', 'X-Supabase-Api-Version': '2024-01-01' } }), { updateMs: 1000 });
+  const response = await timed('http://pantryflow.invalid/auth/v1/user', { method: 'PUT', body: '{}' });
+  assert.equal(response.status, 422);
+  assert.equal(response.statusText, 'Unprocessable Entity');
+  assert.equal(response.headers.get('x-supabase-api-version'), '2024-01-01', 'auth-js reads the error code from the body only with this header');
+  assert.deepEqual(await response.json(), answer);
+});
+
+test('a buffered PUT /user answer without a body stays bodiless', async () => {
+  const timed = withRequestTimeouts(async () => new Response(null, { status: 204 }), { updateMs: 1000 });
+  const response = await timed('http://pantryflow.invalid/auth/v1/user', { method: 'PUT', body: '{}' });
+  assert.equal(response.status, 204);
+  assert.equal(await response.text(), '');
+});

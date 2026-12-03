@@ -10,14 +10,19 @@ const FLOWS = [
   { name: 'slice-3-categories', file: 'slice-3-categories', xml: 'slice-3-categories.xml', debug: 'slice-3-categories' },
   // One test: the PKCE link only opens in the app that registered, so it cannot be split.
   { name: 'confirmation', file: 'confirmation-register', xml: 'confirmation-register.xml', debug: 'confirmation-register' },
+  // One test: the reset link is a PKCE link and only opens in the app that requested it (KAN-55).
+  { name: 'recovery', file: 'recovery-request', xml: 'recovery-request.xml', debug: 'recovery-request' },
 ];
 
 // The Maestro files the confirmation flow runs as one unit (run-e2e.cjs starts them by these names).
 const CONFIRMATION_FILES = { register: 'confirmation-register', complete: 'confirmation-complete', resend: 'confirmation-resend' };
 
+// The Maestro files the recovery flow runs as one unit, with the fixture step that reads the mail between them.
+const RECOVERY_FILES = { request: 'recovery-request', reset: 'recovery-reset' };
+
 // Every Maestro file the runner starts, each once.
 function flowFiles() {
-  return [...new Set([...FLOWS.map(flow => flow.file), ...Object.values(CONFIRMATION_FILES)])];
+  return [...new Set([...FLOWS.map(flow => flow.file), ...Object.values(CONFIRMATION_FILES), ...Object.values(RECOVERY_FILES)])];
 }
 
 // Pure: no --flow runs every flow in order; --flow <name> runs exactly that one.
@@ -40,4 +45,4 @@ function selectFlows(argv) {
   }
   return chosen ? [chosen] : FLOWS;
 }
-module.exports = { FLOWS, CONFIRMATION_FILES, selectFlows, flowFiles };
+module.exports = { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles };

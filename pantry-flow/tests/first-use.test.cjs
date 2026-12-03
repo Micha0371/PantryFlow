@@ -38,7 +38,7 @@ function authStubs(extra = {}) {
   const t = key => en[key];
   return {
     'react-native': native, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'expo-router': { Link: ({ children }) => children, useRouter: () => ({ replace: () => {} }) },
+    'expo-router': { useLocalSearchParams: () => ({}), Link: ({ children }) => children, useRouter: () => ({ replace: () => {} }) },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/components/BrandHeader': { BrandHeader: 'BrandHeader' }, '@/components/Button': { Button: 'Button' },
     '@/components/Input': { Input: 'Input' },

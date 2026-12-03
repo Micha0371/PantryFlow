@@ -211,3 +211,31 @@ test('app.json: the Sentry Expo plugin for organization mw-software-solutions an
   // The R8 mapping through Sentry's Android Gradle plugin; no source code uploaded, no tracing instrumentation.
   assert.deepEqual(entry[1].experimental_android, { enableAndroidGradlePlugin: true, includeSourceContext: false, includeNativeSources: false });
 });
+
+// Final review C5 (R14, Review Focus 6): the password-recovery link, a token and the typed password must not survive the scrubber,
+// whether they arrive in a navigation breadcrumb or inside an error. Fixed fake values only.
+test('R14: a reset-link code, a JWT-shaped token and the password do not survive scrubBreadcrumb or scrubEvent', () => {
+  const CODE = 'fake-recovery-code-0123456789';
+  const PASSWORD = 'Fake-Password-For-Tests-1!';
+  const link = `pantryflowtest://auth/reset?code=${CODE}`;
+  const fragmentLink = `pantryflowtest://auth/callback#access_token=${JWT}&refresh_token=fake-refresh-token&type=recovery`;
+  const breadcrumbs = [
+    scrub.scrubBreadcrumb({ category: 'navigation', message: `Navigation to ${link}`, data: { from: '/', to: link, params: { code: CODE } } }),
+    scrub.scrubBreadcrumb({ category: 'navigation', message: `Opened ${fragmentLink}`, data: { to: fragmentLink } }),
+  ];
+  const event = scrub.scrubEvent({
+    message: `Link ${link} failed with token ${JWT}`,
+    request: { url: link, data: { password: PASSWORD } },
+    extra: { password: PASSWORD, code: CODE },
+    exception: { values: [
+      { type: 'Error', value: `exchange of ${link} failed; session ${JWT}; body {"password":"${PASSWORD}"}` },
+      { type: 'Error', value: `update rejected: password=${PASSWORD}&code=${CODE}` },
+    ] },
+    breadcrumbs: [{ category: 'navigation', message: `Navigation to ${link}`, data: { to: link } }],
+  });
+  const text = JSON.stringify([breadcrumbs, event]);
+  for (const [name, secret] of [['code', CODE], ['token', JWT], ['refresh token', 'fake-refresh-token'], ['password', PASSWORD]]) {
+    assert.ok(!text.includes(secret), `the ${name} survived the scrubber`);
+  }
+  assert.equal(breadcrumbs[0].data.to, 'pantryflowtest://auth/reset', 'the route itself is still useful');
+});

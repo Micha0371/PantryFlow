@@ -136,11 +136,18 @@ test('Settings scrolls, so Sign Out stays reachable when large text makes the co
   act(() => view.unmount());
 });
 
-test('Settings places the privacy links between the language row and Sign Out', async () => {
+test('KAN-183: Sign Out sits in the Account section as a secondary button, before the language row and the privacy links', async () => {
   const { view } = await renderSettings();
 
   const order = view.root.findAll(n => n.type === 'OptionChips' || n.type === 'LegalLinks' || (n.type === 'Button' && n.props.testID === 'settings-signout')).map(n => n.type);
-  assert.deepEqual(order, ['OptionChips', 'LegalLinks', 'Button']);
+  assert.deepEqual(order, ['Button', 'OptionChips', 'LegalLinks']);
+  const button = view.root.findAll(n => n.type === 'Button' && n.props.testID === 'settings-signout')[0];
+  assert.equal(button.props.variant, 'secondary', 'Sign Out is a routine action: secondary; Delete account is a text link in LegalLinks');
+  // renderSettings loads its own SettingsSection, so the section is found by its title (t returns the key here).
+  let section = button.parent;
+  while (section && section.props.title === undefined) section = section.parent;
+  assert.ok(section, 'the button is inside a titled Settings section');
+  assert.equal(section.props.title, 'settings_account');
   act(() => view.unmount());
 });
 
@@ -158,12 +165,12 @@ test('Settings shows the signed-in email in one wrapping text, and omits the lin
   act(() => none.view.unmount());
 });
 
-test('Settings order is Account, Language, Privacy, Help, Sign Out, and section titles are headers', async () => {
+test('Settings order is Account (with Sign Out), Language, Privacy, Help, and section titles are headers', async () => {
   const { view } = await renderSettings({ email: 'anna@example.com' });
   const order = view.root.findAll(n => n.props.testID === 'settings-account-email' || n.type === 'OptionChips' || n.type === 'LegalLinks'
     || n.props.testID === 'settings-contact-support' || n.props.testID === 'settings-version' || n.props.testID === 'settings-signout')
     .map(n => n.props.testID ?? n.type);
-  assert.deepEqual(order, ['settings-account-email', 'OptionChips', 'LegalLinks', 'settings-contact-support', 'settings-version', 'settings-signout']);
+  assert.deepEqual(order, ['settings-account-email', 'settings-signout', 'OptionChips', 'LegalLinks', 'settings-contact-support', 'settings-version']);
   act(() => view.unmount());
 
   // The real Privacy section joins the other three as a header.

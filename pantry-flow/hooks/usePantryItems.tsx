@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
+import { dataScopeKey } from '@/lib/credential-gate';
 import { awaitSessionBeforeWrite } from '@/lib/auth-timeout';
 import { assertUniqueItemName, fetchAllItems, isMissingPantryItem, isUncodedFailure, PANTRY_MISSING, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, parseItem, unconfirmedWrite, validateItem, writeItemStatus, PantryItem, NewItemInput, UpdateItemInput, StatusWriteResult } from '@/lib/pantry-data';
 import type { StatusKey } from '@/lib/theme';
@@ -167,8 +168,8 @@ function usePantryState() {
 
 const PantryContext = createContext<ReturnType<typeof usePantryState> | undefined>(undefined);
 export function PantryProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  return <ScopedPantryProvider key={user?.id ?? 'guest'}>{children}</ScopedPantryProvider>;
+  const { user, recoverySession } = useAuth();
+  return <ScopedPantryProvider key={dataScopeKey(user, recoverySession)}>{children}</ScopedPantryProvider>;
 }
 function ScopedPantryProvider({ children }: { children: ReactNode }) {
   const value = usePantryState();

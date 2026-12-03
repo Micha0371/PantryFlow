@@ -1,0 +1,626 @@
+import React from 'react';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+
+// Package H1 / KAN-55: the reset route in every state. The lib calls are mocked (tests/password-recovery*.test.cjs cover them).
+const mockExchange = jest.fn();
+const mockUpdate = jest.fn();
+const mockSignOutLocal = jest.fn();
+const mockResumeFinal = jest.fn();
+const mockResumeReauth = jest.fn();
+const mockRefresh = jest.fn();
+const mockReplace = jest.fn();
+const mockAnnounceError = jest.fn();
+const mockArm = jest.fn();
+const mockParams = jest.fn<Record<string, string>, []>(() => ({}));
+const mockAuth = jest.fn<Record<string, unknown>, []>(() => ({}));
+jest.mock('@/lib/password-recovery', () => ({
+  exchangeRecoveryLink: (p: unknown) => mockExchange(p),
+  updateRecoveredPassword: (pw: string) => mockUpdate(pw),
+  signOutLocal: () => mockSignOutLocal(),
+  resumeFinalSignOut: () => mockResumeFinal(),
+  resumeReauthCleanup: () => mockResumeReauth(),
+}));
+jest.mock('@/lib/reauth-notice', () => ({ armReauthDone: () => mockArm() }));
+jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth() }));
+jest.mock('@/lib/accessibility', () => ({ announce: jest.fn(), announceError: (m: string) => mockAnnounceError(m) }));
+jest.mock('@/lib/i18n', () => {
+  const { en } = jest.requireActual('@/lib/i18n/en');
+  return { useTranslation: () => ({ t: (key: string) => en[key] ?? key }) };
+});
+jest.mock('expo-router', () => {
+  const { Text } = jest.requireActual('react-native');
+  return {
+    useLocalSearchParams: () => mockParams(),
+    useRouter: () => ({ replace: (r: unknown) => mockReplace(r) }),
+    Redirect: ({ href }: { href: string }) => <Text testID="redirect">{href}</Text>,
+  };
+});
+jest.mock('@/hooks/useKeyboardOverlap', () => ({ useKeyboardOverlap: () => 0 }));
+jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: jest.requireActual('react-native').View }));
+
+import ResetPassword from '../../app/auth/reset';
+import { en } from '../../lib/i18n/en';
+
+const PASSWORD = 'a long enough passphrase';
+const base = { loading: false, session: null, user: null, credentialOp: null, recoverySession: false, refreshCredentialOp: () => mockRefresh() };
+const marker = (phase: string, extra: Record<string, unknown> = {}) =>
+  ({ user_id: 'u1', session_id: 's0', email: 'u1@example.test', flow: 'recovery', phase, ...extra });
+const recovery = { ...base, session: { user: { id: 'u1', email: 'ada@example.test' } }, user: { id: 'u1', email: 'ada@example.test' }, recoverySession: true };
+const pending = () => { let resolve!: (v: unknown) => void; const promise = new Promise(yes => { resolve = yes; }); return { promise, resolve }; };
+const press = async (id: string) => { await act(async () => { void fireEvent.press(screen.getByTestId(id)); }); };
+const flush = async () => { await act(async () => { await Promise.resolve(); }); };
+
+beforeEach(() => {
+  for (const mock of [mockExchange, mockUpdate, mockSignOutLocal, mockResumeFinal, mockResumeReauth, mockRefresh, mockReplace, mockAnnounceError, mockArm]) mock.mockReset();
+  mockRefresh.mockResolvedValue(undefined);
+  mockSignOutLocal.mockResolvedValue(undefined);
+  mockResumeFinal.mockResolvedValue(null);
+  mockResumeReauth.mockResolvedValue('complete');
+  mockParams.mockReturnValue({ code: 'link-code' });
+  mockAuth.mockReturnValue({ ...base });
+});
+
+describe('link exchange', () => {
+  test('shows progress, waits for the session restore, and exchanges the link once', async () => {
+    mockExchange.mockReturnValue(pending().promise);
+    mockAuth.mockReturnValue({ ...base, loading: true });
+    const view = await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    expect(mockExchange).not.toHaveBeenCalled();
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await view.rerender(<ResetPassword />);
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+    expect(mockExchange).toHaveBeenCalledWith({ code: 'link-code' });
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  for (const [outcome, text] of [['missing_verifier', en.reset_link_other_device], ['invalid', en.reset_link_expired], ['unknown', en.reset_exchange_unknown]] as const) {
+    test(`${outcome}: its own text, announced, with Forgot password and sign-in actions`, async () => {
+      mockExchange.mockResolvedValue(outcome);
+      await render(<ResetPassword />);
+      await flush();
+      expect(screen.getByTestId('reset-problem').props.children).toBe(text);
+      expect(mockAnnounceError).toHaveBeenCalledWith(text);
+      await press('reset-forgot');
+      expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+      await press('reset-login');
+      expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/login');
+    });
+  }
+
+  test('not_recovery behaves like the confirmation callback: on to the tabs', async () => {
+    mockExchange.mockResolvedValue('not_recovery');
+    await render(<ResetPassword />);
+    await flush();
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  });
+
+  test('a recovery result keeps the progress until the session shows it, then RecoveryPending opens (no tabs)', async () => {
+    mockExchange.mockResolvedValue('recovery');
+    const view = await render(<ResetPassword />);
+    await flush();
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    mockAuth.mockReturnValue(recovery);
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password for ada@example.test');
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe('R06 / R07: a link opened while signed in', () => {
+  const signedIn = { ...base, session: { user: { id: 'u1', email: 'ada@example.test' } }, user: { id: 'u1', email: 'ada@example.test' } };
+  async function open() {
+    mockAuth.mockReturnValue(signedIn);
+    mockExchange.mockResolvedValue('already_signed_in');
+    await render(<ResetPassword />);
+    await flush();
+  }
+
+  test('shows the text and the address as separate texts, with Stay signed in and Sign Out, and no Change-password pointer', async () => {
+    await open();
+    expect(screen.getByText(en.reset_active_session)).toBeTruthy();
+    expect(screen.getByTestId('reset-active-email').props.children).toBe('ada@example.test');
+    expect(screen.getByTestId('reset-stay-signed-in').props.accessibilityLabel).toBe(en.reset_stay_signed_in);
+    expect(screen.getByTestId('reset-sign-out').props.accessibilityLabel).toBe(en.auth_logout);
+    expect(screen.queryByText(/change password/i)).toBeNull();
+    expect(screen.queryByTestId('reset-new-password')).toBeNull();
+  });
+
+  test('Stay signed in changes nothing and goes to the tabs', async () => {
+    await open();
+    await press('reset-stay-signed-in');
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+    expect(mockSignOutLocal).not.toHaveBeenCalled();
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+  });
+
+  test('Sign Out ends this device only (local scope), then shows sign-in with the request-a-new-link text', async () => {
+    await open();
+    await press('reset-sign-out');
+    expect(mockSignOutLocal).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'request_new' } });
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+  });
+
+  test('a failed sign-out stays on the block with an error', async () => {
+    await open();
+    mockSignOutLocal.mockRejectedValue(new Error('offline'));
+    await press('reset-sign-out');
+    expect(screen.getByTestId('reset-active-error').props.children).toBe(en.err_generic);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+describe('RecoveryPending', () => {
+  beforeEach(() => { mockAuth.mockReturnValue(recovery); });
+  const field = () => screen.getByTestId('reset-new-password');
+  const type = async (value: string) => { await fireEvent.changeText(field(), value); };
+
+  test('R09: a remount restores the form without exchanging the link, and nothing routes to the tabs', async () => {
+    const view = await render(<ResetPassword key="first" />);
+    expect(screen.getByTestId('reset-title')).toBeTruthy();
+    // A new key is a real remount: the first instance is torn down and a fresh one starts from the stored session.
+    await view.rerender(<ResetPassword key="second" />);
+    await flush();
+    expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password for ada@example.test');
+    expect(mockExchange).not.toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test('P08-P11: the shared field shows the policy, the remaining count, the met line and the too-long text, and hides the password', async () => {
+    await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-new-password-policy').props.children).toBe(en.auth_password_policy);
+    expect(field().props.secureTextEntry).toBe(true);
+    expect(field().props.autoComplete).toBe('new-password');
+    expect(screen.queryByTestId('reset-new-password-status')).toBeNull();
+    await type('short');
+    expect(screen.getByTestId('reset-new-password-status').props.children.join('')).toBe(`10 ${en.auth_password_remaining_many}`);
+    await type(PASSWORD);
+    expect(screen.getByTestId('reset-new-password-status').props.children).toBe(en.auth_password_minimum_met);
+    await type('é'.repeat(40));
+    expect(screen.getByTestId('reset-new-password-status').props.children).toBe(en.auth_password_too_long);
+  });
+
+  test('P12: a refused submit shows the status text as the error and sends nothing; typing clears it', async () => {
+    await render(<ResetPassword />);
+    await type('short');
+    await press('reset-submit');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(`10 ${en.auth_password_remaining_many}`)).toBeTruthy();
+    await type('shorte');
+    expect(screen.queryByTestId('reset-new-password-status')).not.toBeNull();
+  });
+
+  test('P13: the password is sent exactly as typed (spaces kept), once, even on a double press', async () => {
+    const update = pending();
+    mockUpdate.mockReturnValue(update.promise);
+    await render(<ResetPassword />);
+    await type(`  ${PASSWORD}  `);
+    await press('reset-submit');
+    await press('reset-submit');
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith(`  ${PASSWORD}  `);
+    await act(async () => { update.resolve('signed_out_changed'); });
+  });
+
+  for (const [outcome, text] of [
+    ['rejected_weak', en.err_password_unusable], ['rejected_too_long', en.auth_password_too_long], ['rejected_same', en.reset_same_password],
+  ] as const) {
+    test(`${outcome} shows its message on the field, keeps the form and the typed value, and allows another try`, async () => {
+      mockUpdate.mockResolvedValue(outcome);
+      await render(<ResetPassword />);
+      await type(PASSWORD);
+      await press('reset-submit');
+      expect(screen.getByText(text)).toBeTruthy();
+      expect(field().props.value).toBe(PASSWORD);
+      expect(mockReplace).not.toHaveBeenCalled();
+      await press('reset-submit');
+      expect(mockUpdate).toHaveBeenCalledTimes(2);
+    });
+  }
+
+  test('session_expired replaces the form with the expiry text and the Forgot password action', async () => {
+    mockUpdate.mockResolvedValue('session_expired');
+    await render(<ResetPassword />);
+    await type(PASSWORD);
+    await press('reset-submit');
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
+    expect(screen.queryByTestId('reset-new-password')).toBeNull();
+    await press('reset-forgot');
+    expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+  });
+
+  for (const [outcome, notice] of [['signed_out_changed', 'changed'], ['signed_out_unknown', 'unknown']] as const) {
+    test(`${outcome} refreshes the marker and shows sign-in with the ${notice} message`, async () => {
+      mockUpdate.mockResolvedValue(outcome);
+      await render(<ResetPassword />);
+      await type(PASSWORD);
+      await press('reset-submit');
+      expect(mockRefresh).toHaveBeenCalled();
+      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice } });
+    });
+  }
+
+  test('reauth_required refreshes the marker (the gate then sends the app to sign-in) and leaves no tabs route', async () => {
+    mockUpdate.mockResolvedValue('reauth_required');
+    await render(<ResetPassword />);
+    await type(PASSWORD);
+    await press('reset-submit');
+    expect(mockRefresh).toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalledWith('/(tabs)');
+  });
+
+  test('a thrown update (marker write failed) shows a generic error and re-reads the marker', async () => {
+    mockUpdate.mockRejectedValue(new Error('storage'));
+    await render(<ResetPassword />);
+    await type(PASSWORD);
+    await press('reset-submit');
+    expect(screen.getByText(en.err_generic)).toBeTruthy();
+    expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  test('a fast update removes the session before its answer: the form stays until the outcome is reported, then sign-in follows', async () => {
+    const update = pending();
+    mockUpdate.mockReturnValue(update.promise);
+    const view = await render(<ResetPassword />);
+    await type(PASSWORD);
+    await press('reset-submit');
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password for ada@example.test');
+    expect(mockExchange).not.toHaveBeenCalled();
+    await act(async () => { update.resolve('signed_out_changed'); });
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed' } });
+  });
+
+  test('H1-fix: the recovery session vanishes with no update in flight: the expiry text with a way out, not a spinner', async () => {
+    const view = await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-title')).toBeTruthy();
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await flush();
+    expect(screen.queryByTestId('reset-progress')).toBeNull();
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
+    expect(screen.getByTestId('reset-forgot')).toBeTruthy();
+    expect(screen.getByTestId('reset-login')).toBeTruthy();
+    expect(mockExchange).not.toHaveBeenCalled();
+    await press('reset-login');
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
+  test('H1-fix: a session that vanishes right after a cold-start restore (owned, no form shown yet) also offers the way out', async () => {
+    mockAuth.mockReturnValue({ ...recovery, loading: true });
+    const view = await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    mockAuth.mockReturnValue({ ...recovery });
+    await view.rerender(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await flush();
+    expect(screen.queryByTestId('reset-progress')).toBeNull();
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
+    expect(mockExchange).not.toHaveBeenCalled();
+  });
+
+  test('H1-fix2: the session clears before the Cancel sign-out resolves: no expiry text, and sign-in follows', async () => {
+    const out = pending();
+    mockSignOutLocal.mockReturnValue(out.promise);
+    const view = await render(<ResetPassword />);
+    await press('reset-cancel');
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(screen.queryByTestId('reset-problem')).toBeNull();
+    expect(screen.queryByTestId('reset-progress')).toBeNull();
+    await act(async () => { out.resolve(undefined); });
+    expect(screen.queryByText(en.reset_session_expired)).toBeNull();
+    expect(mockAnnounceError).not.toHaveBeenCalledWith(en.reset_session_expired);
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
+  test('H1-fix3: the form unmounts while Cancel is pending: the parent still completes it and goes to sign-in', async () => {
+    const out = pending();
+    mockSignOutLocal.mockReturnValue(out.promise);
+    const view = await render(<ResetPassword />);
+    await press('reset-cancel');
+    mockAuth.mockReturnValue({ ...base, loading: true });
+    await view.rerender(<ResetPassword />);
+    expect(screen.queryByTestId('reset-title')).toBeNull();
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await act(async () => { out.resolve(undefined); });
+    expect(screen.queryByText(en.reset_session_expired)).toBeNull();
+    expect(mockAnnounceError).not.toHaveBeenCalledWith(en.reset_session_expired);
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
+  test('H1-fix2: a failed Cancel sign-out shows the generic error on the form and allows another try', async () => {
+    mockSignOutLocal.mockRejectedValueOnce(new Error('x'));
+    await render(<ResetPassword />);
+    await press('reset-cancel');
+    await flush();
+    expect(screen.getByText(en.err_generic)).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    await press('reset-cancel');
+    await flush();
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  });
+
+  test('a slow update shows FinalSignOut when its marker appears, keeps the typed form underneath, and a rejection brings the form back', async () => {
+    const update = pending();
+    mockUpdate.mockReturnValue(update.promise);
+    const view = await render(<ResetPassword />);
+    await type(PASSWORD);
+    await press('reset-submit');
+    mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('dispatching') });
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+    expect(screen.getByTestId('reset-new-password', { includeHiddenElements: true }).props.value).toBe(PASSWORD);
+    // The rejected update clears its marker; that is not a finished logout.
+    mockAuth.mockReturnValue(recovery);
+    await view.rerender(<ResetPassword />);
+    await act(async () => { update.resolve('rejected_same'); });
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(screen.getByText(en.reset_same_password)).toBeTruthy();
+    expect(field().props.value).toBe(PASSWORD);
+  });
+
+  test('Cancel signs out locally (revoking the recovery session) and shows sign-in', async () => {
+    await render(<ResetPassword />);
+    await press('reset-cancel');
+    expect(mockSignOutLocal).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  test('a form is not offered while a marker exists', async () => {
+    mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('signout_pending') });
+    await render(<ResetPassword />);
+    expect(screen.queryByTestId('reset-new-password')).toBeNull();
+    expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+  });
+
+  test('KAN-171: a slow update shows the hint and has the marker re-read, so FinalSignOut can take the screen', async () => {
+    jest.useFakeTimers();
+    try {
+      const update = pending();
+      mockUpdate.mockReturnValue(update.promise);
+      await render(<ResetPassword />);
+      await type(PASSWORD);
+      await press('reset-submit');
+      expect(screen.queryByTestId('reset-still-saving')).toBeNull();
+      await act(async () => { jest.advanceTimersByTime(5000); });
+      expect(screen.getByTestId('reset-still-saving')).toBeTruthy();
+      await act(async () => { jest.advanceTimersByTime(2000); });
+      expect(mockRefresh).toHaveBeenCalled();
+      await act(async () => { update.resolve('rejected_same'); });
+    } finally { jest.useRealTimers(); }
+  });
+});
+
+describe('FinalSignOut and the reauth cleanup', () => {
+  test('D-H1-4: shows the finishing text and a Retry that wakes the logout, then re-reads the marker', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'changed' }) });
+    await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-finishing').props.children).toBe(en.signout_finishing);
+    expect(screen.queryByTestId('reset-new-password')).toBeNull();
+    await press('reset-retry');
+    expect(mockResumeFinal).toHaveBeenCalledTimes(1);
+    expect(mockRefresh).toHaveBeenCalled();
+    expect(mockExchange).not.toHaveBeenCalled();
+  });
+
+  test('a lock-wait error from the retry is swallowed', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('dispatching') });
+    mockResumeFinal.mockRejectedValue(new Error('PF_AUTH_LOCK_TIMEOUT'));
+    await render(<ResetPassword />);
+    await press('reset-retry');
+    expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+  });
+
+  test('the reauth cleanup shows the same view; its Retry resumes the cleanup', async () => {
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u1' } }, credentialOp: marker('reauth_cleanup', { replacement_session_id: 'r1' }) });
+    await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+    await press('reset-retry');
+    expect(mockResumeReauth).toHaveBeenCalledTimes(1);
+    expect(mockResumeFinal).not.toHaveBeenCalled();
+  });
+
+  test('a marker that waits for the user goes to sign-in when no link is in the route', async () => {
+    mockParams.mockReturnValue({});
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('reauth_required') });
+    await render(<ResetPassword />);
+    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
+    expect(mockExchange).not.toHaveBeenCalled();
+  });
+
+  test('a marker that waits for the user, with a session on the device, goes to sign-in and exchanges nothing', async () => {
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u2' } }, user: { id: 'u2' }, credentialOp: marker('reauth_required') });
+    await render(<ResetPassword />);
+    await flush();
+    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
+    expect(mockExchange).not.toHaveBeenCalled();
+  });
+
+  for (const [reason, notice] of [['changed', 'changed'], ['unknown', 'unknown'], [undefined, 'unknown']] as const) {
+    test(`a proven logout (${reason}) ends on sign-in with the ${notice} message`, async () => {
+      mockAuth.mockReturnValue({ ...base, credentialOp: marker('revoked', { reason }) });
+      const view = await render(<ResetPassword />);
+      mockAuth.mockReturnValue({ ...base });
+      await view.rerender(<ResetPassword />);
+      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice } });
+      expect(mockExchange).not.toHaveBeenCalled();
+    });
+  }
+
+  test('a finished reauth cleanup goes to the pantry and arms the "other devices signed out" notice', async () => {
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u1' } }, credentialOp: marker('reauth_cleanup') });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u1' } } });
+    await view.rerender(<ResetPassword />);
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+    expect(mockArm).toHaveBeenCalledTimes(1);
+  });
+
+  test('an unreadable marker (no account) never arms the notice', async () => {
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u1' } }, credentialOp: marker('reauth_cleanup', { user_id: '' }) });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u1' } } });
+    await view.rerender(<ResetPassword />);
+    expect(mockArm).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReauthRequired: a reset link with no session on the device (final review B, owner 2026-12-03)', () => {
+  const waiting = { ...base, credentialOp: marker('reauth_required') };
+  beforeEach(() => { mockAuth.mockReturnValue(waiting); });
+
+  test('the link is exchanged once and the progress shows meanwhile (no redirect to sign-in)', async () => {
+    mockExchange.mockReturnValue(pending().promise);
+    await render(<ResetPassword />);
+    await flush();
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+    expect(mockExchange).toHaveBeenCalledWith({ code: 'link-code' });
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    expect(screen.queryByTestId('redirect')).toBeNull();
+  });
+
+  test('the recovery session arriving before the marker is re-read does not send the screen to sign-in', async () => {
+    const exchange = pending();
+    mockExchange.mockReturnValue(exchange.promise);
+    const view = await render(<ResetPassword />);
+    await flush();
+    mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('reauth_required') });
+    await view.rerender(<ResetPassword />);
+    expect(screen.queryByTestId('redirect')).toBeNull();
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test('a proven cleanup (recovery): the marker is re-read, RecoveryPending opens, and nothing goes to sign-in or the tabs', async () => {
+    mockExchange.mockResolvedValue('recovery');
+    const view = await render(<ResetPassword />);
+    await flush();
+    expect(mockRefresh).toHaveBeenCalled();
+    mockAuth.mockReturnValue(recovery);
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-title').props.children).toBe('Set a new password for ada@example.test');
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockArm).not.toHaveBeenCalled();
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+  });
+
+  test('an unproven cleanup shows Finishing and resumes it; when it clears, the recovery session shows the form (no tabs, no notice)', async () => {
+    mockExchange.mockResolvedValue('cleanup_pending');
+    const view = await render(<ResetPassword />);
+    await flush();
+    expect(mockResumeReauth).toHaveBeenCalledTimes(1);
+    const cleanup = { ...recovery, credentialOp: marker('reauth_cleanup', { replacement_session_id: 'rs-1' }) };
+    mockAuth.mockReturnValue(cleanup);
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+    expect(screen.queryByTestId('reset-new-password')).toBeNull();
+    mockAuth.mockReturnValue(recovery);
+    await view.rerender(<ResetPassword />);
+    await flush();
+    expect(screen.getByTestId('reset-title')).toBeTruthy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockArm).not.toHaveBeenCalled();
+  });
+
+  test('another account: the reauth_wrong_account text with the Forgot password and sign-in actions, nothing about other devices', async () => {
+    mockExchange.mockResolvedValue('wrong_account');
+    await render(<ResetPassword />);
+    await flush();
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reauth_wrong_account);
+    expect(mockAnnounceError).toHaveBeenCalledWith(en.reauth_wrong_account);
+    expect(screen.queryByTestId('redirect')).toBeNull();
+    await press('reset-forgot');
+    expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+    await press('reset-login');
+    expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/login');
+  });
+
+  test('the recovery session was lost before the 204: back to sign-in', async () => {
+    mockExchange.mockResolvedValue('reauth_required');
+    await render(<ResetPassword />);
+    await flush();
+    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
+  });
+
+  // Re-review Minor 3: the branches follow the exchange outcome, not the context snapshot, which may still be (or be again) without the marker.
+  test('reauth_required outcome while the context shows no marker: sign-in, not an endless spinner', async () => {
+    mockExchange.mockImplementation(async () => { mockAuth.mockReturnValue({ ...base }); return 'reauth_required'; });
+    const view = await render(<ResetPassword />);
+    await flush();
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
+  });
+
+  test('wrong_account outcome while the context never showed the marker: the wrong-account text, not an endless spinner', async () => {
+    mockAuth.mockReturnValue({ ...base });
+    mockExchange.mockResolvedValue('wrong_account');
+    const view = await render(<ResetPassword />);
+    await flush();
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reauth_wrong_account);
+  });
+
+  test('wrong_account outcome while the context snapshot lost the marker after the exchange: still the wrong-account text', async () => {
+    mockExchange.mockImplementation(async () => { mockAuth.mockReturnValue({ ...base }); return 'wrong_account'; });
+    const view = await render(<ResetPassword />);
+    await flush();
+    await view.rerender(<ResetPassword />);
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reauth_wrong_account);
+  });
+
+  for (const [outcome, text] of [['unknown', en.reset_exchange_unknown], ['invalid', en.reset_link_expired], ['missing_verifier', en.reset_link_other_device]] as const) {
+    test(`${outcome}: the link problem with its way out, the marker stays (no Finishing view)`, async () => {
+      mockExchange.mockResolvedValue(outcome);
+      await render(<ResetPassword />);
+      await flush();
+      expect(screen.getByTestId('reset-problem').props.children).toBe(text);
+      expect(screen.queryByTestId('reset-finishing')).toBeNull();
+      expect(mockReplace).not.toHaveBeenCalled();
+    });
+  }
+});
+
+describe('final review C1/C2', () => {
+  test('C1: Retry on the Finishing view is available again after a short bound while the loop is still offline', async () => {
+    jest.useFakeTimers();
+    try {
+      mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'changed' }) });
+      mockResumeFinal.mockReturnValue(new Promise(() => undefined)); // the loop never ends while offline
+      await render(<ResetPassword />);
+      await press('reset-retry');
+      expect(screen.getByTestId('reset-retry').props.accessibilityState?.disabled).toBe(true);
+      await act(async () => { jest.advanceTimersByTime(3500); });
+      expect(screen.getByTestId('reset-retry').props.accessibilityState?.disabled).toBeFalsy();
+      expect(mockRefresh).toHaveBeenCalled();
+      await press('reset-retry');
+      expect(mockResumeFinal).toHaveBeenCalledTimes(2);
+    } finally { jest.useRealTimers(); }
+  });
+
+  test('C2: a slow update whose marker vanishes before the form reports its outcome leaves for sign-in once', async () => {
+    const update = pending();
+    mockUpdate.mockReturnValue(update.promise);
+    mockAuth.mockReturnValue(recovery);
+    const view = await render(<ResetPassword />);
+    await fireEvent.changeText(screen.getByTestId('reset-new-password'), PASSWORD);
+    await press('reset-submit');
+    mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('signout_pending', { reason: 'changed' }) });
+    await view.rerender(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    await act(async () => { update.resolve('signed_out_changed'); });
+    await flush();
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed' } });
+  });
+});

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Input } from '@/components/Input';
+import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
 import { announce } from '@/lib/accessibility';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n/en';
@@ -100,17 +101,8 @@ export function NewPasswordField({ label, value, onChangeText, error, announceKe
         testID={testID}
         error={error}
         announceKey={announceKey}
+        trailing={<PasswordVisibilityToggle visible={visible} onToggle={() => setVisible(current => !current)} testID={`${testID}-toggle`} />}
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t(visible ? 'auth_password_hide' : 'auth_password_show')}
-        accessibilityState={{ selected: visible }}
-        onPress={() => setVisible(current => !current)}
-        style={styles.toggle}
-        testID={`${testID}-toggle`}
-      >
-        <Text style={styles.toggleText}>{t(visible ? 'auth_password_hide' : 'auth_password_show')}</Text>
-      </Pressable>
       <Text style={styles.policy} testID={`${testID}-policy`}>{policy}</Text>
       {statusLine}
     </View>
@@ -118,8 +110,6 @@ export function NewPasswordField({ label, value, onChangeText, error, announceKe
 }
 
 const styles = StyleSheet.create({
-  toggle: { minHeight: 48, minWidth: 48, justifyContent: 'center', alignSelf: 'flex-start', marginTop: -spacing.sm },
-  toggleText: { ...typography.body, color: colors.primary, fontWeight: '600' },
   policy: { ...typography.small, color: colors.textMuted },
   status: { ...typography.small, color: colors.text, marginTop: spacing.xs, marginBottom: spacing.md },
 });

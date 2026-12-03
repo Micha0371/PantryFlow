@@ -18,6 +18,11 @@ exports.load = (file, stubs = {}) => {
     if (Object.hasOwn(stubs, name)) return stubs[name];
     // Pure module without native boundaries: the app's own timeout helpers run unstubbed, as the relative sibling imports do.
     if (name === '@/lib/auth-timeout') return exports.load('lib/auth-timeout.ts');
+    // Pure modules of the password-recovery gating and its one-shot notice (package H1).
+    if (name === '@/lib/credential-gate') return exports.load('lib/credential-gate.ts');
+    if (name === '@/lib/reauth-notice') return exports.load('lib/reauth-notice.ts');
+    // Screen-reader announcements are inert unless a test stubs them to observe.
+    if (name === '@/lib/accessibility') return { announce: () => {}, announceError: () => {} };
     // Pure data modules the shopping item screen shares with the pantry screens.
     if (name === '@/lib/constants') return exports.load('lib/constants.ts');
     if (name === '@/lib/shopping-category') return exports.load('lib/shopping-category.ts');
@@ -26,6 +31,10 @@ exports.load = (file, stubs = {}) => {
     // tests/still-saving.test.cjs and the Shopping component tests check it for real; any test can stub either explicitly.
     if (name === '@/hooks/useStillSaving') return exports.load('hooks/useStillSaving.ts');
     if (name === '@/components/StillSavingHint') return { StillSavingHint: 'StillSavingHint' };
+    // The one-shot "other devices are signed out" notice on the pantry list (package H1): inert here; tests/components covers it.
+    if (name === '@/components/ReauthDoneNotice') return { ReauthDoneNotice: 'ReauthDoneNotice' };
+    // The password eye (KAN-182) is part of every password field: the real component, with the screen's own stubs for its imports.
+    if (name === '@/components/PasswordVisibilityToggle') return exports.load('components/PasswordVisibilityToggle.tsx', { '@expo/vector-icons': { Ionicons: 'Icon' }, ...stubs });
     if (name.startsWith('.')) {
       // A relative TypeScript import is compiled the same way, so a module needs no stub for its sibling.
       const target = path.resolve(path.dirname(filename), name);
@@ -45,3 +54,13 @@ exports.deferred = () => {
 exports.inertReactNative = { AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // A supabase stand-in answers the session wait that every read makes first (KAN-137), without a session.
 exports.withSession = client => Object.assign(client, { auth: client.auth ?? { getSession: async () => ({ data: { session: null }, error: null }) } });
+// The part of the AuthProvider context that every screen stub carries since package H1 (controller ruling H1-3).
+exports.defaultAuth = (extra = {}) => ({ credentialOp: null, recoverySession: false, ...extra });
+// An in-memory AsyncStorage for tests that load lib/auth.tsx (it reads the credential marker).
+exports.memoryAsyncStorage = () => { const store = new Map(); return { getItem: async k => (store.has(k) ? store.get(k) : null), setItem: async (k, v) => { store.set(k, v); }, removeItem: async k => { store.delete(k); } }; };
+// Stubs for the boundaries lib/auth.tsx gained in package H1: AppState, the marker storage and the recovery module (no marker, nothing to resume).
+exports.authProviderBoundary = () => ({
+  'react-native': exports.inertReactNative,
+  '@react-native-async-storage/async-storage': exports.memoryAsyncStorage(),
+  './password-recovery': { resolveCredentialOp: async () => null, reauthSignInStep: async () => 'no_marker', resumeFinalSignOut: async () => null, resumeReauthCleanup: async () => 'complete' },
+});
