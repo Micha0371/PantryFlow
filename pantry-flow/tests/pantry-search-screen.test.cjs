@@ -26,7 +26,7 @@ function render(initial, dict) {
   const store = { items: initial, household: 'h', shopping: { items: [], error: null }, force: () => {}, refreshing: false, refreshError: null };
   const native = { Text: 'Text', View: 'View', TextInput: 'TextInput', ActivityIndicator: 'Spinner', Pressable: 'Pressable', Modal: 'Modal',
     Platform: { OS: 'android' }, AppState: { addEventListener: () => ({ remove: () => {} }) }, Keyboard: { dismiss: () => { log.dismissed += 1; },
-      addListener: (name, cb) => { const l = { name, cb }; log.listeners.push(l); return { remove: () => { log.removed += 1; log.listeners.splice(log.listeners.indexOf(l), 1); } }; } }, StyleSheet: { create: s => s, absoluteFill: {} },
+      addListener: (name, cb) => { const l = { name, cb }; log.listeners.push(l); return { remove: () => { log.removed += 1; log.listeners.splice(log.listeners.indexOf(l), 1); } }; } }, StyleSheet: { create: s => s, absoluteFill: {} }, Animated: { View: 'AnimatedView' },
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
     RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',

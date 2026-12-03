@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   Keyboard,
   Pressable,
@@ -34,10 +35,13 @@ import type { Frame } from '@/lib/status-menu';
 import type { StatusKey } from '@/lib/theme';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
+import { useFabVisibility } from '@/hooks/useFabVisibility';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useTranslation } from '@/lib/i18n';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
+
+const FAB_SIZE = 56;
 
 // The announcement for a restock outcome that is not a failure.
 const CART_ANNOUNCE_KEY = {
@@ -216,6 +220,10 @@ export default function PantryScreen() {
     }
   };
 
+  // UX-03: the Add button slides away while the list scrolls down; the empty and no-match states have no list to scroll.
+  const listShown = items.length > 0 && !((filtersActive || trimmedQuery) && results.length === 0);
+  const fab = useFabVisibility(listShown, FAB_SIZE + spacing.xl + keyboardOverlap);
+
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
 
@@ -360,6 +368,10 @@ export default function PantryScreen() {
                   onCartPress={() => { void addToShopping(item); }}
                 />
               )}
+              onScroll={fab.onScroll}
+              onLayout={fab.onLayout}
+              onContentSizeChange={fab.onContentSizeChange}
+              scrollEventThrottle={16}
               style={{ marginBottom: keyboardOverlap }}
               contentContainerStyle={styles.list}
             />
@@ -378,15 +390,26 @@ export default function PantryScreen() {
         />
       ) : null}
 
-      <Pressable
-        onPress={() => { Keyboard.dismiss(); openScreen('/add-item'); }}
-        style={({ pressed }) => [styles.fab, { bottom: spacing.xl + keyboardOverlap }, pressed && styles.fabPressed]}
-        accessibilityRole="button"
-        accessibilityLabel={t('item_add_button')}
-        testID="pantry-fab-add"
-      >
-        <Ionicons name="add" size={28} color={colors.primaryOn} />
-      </Pressable>
+      {/* Hidden: off the screen, untappable and out of the accessibility tree (never while a screen reader is on). */}
+      <View style={styles.fabLayer} pointerEvents="box-none">
+        <Animated.View
+          testID="pantry-fab-wrap"
+          style={[styles.fabSlide, { transform: [{ translateY: fab.slide }] }]}
+          pointerEvents={fab.visible ? 'box-none' : 'none'}
+          accessibilityElementsHidden={!fab.visible}
+          importantForAccessibility={fab.visible ? 'auto' : 'no-hide-descendants'}
+        >
+          <Pressable
+            onPress={() => { Keyboard.dismiss(); openScreen('/add-item'); }}
+            style={({ pressed }) => [styles.fab, { bottom: spacing.xl + keyboardOverlap }, pressed && styles.fabPressed]}
+            accessibilityRole="button"
+            accessibilityLabel={t('item_add_button')}
+            testID="pantry-fab-add"
+          >
+            <Ionicons name="add" size={28} color={colors.primaryOn} />
+          </Pressable>
+        </Animated.View>
+      </View>
     </View>
   );
 }
@@ -425,12 +448,15 @@ const styles = StyleSheet.create({
     color: colors.danger,
     textAlign: 'center',
   },
+  // Fills the screen so the button can slide down out of it; clips at the screen edge and lets touches through.
+  fabLayer: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' },
+  fabSlide: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
   fab: {
     position: 'absolute',
     right: spacing.xl,
     bottom: spacing.xl,
-    width: 56,
-    height: 56,
+    width: FAB_SIZE,
+    height: FAB_SIZE,
     borderRadius: radii.pill,
     backgroundColor: colors.primary,
     alignItems: 'center',

@@ -22,6 +22,9 @@ exports.load = (file, stubs = {}) => {
     if (name === '@/lib/credential-gate') return exports.load('lib/credential-gate.ts');
     if (name === '@/lib/reauth-notice') return exports.load('lib/reauth-notice.ts');
     // Screen-reader announcements are inert unless a test stubs them to observe.
+    // The pantry Add button's scroll hiding (UX-03) is inert here (always visible); tests/fab-visibility.test.cjs loads the real hook.
+    if (name === '@/hooks/useFabVisibility') return { useFabVisibility: () => ({ visible: true, slide: 0, onScroll: () => {}, onLayout: () => {}, onContentSizeChange: () => {} }) };
+    if (name === '@/lib/fab-visibility') return exports.load('lib/fab-visibility.ts');
     if (name === '@/lib/accessibility') return { announce: () => {}, announceError: () => {} };
     // Pure data modules the shopping item screen shares with the pantry screens.
     if (name === '@/lib/constants') return exports.load('lib/constants.ts');

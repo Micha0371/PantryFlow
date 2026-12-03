@@ -6,7 +6,7 @@ const { load } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
 const native = { Keyboard: { dismiss: () => {} }, Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', FlatList: 'FlatList', RefreshControl: 'RefreshControl',
   Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView',
-  Platform: { OS: 'ios' }, StyleSheet: { create: styles => styles } };
+  Platform: { OS: 'ios' }, StyleSheet: { create: styles => styles }, Animated: { View: 'AnimatedView' } };
 const t = key => key;
 // KAN-39: the real announcement hook and live region, with a recording AccessibilityInfo.
 const inlineError = load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } });
