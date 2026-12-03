@@ -30,10 +30,12 @@ const run = (exe, args, options = {}) => {
 const fixture = command => run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/e2e-fixtures.ts', command],
   { env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) } });
 let proxy;
-// Put the device font back to 1.0 (idempotent). Used in the per-flow and the outer finally so a failing flow never leaves the device at 2.0.
-const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system', 'font_scale', '1.0']); } catch (error) { console.error(`Could not restore font_scale 1.0: ${error.message}`); } };
+// Put the device font back to 1.0 (idempotent). Used per flow, in the outer finally and on Ctrl-C so the device is never left at 2.0.
+// Never throws, so it cannot replace a flow's own error; returns null on success or the problem text, which runAll records with ||=.
+const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system', 'font_scale', '1.0']); return null; } catch (error) { console.error(`Could not restore font_scale 1.0: ${error.message}`); return `Could not restore font_scale 1.0: ${error.message}`; } };
 async function runAll(flows) {
 let failure;
+let fontRestoreProblem;
 proxy = fork(path.join(__dirname, 'e2e-proxy.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
 try {
 await new Promise((resolve, reject) => {
@@ -58,28 +60,28 @@ await new Promise((resolve, reject) => {
     fixture(`seed:${flow.name}`);
     const fontSteps = fontScaleSteps(flow);
     try {
-    if (fontSteps) run(adb, fontSteps.set);
-    if (flow.name === 'confirmation') {
-      // One test: the PKCE link only opens in the app that registered, so the steps run as a unit.
-      maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
-      fixture('confirmation-first');
-      maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-first-complete.xml', debug: 'confirmation-first-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
-      fixture('confirmation-reset');
-      maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
-      fixture('confirmation-expired');
-      maestroFlow(CONFIRMATION_FILES.resend, { xml: 'confirmation-resend.xml', debug: 'confirmation-resend' }, { MAESTRO_CONFIRMATION_URL: readState().expired });
-      fixture('confirmation-resent');
-      maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-complete.xml', debug: 'confirmation-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
-    } else if (flow.name === 'recovery') {
-      // One test: the reset link only opens in the app that requested it. The fixture reads the link from Mailpit and
-      // Maestro gets it in an environment variable; it is never printed.
-      maestroFlow(RECOVERY_FILES.request, { xml: 'recovery-request.xml', debug: 'recovery-request' });
-      fixture('recovery-link');
-      maestroFlow(RECOVERY_FILES.reset, { xml: 'recovery-reset.xml', debug: 'recovery-reset' }, { MAESTRO_RESET_URL: readRecovery().reset });
-    } else {
-      maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
-    }
-    } finally { if (fontSteps) run(adb, fontSteps.restore); }
+      if (fontSteps) run(adb, fontSteps.set);
+      if (flow.name === 'confirmation') {
+        // One test: the PKCE link only opens in the app that registered, so the steps run as a unit.
+        maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
+        fixture('confirmation-first');
+        maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-first-complete.xml', debug: 'confirmation-first-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
+        fixture('confirmation-reset');
+        maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
+        fixture('confirmation-expired');
+        maestroFlow(CONFIRMATION_FILES.resend, { xml: 'confirmation-resend.xml', debug: 'confirmation-resend' }, { MAESTRO_CONFIRMATION_URL: readState().expired });
+        fixture('confirmation-resent');
+        maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-complete.xml', debug: 'confirmation-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
+      } else if (flow.name === 'recovery') {
+        // One test: the reset link only opens in the app that requested it. The fixture reads the link from Mailpit and
+        // Maestro gets it in an environment variable; it is never printed.
+        maestroFlow(RECOVERY_FILES.request, { xml: 'recovery-request.xml', debug: 'recovery-request' });
+        fixture('recovery-link');
+        maestroFlow(RECOVERY_FILES.reset, { xml: 'recovery-reset.xml', debug: 'recovery-reset' }, { MAESTRO_RESET_URL: readRecovery().reset });
+      } else {
+        maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
+      }
+    } finally { if (fontSteps) fontRestoreProblem ||= restoreFont(); }
     fixture(`verify:${flow.name}`);
   }
 } catch (error) { failure = error; }
@@ -88,7 +90,8 @@ finally {
   fs.writeFileSync(path.join(out, 'android-logcat.txt'), logs.stdout || logs.stderr || 'No logs captured');
   const problem = logcatProblem(logs);
   if (problem) failure ||= Error(problem);
-  if (flows.some(flow => fontScaleSteps(flow))) restoreFont();
+  if (flows.some(flow => fontScaleSteps(flow))) fontRestoreProblem ||= restoreFont();
+  if (fontRestoreProblem) failure ||= Error(fontRestoreProblem);
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
   proxy.kill();
 }
@@ -103,7 +106,7 @@ async function main() {
   acquireRunLock(lock, process.pid, isAlive, root);
   // Ctrl-C / termination: free the lock and the proxy before exiting with the conventional code.
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(signal, () => { proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
+    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) restoreFont(); proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
   }
   try { await runAll(flows); } finally { releaseRunLock(lock, process.pid); }
 }

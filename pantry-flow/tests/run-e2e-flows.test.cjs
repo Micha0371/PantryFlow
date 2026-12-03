@@ -135,10 +135,15 @@ test('fontScaleSteps sets the scale for a flow with fontScale and restores 1.0, 
 function fontWiringProblems(runner) {
   const problems = [];
   if (!/fontScaleSteps\(flow\)/.test(runner)) problems.push('run-e2e.cjs must call fontScaleSteps(flow) per flow');
-  if (!/try \{\s*if \(fontSteps\) run\(adb, fontSteps\.set\);[\s\S]*?\} finally \{ if \(fontSteps\) run\(adb, fontSteps\.restore\); \}/.test(runner)) {
+  if (!/try \{\s*if \(fontSteps\) run\(adb, fontSteps\.set\);[\s\S]*?\} finally \{ if \(fontSteps\) fontRestoreProblem \|\|= restoreFont\(\); \}/.test(runner)) {
     problems.push('the flow must run in a try that sets the font first and restores it in its own finally');
   }
   if (!/finally \{\s*const logs[\s\S]*?restoreFont\(\)/.test(runner)) problems.push('the outer finally must restore the font scale too');
+  // The restore never throws (it must not replace a flow's error) and a failed restore fails the run without overriding an earlier error.
+  if (!/const restoreFont = \(\) => \{ try \{ run\(adb[^\n]*return null; \} catch/.test(runner) || /const restoreFont[^\n]*throw/.test(runner)) problems.push('restoreFont must be non-throwing and return null on success');
+  if (!/if \(fontRestoreProblem\) failure \|\|= Error\(fontRestoreProblem\)/.test(runner)) problems.push('a failed font restore must be recorded with failure ||=');
+  if (!/process\.once\(signal, \(\) => \{ if \(flows\.some\(flow => fontScaleSteps\(flow\)\)\) restoreFont\(\);/.test(runner)) problems.push('the SIGINT/SIGTERM handler must restore the font');
+  if (/fontSteps\.restore\)/.test(runner) && /run\(adb, fontSteps\.restore\)/.test(runner)) problems.push('no throwing restore');
   if (/PANTRY_E2E_FONT_SCALE/.test(runner)) problems.push('no global font env var (ruling H2-5)');
   return problems;
 }
@@ -148,8 +153,12 @@ test('font scale wiring in run-e2e.cjs: set, per-flow restore, outer restore', (
 test('font scale wiring pins fail on broken copies', () => {
   const runner = read('scripts/run-e2e.cjs');
   assert.match(fontWiringProblems(runner.replaceAll('fontScaleSteps(flow)', 'null')).join(), /must call/);
-  assert.match(fontWiringProblems(runner.replace('if (fontSteps) run(adb, fontSteps.restore);', '')).join(), /own finally/);
+  assert.match(fontWiringProblems(runner.replace('if (fontSteps) fontRestoreProblem ||= restoreFont();', '')).join(), /own finally/);
   assert.match(fontWiringProblems(runner.replaceAll('restoreFont()', '')).join(), /outer finally/);
+  assert.match(fontWiringProblems(runner.replace('if (fontSteps) fontRestoreProblem ||= restoreFont();', 'if (fontSteps) run(adb, fontSteps.restore);')).join(), /own finally|no throwing/);
+  assert.match(fontWiringProblems(runner.replace('return null; } catch (error) {', 'return null; } catch (error) { throw error;')).join(), /non-throwing/);
+  assert.match(fontWiringProblems(runner.replace('if (fontRestoreProblem) failure ||= Error(fontRestoreProblem);', '')).join(), /failure \|\|=/);
+  assert.match(fontWiringProblems(runner.replace('process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) restoreFont();', 'process.once(signal, () => {')).join(), /SIGINT/);
   assert.match(fontWiringProblems(runner + ' PANTRY_E2E_FONT_SCALE').join(), /no global/);
 });
 
