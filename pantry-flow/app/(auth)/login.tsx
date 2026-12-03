@@ -150,7 +150,7 @@ export default function LoginScreen() {
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>{t('auth_no_account')} </Text>
             <Link href="/(auth)/register" asChild>
-              <Pressable testID="go-register">
+              <Pressable testID="go-register" accessibilityRole="link" style={styles.switchTarget}>
                 <Text style={styles.switchLink}>{t('auth_go_to_register')}</Text>
               </Pressable>
             </Link>
@@ -186,10 +186,14 @@ const styles = StyleSheet.create({
   forgotTarget: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' },
   switchRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.xl,
   },
   switchText: { ...typography.body, color: colors.textMuted },
+  // Prompt and link wrap onto two lines at large font sizes; the link keeps a 48 dp target.
+  switchTarget: { minHeight: 48, justifyContent: 'center' },
   switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
   hint: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
   // Prompt and link wrap onto two lines at large font sizes; the link keeps a 48 dp target.

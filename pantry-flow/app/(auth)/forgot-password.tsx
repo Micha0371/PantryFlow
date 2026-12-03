@@ -125,7 +125,7 @@ const styles = StyleSheet.create({
   failure: { ...typography.body, color: colors.danger, marginTop: spacing.md },
   sent: { ...typography.body, color: colors.text, marginTop: spacing.md },
   wait: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm },
-  switchRow: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl },
+  switchRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginTop: spacing.xl },
   target: { minHeight: 48, justifyContent: 'center' },
   link: { ...typography.body, color: colors.primary, fontWeight: '600' },
 });

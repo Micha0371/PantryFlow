@@ -121,3 +121,24 @@ test('Go to sign in uses the secondary variant on all three confirmation screens
     assert.notEqual(c.root.findByProps({ testID: 'confirmation-resend' }).props.variant, 'secondary');
   } finally { act(() => { r.unmount(); c.unmount(); k.unmount(); }); }
 });
+
+// KAN-187: prompt and link wrap at large font sizes; the link keeps a 48 dp target.
+for (const [file, id] of [['app/(auth)/login.tsx', 'go-register'], ['app/(auth)/register.tsx', 'go-login'], ['app/(auth)/forgot-password.tsx', 'forgot-back-to-login']]) {
+  test(`${file}: the ${id} row wraps, centres and its link is at least 48 dp tall`, () => {
+    const r = mount(file, 'android', 0);
+    try {
+      const link = r.root.findByProps({ testID: id });
+      let row = link.parent;
+      while (row.type !== 'View') row = row.parent;
+      const rowStyle = flat(row.props.style);
+      assert.equal(rowStyle.flexDirection, 'row');
+      assert.equal(rowStyle.flexWrap, 'wrap');
+      assert.equal(rowStyle.alignItems, 'center');
+      assert.equal(rowStyle.justifyContent, 'center');
+      assert.ok(rowStyle.marginTop > 0, 'the row keeps its top margin');
+      const linkStyle = flat(link.props.style);
+      assert.ok(linkStyle.minHeight >= 48, 'link target is at least 48 dp');
+      assert.equal(linkStyle.justifyContent, 'center');
+    } finally { act(() => r.unmount()); }
+  });
+}
