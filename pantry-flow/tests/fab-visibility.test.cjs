@@ -44,15 +44,17 @@ test('UX-03 reducer: a turn restarts the measurement from the turning point', ()
 test('UX-03 reducer: always visible near the top (offset below 24)', () => {
   assert.deepEqual(run([300, 400, 23]), [false, false, true]);
   assert.deepEqual(run([0, 10, 23]), [true, true, true]);
+  // Only the top rule shows this: a 7 dp up move (below SHOW_AFTER) inside the top zone.
+  assert.deepEqual(run([28, 21]), [false, true]);
 });
 
 test('UX-03 reducer: always visible when the content does not exceed the frame', () => {
   assert.deepEqual(run([0, 50, 100, 150], 800, 800), [true, true, true, true]);
   assert.deepEqual(run([0, 50, 100, 150], 500, 800), [true, true, true, true]);
-  // The list shrinks to fit after being hidden: shown again.
-  let s = { visible: false, lastY: 400, anchorY: 100, dir: 1 };
-  s = fab.nextFabScroll(s, 400, 700, 800);
-  assert.equal(s.visible, true);
+  // The list shrinks to fit after being hidden: shown again, and the old position is forgotten. The state reset is
+  // what the `range > 0` guard adds: the visibility alone would also follow from the clamp and the top rule.
+  const s = fab.nextFabScroll({ visible: false, lastY: 400, anchorY: 100, dir: 1 }, 400, 700, 800);
+  assert.deepEqual(s, fab.initialFabScroll);
 });
 
 test('UX-03 reducer: an iOS bounce past either end is not read as a turn', () => {
@@ -64,7 +66,7 @@ test('UX-03 reducer: an iOS bounce past either end is not read as a turn', () =>
 
 // ---- the screen ----
 
-function screen({ screenReader = false, reduceMotion = false, items = ['a', 'b', 'c'] } = {}) {
+function screen({ screenReader = false, reduceMotion = false, items = ['a', 'b', 'c'], overlap = 0, filter = null } = {}) {
   const log = { timings: [], values: [] };
   const listeners = [];
   class Value { constructor(v) { this.v = v; log.values.push(this); } setValue(v) { this.v = v; } }
@@ -89,14 +91,14 @@ function screen({ screenReader = false, reduceMotion = false, items = ['a', 'b',
     '@/hooks/useItemMutation': { useItemMutation: () => ({ busy: false, run: async () => {} }) },
     '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => ({ invalidate: () => {} }), notice: () => {} },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, refreshError: null }) },
-    '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
+    '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => overlap },
     '@/hooks/useSingleOpen': { useSingleOpen: () => { const go = () => {}; go.isLocked = () => false; return go; } },
     '@/hooks/useErrorAnnouncement': { useFocusedErrorAnnouncement: () => {} },
     '@/hooks/useFabVisibility': load('hooks/useFabVisibility.ts', { 'react-native': native }),
     '@/lib/pantry-data': { PANTRY_STATUS_CONFLICT: 'c', PANTRY_STATUS_UNKNOWN: 'u', itemSaveErrorKey: () => 'k' },
     '@/lib/pantry-shopping': { planSingleRestock: () => ({ kind: 'skip' }), restockOutcome: () => 'added' },
     '@/lib/shopping-data': { hasOpenShoppingEntry: () => false, isUnconfirmedWrite: () => false, shoppingErrorKey: () => 'k' },
-    '@/lib/pantry-search': { filterPantryItems: list => list },
+    '@/lib/pantry-search': { filterPantryItems: (list, f) => (filter && f.query === filter.query ? [] : list) },
     '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', items: items.map(id => ({ id, name: id, category: 'dairy', status: 'in_stock' })), loading: false, error: null,
       retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, setItemStatus: async () => ({}), isUnconfirmed: () => false }) },
   });
@@ -186,4 +188,30 @@ test('UX-03: the accessibility listeners are removed on unmount', async () => {
   assert.equal(h.listeners.length, 2);
   h.unmount();
   assert.equal(h.listeners.length, 0);
+});
+
+test('UX-03: the hidden distance includes the keyboard lift', async () => {
+  const h = screen({ overlap: 120 });
+  try {
+    await h.settle();
+    h.scroll(100); h.scroll(400);
+    assert.equal(h.log.values[0].v, 56 + theme.spacing.xl + 120);
+  } finally { h.unmount(); }
+});
+
+test('UX-03: the button shows again at the top after the list unmounts and remounts', async () => {
+  const h = screen({ filter: { query: 'zzz' } });
+  try {
+    await h.settle();
+    h.scroll(100); h.scroll(400);
+    assert.deepEqual(props(h.wrap()), HIDDEN);
+    act(() => h.renderer.root.findByType('SearchField').props.onChangeText('zzz'));
+    assert.equal(h.renderer.root.findAllByType('FlatList').length, 0);
+    assert.deepEqual(props(h.wrap()), SHOWN);
+    act(() => h.renderer.root.findByType('SearchField').props.onChangeText(''));
+    // The remounted list reports its (empty) first layout at offset 0: still shown.
+    act(() => h.renderer.root.findByType('FlatList').props.onLayout({ nativeEvent: { layout: { height: 800 } } }));
+    act(() => h.renderer.root.findByType('FlatList').props.onContentSizeChange(400, 2000));
+    assert.deepEqual(props(h.wrap()), SHOWN);
+  } finally { h.unmount(); }
 });
