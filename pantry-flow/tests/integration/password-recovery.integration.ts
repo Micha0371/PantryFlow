@@ -571,6 +571,7 @@ test('R20 + link, same account: the exchange runs, the recovery session ends the
     assert.equal(proxy.seen.filter(isOthers).length, 1, 'one raw scope=others, sent by the recovery session');
     assert.equal(markerOf(a.own), null, 'only the 204 cleared the marker');
     assert.equal(await refreshWorks(stack, a2.refresh_token), false, 'the other device can no longer refresh');
+    assert.equal(await refreshWorks(stack, a.a2), false, 'the session left over from before the loss is revoked server side too');
     assert.notEqual((await a.own.client.auth.getSession()).data.session, null, 'the recovery session stays for RecoveryPending');
   }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
 });
