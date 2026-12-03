@@ -153,7 +153,9 @@ function expiresSoon(accessToken: string): boolean {
 }
 
 // A refresh the server rejects (the refresh token is gone, used or its session ended) means only this session is lost; the SDK
-// has already removed it. Anything else (network, 5xx, 429) says nothing and is retried.
+// has already removed it. Anything else (network, 5xx, 429) says nothing and is retried. Known residual (final review C10): this call
+// is unbounded. Refresh is excluded from the request timeouts on purpose (aborting a refresh the server already rotated can revoke the
+// session), so a refresh that never answers holds the lock and the FinalSignOut loop; Retry on the Finishing view cannot end it.
 async function refreshStored(): Promise<'ok' | 'gone' | 'retry'> {
   try {
     const { data, error } = await supabase.auth.refreshSession();
