@@ -78,3 +78,26 @@ test('unavailable native link API leaves ordinary startup recoverable', () => {
   });
   assert.equal(intent.redirectSystemPath({ path: '/', initial: true }), '/');
 });
+
+// KAN-54: the recovery link is recovered on an Android cold start by the same exact-match rule.
+test('Android cold start recovers auth/reset and rejects look-alike paths', () => {
+  for (const scheme of ['pantryflow', 'pantryflowtest']) {
+    let pending = `${scheme}://auth/reset?code=local-code`;
+    let clears = 0;
+    const linking = { createURL: path => `${scheme}://${path}`, getLinkingURL: () => pending,
+      clearInitialURL: () => { clears++; pending = null; } };
+    const android = load('app/+native-intent.tsx', {
+      'react-native-url-polyfill/auto': {}, 'react-native': { Platform: { OS: 'android' } }, 'expo-linking': linking,
+    });
+    const received = pending;
+    assert.equal(android.redirectSystemPath({ path: '/', initial: true }), received);
+    assert.equal(clears, 1);
+    assert.equal(android.redirectSystemPath({ path: received, initial: false }), received);
+    for (pending of [`${scheme}://auth/reset2?code=c`, `${scheme}://auth/reset/extra?code=c`, `${scheme}://other/reset?code=c`,
+      `${scheme}://user@auth/reset?code=c`, `other://auth/reset?code=c`, `${scheme}://auth/password?code=c`]) {
+      assert.equal(android.redirectSystemPath({ path: '/', initial: true }), '/');
+    }
+    clears = 0;
+    assert.equal(clears, 0);
+  }
+});

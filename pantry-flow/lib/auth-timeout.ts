@@ -15,7 +15,7 @@ export const AUTH_FORM_TIMEOUT_MS = 15000;
 export const DATA_REQUEST_TIMEOUT_MS = 20000;
 export const SESSION_WAIT_TIMEOUT = 'PF_SESSION_WAIT_TIMEOUT';
 
-const FORM_REQUESTS = [/\/auth\/v1\/token\?(.*&)?grant_type=password(&|$)/, /\/auth\/v1\/signup(\?|$)/, /\/auth\/v1\/resend(\?|$)/];
+const FORM_REQUESTS = [/\/auth\/v1\/token\?(.*&)?grant_type=password(&|$)/, /\/auth\/v1\/signup(\?|$)/, /\/auth\/v1\/resend(\?|$)/, /\/auth\/v1\/recover(\?|$)/];
 const DATA_REQUESTS = /\/rest\/v1\//;
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {

@@ -30,7 +30,7 @@ enabled = false
 [auth]
 enabled = true
 site_url = "http://127.0.0.1:3000"
-additional_redirect_urls = ["pantryflow://auth/callback", "pantryflowtest://auth/callback"]
+additional_redirect_urls = ["pantryflow://auth/callback", "pantryflowtest://auth/callback", "pantryflow://auth/reset", "pantryflowtest://auth/reset"]
 enable_signup = true
 # KAN-82: the approved policy (KAN-81): 15 characters, no character rules (password_requirements
 # stays empty), no leaked-password check (Pro plan only; B2 deviation for the beta). Auth v2.198.0
