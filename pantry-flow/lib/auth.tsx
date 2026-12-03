@@ -1,10 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
+import { AuthRetryableFetchError, type Session, type User } from '@supabase/supabase-js';
 import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
-import { boundedWait } from './auth-timeout';
-import { withAuthLock } from './auth-lifecycle';
+import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
+import { isAuthLockTimeout, withAuthLock } from './auth-lifecycle';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
 
@@ -17,6 +17,13 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<'signed_in' | 'confirmation_required'>;
   signOut: () => Promise<void>;
+}
+// A sign-in or registration that waited too long behind another auth operation sent nothing; the form shows the connection
+// message it shows for a timed-out request (KAN-122), so the wait ends as the same status-0 transport error.
+function formLock<T>(op: () => Promise<T>): Promise<T> {
+  return withAuthLock(op, { waitMs: AUTH_FORM_TIMEOUT_MS }).catch(error => {
+    throw isAuthLockTimeout(error) ? new AuthRetryableFetchError('The wait for another sign-in operation timed out.', 0) : error;
+  });
 }
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -65,14 +72,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback((email: string, password: string) => withAuthLock(async () => {
+  const signIn = useCallback((email: string, password: string) => formLock(async () => {
     const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
     if (err) throw err;
     if (!data.session) throw new Error('No session returned');
     generation.current++;
     if (mounted.current) { setSession(data.session); setError(null); setLoading(false); }
   }), []);
-  const signUp = useCallback<AuthContextType['signUp']>((name, email, password) => withAuthLock(async () => {
+  const signUp = useCallback<AuthContextType['signUp']>((name, email, password) => formLock(async () => {
     if (!name.trim() || Array.from(name.trim()).length > 100) throw new Error('Invalid name');
     assertSecurePkce();
     const { data, error: err } = await supabase.auth.signUp({
@@ -95,7 +102,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (err) throw err;
     generation.current++;
     if (mounted.current) { setSession(null); setError(null); }
-  }), []);
+  }, { waitMs: DATA_REQUEST_TIMEOUT_MS }), []);
   const value = useMemo(() => ({ session, user: session?.user ?? null, loading, error,
     retrySession, signIn, signUp, signOut }), [session, loading, error, retrySession, signIn, signUp, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

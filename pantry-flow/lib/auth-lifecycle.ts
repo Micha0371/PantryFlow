@@ -3,6 +3,7 @@
 // Nothing here logs or returns a token; the marker stores no secret.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabaseConfig } from './supabase-config';
+import { DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // --- Auth-operation lock (3.4) -------------------------------------------------------------------
 // At most one app auth operation runs at a time, in FIFO order, in addition to the SDK's own lock.
@@ -10,11 +11,35 @@ import { supabaseConfig } from './supabase-config';
 // so a locked operation calls the unlocked SDK or helper functions only.
 let tail: Promise<unknown> = Promise.resolve();
 
-export function withAuthLock<T>(op: () => Promise<T>): Promise<T> {
-  const run = tail.then(op, op);
+export const AUTH_LOCK_TIMEOUT = 'PF_AUTH_LOCK_TIMEOUT';
+
+export function isAuthLockTimeout(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === AUTH_LOCK_TIMEOUT;
+}
+
+// `waitMs` bounds the WAIT for the lock, never the operation: an operation that hangs (sign-out is excluded from the request
+// timeouts on purpose, lib/auth-timeout.ts) keeps the lock, because releasing it early would let a late sign-out remove a
+// session that was signed in meanwhile. A waiter whose wait ended rejects with a coded error, never runs `op` later and does
+// not block the queue behind it. Nothing was sent, so this is a confirmed "not started" failure.
+export function withAuthLock<T>(op: () => Promise<T>, options: { waitMs?: number } = {}): Promise<T> {
+  let started = false, abandoned = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const run = tail.then(() => {
+    if (abandoned) return undefined as T;
+    started = true; clearTimeout(timer);
+    return op();
+  });
   // A failed operation must not block the next one, and its error goes only to its own caller.
   tail = run.then(() => undefined, () => undefined);
-  return run;
+  if (options.waitMs === undefined) return run;
+  return new Promise<T>((resolve, reject) => {
+    timer = setTimeout(() => {
+      if (started) return;
+      abandoned = true;
+      reject(Object.assign(new Error('The wait for another sign-in operation timed out.'), { code: AUTH_LOCK_TIMEOUT }));
+    }, options.waitMs);
+    run.then(resolve, reject);
+  });
 }
 
 // --- Credential marker ----------------------------------------------------------------------------
@@ -95,24 +120,34 @@ export function accessTokenClaims(token: string): { session_id: string; exp: num
 // response is evidence (spec 3.3). A raw fetch with the shared client's configuration, not a second client.
 export type LogoutResult = 'proven' | 'expired' | 'session_gone' | 'retry';
 
-export async function rawLogout(scope: 'global' | 'others' | 'local', accessToken: string): Promise<LogoutResult> {
+// A request that never answers (RN has no default timeout) or a body that never arrives ends as 'retry' after `timeoutMs`
+// (spec 3.3: network failures retry with backoff). The abort signal goes to fetch; the race also covers a body read that ignores it.
+export async function rawLogout(scope: 'global' | 'others' | 'local', accessToken: string, timeoutMs: number = DATA_REQUEST_TIMEOUT_MS): Promise<LogoutResult> {
   const { url, anonKey } = supabaseConfig();
-  let response: Response;
-  try {
-    response = await fetch(`${url}/auth/v1/logout?scope=${scope}`, {
-      method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` },
-    });
-  } catch { return 'retry'; }
-  if (response.status === 204) return 'proven';
-  if (response.status !== 403) return 'retry';
-  let code = '';
-  try {
-    const body = await response.json() as { error_code?: unknown; code?: unknown };
-    code = isString(body.error_code) ? body.error_code : isString(body.code) ? body.code : '';
-  } catch { return 'retry'; }
-  if (code === 'session_not_found' || code === 'refresh_token_not_found') return 'session_gone';
-  if (code !== 'bad_jwt') return 'retry';
-  try {
-    return accessTokenClaims(accessToken).exp * 1000 <= Date.now() ? 'expired' : 'session_gone';
-  } catch { return 'session_gone'; }
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<LogoutResult>(resolve => {
+    timer = setTimeout(() => { controller.abort(); resolve('retry'); }, timeoutMs);
+  });
+  const attempt = async (): Promise<LogoutResult> => {
+    let response: Response;
+    try {
+      response = await fetch(`${url}/auth/v1/logout?scope=${scope}`, {
+        method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` }, signal: controller.signal,
+      });
+    } catch { return 'retry'; }
+    if (response.status === 204) return 'proven';
+    if (response.status !== 403) return 'retry';
+    let code = '';
+    try {
+      const body = await response.json() as { error_code?: unknown; code?: unknown };
+      code = isString(body.error_code) ? body.error_code : isString(body.code) ? body.code : '';
+    } catch { return 'retry'; }
+    if (code === 'session_not_found' || code === 'refresh_token_not_found') return 'session_gone';
+    if (code !== 'bad_jwt') return 'retry';
+    try {
+      return accessTokenClaims(accessToken).exp * 1000 <= Date.now() ? 'expired' : 'session_gone';
+    } catch { return 'session_gone'; }
+  };
+  try { return await Promise.race([attempt(), deadline]); } finally { clearTimeout(timer); }
 }

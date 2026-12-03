@@ -212,3 +212,37 @@ test('signIn and signOut run under the auth-operation lock, one at a time', asyn
   assert.deepEqual(events, ['signIn start', 'signIn end', 'signOut']);
   f.dispose();
 });
+
+// A hung sign-out keeps the lock (releasing it could let a late sign-out remove a newer session); the waiters give up instead.
+test('a signIn, signUp or signOut stuck behind a held lock fails after its wait without sending a request', async () => {
+  const timers = require('node:timers');
+  const { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } = load('lib/auth-timeout.ts');
+  const { AuthRetryableFetchError } = require('@supabase/supabase-js');
+  const f = fixture();
+  const sent = [];
+  const hold = deferred();
+  f.auth.signOut = async () => { sent.push('signOut'); await hold.promise; return { error: null }; };
+  f.auth.signInWithPassword = async () => { sent.push('signIn'); return { data: {}, error: null }; };
+  f.auth.signUp = async () => { sent.push('signUp'); return { data: {}, error: null }; };
+  await act(async () => f.restored.resolve({ data: { session: null }, error: null }));
+  const realSet = global.setTimeout, waits = [];
+  global.setTimeout = (fn, ms, ...rest) => { waits.push(ms); return realSet(fn, ms > 1000 ? 5 : ms, ...rest); };
+  try {
+    await act(async () => {
+      const hung = f.value.signOut();
+      const signIn = f.value.signIn('a@example.com', 'password');
+      const signUp = f.value.signUp('Ann', 'a@example.com', 'password');
+      const lateOut = f.value.signOut();
+      await assert.rejects(signIn, error => error instanceof AuthRetryableFetchError && error.status === 0);
+      await assert.rejects(signUp, error => error instanceof AuthRetryableFetchError && error.status === 0);
+      await assert.rejects(lateOut, error => error.code === 'PF_AUTH_LOCK_TIMEOUT');
+      assert.deepEqual(sent, ['signOut']);
+      hold.resolve();
+      await hung;
+      await f.value.signOut();
+      assert.deepEqual(sent, ['signOut', 'signOut']);
+    });
+  } finally { global.setTimeout = realSet; }
+  assert.ok(waits.includes(AUTH_FORM_TIMEOUT_MS) && waits.includes(DATA_REQUEST_TIMEOUT_MS));
+  f.dispose();
+});

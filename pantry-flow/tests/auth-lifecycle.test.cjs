@@ -130,3 +130,40 @@ test('rawLogout sends the scope, the anon key and the bearer token to the config
     assert.deepEqual(f.calls[0].init.headers, { apikey: KEY, Authorization: `Bearer ${fresh}` });
   }
 });
+
+test('rawLogout: a request that never answers ends as retry, with the abort signal passed to fetch', async () => {
+  let signal;
+  const f = fixture((url, init) => { signal = init.signal; return new Promise(() => {}); });
+  assert.equal(await f.withFetch(() => f.service.rawLogout('global', fresh, 20)), 'retry');
+  assert.equal(signal.aborted, true);
+});
+
+test('rawLogout: a body that never arrives ends as retry', async () => {
+  const f = fixture(async () => ({ status: 403, json: () => new Promise(() => {}) }));
+  assert.equal(await f.withFetch(() => f.service.rawLogout('global', fresh, 20)), 'retry');
+});
+
+test('a waiter that times out rejects with the lock code, never runs, and the queue continues', async () => {
+  const { service } = fixture();
+  const hold = deferred();
+  const events = [];
+  const holder = service.withAuthLock(async () => { events.push('holder'); await hold.promise; });
+  const waiter = service.withAuthLock(async () => { events.push('waiter'); }, { waitMs: 20 });
+  const after = service.withAuthLock(async () => { events.push('after'); return 'after'; });
+  await assert.rejects(waiter, error => error.code === 'PF_AUTH_LOCK_TIMEOUT' && service.isAuthLockTimeout(error));
+  hold.resolve();
+  await holder;
+  assert.equal(await after, 'after');
+  assert.deepEqual(events, ['holder', 'after']);
+});
+
+test('a waiter that gets the lock in time runs and is not rejected later', async () => {
+  const { service } = fixture();
+  const hold = deferred();
+  const holder = service.withAuthLock(() => hold.promise);
+  const waiter = service.withAuthLock(async () => 'ran', { waitMs: 200 });
+  hold.resolve();
+  await holder;
+  assert.equal(await waiter, 'ran');
+  await new Promise(resolve => setTimeout(resolve, 250));
+});
