@@ -93,11 +93,12 @@ test('Android cold start recovers auth/reset and rejects look-alike paths', () =
     assert.equal(android.redirectSystemPath({ path: '/', initial: true }), received);
     assert.equal(clears, 1);
     assert.equal(android.redirectSystemPath({ path: received, initial: false }), received);
+    clears = 0;
     for (pending of [`${scheme}://auth/reset2?code=c`, `${scheme}://auth/reset/extra?code=c`, `${scheme}://other/reset?code=c`,
       `${scheme}://user@auth/reset?code=c`, `other://auth/reset?code=c`, `${scheme}://auth/password?code=c`]) {
       assert.equal(android.redirectSystemPath({ path: '/', initial: true }), '/');
     }
-    clears = 0;
+    // A rejected look-alike path never clears the initial URL.
     assert.equal(clears, 0);
   }
 });

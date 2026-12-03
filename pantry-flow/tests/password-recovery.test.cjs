@@ -15,25 +15,28 @@ function fixture() {
   const calls = { exchange: [], reset: [] };
   const pending = new Map();
   let session = null;
+  let sessionError = null;
   let resetResult = Promise.resolve({ data: {}, error: null });
+  const lifecycle = load('lib/auth-lifecycle.ts', {
+    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
+    './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
+  });
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: path => `pantryflowtest://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: { auth: {
-      getSession: async () => ({ data: { session }, error: null }),
+      getSession: async () => (sessionError ? { data: { session: null }, error: sessionError } : { data: { session }, error: null }),
       exchangeCodeForSession: code => { calls.exchange.push(code); return pending.get(code).promise; },
       resetPasswordForEmail: (email, options) => { calls.reset.push({ email, options }); return resetResult; },
     } } },
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
-    './auth-lifecycle': load('lib/auth-lifecycle.ts', {
-      '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
-      './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
-    }),
+    './auth-lifecycle': lifecycle,
   });
   return {
-    service, calls,
+    service, calls, lifecycle,
     exchangeFor(code) { const d = deferred(); pending.set(code, d); return d; },
     signIn() { session = { user: { id: 'existing' } }; },
+    failGetSession(error) { sessionError = error; },
     setReset(promise) { resetResult = promise; },
   };
 }
@@ -63,14 +66,27 @@ test('a signup code at auth/reset gives not_recovery', async () => {
 
 test('exchange classification of errors', async () => {
   assert.equal(await classify('e1', failed(new AuthPKCECodeVerifierMissingError())), 'missing_verifier');
-  for (const status of [400, 404, 422]) {
-    assert.equal(await classify(`e${status}`, failed(new AuthApiError('Flow state expired', status, 'flow_state_expired'))), 'invalid');
+  // Local Auth: used, malformed and unknown codes answer 404 flow_state_not_found; an expired flow state flow_state_expired.
+  assert.equal(await classify('e-404', failed(new AuthApiError('Flow state not found', 404, 'flow_state_not_found'))), 'invalid');
+  assert.equal(await classify('e-exp', failed(new AuthApiError('Flow state expired', 400, 'flow_state_expired'))), 'invalid');
+  // A config/auth error is not a statement about the link.
+  for (const status of [401, 403]) {
+    assert.equal(await classify(`e${status}`, failed(new AuthApiError('No API key', status, 'no_authorization'))), 'unknown');
   }
+  assert.equal(await classify('e-bare400', failed(new AuthApiError('bad', 400, undefined))), 'unknown');
   assert.equal(await classify('e-net', failed(new AuthRetryableFetchError('fetch failed', 0))), 'unknown');
   assert.equal(await classify('e-5xx', failed(new AuthRetryableFetchError('server', 503))), 'unknown');
   assert.equal(await classify('e-429', failed(new AuthApiError('slow down', 429, 'over_request_rate_limit'))), 'unknown');
   assert.equal(await classify('e-body', failed(new AuthInvalidTokenResponseError())), 'unknown');
   assert.equal(await classify('e-throw', new Error('boom')), 'unknown');
+});
+
+test('a failed session read and a success without a session are unknown, with no exchange for the former', async () => {
+  const f = fixture();
+  f.failGetSession(new Error('storage unavailable'));
+  assert.equal(await f.service.exchangeRecoveryLink({ code: 'g1' }), 'unknown');
+  assert.deepEqual(f.calls.exchange, []);
+  assert.equal(await classify('g2', { data: { session: null, user: null, redirectType: 'recovery' }, error: null }), 'unknown');
 });
 
 // R06 (unit part): never exchange while a session exists.
@@ -144,7 +160,7 @@ test('an invalid address sends nothing', async () => {
 
 test('cooldown constant', () => {
   assert.equal(load('lib/password-recovery.ts', {
-    'expo-linking': {}, './native-auth-crypto': {}, './supabase': {}, './auth-lifecycle': {}, './email-confirmation': {},
+    'expo-linking': {}, './native-auth-crypto': {}, './supabase': {}, './auth-lifecycle': {}, './auth-timeout': {}, './email-confirmation': {},
   }).RESET_RESEND_COOLDOWN_MS, 60000);
 });
 
@@ -159,4 +175,21 @@ test('/auth/v1/recover is aborted by the form timeout', async () => {
   const wrapped = withRequestTimeouts(hanging, { formMs: 20, dataMs: 20 });
   await assert.rejects(wrapped('https://p.supabase.co/auth/v1/recover?redirect_to=x', { method: 'POST' }));
   assert.ok(signal?.aborted);
+});
+
+// Spec 3.4: the request takes the app auth lock; a lock held past the wait sends nothing and is a plain failure.
+test('a held auth lock past the wait makes the request fail without sending', async () => {
+  const f = fixture();
+  const held = deferred();
+  const holder = f.lifecycle.withAuthLock(() => held.promise);
+  const realSetTimeout = global.setTimeout;
+  global.setTimeout = (fn, ms, ...rest) => realSetTimeout(fn, ms >= 1000 ? 5 : ms, ...rest);
+  try {
+    assert.equal(await f.service.requestPasswordReset('a@example.com'), 'failed');
+  } finally { global.setTimeout = realSetTimeout; }
+  assert.deepEqual(f.calls.reset, []);
+  held.resolve();
+  await holder;
+  f.setReset(Promise.resolve({ data: {}, error: null }));
+  assert.equal(await f.service.requestPasswordReset('a@example.com'), 'sent');
 });
