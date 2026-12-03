@@ -17,11 +17,18 @@ appId: com.pantryflow.test
       - assertVisible:
           id: login-email
           text: ${EMAIL}
+# The eye button (KAN-182) covers the right edge of the password field, so a tap at 95% hits the eye
+# and the typing stays in the email field. 75% is right of the typed text (eraseText then clears it,
+# slice-1-1 leaves a wrong password here) and left of the eye.
 - tapOn:
     id: login-password
-    point: "95%,50%"
+    point: "75%,50%"
 - eraseText
 - inputText: PF-local-test-only-9281!
+# A password typed into the email field would change its text.
+- assertVisible:
+    id: login-email
+    text: ${EMAIL}
 - hideKeyboard
 - tapOn:
     id: login-submit
