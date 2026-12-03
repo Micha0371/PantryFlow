@@ -126,3 +126,15 @@ test('the shopping-add failure titles are the owner-approved wording in English 
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+
+// UX-52 / KAN-191: the pantry Filters sheet texts, owner-approved 2026-12-03 (D-UI-3).
+test('the pantry filter sheet texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    filter_open: ['Filters', 'Filter'],
+    filter_open_a11y: ['Filters, {count} active', 'Filter, {count} aktiv'],
+    filter_remove_a11y: ['Remove filter {name}', 'Filter {name} entfernen'],
+    filter_section_list: ['Shopping list', 'Einkaufsliste'],
+    filter_clear_all: ['Clear all', 'Alle zurücksetzen'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

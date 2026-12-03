@@ -155,13 +155,19 @@ name: Slice 3 categories and filters journey
     notVisible: Cheese 14
     timeout: 15000
 - assertVisible: Milk
-# Together with the Dairy category nothing matches: the filter's own empty state.
+# Together with the Dairy category (picked in the Filters sheet; Done closes it) nothing matches: the filter's own empty state.
+- tapOn:
+    id: pantry-filter-open
 - tapOn:
     id: pantry-filter-dairy
+- tapOn:
+    id: pantry-filter-done
 - extendedWaitUntil:
     visible:
       id: pantry-filter-no-match
     timeout: 15000
+- assertVisible:
+    id: pantry-filter-active-category
 - assertNotVisible: Milk
 - tapOn:
     id: pantry-filter-show-all
@@ -170,6 +176,8 @@ name: Slice 3 categories and filters journey
     timeout: 15000
 - assertNotVisible:
     id: pantry-filter-no-match
+- assertNotVisible:
+    id: pantry-filter-active-category
 - assertVisible: Cheese 14
 
 # 5. The Pantry list starts at the top when the tab is entered again (KAN-177). Milk is

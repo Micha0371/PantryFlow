@@ -54,7 +54,7 @@ function render(initial) {
     '@/lib/theme': theme, '@/lib/i18n': i18n, '@/lib/status-menu': statusMenu });
   const row = load('components/PantryItem.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/constants': constants, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': i18n });
-  const filterChips = load('components/FilterChips.tsx', { 'react-native': native, '@/lib/theme': theme });
+  const filterSheet = load('components/FilterSheet.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' }, '@/lib/theme': theme, '@/lib/i18n': i18n });
   const field = load('components/SearchField.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': i18n });
   const { default: Screen } = load('app/(tabs)/index.tsx', {
@@ -62,7 +62,7 @@ function render(initial) {
     '@/lib/theme': theme, '@/lib/i18n': i18n,
     '@/components/EmptyState': { EmptyState: 'EmptyState' },
     '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': native }), '@/components/Button': { Button: 'Button' },
-    '@/components/PantryItem': row, '@/components/FilterChips': filterChips, '@/components/StatusSelector': selector, '@/components/SearchField': field,
+    '@/components/PantryItem': row, '@/components/FilterSheet': filterSheet, '@/components/StatusSelector': selector, '@/components/SearchField': field,
     '@/hooks/useItemMutation': mutation,
     '@/hooks/useKeyboardOverlap': load('hooks/useKeyboardOverlap.ts', { 'react-native': native }),
     '@/hooks/useShoppingPrompt': { useShoppingPrompt: () => prompt, notice: () => {} },
@@ -377,26 +377,145 @@ test('UX-11: the RefreshControl shows refreshing while the list re-reads after a
 const mixed = () => [mk('1', 'Milk', 'low'), mk('2', 'Bread', 'in_stock', 'bakery'), mk('3', 'Eggs', 'out'), mk('4', 'Rice', 'in_stock', 'pantry')];
 const toggleNames = h => h.renderer.root.findAll(n => n.type === 'Pressable' && n.props.accessibilityRole === 'checkbox').map(n => n.props.testID);
 const chip = (h, id) => act(() => h.by(id).props.onPress());
+// The category and Not on the list controls live in the Filters sheet (UX-52): open it once, then press (picking leaves it open).
+const sheetOpen = h => h.has('pantry-filter-title');
+const openSheet = h => { if (!sheetOpen(h)) act(() => h.by('pantry-filter-open').props.onPress()); };
+const pick = (h, id) => { openSheet(h); chip(h, id); };
+const closeSheet = h => act(() => h.by('pantry-filter-done').props.onPress());
 
-test('the pantry shows one filter row under the search field, named for screen readers', () => {
+test('the pantry shows a wrapping filter row: Low or out, the Filters button and no category radios', () => {
   const h = render(mixed());
   try {
-    const row = h.renderer.root.findAll(n => n.type === 'ScrollView' && n.props.accessibilityLabel === 'pantry_filter_label');
-    assert.equal(row.length, 1);
-    assert.deepEqual(toggleNames(h), ['pantry-filter-restock', 'pantry-filter-not-on-list']);
-    assert.equal(h.has('pantry-filter-all'), true);
-    assert.equal(h.has('pantry-filter-dairy'), true);
-    assert.equal(h.has('pantry-filter-other'), true);
-    assert.equal(h.has('pantry-filter-bakery'), true);
+    const row = h.by('pantry-filter-row');
+    assert.equal(row.props.style.flexWrap, 'wrap');
+    assert.equal(h.renderer.root.findAllByType('ScrollView').some(n => n.props.accessibilityLabel === 'pantry_filter_label'), false);
+    assert.deepEqual(toggleNames(h), ['pantry-filter-restock']);
     assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+    const open = h.by('pantry-filter-open');
+    assert.equal(open.props.accessibilityRole, 'button');
+    assert.equal(open.props.accessibilityLabel, 'filter_open');
+    assert.equal(h.has('pantry-filter-active-category'), false);
+    assert.equal(h.has('pantry-filter-open-count'), false);
+    assert.equal(h.has('pantry-filter-dairy'), false, 'the radios are in the closed sheet');
+    assert.equal(h.has('pantry-filter-not-on-list'), false);
   } finally { h.unmount(); }
 });
 
-test('with one category present the row offers only the toggles and All', () => {
+test('the sheet offers All, the present categories and Not on the list', () => {
+  const h = render(mixed());
+  try {
+    openSheet(h);
+    for (const key of ['all', 'dairy', 'other', 'bakery']) assert.equal(h.has(`pantry-filter-${key}`), true, key);
+    assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
+    assert.equal(h.by('pantry-filter-not-on-list').props.accessibilityRole, 'checkbox');
+    assert.equal(h.by('pantry-filter-sheet').props.accessibilityViewIsModal, true);
+  } finally { h.unmount(); }
+});
+
+test('open, pick Dairy, Done: the list is filtered, the chip shows and the count is announced once', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    openSheet(h);
+    chip(h, 'pantry-filter-dairy');
+    assert.equal(sheetOpen(h), true, 'picking leaves the sheet open');
+    closeSheet(h);
+    assert.equal(sheetOpen(h), false);
+    assert.deepEqual(h.ids(), ['1', '3']);
+    const tag = h.by('pantry-filter-active-category');
+    assert.equal(tag.props.accessibilityLabel, 'filter_remove_a11y');
+    assert.equal(tag.props.accessibilityRole, 'button');
+    ctx.mock.timers.tick(5000);
+    assert.deepEqual(h.log.announced, ['2 pantry_search_results_many']);
+  } finally { h.unmount(); }
+});
+
+test('the chip clears the category', () => {
+  const h = render(mixed());
+  try {
+    pick(h, 'pantry-filter-bakery');
+    closeSheet(h);
+    assert.deepEqual(h.ids(), ['2']);
+    act(() => h.by('pantry-filter-active-category').props.onPress());
+    assert.deepEqual(h.ids(), ['1', '2', '3', '4']);
+    assert.equal(h.has('pantry-filter-active-category'), false);
+  } finally { h.unmount(); }
+});
+
+test('the Filters button counts the category and Not on the list, not Low or out', () => {
+  const h = render(mixed());
+  try {
+    const label = () => h.by('pantry-filter-open').props.accessibilityLabel;
+    const badge = () => h.renderer.root.findAllByProps({ testID: 'pantry-filter-open-count' });
+    chip(h, 'pantry-filter-restock');
+    assert.equal(label(), 'filter_open');
+    assert.equal(badge().length, 0);
+    pick(h, 'pantry-filter-bakery');
+    assert.equal(label(), 'filter_open_a11y');
+    assert.equal(badge()[0].props.children, 1);
+    assert.equal(badge()[0].props.importantForAccessibility, 'no-hide-descendants');
+    pick(h, 'pantry-filter-not-on-list');
+    assert.equal(badge()[0].props.children, 2);
+  } finally { h.unmount(); }
+});
+
+test('Clear all resets the category and Not on the list, keeps the search and Low or out, and stays open', () => {
+  const h = render(mixed());
+  try {
+    h.type('e');
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-dairy');
+    pick(h, 'pantry-filter-not-on-list');
+    act(() => h.by('pantry-filter-clear-all').props.onPress());
+    assert.equal(sheetOpen(h), true);
+    assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
+    assert.equal(h.by('pantry-filter-not-on-list').props.accessibilityState.checked, false);
+    assert.equal(h.by('pantry-search').props.value, 'e');
+    assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, true);
+    assert.equal(h.has('pantry-filter-active-category'), false);
+  } finally { h.unmount(); }
+});
+
+test('Back closes the sheet', () => {
+  const h = render(mixed());
+  try {
+    openSheet(h);
+    act(() => h.renderer.root.findByType('Modal').props.onRequestClose());
+    assert.equal(sheetOpen(h), false);
+  } finally { h.unmount(); }
+});
+
+test('the sheet closes when the household changes and when the pantry empties', () => {
+  const h = render(mixed());
+  try {
+    openSheet(h);
+    h.set(() => { h.store.household = 'other'; });
+    assert.equal(sheetOpen(h), false);
+    openSheet(h);
+    h.set(() => { h.store.items = []; });
+    assert.equal(sheetOpen(h), false);
+  } finally { h.unmount(); }
+});
+
+test('the Filters button is offered only when the sheet would have content', () => {
   const h = render([mk('1', 'Milk', 'low'), mk('2', 'Cheese')]);
   try {
+    assert.equal(h.has('pantry-filter-open'), true, 'Not on the list exists while the cart is visible');
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    assert.equal(h.has('pantry-filter-open'), false);
     assert.equal(h.has('pantry-filter-restock'), true);
-    assert.equal(h.has('pantry-filter-dairy'), false);
+    h.set(() => { h.store.items = mixed(); });
+    assert.equal(h.has('pantry-filter-open'), true, 'two categories are a choice');
+  } finally { h.unmount(); }
+});
+
+test('the sheet closes when its content disappears', () => {
+  const h = render([mk('1', 'Milk', 'low'), mk('2', 'Bread', 'in_stock', 'bakery')]);
+  try {
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    openSheet(h);
+    h.set(() => { h.store.items = h.store.items.filter(i => i.id !== '2'); });
+    assert.equal(sheetOpen(h), false);
   } finally { h.unmount(); }
 });
 
@@ -425,12 +544,13 @@ test('Low or out keeps low and out rows, combines with the search, and toggles b
 test('the category chips filter, and a category that is no longer present resets to All', () => {
   const h = render(mixed());
   try {
-    chip(h, 'pantry-filter-bakery');
+    pick(h, 'pantry-filter-bakery');
     assert.deepEqual(h.ids(), ['2']);
     h.set(() => { h.store.items = h.store.items.filter(i => i.id !== '2'); });
     assert.deepEqual(h.ids(), ['1', '3', '4']);
     assert.equal(h.has('pantry-filter-bakery'), false);
     assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
+    assert.equal(h.has('pantry-filter-active-category'), false);
   } finally { h.unmount(); }
 });
 
@@ -438,12 +558,13 @@ test('Not on the list keeps rows without an open shopping entry and is hidden wh
   const h = render(mixed());
   try {
     h.set(() => { h.store.shopping = { items: [{ id: 's', name: 'Milk', is_checked: false, pantry_item_id: '1' }], error: null }; });
-    chip(h, 'pantry-filter-not-on-list');
+    pick(h, 'pantry-filter-not-on-list');
     assert.deepEqual(h.ids(), ['2', '3', '4']);
     chip(h, 'pantry-filter-restock');
     assert.deepEqual(h.ids(), ['3']);
     h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
-    assert.deepEqual(toggleNames(h), ['pantry-filter-restock']);
+    openSheet(h);
+    assert.equal(h.has('pantry-filter-not-on-list'), false);
     assert.deepEqual(h.ids(), ['1', '3'], 'a hidden toggle filters nothing');
   } finally { h.unmount(); }
 });
@@ -452,7 +573,8 @@ test('Not on the list is not offered while the shopping list failed to load', ()
   const h = render(mixed());
   try {
     h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
-    assert.deepEqual(toggleNames(h), ['pantry-filter-restock']);
+    openSheet(h);
+    assert.equal(h.has('pantry-filter-not-on-list'), false);
   } finally { h.unmount(); }
 });
 
@@ -460,7 +582,8 @@ test('Show all clears the query and every filter when the filters leave no resul
   const h = render(mixed());
   try {
     chip(h, 'pantry-filter-restock');
-    chip(h, 'pantry-filter-bakery');
+    pick(h, 'pantry-filter-bakery');
+    closeSheet(h);
     assert.equal(h.has('pantry-filter-no-match'), true);
     assert.equal(h.has('pantry-search-no-match'), false);
     assert.equal(h.renderer.root.findAllByType('FlatList').length, 0);
@@ -471,6 +594,7 @@ test('Show all clears the query and every filter when the filters leave no resul
     act(() => button.props.onPress());
     assert.equal(h.by('pantry-search').props.value, '');
     assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+    openSheet(h);
     assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
     assert.deepEqual(h.ids(), ['1', '2', '3', '4']);
   } finally { h.unmount(); }
@@ -489,9 +613,10 @@ test('filters reset on a household change and when the pantry empties', () => {
   const h = render(mixed());
   try {
     chip(h, 'pantry-filter-restock');
-    chip(h, 'pantry-filter-bakery');
+    pick(h, 'pantry-filter-bakery');
     h.set(() => { h.store.household = 'other'; });
     assert.equal(h.by('pantry-filter-restock').props.accessibilityState.checked, false);
+    openSheet(h);
     assert.equal(h.by('pantry-filter-all').props.accessibilityState.checked, true);
     chip(h, 'pantry-filter-restock');
     h.set(() => { h.store.items = []; });
@@ -522,13 +647,13 @@ test('the count is announced once per filter change and nothing when everything 
     assert.deepEqual(h.log.announced, ['2 pantry_search_results_many']);
     ctx.mock.timers.tick(5000);
     assert.equal(h.log.announced.length, 1);
-    chip(h, 'pantry-filter-bakery');
+    pick(h, 'pantry-filter-bakery');
     ctx.mock.timers.tick(600);
     assert.equal(h.log.announced.at(-1), 'pantry_search_no_match_title');
     assert.equal(h.log.announced.length, 2);
     const n = h.log.announced.length;
     chip(h, 'pantry-filter-restock');
-    chip(h, 'pantry-filter-all');
+    pick(h, 'pantry-filter-all');
     ctx.mock.timers.tick(2000);
     assert.equal(h.log.announced.length, n, 'no filter is active, so nothing is announced');
   } finally { h.unmount(); }
@@ -538,7 +663,7 @@ test('the filters never call a write', () => {
   const h = render(mixed());
   try {
     chip(h, 'pantry-filter-restock');
-    chip(h, 'pantry-filter-bakery');
+    pick(h, 'pantry-filter-bakery');
     act(() => h.by('pantry-filter-show-all').props.onPress());
     assert.deepEqual(h.log.writes, []);
   } finally { h.unmount(); }
@@ -548,7 +673,7 @@ test('a hidden Not on the list toggle is no filter: clearing the last real filte
   ctx.mock.timers.enable({ apis: ['setTimeout'] });
   const h = render(mixed());
   try {
-    chip(h, 'pantry-filter-not-on-list');
+    pick(h, 'pantry-filter-not-on-list');
     h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
     ctx.mock.timers.tick(2000);
     chip(h, 'pantry-filter-restock');
