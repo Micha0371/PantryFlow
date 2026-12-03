@@ -12,11 +12,15 @@ const pantryShopping = load('lib/pantry-shopping.ts');
 const statusMenu = load('lib/status-menu.ts');
 const pantrySearch = load('lib/pantry-search.ts', { './pantry-data': pantryData });
 const t = key => key;
-const i18n = { useTranslation: () => ({ t }) };
+// Echoes keys by default; a catalogue makes a render resolve the real texts.
+const i18nFor = dict => { const tr = dict ? key => dict[key] ?? key : t; const api = { t: tr }; return { useTranslation: () => api }; };
+const { en } = load('lib/i18n/en.ts');
+const { de } = load('lib/i18n/de.ts');
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status = 'in_stock', category = 'dairy') => ({ id, household_id: 'h', name, category, location: 'fridge', status });
 
-function render(initial) {
+function render(initial, dict) {
+  const i18n = i18nFor(dict);
   const log = { refreshes: [], writes: [], announced: [], nav: [], dismissed: 0, listeners: [], removed: 0, scrolls: [], tabs: [], focusedTab: true,
     emit: (name, e) => log.listeners.filter(l => l.name === name).forEach(l => l.cb(e)) };
   const store = { items: initial, household: 'h', shopping: { items: [], error: null }, force: () => {}, refreshing: false, refreshError: null };
@@ -54,7 +58,7 @@ function render(initial) {
     '@/lib/theme': theme, '@/lib/i18n': i18n, '@/lib/status-menu': statusMenu });
   const row = load('components/PantryItem.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/constants': constants, './StatusBadge': { StatusBadge: 'Badge' }, '@/lib/i18n': i18n });
-  const filterSheet = load('components/FilterSheet.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' }, '@/lib/theme': theme, '@/lib/i18n': i18n });
+  const filterSheet = load('components/FilterSheet.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) }, '@/lib/theme': theme, '@/lib/i18n': i18n });
   const field = load('components/SearchField.tsx', { 'react-native': native, '@expo/vector-icons': { Ionicons: 'Icon' },
     '@/lib/theme': theme, '@/lib/i18n': i18n });
   const { default: Screen } = load('app/(tabs)/index.tsx', {
@@ -714,4 +718,39 @@ test('the tab press listeners are removed on unmount', () => {
   const s = render(base());
   s.unmount();
   assert.equal(s.log.tabs.length, 0);
+});
+
+test('the Filters button label fills {count} from the real catalogues (EN and DE)', () => {
+  const run = (dict, expected) => {
+    const h = render(mixed(), dict);
+    try {
+      const label = () => h.by('pantry-filter-open').props.accessibilityLabel;
+      assert.equal(label(), expected.none);
+      pick(h, 'pantry-filter-bakery');
+      assert.equal(label(), expected.one);
+      pick(h, 'pantry-filter-not-on-list');
+      assert.equal(label(), expected.two);
+    } finally { h.unmount(); }
+  };
+  run(en, { none: 'Filters', one: 'Filters, 1 active', two: 'Filters, 2 active' });
+  run(de, { none: 'Filter', one: 'Filter, 1 aktiv', two: 'Filter, 2 aktiv' });
+});
+
+test('the sheet gets the ref attached to the Filters button for focus return', () => {
+  const h = render(mixed());
+  try {
+    const sheet = h.renderer.root.findAll(n => n.props && 'returnFocusTo' in n.props && 'onClearAll' in n.props)[0];
+    assert.equal(sheet.props.returnFocusTo.current, NODE, 'the createNodeMock node of the pantry-filter-open button');
+    assert.equal(h.by('pantry-filter-open').props.testID, 'pantry-filter-open');
+  } finally { h.unmount(); }
+});
+
+test('the count badge grows with its text at large fonts (no fixed height)', () => {
+  const h = render(mixed());
+  try {
+    pick(h, 'pantry-filter-bakery');
+    const badge = h.by('pantry-filter-open-count').parent.props.style;
+    assert.ok(badge.minHeight >= 22 && badge.minWidth >= 22);
+    assert.equal(badge.height, undefined);
+  } finally { h.unmount(); }
 });

@@ -415,7 +415,7 @@ const styles = StyleSheet.create({
   chipText: { ...typography.label },
   chipTextIdle: { color: colors.text },
   chipTextSelected: { color: colors.primaryOn, fontWeight: '600' },
-  badge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   badgeText: { ...typography.small, color: colors.primaryOn, fontWeight: '600' },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
   noMatchTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },

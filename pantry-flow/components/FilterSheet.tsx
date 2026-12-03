@@ -1,8 +1,9 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useContext, useEffect, useRef } from 'react';
 import {
   AccessibilityInfo, findNodeHandle, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import { useTranslation } from '@/lib/i18n';
 
@@ -36,6 +37,7 @@ export function FilterSheet({
 }: Props) {
   const { t } = useTranslation();
   const screen = useWindowDimensions();
+  const insets = useContext(SafeAreaInsetsContext) ?? { bottom: 0 };
   const titleRef = useRef<ViewRef>(null);
   const returnRef = useRef(returnFocusTo);
   returnRef.current = returnFocusTo;
@@ -62,7 +64,7 @@ export function FilterSheet({
           <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
             {options.length > 0 ? (
               <View accessibilityRole="radiogroup" accessibilityLabel={t('item_category')}>
-                <Text style={styles.section}>{t('item_category')}</Text>
+                <Text style={styles.section} accessible={false} importantForAccessibility="no">{t('item_category')}</Text>
                 {options.map(key => {
                   const checked = key === category;
                   const label = key === 'all' ? t('filter_all') : t(`cat_${key}`);
@@ -102,7 +104,7 @@ export function FilterSheet({
               </View>
             ) : null}
           </ScrollView>
-          <View style={styles.buttons}>
+          <View style={[styles.buttons, { paddingBottom: spacing.lg + insets.bottom }]}>
             <Pressable
               onPress={onClearAll}
               accessibilityRole="button"
@@ -135,7 +137,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radii.md,
     borderTopRightRadius: radii.md,
     paddingTop: spacing.lg,
-    paddingBottom: spacing.lg,
     elevation: 8,
   },
   title: { ...typography.heading, color: colors.text, paddingHorizontal: spacing.lg, paddingBottom: spacing.sm },

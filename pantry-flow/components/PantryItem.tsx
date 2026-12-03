@@ -39,8 +39,8 @@ export function PantryItem({
   const stacked = width / fontScale < STACK_BELOW;
 
   const openStatus = () => {
-    statusRef.current?.measureInWindow((x, y, width, height) => {
-      onStatusPress({ x, y, width, height }, statusRef);
+    statusRef.current?.measureInWindow((frameX, frameY, frameWidth, frameHeight) => {
+      onStatusPress({ x: frameX, y: frameY, width: frameWidth, height: frameHeight }, statusRef);
     });
   };
 

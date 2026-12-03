@@ -7,21 +7,25 @@ const { load } = require('./helpers.cjs');
 // UX-52 / KAN-191: the pantry Filters sheet (option b), as a component.
 const theme = load('lib/theme.ts');
 const t = key => key;
-const mount = (overrides = {}) => {
+const InsetsContext = React.createContext(null);
+const flat = style => [].concat(style).flat().reduce((a, s) => ({ ...a, ...s }), {});
+const mount = (overrides = {}, insets = null) => {
   const focused = [];
   const calls = { change: [], notOnList: 0, clear: 0, close: 0 };
   const native = { Text: 'Text', View: 'View', Pressable: 'Pressable', Modal: 'Modal', ScrollView: 'ScrollView',
     StyleSheet: { create: s => s, absoluteFill: {} }, useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: handle => focused.push(handle) }, findNodeHandle: node => node.id };
   const { FilterSheet } = load('components/FilterSheet.tsx', { 'react-native': native, '@/lib/theme': theme,
-    '@/lib/i18n': { useTranslation: () => ({ t }) }, '@expo/vector-icons': { Ionicons: 'Icon' } });
+    '@/lib/i18n': { useTranslation: () => ({ t }) }, '@expo/vector-icons': { Ionicons: 'Icon' },
+    'react-native-safe-area-context': { SafeAreaInsetsContext: InsetsContext } });
   const returnFocusTo = { current: { id: 'pantry-filter-open' } };
   const props = { open: true, onClose: () => { calls.close += 1; }, categories: ['dairy', 'bakery'], category: 'all',
     onCategoryChange: key => calls.change.push(key), showNotOnList: true, notOnList: false,
     onNotOnListChange: () => { calls.notOnList += 1; }, onClearAll: () => { calls.clear += 1; }, returnFocusTo, ...overrides };
   let renderer;
-  const draw = p => act(() => { renderer.update(React.createElement(FilterSheet, p)); });
-  act(() => { renderer = create(React.createElement(FilterSheet, props), { createNodeMock: el => ({ id: el.props.testID }) }); });
+  const wrap = p => React.createElement(InsetsContext.Provider, { value: insets }, React.createElement(FilterSheet, p));
+  const draw = p => act(() => { renderer.update(wrap(p)); });
+  act(() => { renderer = create(wrap(props), { createNodeMock: el => ({ id: el.props.testID }) }); });
   const by = id => renderer.root.findByProps({ testID: id });
   const has = id => renderer.root.findAllByProps({ testID: id }).length > 0;
   return { renderer, props, calls, focused, by, has, draw, unmount: () => act(() => renderer.unmount()) };
@@ -107,5 +111,32 @@ test('focus goes to the title on open and returns to the Filters button on close
     assert.deepEqual(h.focused, ['pantry-filter-title']);
     h.draw({ ...h.props, open: false });
     assert.deepEqual(h.focused, ['pantry-filter-title', 'pantry-filter-open']);
+  } finally { h.unmount(); }
+});
+
+test('the buttons clear the bottom inset (gesture bar or 3-button navigation), with a fallback without a provider', () => {
+  const withInset = mount({}, { top: 0, bottom: 24, left: 0, right: 0 });
+  try {
+    const buttons = withInset.by('pantry-filter-done').parent;
+    assert.equal(flat(buttons.props.style).paddingBottom, theme.spacing.lg + 24);
+  } finally { withInset.unmount(); }
+  const without = mount();
+  try {
+    assert.equal(flat(without.by('pantry-filter-done').parent.props.style).paddingBottom, theme.spacing.lg);
+  } finally { without.unmount(); }
+});
+
+test('the section headings are not read twice: the group label carries the name, the visible heading is hidden', () => {
+  const h = mount();
+  try {
+    const group = h.renderer.root.findAll(n => n.props.accessibilityRole === 'radiogroup')[0];
+    assert.equal(group.props.accessibilityLabel, 'item_category');
+    const heading = group.findAllByType('Text').find(n => n.props.children === 'item_category');
+    assert.equal(heading.props.importantForAccessibility, 'no');
+    assert.equal(heading.props.accessible, false);
+    // The Not on the list checkbox has no group label, so its heading stays readable.
+    const list = h.by('pantry-filter-not-on-list').parent;
+    const listHeading = list.findAllByType('Text').find(n => n.props.children === 'filter_section_list');
+    assert.notEqual(listHeading.props.importantForAccessibility, 'no');
   } finally { h.unmount(); }
 });

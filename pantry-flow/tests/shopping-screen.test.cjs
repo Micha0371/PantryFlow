@@ -333,7 +333,7 @@ test('the add bar wraps so the field keeps a usable width at large fonts (UX-50,
     assert.equal(bar.props.style.flexDirection, 'row');
     assert.equal(bar.props.style.flexWrap, 'wrap');
     const field = bar.children.find(c => c.type === 'View');
-    // Styles only: flex 1 keeps the old sizing, minWidth sets where the row wraps (the device screenshot proves the wrap).
+    // Style values only; the wrap itself is checked in the controller's device screenshots.
     assert.equal(field.props.style.flex, 1);
     assert.equal(field.props.style.minWidth, 160);
     assert.equal(field.props.style.flexBasis, undefined);
