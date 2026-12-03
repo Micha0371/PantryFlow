@@ -1,11 +1,11 @@
 import { createURL } from 'expo-linking';
-import { isAuthApiError, isAuthPKCECodeVerifierMissingError } from '@supabase/supabase-js';
+import { isAuthApiError, isAuthPKCECodeVerifierMissingError, isAuthSessionMissingError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
 import { confirmationCode } from './email-confirmation';
-import { accessTokenClaims, withAuthLock } from './auth-lifecycle';
-import { AUTH_FORM_TIMEOUT_MS } from './auth-timeout';
+import { accessTokenClaims, clearCredentialOp, rawLogout, readCredentialOp, withAuthLock, writeCredentialOp, type CredentialOp } from './auth-lifecycle';
+import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
 
@@ -80,4 +80,208 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
   exchanges.set(code, request);
   void request.finally(() => exchanges.delete(code)).catch(() => undefined);
   return request;
+}
+
+// --- Password update and FinalSignOut (spec 3.3 UpdatePending / FinalSignOut, 4.1) -------------------------------------------
+// "changed" is returned only after a 200 from PUT /user AND a proven global logout (204). An SDK `{ error: null }` is never
+// evidence of either. Nothing here logs or stores the password, a token or a code; the marker holds ids and the address only.
+
+export type RecoveredPasswordResult = 'rejected_weak' | 'rejected_too_long' | 'rejected_same' | 'session_expired'
+  | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
+export type FinalSignOutResult = 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
+
+// Seconds in the retry schedule of a logout that could not be proven: 2, 5, 10, then every 30 s.
+export const FINAL_SIGNOUT_BACKOFF_MS: readonly number[] = [2000, 5000, 10000, 30000];
+const REFRESH_AHEAD_SECONDS = 60;
+
+export type RecoveryUpdateOptions = {
+  backoffMs?: readonly number[];   // injectable for tests; the last entry repeats
+  updateTimeoutMs?: number;        // how long the update may stay unanswered before its outcome counts as unknown
+};
+
+const sleep = (ms: number, wake: { cancel?: () => void }) => new Promise<void>(resolve => {
+  const timer = setTimeout(done, ms);
+  function done() { clearTimeout(timer); wake.cancel = undefined; resolve(); }
+  wake.cancel = done;
+});
+
+// At most one FinalSignOut runs; a second trigger wakes the running one out of its backoff instead of queueing behind the
+// lock it holds (the lock is not reentrant and the loop holds it until the logout is proven).
+let active: { promise: Promise<FinalSignOutResult | null>; wake: { cancel?: () => void } } | null = null;
+
+type SessionRead = { kind: 'session'; accessToken: string } | { kind: 'gone' } | { kind: 'retry' };
+
+async function readStoredSession(): Promise<SessionRead> {
+  try {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) return { kind: 'retry' };
+    return data.session ? { kind: 'session', accessToken: data.session.access_token } : { kind: 'gone' };
+  } catch { return { kind: 'retry' }; }
+}
+
+function expiresSoon(accessToken: string): boolean {
+  try { return accessTokenClaims(accessToken).exp * 1000 - Date.now() < REFRESH_AHEAD_SECONDS * 1000; } catch { return true; }
+}
+
+// A refresh the server rejects (the refresh token is gone, used or its session ended) means only this session is lost; the SDK
+// has already removed it. Anything else (network, 5xx, 429) says nothing and is retried.
+async function refreshStored(): Promise<'ok' | 'gone' | 'retry'> {
+  try {
+    const { data, error } = await supabase.auth.refreshSession();
+    if (!error && data.session) return 'ok';
+    if (error && isAuthApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 429) return 'gone';
+    if (error && isAuthSessionMissingError(error)) return 'gone';
+    return 'retry';
+  } catch { return 'retry'; }
+}
+
+// Removes the local session without sending a global logout. `signOut({ scope: 'local' })` is used for this only AFTER the
+// server session is already ended (or lost): auth-js 2.119.0 removes the stored session and emits SIGNED_OUT first, then sends
+// `logout?scope=local` for that one session, which answers 403 session_not_found and is ignored. That request is not evidence of
+// anything and revokes nothing else; removal never depends on it, so a hanging request is not waited for. Returns whether no
+// session is left in storage.
+async function removeLocalSession(): Promise<boolean> {
+  const wake: { cancel?: () => void } = {};
+  try {
+    await Promise.race([supabase.auth.signOut({ scope: 'local' }).catch(() => undefined), sleep(DATA_REQUEST_TIMEOUT_MS, wake)]);
+  } catch { /* checked below */ } finally { wake.cancel?.(); }
+  const read = await readStoredSession();
+  return read.kind === 'gone';
+}
+
+async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[], wake: { cancel?: () => void }): Promise<FinalSignOutResult> {
+  let marker: CredentialOp = start;
+  const outcome: FinalSignOutResult = start.reason === 'changed' ? 'signed_out_changed' : 'signed_out_unknown';
+  let failures = 0;
+  let refreshedLast = false;
+  const backoff = async () => {
+    refreshedLast = false;
+    await sleep(backoffMs[Math.min(failures, backoffMs.length - 1)], wake);
+    failures++;
+  };
+  const gone = async (): Promise<FinalSignOutResult> => {
+    // Only this session is lost; global revocation is unresolved (spec V6-1). The marker blocks the app until a same-account sign-in.
+    marker = { ...marker, phase: 'reauth_required' };
+    await writeCredentialOp(marker);
+    await removeLocalSession();
+    return 'reauth_required';
+  };
+  for (;;) {
+    if (marker.phase === 'revoked') {
+      // The server session is proven ended; only the local cleanup is left.
+      if (await removeLocalSession()) { await clearCredentialOp(); return outcome; }
+      await backoff();
+      continue;
+    }
+    const read = await readStoredSession();
+    if (read.kind === 'gone') return gone();
+    if (read.kind === 'retry') { await backoff(); continue; }
+    let accessToken = read.accessToken;
+    if (expiresSoon(accessToken)) {
+      const refreshed = await refreshStored();
+      if (refreshed === 'gone') return gone();
+      if (refreshed === 'retry') { await backoff(); continue; }
+      const again = await readStoredSession();
+      if (again.kind === 'gone') return gone();
+      if (again.kind === 'retry') { await backoff(); continue; }
+      accessToken = again.accessToken;
+      refreshedLast = true;
+    }
+    const result = await rawLogout('global', accessToken);
+    if (result === 'proven') {
+      marker = { ...marker, phase: 'revoked' };
+      await writeCredentialOp(marker);
+      continue;
+    }
+    if (result === 'session_gone') return gone();
+    if (result === 'expired' && !refreshedLast) {
+      const refreshed = await refreshStored();
+      if (refreshed === 'gone') return gone();
+      if (refreshed === 'ok') { refreshedLast = true; continue; }
+    }
+    // A retry, or an expired answer right after a refresh: stay pending and try again later.
+    await backoff();
+  }
+}
+
+// Assumes the auth lock is held by the caller. Runs the loop for a marker in `signout_pending` or `revoked`.
+function runFinalSignOut(start: CredentialOp, options: RecoveryUpdateOptions): Promise<FinalSignOutResult> {
+  const wake: { cancel?: () => void } = {};
+  const promise = finalSignOutLoop(start, options.backoffMs ?? FINAL_SIGNOUT_BACKOFF_MS, wake);
+  active = { promise, wake };
+  const clear = () => { if (active?.promise === promise) active = null; };
+  promise.then(clear, clear);
+  return promise;
+}
+
+// Entry point for the restart rules and the Retry button. While a FinalSignOut already runs, it only ends that run's backoff wait
+// so the next attempt starts now, and returns the running result. Otherwise it takes the lock and resumes from the marker:
+// `dispatching` is an unknown outcome, `signout_pending` resumes, `revoked` finishes the cleanup. Any other marker (or none) is
+// not a FinalSignOut: null.
+export function resumeFinalSignOut(options: RecoveryUpdateOptions = {}): Promise<FinalSignOutResult | null> {
+  if (active) { active.wake.cancel?.(); return active.promise; }
+  return withAuthLock(async () => {
+    if (active) return active.promise;
+    const marker = await readCredentialOp();
+    if (!marker || marker.flow !== 'recovery') return null;
+    if (marker.phase === 'dispatching') {
+      const pending: CredentialOp = { ...marker, phase: 'signout_pending', reason: 'unknown' };
+      await writeCredentialOp(pending);
+      return runFinalSignOut(pending, options);
+    }
+    if (marker.phase === 'signout_pending' || marker.phase === 'revoked') return runFinalSignOut(marker, options);
+    return null;
+  });
+}
+
+async function boundedUpdate(password: string, timeoutMs: number) {
+  const wake: { cancel?: () => void } = {};
+  try {
+    return await Promise.race([
+      supabase.auth.updateUser({ password }),
+      sleep(timeoutMs, wake).then(() => ({ data: { user: null }, error: new Error('update unanswered') as unknown })),
+    ]);
+  } finally { wake.cancel?.(); }
+}
+
+// Recovery password update. Refuses while any credential marker exists (an unresolved operation must finish first). The marker is
+// written BEFORE the request, so a crash or a lost answer is an unknown outcome on restart. The call may stay unanswered for
+// `updateTimeoutMs` (the fetch is not aborted; a late commit is the documented residual, spec 3.3 "Late commits").
+export function updateRecoveredPassword(password: string, options: RecoveryUpdateOptions = {}): Promise<RecoveredPasswordResult> {
+  return withAuthLock(async () => {
+    if (await readCredentialOp()) throw new Error('A credential operation is already pending');
+    const read = await supabase.auth.getSession();
+    const session = read.error ? null : read.data.session;
+    if (!session) return 'session_expired';
+    let sessionId: string;
+    try { sessionId = accessTokenClaims(session.access_token).session_id; } catch { return 'session_expired'; }
+    const dispatching: CredentialOp = { user_id: session.user.id, session_id: sessionId, email: session.user.email ?? '', flow: 'recovery', phase: 'dispatching' };
+    await writeCredentialOp(dispatching);
+
+    let result: Awaited<ReturnType<typeof boundedUpdate>>;
+    try { result = await boundedUpdate(password, options.updateTimeoutMs ?? DATA_REQUEST_TIMEOUT_MS); } catch (error) { result = { data: { user: null }, error }; }
+    const { data, error } = result;
+
+    if (error) {
+      // Only an answer from Auth that names the rejection is a confirmed 4xx; nothing changed and every session is kept.
+      if (isAuthApiError(error) || (error as { name?: unknown }).name === 'AuthWeakPasswordError') {
+        const { status, code } = error as { status: number; code?: string };
+        const rejection = status === 422 && code === 'weak_password' ? 'rejected_weak'
+          : status === 400 && code === 'validation_failed' ? 'rejected_too_long'
+            : status === 422 && code === 'same_password' ? 'rejected_same' : null;
+        if (rejection) { await clearCredentialOp(); return rejection; }
+        if (status === 401 && code === 'reauthentication_needed') {
+          await removeLocalSession();
+          await clearCredentialOp();
+          return 'session_expired';
+        }
+      }
+      // Nothing was sent: the SDK had no session to send with.
+      if (isAuthSessionMissingError(error)) { await clearCredentialOp(); return 'session_expired'; }
+    }
+    const confirmed = !error && !!data.user;
+    const pending: CredentialOp = { ...dispatching, phase: 'signout_pending', reason: confirmed ? 'changed' : 'unknown' };
+    await writeCredentialOp(pending);
+    return runFinalSignOut(pending, options);
+  });
 }

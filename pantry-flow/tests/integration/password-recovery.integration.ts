@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createServer, type Server } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 import { localStack, localUrl, password, removeUserByEmail, runThenCleanup } from './local-stack';
 import { confirmationLink, messages, otpExpirySeconds } from './confirmation-mail';
@@ -16,18 +17,23 @@ const redirectTo = 'pantryflowtest://auth/reset';
 type Recovery = {
   requestPasswordReset(email: string): Promise<'sent' | 'failed'>;
   exchangeRecoveryLink(params: Record<string, unknown>): Promise<string>;
+  updateRecoveredPassword(password: string, options?: { backoffMs?: number[]; updateTimeoutMs?: number }): Promise<string>;
+  resumeFinalSignOut(options?: { backoffMs?: number[] }): Promise<string | null>;
 };
 
 // One "installation": a client with its own storage and its own copy of the app modules (own lock, own coalescing state).
-function installation(key: string, storage = new Map<string, string>()) {
-  const client = createClient(localUrl, key, {
+function installation(key: string, storage = new Map<string, string>(), url = localUrl) {
+  const markers = new Map<string, string>(); // AsyncStorage stand-in: the credential marker lives here
+  const client = createClient(url, key, {
     auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false,
       storage: { getItem: k => storage.get(k) ?? null, setItem: (k, value) => { storage.set(k, value); }, removeItem: k => { storage.delete(k); } } },
     global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(15000) }) },
   });
   const lifecycle = load('lib/auth-lifecycle.ts', {
-    '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
-    './supabase-config': { supabaseConfig: () => ({ url: localUrl, anonKey: key }) },
+    '@react-native-async-storage/async-storage': {
+      getItem: async (k: string) => markers.get(k) ?? null, setItem: async (k: string, v: string) => { markers.set(k, v); }, removeItem: async (k: string) => { markers.delete(k); },
+    },
+    './supabase-config': { supabaseConfig: () => ({ url, anonKey: key }) },
   });
   const app: Recovery = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: (path: string) => `pantryflowtest://${path}` },
@@ -36,7 +42,7 @@ function installation(key: string, storage = new Map<string, string>()) {
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });
-  return { storage, client, app };
+  return { storage, markers, client, app, lifecycle };
 }
 
 async function openRecovery(link: string): Promise<string> {
@@ -166,4 +172,292 @@ test('R04: an expired link carries no code and is invalid without creating a ses
     assert.equal(await own.app.exchangeRecoveryLink(Object.fromEntries(fragment)), 'invalid');
     assert.equal((await own.client.auth.getSession()).data.session, null);
   }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+
+// --- Package H1 / KAN-54 Task 3: password update and FinalSignOut against real Auth -------------------------------------------
+// A test-only HTTP proxy in front of the local Auth URL (controller ruling H1-1) can drop a request before Auth, drop the answer
+// after Auth committed, or answer in Auth's place. Both the shared client and the raw logout go through it. No app code changes.
+type Action = 'forward' | 'drop-request' | 'drop-response' | { status: number; body?: unknown };
+type Seen = { method: string; path: string };
+async function faultProxy(rule: (request: Seen) => Action | Promise<Action>) {
+  const seen: Seen[] = [];
+  const server: Server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', chunk => chunks.push(chunk));
+    req.on('end', async () => {
+      const request = { method: req.method ?? 'GET', path: req.url ?? '/' };
+      seen.push(request);
+      try {
+        const action = await rule(request);
+        if (action === 'drop-request') { req.socket.destroy(); return; }
+        if (typeof action === 'object') {
+          res.writeHead(action.status, { 'Content-Type': 'application/json' });
+          res.end(action.body === undefined ? undefined : JSON.stringify(action.body));
+          return;
+        }
+        const headers: Record<string, string> = {};
+        for (const name of ['apikey', 'authorization', 'content-type', 'x-supabase-api-version']) {
+          const value = req.headers[name];
+          if (typeof value === 'string') headers[name] = value;
+        }
+        const body = Buffer.concat(chunks);
+        const upstream = await fetch(`${localUrl}${request.path}`, { method: request.method, headers, body: body.length ? body : undefined, signal: AbortSignal.timeout(20000) });
+        if (action === 'drop-response') { await upstream.arrayBuffer(); req.socket.destroy(); return; }
+        // The SDK reads the error code from the body only when the answer carries the API version header, so headers pass through.
+        const passed: Record<string, string> = {};
+        upstream.headers.forEach((value, name) => { if (!['content-length', 'content-encoding', 'transfer-encoding', 'connection', 'keep-alive'].includes(name)) passed[name] = value; });
+        res.writeHead(upstream.status, passed);
+        res.end(Buffer.from(await upstream.arrayBuffer()));
+      } catch { req.socket.destroy(); }
+    });
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address() as { port: number };
+  return { url: `http://127.0.0.1:${address.port}`, seen, close: () => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); }) };
+}
+const isUpdate = (r: Seen) => r.method === 'PUT' && r.path === '/auth/v1/user';
+const isLogout = (r: Seen) => r.method === 'POST' && r.path === '/auth/v1/logout?scope=global';
+const isRefresh = (r: Seen) => r.method === 'POST' && r.path.startsWith('/auth/v1/token?grant_type=refresh_token');
+
+const newPassword = 'PF-brand-new-password-4172!';
+const fastRetry = { backoffMs: [20], updateTimeoutMs: 8000 };
+
+async function signedInUser(stack: ReturnType<typeof localStack>, email: string, url = localUrl) {
+  const id = await createUser(stack, email);
+  const own = installation(stack.key, new Map(), url);
+  const login = await own.client.auth.signInWithPassword({ email, password });
+  assert.equal(login.error, null);
+  return { id, own };
+}
+// Other devices: separate clients signed in directly; returns their refresh tokens.
+async function otherSessions(stack: ReturnType<typeof localStack>, email: string, count: number) {
+  const tokens: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const { data, error } = await stack.client().auth.signInWithPassword({ email, password });
+    assert.equal(error, null);
+    tokens.push(data.session!.refresh_token);
+  }
+  return tokens;
+}
+async function refreshWorks(stack: ReturnType<typeof localStack>, refreshToken: string) {
+  const { data, error } = await stack.client().auth.refreshSession({ refresh_token: refreshToken });
+  return error === null && !!data.session;
+}
+async function signInWorks(stack: ReturnType<typeof localStack>, email: string, pw: string) {
+  const { data, error } = await stack.client().auth.signInWithPassword({ email, password: pw });
+  return error === null && !!data.session;
+}
+const dump = (...stores: Map<string, string>[]) => JSON.stringify(stores.map(store => [...store.entries()]));
+
+test('R10: a lost 200 is unknown, then proven; the new password signs in and nothing is claimed', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(request => (isUpdate(request) ? 'drop-response' : 'forward'));
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email, proxy.url);
+    id = user.id;
+    const others = await otherSessions(stack, email, 1);
+    const result = await user.own.app.updateRecoveredPassword(newPassword, fastRetry);
+    assert.equal(result, 'signed_out_unknown');
+    assert.equal(proxy.seen.filter(isUpdate).length, 1, 'no automatic resend');
+    assert.equal(proxy.seen.filter(isLogout).length, 1);
+    assert.equal((await user.own.client.auth.getSession()).data.session, null);
+    assert.equal(user.own.markers.size, 0);
+    assert.equal(await signInWorks(stack, email, newPassword), true, 'the update did commit');
+    assert.equal(await refreshWorks(stack, others[0]), false);
+    assert.ok(!dump(user.own.storage, user.own.markers).includes(newPassword), 'no password in storage');
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+test('R10: a request dropped before Auth takes the same path; the previous password still works', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(request => (isUpdate(request) ? 'drop-request' : 'forward'));
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email, proxy.url);
+    id = user.id;
+    assert.equal(await user.own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_unknown');
+    assert.equal(await signInWorks(stack, email, newPassword), false);
+    assert.equal(await signInWorks(stack, email, password), true);
+    assert.equal(user.own.markers.size, 0);
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+test('R10b: same_password with the answer dropped is unknown, never changed; every session is ended', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(request => (isUpdate(request) ? 'drop-response' : 'forward'));
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email, proxy.url);
+    id = user.id;
+    const others = await otherSessions(stack, email, 3);
+    assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'signed_out_unknown');
+    for (const token of others) assert.equal(await refreshWorks(stack, token), false);
+    assert.equal(await signInWorks(stack, email, password), true);
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+test('R12: rejections keep every session and leave no marker', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(() => 'forward');
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email, proxy.url);
+    id = user.id;
+    const others = await otherSessions(stack, email, 2);
+    assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak');
+    assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(73), fastRetry), 'rejected_too_long');
+    assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'rejected_same');
+    assert.equal(user.own.markers.size, 0);
+    assert.equal(proxy.seen.filter(isLogout).length, 0);
+    for (const token of others) assert.equal(await refreshWorks(stack, token), true);
+    assert.equal((await user.own.client.auth.refreshSession()).error, null);
+    assert.equal(await signInWorks(stack, email, password), true);
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+});
+
+test('R11: in-app change keeps the current session and ends the others (provider fact)', { timeout: 60000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email);
+    id = user.id;
+    const others = await otherSessions(stack, email, 2);
+    assert.equal((await user.own.client.auth.updateUser({ password: newPassword })).error, null);
+    assert.equal((await user.own.client.auth.refreshSession()).error, null);
+    for (const token of others) assert.equal(await refreshWorks(stack, token), false);
+  }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+test('R11/R15b: a recovery reset ends every session, including a copy of the recovery session', { timeout: 120000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    id = await createUser(stack, email);
+    const previous = new Set((await messages()).map(m => m.ID));
+    const own = installation(stack.key);
+    assert.equal(await own.app.requestPasswordReset(email), 'sent');
+    const code = await openRecovery(await confirmationLink(email, previous));
+    assert.equal(await own.app.exchangeRecoveryLink({ code }), 'recovery');
+    const copy = (await own.client.auth.getSession()).data.session!;
+    const others = await otherSessions(stack, email, 2);
+    const rest = (accessToken: string, method: string, path: string, body?: unknown) => fetch(`${localUrl}${path}`, {
+      method, headers: { apikey: stack.key, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15000),
+    });
+    // Before completion the copy is as capable as the app (the documented reset-capability residual).
+    assert.equal((await rest(copy.access_token, 'GET', '/auth/v1/user')).status, 200);
+
+    assert.equal(await own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_changed');
+    assert.equal((await own.client.auth.getSession()).data.session, null);
+    assert.equal(own.markers.size, 0);
+    for (const token of [...others, copy.refresh_token]) assert.equal(await refreshWorks(stack, token), false);
+    const read = await rest(copy.access_token, 'GET', '/auth/v1/user');
+    assert.equal(read.status, 403);
+    assert.equal(((await read.json()) as { error_code?: string }).error_code, 'session_not_found');
+    assert.equal((await rest(copy.access_token, 'PUT', '/auth/v1/user', { password: `${newPassword}-copy` })).status, 403);
+    // The window the spec documents: PostgREST still serves an issued JWT until exp.
+    assert.equal((await rest(copy.access_token, 'GET', '/rest/v1/pantry_household_members?select=household_id')).status, 200);
+    assert.equal(await signInWorks(stack, email, newPassword), true);
+    assert.equal(await signInWorks(stack, email, `${newPassword}-copy`), false);
+  }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+// Runs updateRecoveredPassword with the logout answered per `logout(attempt)`; the update itself is forwarded unless `update` says otherwise.
+async function logoutCase(logout: (attempt: number, markerPhase: string | undefined) => Action | Promise<Action>, prepare?: (own: ReturnType<typeof installation>) => void) {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let own: ReturnType<typeof installation> | undefined;
+  let attempts = 0;
+  const proxy = await faultProxy(request => {
+    if (!isLogout(request)) return 'forward';
+    const phase = own?.markers.get('pf.auth.credential_op');
+    return logout(attempts++, phase ? JSON.parse(phase).phase : undefined);
+  });
+  let id: string | undefined;
+  let result: { result: string; own: ReturnType<typeof installation>; proxy: typeof proxy; stack: typeof stack; email: string; refresh: string } | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email, proxy.url);
+    id = user.id; own = user.own;
+    prepare?.(own);
+    const refresh = (await own.client.auth.getSession()).data.session!.refresh_token;
+    result = { result: await own.app.updateRecoveredPassword(newPassword, fastRetry), own, proxy, stack, email, refresh };
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
+  return result!;
+}
+
+test('R18: a 204 is proven and the session is really revoked', { timeout: 60000 }, async () => {
+  const run = await logoutCase(() => 'forward');
+  assert.equal(run.result, 'signed_out_changed');
+  assert.equal(await refreshWorks(run.stack, run.refresh), false);
+  assert.equal(run.own.markers.size, 0);
+});
+
+test('R18: an expired access token is refreshed and the logout is proven once, without a loop', { timeout: 60000 }, async () => {
+  const forge = (own: ReturnType<typeof installation>) => {
+    // Right after the update is saved (USER_UPDATED), the stored access token reads as expired while the refresh token stays valid.
+    // The listener only touches storage: calling the SDK from a subscriber would deadlock on its lock.
+    own.client.auth.onAuthStateChange(event => {
+      if (event !== 'USER_UPDATED') return;
+      const key = [...own.storage.keys()].find(k => k.includes('auth-token'))!;
+      const stored = JSON.parse(own.storage.get(key)!);
+      const claims = JSON.parse(Buffer.from(stored.access_token.split('.')[1], 'base64url').toString());
+      const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      stored.access_token = [part({ alg: 'none' }), part({ session_id: claims.session_id, exp: 1000, amr: [] }), 'x'].join('.');
+      stored.expires_at = Math.floor(Date.now() / 1000) + 3000;
+      own.storage.set(key, JSON.stringify(stored));
+    });
+  };
+  const run = await logoutCase(() => 'forward', forge);
+  assert.equal(run.result, 'signed_out_changed');
+  assert.equal(run.proxy.seen.filter(isRefresh).length, 1);
+  assert.equal(run.proxy.seen.filter(isLogout).length, 1);
+  assert.equal(await refreshWorks(run.stack, run.refresh), false);
+});
+
+test('R18: session_not_found is reauth_required, never "all signed out"; the SDK would have said ok', { timeout: 60000 }, async () => {
+  const run = await logoutCase(() => ({ status: 403, body: { code: 403, error_code: 'session_not_found', msg: 'Session from session_id claim in JWT does not exist' } }));
+  assert.equal(run.result, 'reauth_required');
+  assert.equal(JSON.parse(run.own.markers.get('pf.auth.credential_op')!).phase, 'reauth_required');
+  assert.equal((await run.own.client.auth.getSession()).data.session, null);
+  assert.equal(run.proxy.seen.filter(isLogout).length, 1);
+
+  // Evidence: against a really revoked session the SDK reports success while the raw logout says the session is gone.
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email);
+    id = user.id;
+    const accessToken = (await user.own.client.auth.getSession()).data.session!.access_token;
+    assert.equal((await stack.client().auth.signInWithPassword({ email, password })).error, null);
+    const other = installation(stack.key);
+    assert.equal((await other.client.auth.signInWithPassword({ email, password })).error, null);
+    assert.equal((await other.client.auth.signOut({ scope: 'global' })).error, null); // revokes every session, including the first
+    assert.equal(await user.own.lifecycle.rawLogout('global', accessToken), 'session_gone');
+    assert.equal((await user.own.client.auth.signOut({ scope: 'global' })).error, null, 'the SDK reports success for a session the server no longer has');
+  }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+test('R18: other 403 codes, 5xx and network failures stay pending and retry until proven', { timeout: 60000 }, async () => {
+  const phases: (string | undefined)[] = [];
+  const run = await logoutCase((attempt, phase) => {
+    phases.push(phase);
+    if (attempt === 0) return { status: 403, body: { code: 403, error_code: 'user_banned', msg: 'banned' } };
+    if (attempt === 1) return { status: 503, body: { msg: 'unavailable' } };
+    if (attempt === 2) return 'drop-request';
+    if (attempt === 3) return { status: 401, body: { msg: 'unauthorized' } };
+    return 'forward';
+  });
+  assert.equal(run.result, 'signed_out_changed');
+  assert.equal(run.proxy.seen.filter(isLogout).length, 5);
+  assert.deepEqual(phases, Array(5).fill('signout_pending'));
+  assert.equal(await refreshWorks(run.stack, run.refresh), false);
 });
