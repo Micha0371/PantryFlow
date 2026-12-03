@@ -33,7 +33,9 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
   });
   const lifecycle = load('lib/auth-lifecycle.ts', {
     '@react-native-async-storage/async-storage': {
-      getItem: async (k: string) => markers.get(k) ?? null, setItem: async (k: string, v: string) => { markers.set(k, v); }, removeItem: async (k: string) => { markers.delete(k); },
+      getItem: (k: string) => Promise.resolve(markers.get(k) ?? null),
+      setItem: (k: string, v: string) => { markers.set(k, v); return Promise.resolve(); },
+      removeItem: (k: string) => { markers.delete(k); return Promise.resolve(); },
     },
     './supabase-config': { supabaseConfig: () => ({ url, anonKey: key }) },
   });
@@ -451,7 +453,7 @@ test('R18: other 403 codes, 5xx and network failures stay pending and retry unti
   });
   assert.equal(run.result, 'signed_out_changed');
   assert.equal(run.proxy.seen.filter(isLogout).length, 5);
-  assert.deepEqual(phases, Array(5).fill('signout_pending'));
+  assert.deepEqual(phases, new Array(5).fill('signout_pending'));
   assert.equal(await refreshWorks(run.stack, run.refresh), false);
 });
 

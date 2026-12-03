@@ -100,13 +100,16 @@ export async function clearCredentialOp(): Promise<void> {
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
 function base64UrlToText(input: string): string {
-  const clean = input.replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, '');
+  // Trailing padding is cut with a plain scan: a regex like /=+$/ backtracks on long runs of '=' (SonarCloud S8786).
+  let end = input.length;
+  while (end > 0 && input[end - 1] === '=') end -= 1;
+  const clean = input.slice(0, end).replaceAll('-', '+').replaceAll('_', '/');
   let bits = 0, acc = 0, out = '';
   for (const ch of clean) {
     const index = B64.indexOf(ch);
     if (index < 0) throw new Error('Invalid token');
     acc = (acc << 6) | index; bits += 6;
-    if (bits >= 8) { bits -= 8; out += String.fromCharCode((acc >> bits) & 0xff); acc &= (1 << bits) - 1; }
+    if (bits >= 8) { bits -= 8; out += String.fromCodePoint((acc >> bits) & 0xff); acc &= (1 << bits) - 1; }
   }
   return out;
 }

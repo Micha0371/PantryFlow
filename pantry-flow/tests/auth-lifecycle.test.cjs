@@ -89,6 +89,18 @@ test('claims decode session id, expiry and amr; a bad token throws', () => {
   assert.throws(() => service.accessTokenClaims('a.%%%.c'));
 });
 
+// The decoder maps the URL alphabet (- and _) and drops trailing padding; a padded segment decodes like an unpadded one.
+test('claims decode a padded payload segment that uses the URL alphabet', () => {
+  const { service } = fixture();
+  const payload = Buffer.from(JSON.stringify({ session_id: 's>>>?x', exp: 7, amr: [] })).toString('base64url');
+  assert.match(payload, /[-_]/, 'the segment must use the URL alphabet');
+  const padded = payload + '='.repeat((4 - (payload.length % 4)) % 4);
+  assert.notEqual(padded, payload, 'the segment must need padding');
+  for (const segment of [payload, padded]) {
+    assert.deepEqual(service.accessTokenClaims(`h.${segment}.s`), { session_id: 's>>>?x', exp: 7, amr: [] }, segment);
+  }
+});
+
 const now = () => Math.floor(Date.now() / 1000);
 const fresh = token({ session_id: 's', exp: now() + 3000 });
 const stale = token({ session_id: 's', exp: now() - 10 });

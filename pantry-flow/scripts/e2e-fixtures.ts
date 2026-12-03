@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { localStack, fixtures, cleanup, appRoot, emails, password } from '../tests/integration/local-stack';
+import { localStack, fixtures, cleanup, appRoot, emails, password, recoveredPassword } from '../tests/integration/local-stack';
 import { confirmationLink, messages, openRecoveryVerification, openVerification } from '../tests/integration/confirmation-mail';
 import { e2eLocaleEnv } from './e2e-locale';
 import { assertNoOtherRun, isAlive, lockFile } from './e2e-lock.cjs';
@@ -122,8 +122,6 @@ export function assertCommandAllowed(env: NodeJS.ProcessEnv = process.env) {
 type Stack = ReturnType<typeof localStack>;
 // Holds the reset link between the two Maestro files; the link is a secret, so the file lives only under .verification and is never printed.
 const recoveryState = path.join(appRoot, '.verification/recovery-state.json');
-// The password the recovery flow sets (also typed in .maestro/recovery-reset.yaml). Local reserved account only.
-const recoveredPassword = 'PF-local-recovered-4417!';
 
 async function runSeed(stack: Stack, flow: string) {
   const seed = Object.hasOwn(seeds, flow) ? seeds[flow] : undefined;

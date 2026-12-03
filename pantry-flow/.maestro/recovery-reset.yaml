@@ -39,7 +39,7 @@ name: Password recovery, part 2 - reset, cold start, active session and expired 
 - assertVisible:
     id: reset-title
 
-# A valid new password (also in e2e-fixtures.ts, recoveredPassword): the sign-in screen with the changed notice.
+# A valid new password (also in tests/integration/local-stack.ts, recoveredPassword): the sign-in screen with the changed notice.
 - eraseText: 5
 - inputText: PF-local-recovered-4417!
 - tapOn:

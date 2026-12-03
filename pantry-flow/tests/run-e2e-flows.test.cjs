@@ -89,15 +89,15 @@ function recoveryWiringProblems(runner, yaml, fixtures) {
   const envName = /maestroFlow\(RECOVERY_FILES\.reset[^\n]*\{\s*(MAESTRO_\w+):/.exec(runner)?.[1];
   if (!envName) problems.push('run-e2e.cjs must hand the link to the reset file in a MAESTRO_ environment variable');
   else if (!yaml.includes('${' + envName + '}')) problems.push(`recovery-reset.yaml must use \${${envName}}`);
-  const literal = /const recoveredPassword = '([^']+)'/.exec(fixtures)?.[1];
-  if (!literal) problems.push('e2e-fixtures.ts must define recoveredPassword');
+  const literal = /export const recoveredPassword = '([^']+)'/.exec(fixtures)?.[1];
+  if (!literal) problems.push('tests/integration/local-stack.ts must define recoveredPassword');
   else {
     const typed = [...yaml.matchAll(/inputText: (PF-local-recovered\S*)/g)].map(match => match[1]);
     if (typed.length < 2 || typed.some(value => value !== literal)) problems.push('recovery-reset.yaml must type exactly the recoveredPassword literal (new password and sign-in)');
   }
   return problems;
 }
-const wiring = () => [read('scripts/run-e2e.cjs'), read('.maestro/recovery-reset.yaml'), read('scripts/e2e-fixtures.ts')];
+const wiring = () => [read('scripts/run-e2e.cjs'), read('.maestro/recovery-reset.yaml'), read('tests/integration/local-stack.ts')];
 
 test('recovery wiring: order of the files and the link fixture, the link variable and the recovered password agree', () => {
   assert.deepEqual(recoveryWiringProblems(...wiring()), []);

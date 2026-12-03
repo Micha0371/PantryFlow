@@ -202,7 +202,7 @@ function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; 
     Promise.race([run.catch(() => undefined), bound]).then(() => refresh()).catch(() => undefined).then(() => {
       clearTimeout(timer);
       if (mounted.current) setWaiting(false);
-    });
+    }).catch(() => undefined);
   };
   return <View style={styles.container}>
     <Text style={styles.title} accessibilityLiveRegion="polite" testID="reset-finishing">{t('signout_finishing')}</Text>
