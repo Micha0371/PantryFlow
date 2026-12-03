@@ -17,6 +17,7 @@ function stubs(os, overlap) {
     'react-native': native,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }), useLocalSearchParams: () => ({}) },
+    '@/lib/accessibility': { announce: () => {}, announceError: () => {} },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/components/BrandHeader': { BrandHeader: 'BrandHeader' }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
     '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => overlap },
@@ -28,7 +29,12 @@ function stubs(os, overlap) {
       '@/components/Input': { Input: 'Input' }, '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/lib/accessibility': { announce: () => {} },
       '@/lib/password-policy': load('lib/password-policy.ts') }),
     '@/lib/email-confirmation': { confirmationCode: () => null, confirmEmail: async () => {}, resendConfirmation: async () => {} },
-    '@/lib/auth': { useAuth: () => ({ signIn: async () => {}, signUp: async () => 'confirmation_required' }) },
+    '@/lib/auth': { useAuth: () => ({ signIn: async () => {}, signUp: async () => 'confirmation_required',
+      loading: false, session: null, user: { email: 'a@example.com' }, credentialOp: null, recoverySession: true, refreshCredentialOp: async () => {} }) },
+    '@/lib/password-recovery': { RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: async () => 'sent', exchangeRecoveryLink: async () => 'invalid',
+      resumeFinalSignOut: async () => {}, resumeReauthCleanup: async () => {}, signOutLocal: async () => {}, updateRecoveredPassword: async () => 'rejected_weak' },
+    '@/components/ActiveSessionBlock': { ActiveSessionBlock: 'ActiveSessionBlock' }, '@/components/StillSavingHint': { StillSavingHint: 'StillSavingHint' },
+    '@/hooks/useStillSaving': { useStillSaving: () => false }, '@/lib/reauth-notice': { armReauthDone: () => {} },
   };
 }
 
@@ -39,17 +45,24 @@ function mount(file, os = 'android', overlap = 240) {
   return renderer;
 }
 
-for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx']) {
-  test(`${file}: sign-in and registration add the keyboard overlap to the ScrollView bottom padding`, () => {
-    const android = mount(file, 'android', 240);
-    const ios = mount(file, 'ios', 240);
+// KAN-184: the ScrollView frame, not its content, stops above the keyboard, so Android's
+// focus scroll sees a field behind the keyboard as hidden and scrolls it into view.
+for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx', 'app/(auth)/forgot-password.tsx', 'app/auth/reset.tsx']) {
+  test(`${file}: the keyboard overlap shrinks the ScrollView frame on Android, never its content padding`, () => {
+    const android = mount(file, 'android', 300);
+    const ios = mount(file, 'ios', 300);
+    const closed = mount(file, 'android', 0);
     try {
-      assert.equal(flat(android.root.findByType('ScrollView').props.contentContainerStyle).paddingBottom,
-        theme.formLayout.paddingBottom + 240);
-      assert.equal(flat(ios.root.findByType('ScrollView').props.contentContainerStyle).paddingBottom,
-        theme.formLayout.paddingBottom, 'iOS keeps KeyboardAvoidingView and applies no overlap');
+      const frame = r => flat(r.root.findByType('ScrollView').props.style);
+      const content = r => flat(r.root.findByType('ScrollView').props.contentContainerStyle);
+      assert.equal(frame(android).marginBottom, 300);
+      assert.equal(content(android).paddingBottom, theme.formLayout.paddingBottom, 'content padding is the base value only');
+      assert.ok(!frame(ios).marginBottom, 'iOS applies no overlap to the frame');
+      assert.equal(content(ios).paddingBottom, theme.formLayout.paddingBottom);
+      assert.ok(!frame(closed).marginBottom, 'keyboard closed: no frame inset');
+      assert.equal(content(closed).paddingBottom, theme.formLayout.paddingBottom);
       assert.equal(ios.root.findByType('KeyboardAvoidingView').props.behavior, 'padding');
-    } finally { act(() => { android.unmount(); ios.unmount(); }); }
+    } finally { act(() => { android.unmount(); ios.unmount(); closed.unmount(); }); }
   });
 }
 

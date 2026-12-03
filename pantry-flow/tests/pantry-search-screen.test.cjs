@@ -268,6 +268,7 @@ test('an emptied pantry drops the stale query so a later add shows the full list
 
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
 const fabBottom = h => flat(h.by('pantry-fab-add').props.style({ pressed: false })).bottom;
+const listFrame = h => flat(h.renderer.root.findByType('FlatList').props.style).marginBottom || 0;
 const listPad = h => flat(h.renderer.root.findByType('FlatList').props.contentContainerStyle).paddingBottom;
 
 test('the add button and list clear the keyboard and return when it hides (KAN-92)', () => {
@@ -279,10 +280,24 @@ test('the add button and list clear the keyboard and return when it hides (KAN-9
     // The screen is stubbed at window y 20..60; a keyboard top at 10 overlaps it by 50.
     act(() => h.log.emit('keyboardDidShow', { endCoordinates: { height: 300, screenY: 10 } }));
     assert.equal(fabBottom(h), theme.spacing.xl + 50);
-    assert.equal(listPad(h), normalPad + 50);
+    assert.equal(listFrame(h), 50, 'the list frame ends above the keyboard');
+    assert.equal(listPad(h), normalPad, 'the content padding no longer carries the overlap');
     act(() => h.log.emit('keyboardDidHide', {}));
     assert.equal(fabBottom(h), normalFab);
     assert.equal(listPad(h), normalPad);
+    assert.equal(listFrame(h), 0);
+  } finally { h.unmount(); }
+});
+
+test('the empty-pantry ScrollView frame also ends above the keyboard (KAN-184)', () => {
+  const h = render([]);
+  try {
+    const frame = () => flat(h.by('pantry-list').props.style).marginBottom || 0;
+    assert.equal(frame(), 0);
+    act(() => h.log.emit('keyboardDidShow', { endCoordinates: { height: 300, screenY: 10 } }));
+    assert.equal(frame(), 50);
+    act(() => h.log.emit('keyboardDidHide', {}));
+    assert.equal(frame(), 0);
   } finally { h.unmount(); }
 });
 

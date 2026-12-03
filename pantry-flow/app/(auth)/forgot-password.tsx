@@ -76,7 +76,7 @@ export default function ForgotPasswordScreen() {
 
   return <SafeAreaView ref={screenRef} style={styles.safe} edges={['top', 'bottom']}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <BrandHeader />
         <Text style={styles.title}>{t('reset_request_title')}</Text>
         <Text style={styles.hint}>{t('reset_request_hint')}</Text>

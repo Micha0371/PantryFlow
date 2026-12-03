@@ -237,7 +237,7 @@ export default function PantryScreen() {
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.refreshError} testID="pantry-refresh-error" />
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
-        <ScrollView testID="pantry-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+        <ScrollView testID="pantry-list" style={{ marginBottom: keyboardOverlap }} contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
           <EmptyState
             title={t('empty_pantry_title')}
             subtitle={t('empty_pantry_subtitle')}
@@ -314,7 +314,8 @@ export default function PantryScreen() {
                   onCartPress={() => { void addToShopping(item); }}
                 />
               )}
-              contentContainerStyle={[styles.list, { paddingBottom: styles.list.paddingBottom + keyboardOverlap }]}
+              style={{ marginBottom: keyboardOverlap }}
+              contentContainerStyle={styles.list}
             />
           )}
         </>

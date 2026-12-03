@@ -27,8 +27,9 @@ export default function RegisterScreen() {
   const { t } = useTranslation();
   const { signUp } = useAuth();
   const router = useRouter();
-  // Edge-to-edge Android does not resize for the keyboard, so the ScrollView pads
-  // by the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
+  // Edge-to-edge Android does not resize for the keyboard, so the ScrollView frame ends
+  // above the keyboard by the measured overlap (Android's focus scroll then sees a field
+  // behind the keyboard as hidden). iOS keeps KeyboardAvoidingView padding and needs none.
   const screenRef = useRef<React.ComponentRef<typeof SafeAreaView>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
@@ -95,7 +96,8 @@ export default function RegisterScreen() {
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
+          style={{ marginBottom: overlap }}
+          contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
           <BrandHeader />
