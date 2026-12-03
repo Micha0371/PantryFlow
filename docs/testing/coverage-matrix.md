@@ -1116,3 +1116,52 @@ Maestro `.maestro/slice-3-categories.yaml` (seed and verify `slice-3-categories`
 | ID | Observable outcome | Automated coverage | Limit |
 | --- | --- | --- | --- |
 | UX-40 | Entering the Pantry tab from another tab scrolls the list to the top; pressing the active Pantry tab scrolls it to the top once; returning from Edit Item or Add Item (no tab press) keeps the position (D-G-7; Android back from another tab is no tab press and keeps it too); the tab listeners are removed on unmount | `tests/pantry-search-screen.test.cjs` (tab entered from another tab, active tab pressed, return from a pushed screen keeps the position: the stub re-fires the screen's focus effects on the return, so a scroll on every focus would fail it; listeners removed); `tests/pantry-list-status.test.cjs` and `tests/screens.test.cjs` (their router stubs gain the navigation hooks, no behavior asserted) | The tab navigator is stood in for. Device 2026-12-02: `.maestro/slice-3-categories.yaml` step 5 on a 15-row list (scroll down, Shopping, Pantry, first item visible) passed at 1080x1920 and 1080x2400. Not done: entering Pantry by Android back keeps the position (ruling G-7, documented) |
+
+## Package H1 coverage — password recovery, local part (KAN-54, KAN-55, KAN-182, KAN-183)
+
+Specification: [password recovery and session spec](../planning/2026-11-19-password-recovery-session-spec.md); plan: [package H1](../planning/2026-12-03-package-h1-plan.md).
+H1 is local only: Auth v2.198.0 with Mailpit, the fault proxy and the Android emulator. Hosted evidence, real mail and the phone pass belong to H2.
+"Device" cells read "pending, controller" until the controller's full-suite run at 1080x1920 and 1080x2400 and the phone pass are recorded in README.md.
+
+## KAN-54 coverage — recovery lib, auth lock, credential marker, FinalSignOut (package H1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| R01 | Known and unknown addresses both show "sent"; Mailpit gets mail only for the known one | `tests/integration/password-recovery.integration.ts` (R01) | Local Auth |
+| R02 | 200 and 429 are "sent"; network error and 5xx are "failed"; the request is aborted by the form timeout; an invalid address sends nothing | `tests/password-recovery.test.cjs` | The screen-side cooldown is KAN-55 |
+| R04 / R05 | Foreign, malformed, used and expired codes create no session; a signup code at the reset route is never a recovery | `password-recovery.integration.ts` (R04/R05, R04 expired); `tests/password-recovery.test.cjs` | Local Auth |
+| R10, R10b | A lost 200 or a dropped request is "unknown", then proven; same_password with the answer dropped never claims "changed" | `password-recovery.integration.ts` (R10, R10b); `tests/password-recovery-update.test.cjs` | Fault proxy; no hosted run |
+| R11, R12, R15b | A recovery reset ends every session including a copy of the recovery session; a rejection keeps all sessions | `password-recovery.integration.ts` (R11, R11/R15b, R12) | Local Auth |
+| R18 | Logout evidence: only a raw 204 is proof; `session_not_found` is reauth_required; 5xx and network failures retry | `password-recovery.integration.ts` (R18 x4); `tests/auth-lifecycle.test.cjs`; `tests/password-recovery-update.test.cjs`; `tests/integration/auth-lifecycle.integration.ts` | |
+| R19 | Restart in every marker phase resumes or blocks as specified; tabs stay closed | `tests/credential-restart.test.cjs`; `tests/auth-gate.test.cjs` | Mocked storage; the Android cold start is R03 below |
+| R20 | Re-authentication: same account completes, the wrong account is ended, a lost replacement asks again | `password-recovery.integration.ts` (R20 cases 1-3); `tests/credential-restart.test.cjs` | |
+| R14 | No password, token or code in logs; the recovery modules import no Sentry | `tests/password-recovery-update.test.cjs` (R14) | Review of the reset screens is KAN-55 |
+| R08 / FV-A3 | An older link after a second accepted request: the server replaced the recovery token, so the older link's verify redirects to the reset route with `otp_expired` and no code; the app exchanges nothing and classifies it invalid. A request inside the send rate limit answers 429 and sends no mail. Another installation gives `missing_verifier` | `password-recovery.integration.ts` (FV-A3; R04/R05 for the other installation) | **Observed on local Auth v2.198.0, owner accepted 2026-12-03:** older link -> `otp_expired` redirect without a code -> LinkInvalid with `reset_link_expired`; the cause is the server replacing the recovery token. Hosted confirmation in H2. The in-app step is not a Maestro step: the integration test and the `reset_link_expired` step of the `recovery` flow together cover it, and the Maestro timing (request B inside the 5 s rate window and A's 60 s expiry) would be fragile |
+
+## KAN-55 coverage — Forgot password, reset screen, ActiveSessionBlock, sign-in messages (package H1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| R02 | Double submit sends one request; neutral text, 60 s cooldown (it restarts when the screen is reopened), failure text without cooldown | `tests/components/forgot-password.test.tsx` | |
+| R03 | Valid link -> RecoveryPending -> confirmed; kill after the exchange -> restart opens RecoveryPending | Maestro `recovery` flow (`.maestro/recovery-request.yaml`, `.maestro/recovery-reset.yaml`); `tests/credential-restart.test.cjs` (R03); `tests/auth-gate.test.cjs` (R09) | Emulator; device pending, controller |
+| R04 | An expired link (error fragment, no code) shows `reset_link_expired` and no recovery UI | Maestro `recovery` flow (expired-link step: the real expired shape, a redirect with `error_code=otp_expired` and no code); `tests/components/reset-screen.test.tsx` | Emulator; device pending, controller. A link with a bogus code while signed out and with no stored verifier is `missing_verifier`, not expired (unit and integration) |
+| R06 | Signed in plus a reset link: ActiveSessionBlock, no exchange; Stay signed in returns to the tabs unchanged | Maestro `recovery` flow (R06 step); `tests/components/reset-screen.test.tsx`; `tests/password-recovery.test.cjs` (no exchange while signed in) | The flow shows the tabs unchanged but does not compare session ids; same-session-id proof is the controller's phone pass (R16). Device pending, controller |
+| R09 | Background or kill before submit restores RecoveryPending; nothing routes to the tabs | `tests/components/reset-screen.test.tsx` (R09); `tests/auth-gate.test.cjs` | Android kill is covered by R03 |
+| P08-P13 | Policy line, remaining count, met line, refused submit, exact value sent once | `tests/components/reset-screen.test.tsx`; `tests/new-password-field.test.cjs`; Maestro `recovery` flow (too-short policy and count, then a valid password) | |
+| P15 | Sign-in shows no policy or length feedback | `tests/components/login-recovery.test.tsx`; `tests/screens.test.cjs` | |
+| H1 notices | Sign-in shows `reset_done_changed`, `reset_done_unknown`, `reset_request_new`, `reauth_required`; the "other devices signed out" notice only after a re-authentication sign-in | `tests/components/login-recovery.test.tsx`; `tests/components/reauth-done-notice.test.tsx`; Maestro `recovery` flow (`reset_done_changed`, then a sign-in with the new password); `tests/password-recovery-texts.test.cjs` (EN and DE) | |
+| Verify | After the flow the old password is rejected, the new one works, Alice's data and Bob's password are unchanged, and only reserved accounts were touched; Alice's password is restored | `verify:recovery` in `scripts/e2e-fixtures.ts`; pins in `tests/run-e2e-flows.test.cjs`, `tests/e2e-fixtures-lock.test.cjs` | Local reserved accounts only |
+| TalkBack | Names and announcements of the new screens and controls | Not done: phone pass | Not done until H2 or the phone pass |
+| OD-A5 to OD-A9 | Decision rows (legacy-password hint, compromised-password check, CAPTCHA, token lifetime window, sign-up reveals accounts) | Not done: documentation in the overview in H1; hosted settings read-back in H2 | Not done until H2 |
+
+## KAN-182 coverage — eye button inside every password field (UX-43; package H1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| UX-43 | An eye icon inside the password field (not a text button) shows and hides the password without changing the value; it is on sign-in, registration and reset | `tests/new-password-field.test.cjs` (icon names `eye-outline` / `eye-off-outline`); `tests/components/login-recovery.test.tsx` (KAN-182); `tests/screens.test.cjs` (one host toggle per field) | Touch target and TalkBack name on the phone: pending, controller / not done until the phone pass |
+
+## KAN-183 coverage — sign out in the Account section (UX-44; package H1)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| UX-44 | Sign out is a secondary button in the Account section (red stays for Delete account); the testID `settings-signout` is unchanged | `tests/screens.test.cjs`; `tests/session-wait-timeout.test.cjs`; Maestro: `confirmation` flow signs out through `settings-signout`, and the `recovery` flow does the same before its expired-link step | Device pending, controller |
