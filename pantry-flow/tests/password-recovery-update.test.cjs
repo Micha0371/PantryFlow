@@ -17,7 +17,7 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
   const events = [];
   const queue = [...logouts];
   let stored = session ? { access_token: accessToken, refresh_token: 'fake-refresh', user: { id: 'u1', email: 'a@example.test' } } : null;
-  const state = { refreshes: 0, logoutCalls: 0, updates: 0, signOuts: [], markerAtUpdate: null, refreshResult: 'ok', storageGetFails: false };
+  const state = { logoutTimes: [], refreshes: 0, logoutCalls: 0, updates: 0, signOuts: [], markerAtUpdate: null, refreshResult: 'ok', storageGetFails: false };
   const lifecycle = load('lib/auth-lifecycle.ts', {
     '@react-native-async-storage/async-storage': {
       getItem: async k => (store.has(k) ? store.get(k) : null),
@@ -29,7 +29,7 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
   const fakeLifecycle = { ...lifecycle, rawLogout: async (scope, accessTokenArg) => {
     assert.equal(scope, 'global');
     assert.equal(accessTokenArg, stored.access_token);
-    state.logoutCalls++; events.push('logout');
+    state.logoutCalls++; events.push('logout'); state.logoutTimes.push(Date.now());
     const next = queue.length > 1 ? queue.shift() : queue[0];
     return typeof next === 'function' ? next() : next;
   } };
@@ -143,15 +143,18 @@ test('the logout evidence matrix: only 204 is proven; session_gone is reauth_req
   // retry x3 then proven: stays pending, never claims anything in between
   f = fixture({ logouts: ['retry', 'retry', 'retry', 'proven'] });
   assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'signed_out_changed');
-  assert.equal(f.state.logoutCalls, 4);
-  assert.ok(f.events.indexOf('marker:revoked') > f.events.lastIndexOf('logout') - 1);
+  assert.deepEqual(f.events, ['marker:dispatching', 'marker:signout_pending', 'logout', 'logout', 'logout', 'logout',
+    'marker:revoked', 'signout:local', 'marker:cleared']);
 });
 
-test('an expired answer right after a refresh does not loop: it backs off, then refreshes again', async () => {
+test('an expired answer right after a refresh does not loop: it backs off before the next logout, with no second refresh', async () => {
   const f = fixture({ logouts: ['expired', 'expired', 'proven'] });
-  assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'signed_out_changed');
-  // expired -> refresh -> expired -> (backoff) -> expired is retried with a fresh refresh -> proven
-  assert.ok(f.state.refreshes >= 1 && f.state.refreshes <= 2);
+  assert.equal(await f.service.updateRecoveredPassword(PASSWORD, { backoffMs: [60], updateTimeoutMs: 50 }), 'signed_out_changed');
+  // expired -> one refresh -> expired again -> backoff (no refresh, no immediate retry) -> logout -> proven
+  assert.deepEqual(f.events, ['marker:dispatching', 'marker:signout_pending', 'logout', 'refresh', 'logout', 'logout',
+    'marker:revoked', 'signout:local', 'marker:cleared']);
+  assert.equal(f.state.refreshes, 1);
+  assert.ok(f.state.logoutTimes[2] - f.state.logoutTimes[1] >= 50, 'the retry waited for the backoff');
 });
 
 test('a rejected refresh ends only this session: reauth_required; a failing refresh retries', async () => {
@@ -220,10 +223,28 @@ test('resumeFinalSignOut follows the marker: dispatching is unknown, revoked onl
   }
 });
 
-test('R14: no password, token or code reaches console, Sentry hooks, thrown messages or storage', async () => {
+test('R14: the recovery modules import no Sentry, and no password, token or code reaches console, thrown messages or storage', async () => {
+  // Static module graph: password-recovery.ts and every relative module it pulls in. None may import Sentry, so no Sentry hook
+  // exists for a secret to reach; console is spied instead.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const seenFiles = new Set();
+  const walk = file => {
+    if (seenFiles.has(file)) return;
+    seenFiles.add(file);
+    const source = fs.readFileSync(file, 'utf8');
+    assert.ok(!/sentry/i.test(source.replace(/\/\/.*$/gm, '')), 'no Sentry reference in ' + path.basename(file));
+    for (const match of source.matchAll(/(?:from|import|require\()\s*'(\.[^']*)'/g)) {
+      const target = path.resolve(path.dirname(file), match[1]);
+      const real = ['.ts', '.tsx'].map(ext => target + ext).find(candidate => fs.existsSync(candidate));
+      if (real) walk(real);
+    }
+  };
+  walk(path.resolve(__dirname, '..', 'lib', 'password-recovery.ts'));
+  assert.ok(seenFiles.size >= 4, 'the graph was walked');
+
   const secrets = [PASSWORD, 'fake-refresh', goodToken, 'fake-recovery-code-123'];
   const seen = [];
-  const sentry = { captureException: (...a) => seen.push(a), captureMessage: (...a) => seen.push(a), addBreadcrumb: (...a) => seen.push(a) };
   const methods = ['log', 'info', 'warn', 'error', 'debug', 'trace'];
   const originals = methods.map(m => console[m]);
   methods.forEach(m => { console[m] = (...args) => { seen.push(args); }; });
@@ -233,8 +254,8 @@ test('R14: no password, token or code reaches console, Sentry hooks, thrown mess
     assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'signed_out_changed');
     f.store.set(KEY, JSON.stringify({ user_id: 'u1', session_id: 's', email: 'a@example.test', flow: 'recovery', phase: 'signout_pending' }));
     await f.service.updateRecoveredPassword(PASSWORD, fast).catch(error => { thrown = error; });
-    void sentry;
   } finally { methods.forEach((m, i) => { console[m] = originals[i]; }); }
-  const text = JSON.stringify(seen) + String(thrown?.message) + JSON.stringify([...f.store.entries()]);
+  assert.ok(thrown, 'the refusal threw');
+  const text = JSON.stringify(seen) + String(thrown.message) + JSON.stringify([...f.store.entries()]);
   for (const secret of secrets) assert.ok(!text.includes(secret), 'a secret leaked');
 });
