@@ -193,3 +193,22 @@ test('KAN-82: an answer without a session is rejected even when error is null', 
   assert.equal(f.value.user, null);
   f.dispose();
 });
+
+test('signIn and signOut run under the auth-operation lock, one at a time', async () => {
+  const gate = deferred();
+  const events = [];
+  const f = fixture();
+  f.auth.signInWithPassword = async () => { events.push('signIn start'); await gate.promise; events.push('signIn end'); return { data: { session: { user: { id: 'u' } } }, error: null }; };
+  f.auth.signOut = async () => { events.push('signOut'); return { error: null }; };
+  await act(async () => f.restored.resolve({ data: { session: null }, error: null }));
+  let pending;
+  await act(async () => {
+    pending = Promise.all([f.value.signIn('a@example.com', 'password'), f.value.signOut()]);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(events, ['signIn start']);
+    gate.resolve();
+    await pending;
+  });
+  assert.deepEqual(events, ['signIn start', 'signIn end', 'signOut']);
+  f.dispose();
+});

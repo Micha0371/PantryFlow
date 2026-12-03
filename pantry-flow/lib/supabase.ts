@@ -4,16 +4,11 @@ import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { withRequestTimeouts } from './auth-timeout';
+import { supabaseConfig } from './supabase-config';
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error(
-    'Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_ANON_KEY. ' +
-      'Set them in your .env file.'
-  );
-}
+const { url: supabaseUrl, anonKey: supabaseAnonKey } = supabaseConfig();
+// The raw logout request reads the same settings (lib/auth-lifecycle.ts).
+export { supabaseConfig };
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   // Read fetch at call time, so the platform's fetch (and any polyfill) is the one used.

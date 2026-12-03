@@ -4,6 +4,7 @@ import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { boundedWait } from './auth-timeout';
+import { withAuthLock } from './auth-lifecycle';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
 
@@ -64,14 +65,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback((email: string, password: string) => withAuthLock(async () => {
     const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
     if (err) throw err;
     if (!data.session) throw new Error('No session returned');
     generation.current++;
     if (mounted.current) { setSession(data.session); setError(null); setLoading(false); }
-  }, []);
-  const signUp = useCallback<AuthContextType['signUp']>(async (name, email, password) => {
+  }), []);
+  const signUp = useCallback<AuthContextType['signUp']>((name, email, password) => withAuthLock(async () => {
     if (!name.trim() || Array.from(name.trim()).length > 100) throw new Error('Invalid name');
     assertSecurePkce();
     const { data, error: err } = await supabase.auth.signUp({
@@ -88,13 +89,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     generation.current++;
     if (mounted.current) { setSession(data.session); setError(null); setLoading(false); }
     return 'signed_in';
-  }, []);
-  const signOut = useCallback(async () => {
+  }), []);
+  const signOut = useCallback(() => withAuthLock(async () => {
     const { error: err } = await supabase.auth.signOut();
     if (err) throw err;
     generation.current++;
     if (mounted.current) { setSession(null); setError(null); }
-  }, []);
+  }), []);
   const value = useMemo(() => ({ session, user: session?.user ?? null, loading, error,
     retrySession, signIn, signUp, signOut }), [session, loading, error, retrySession, signIn, signUp, signOut]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
