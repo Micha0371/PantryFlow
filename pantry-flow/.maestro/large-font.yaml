@@ -70,9 +70,12 @@ name: Large-font regression flow (font scale 2.0)
     point: "75%,50%"
 - inputText: PF-local-test-only-9281!
 # A password typed into the email field would change its text.
-- assertVisible:
-    id: login-email
-    text: pf.test.alice@example.com
+# The form is scrolled to the password, so scroll back up to the email field to check its text.
+- scrollUntilVisible:
+    element:
+      id: login-email
+      text: pf.test.alice@example.com
+    direction: UP
 # Reachability by scrolling with the keyboard open is the fix's promise.
 - scrollUntilVisible:
     element:
