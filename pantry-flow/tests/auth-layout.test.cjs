@@ -66,6 +66,37 @@ for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx', 'app/(aut
   });
 }
 
+// KAN-184 (CI evidence, 3-button navigation): the frame must end exactly at the keyboard top. The
+// real hook measures the element passed as its ref; SafeAreaView pads its bottom by the inset, so
+// a ref on the SafeAreaView itself would count that inset twice. Window 1920 px high, the
+// SafeAreaView fills it, every other View sits inside the bottom padding.
+const WINDOW_H = 1920;
+for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx', 'app/(auth)/forgot-password.tsx']) {
+  for (const inset of [0, 126]) { // 0 dp (gesture navigation) and 48 dp * 2.625 (3-button navigation)
+    test(`${file}: with a bottom inset of ${inset} px the ScrollView frame ends at the keyboard top`, () => {
+      const keyboardTop = 1020;
+      const listeners = [];
+      const Keyboard = { isVisible: () => false, metrics: () => undefined,
+        addListener: (name, cb) => { const l = { name, cb }; listeners.push(l); return { remove: () => listeners.splice(listeners.indexOf(l), 1) }; } };
+      const AppState = { addEventListener: () => ({ remove: () => {} }) };
+      const base = stubs('android', 0);
+      const native = { ...base['react-native'], Keyboard, AppState };
+      const { default: Screen } = load(file, { ...base, 'react-native': native,
+        '@/hooks/useKeyboardOverlap': load('hooks/useKeyboardOverlap.ts', { 'react-native': native }) });
+      const bottomOf = el => (el.type === 'SafeAreaView' ? WINDOW_H : WINDOW_H - inset);
+      let r;
+      act(() => { r = create(React.createElement(Screen), { createNodeMock: el => ({ measureInWindow: cb => cb(0, 0, 1080, bottomOf(el)) }) }); });
+      try {
+        act(() => listeners.filter(l => l.name === 'keyboardDidShow').forEach(l => l.cb({ endCoordinates: { screenY: keyboardTop } })));
+        const scroll = r.root.findByType('ScrollView');
+        const mb = flat(scroll.props.style).marginBottom || 0;
+        // The ScrollView's parent chain ends at the SafeAreaView's content box (inside the inset).
+        assert.equal(WINDOW_H - inset - mb, keyboardTop);
+      } finally { act(() => r.unmount()); }
+    });
+  }
+}
+
 async function registered() {
   const r = mount('app/(auth)/register.tsx', 'ios', 0);
   const inputs = r.root.findAllByType('Input');

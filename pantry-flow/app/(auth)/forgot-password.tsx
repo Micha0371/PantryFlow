@@ -20,7 +20,7 @@ export default function ForgotPasswordScreen() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
   const prefill = Array.isArray(params.email) ? params.email[0] : params.email;
-  const screenRef = useRef<React.ComponentRef<typeof SafeAreaView>>(null);
+  const screenRef = useRef<React.ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
 
@@ -74,7 +74,8 @@ export default function ForgotPasswordScreen() {
 
   useEffect(() => { if (failure.error) announceError(failure.error); }, [failure.error, failure.failures]);
 
-  return <SafeAreaView ref={screenRef} style={styles.safe} edges={['top', 'bottom']}>
+  return <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <View ref={screenRef} style={{ flex: 1 }}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <BrandHeader />
@@ -114,6 +115,7 @@ export default function ForgotPasswordScreen() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    </View>
   </SafeAreaView>;
 }
 

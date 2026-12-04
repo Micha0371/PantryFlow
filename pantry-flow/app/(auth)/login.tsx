@@ -42,7 +42,7 @@ export default function LoginScreen() {
   // Edge-to-edge Android does not resize for the keyboard, so the ScrollView frame ends
   // above the keyboard by the measured overlap (Android's focus scroll then sees a field
   // behind the keyboard as hidden). iOS keeps KeyboardAvoidingView padding and needs none.
-  const screenRef = useRef<React.ComponentRef<typeof SafeAreaView>>(null);
+  const screenRef = useRef<React.ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
 
@@ -78,7 +78,8 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView ref={screenRef} style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View ref={screenRef} style={{ flex: 1 }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
@@ -165,6 +166,7 @@ export default function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }
