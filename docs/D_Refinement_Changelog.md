@@ -1,5 +1,7 @@
 # Pantry Flow Documents — Refinement Changelog
 
+> Foundational product/design history. Later approved decisions and feature specifications take precedence; this document is not a current implementation-status checklist. See the [documentation map](README.md) and [application README](../pantry-flow/README.md).
+
 > **Date**: January 2026
 > **Version**: 1.0 → 1.1 (Refined)
 

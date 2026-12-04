@@ -1,5 +1,7 @@
 # Independent release assurance review
 
+> Historical verdict on the November 24 baseline, retained unchanged below. The subsequent [beta sign-off](2026-11-21-beta-entry-checklist.md) and [release position](../README.md#release-position) have different dates and artifact scopes. This NO-GO is not a new verdict on current main.
+
 **Decision: beta remains NO-GO.** The write-isolation assertion gap is independently reproduced. Several VERIFIED labels exceed the scope of their detecting probes. The hosted signup, deletion, session-backup and release-artifact gaps remain material even if Android CI succeeds.
 
 Reviewed 2026-11-24 against **`25499a656c1e419883d95b6e9ade8cd0fa4fc791`**. This is a separate review of [RELEASE-ASSURANCE.md](RELEASE-ASSURANCE.md), not an amendment or release approval. The assessment is an **untracked draft absent from that commit**; its SHA-256 at review was `cfe11b29fd27afcf6a97634ce459ab723a9a56c3cb99200e83aaa4cb2d1fc3f5`. Its original content was preserved. No product code, Jira state, hosted data or CI configuration was changed; no workflow was dispatched by this review.

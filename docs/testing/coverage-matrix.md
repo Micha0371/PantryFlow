@@ -10,20 +10,13 @@ timestamp writes or requiring permanently non-null authors.
 “Automated” describes executable coverage, not an assertion that an unexecuted
 suite passed. Execution results are recorded separately in README.md.
 
-### Current scope (documentation reconciliation, 2026-12-02)
+### Current scope (documentation reconciliation, 2026-12-04)
 
-The reference commit above is the original baseline, not the current app version.
-Later sections extend coverage through migration 00006 and packages A–G (G: categories, shopping category and note, filters, row remove, finishing the trip):
-shopping refresh/reuse, bulk restock, row cart actions, marking purchased items
-In Stock, discard guards, and session-wait/sign-out timeouts. Their rows retain
-the distinction between mocked tests, local integration, Maestro and phone checks.
+The reference commit above is the original baseline. Later sections cover migrations 00001–00006, packages A–G, and H1/H2 password recovery, reset routing and layout. Each row distinguishes mocked tests, local integration, Maestro and physical/hosted checks; coverage descriptions do not establish that a run passed on the current head.
 
-The [0.1.1 (3) release record](../release-readiness/2026-12-01-release-0.1.1-3.md)
-identifies the built source and recorded rollout. The [December 1 usability re-run](../quality/2026-12-01-usability-rerun.md)
-adds exploratory AI-driven emulator observations on the packages A–E tree;
-it is not a representative human study, a physical-phone check, or a substitute
-for the automated and accessibility acceptance limits in this matrix. In
-particular, its bad-connection scenario did not exercise failed-read recovery.
+[Current release position](../README.md#release-position) links to the artifact and installed-behavior records. Recovery implementation (KAN-54/55 Fertig) does not close hosted/device qualification (KAN-56). Deletion design (KAN-57 Fertig) does not establish implemented deletion (KAN-58/59). Review follow-ups remain in Jira: KAN-196/197 (recovery), KAN-198 (test quality), KAN-199 (bulk operations), KAN-200 (grants), and KAN-201 (fixture-scoped retention tests).
+
+The [December 1 usability re-run](../quality/2026-12-01-usability-rerun.md) is exploratory AI-driven emulator evidence on packages A–E, not a representative human study, a physical-phone check, or a substitute for the acceptance boundaries below. Its bad-connection scenario did not exercise failed-read recovery.
 
 ## Beta Priority 1 write isolation
 

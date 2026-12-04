@@ -122,7 +122,7 @@ Dependencies: T9 Slice 3 GO; T2/T3/T4/T5/T6 public gates; T8 required public con
 - Final paginated Jira search found exactly the 40 expected PF-S3-labelled keys, without extra matches. Each of all 40 issues was independently read back and compared to its materialized payload.
 - Ignored local evidence: `pantry-flow/.verification/slice3/execution.json`, per-item preview/attempt/payload/read-back files, metadata and final paginated search. Credentials were never exported.
 
-Frozen approved planning inputs: [dry-run report](2026-11-17-slice-3-backlog-dry-run.md) and [draft definitions](slice-3-backlog-drafts.json). Their pre-creation status text is historical; this execution record records the approved outcome.
+Frozen approved planning inputs: [dry-run report](https://github.com/Micha0371/PantryFlow/blob/74eb77e9560803a0cb9d2eb3ec9a576b29ab84d6/docs/planning/2026-11-17-slice-3-backlog-dry-run.md) and [draft definitions](https://github.com/Micha0371/PantryFlow/blob/74eb77e9560803a0cb9d2eb3ec9a576b29ab84d6/docs/planning/slice-3-backlog-drafts.json). Their pre-creation status text is historical; this execution record records the approved outcome.
 
 ## Additional approved password-policy work — 2026-11-17
 

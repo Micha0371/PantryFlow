@@ -1,5 +1,7 @@
 # PantryFlow quality assessments compared: 18 November vs 30 November 2026
 
+> Historical comparison of the November 30 assessment with November 18. Scores and finding states below are as assessed, not a current backlog. L-02 was fixed in the [beta checklist](../release-readiness/2026-11-21-beta-entry-checklist.md) with its status consistency test. Use [current documentation](../README.md) and Jira for subsequent delivery.
+
 **Written by:** the implementing Claude Code session, not by the assessor ([report](2026-11-30-quality-assessment.md)). The grades come from the three reports; the status of earlier findings is my reading of the repository on 2026-11-30, with sources. Where I didn't re-check something, it says so.
 
 **The three assessments:**

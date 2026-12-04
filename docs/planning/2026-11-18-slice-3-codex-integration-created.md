@@ -36,4 +36,4 @@ Subtask priority is Jira's default (Medium); the planned P-level is in the `p1`/
 Each refinement kept the existing description verbatim, appended a dated block, and added the label `qa-codex-2026-11-18`; KAN-113 and KAN-105 also got the approved new summaries.
 
 
-The approved inputs, the [dry run](2026-11-18-slice-3-codex-integration-dry-run.md) and the [drafts JSON](2026-11-18-slice-3-codex-integration-drafts.json), stay frozen as approved. The drafts' status text ("DRY RUN") is historical; this record holds the outcome.
+The approved inputs, the [dry run](https://github.com/Micha0371/PantryFlow/blob/74eb77e9560803a0cb9d2eb3ec9a576b29ab84d6/docs/planning/2026-11-18-slice-3-codex-integration-dry-run.md) and the [drafts JSON](https://github.com/Micha0371/PantryFlow/blob/74eb77e9560803a0cb9d2eb3ec9a576b29ab84d6/docs/planning/2026-11-18-slice-3-codex-integration-drafts.json), stay frozen as approved. The drafts' status text ("DRY RUN") is historical; this record holds the outcome.

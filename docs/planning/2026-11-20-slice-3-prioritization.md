@@ -1,5 +1,7 @@
 # Slice 3 prioritization and scope register
 
+> Dated owner decision and Jira snapshot (2026-11-20). Counts, task states and proposed sequence below are historical. The approved decisions remain part of the record; use [current documentation](../README.md) and Jira for subsequent delivery and deferrals.
+
 **Status:** decisions D1–D4 approved by the owner on 2026-11-20 (section 4). The Jira labels and closures are applied through the Jira CLI with a preview first; section 6 records the verification of the closures.
 
 **Inputs:**

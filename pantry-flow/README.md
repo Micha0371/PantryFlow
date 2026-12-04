@@ -9,13 +9,15 @@ completed entries, and marking purchased linked pantry items In Stock. Restockin
 reuses a matching completed entry where possible and skips items already listed.
 Settings includes account details, language selection with save/retry feedback,
 privacy and account-deletion request links, support email, and the app version.
-Password recovery, in-app account deletion and household invitations are not
-implemented yet, and premium is deferred. No separate API server is used.
+Password recovery is implemented, including native reset routing, password update
+and interruption recovery. Hosted/device qualification remains KAN-56; follow-ups
+are KAN-196/197. In-app account deletion and household invitations are not
+implemented; premium is deferred. No separate API server is used.
 
-The configured version is **0.1.1**, Android version code **3**, package
-`com.householdkit.pantryflow` (`app.json`). The [release record](../docs/release-readiness/2026-12-01-release-0.1.1-3.md)
-documents the December 1, 2026 internal Google Play rollout and owner installation;
-that install check is not a full smoke test.
+The configured version, Android version code and package identity live in
+[`app.json`](app.json). The [documentation index](../docs/README.md) records the
+release position and links to the latest artifact/install evidence. A configured
+version is not evidence that an artifact was built, installed or qualified.
 
 ## Local setup
 
@@ -53,11 +55,15 @@ For a new project, apply the migrations in order in its Supabase SQL Editor:
 4. `supabase/migrations/00004_shopping_items.sql` — Slice 2 shopping list.
 5. `supabase/migrations/00005_revoke_trigger_function_execute.sql` — revoke
    client EXECUTE privileges on the two sign-up trigger functions.
+6. `supabase/migrations/00006_categories_shopping_details.sql` — expanded pantry
+   categories and nullable shopping category/note fields.
 
 The [November 21 drift check](../docs/testing/2026-11-21-sec02-hosted-drift-check.md)
 records hosted migrations 00001–00004. The [coverage matrix, SEC-07](../docs/testing/coverage-matrix.md)
 records the owner-applied hosted migration 00005 and privilege read-back on
-December 1, 2026. These are dated records, not a fresh hosted verification.
+December 1, 2026. The [00006 execution record](../docs/testing/2026-12-03-hosted-00006.md)
+records its separate hosted application and verification on December 3. These are
+dated records, not a fresh hosted verification.
 Do not apply migrations to it through the SQL Editor: every later hosted
 migration needs its own drift check, review and owner authorization, as described in
 [the hosted migration record](../docs/testing/hosted-shopping-migration.md).
@@ -131,8 +137,10 @@ app/device that registered or requested the resend: S256 PKCE binds the link to
 its persisted verifier. Opening on another device can confirm the email without
 authenticating the original app; normal password sign-in remains available.
 
-The login screen offers confirmation-email resend/recovery after restart
-(not password reset). Invalid or expired callbacks
+The login screen offers confirmation-email resend after restart and a separate
+Forgot password flow. Recovery uses `pantryflow://auth/reset` (production) or
+`pantryflowtest://auth/reset` (local test app). Hosted reset delivery and allowlist
+qualification remain with KAN-56; the callback entry alone does not establish them. Invalid or expired callbacks
 show translated recovery without granting access. Hosted delivery and Android
 acceptance status are tracked in `../docs/release-readiness/2026-11-09.md`.
 Local `npm run test:integration` verifies real confirmation, expiry, resend, replay
