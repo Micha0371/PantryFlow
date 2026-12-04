@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withTestUsers, type TestUser } from './local-stack';
 import { fetchAllItems, type PantryItem } from '../../lib/pantry-data';
-import { planRestock, restockOutcome, type RestockOutcome } from '../../lib/pantry-shopping';
+import { planRestock, restockOutcome, serverTimeAfter, type RestockOutcome } from '../../lib/pantry-shopping';
 import { fetchAllShoppingItems, insertShoppingItem, setShoppingItemChecked, type ShoppingItem } from '../../lib/shopping-data';
 
 type User = TestUser;
@@ -13,6 +13,12 @@ async function addPantry(user: User, name: string, status = 'low') {
   }).select().single();
   assert.equal(result.error, null);
   return result.data as PantryItem;
+}
+
+// A pantry status write, as the pantry screen makes it; the database sets updated_at (KAN-203).
+async function setPantryStatus(user: User, id: string, status: string) {
+  const result = await user.client.from('pantry_items').update({ status }).eq('id', id);
+  assert.equal(result.error, null);
 }
 
 const planOf = async (user: User) => planRestock(
@@ -46,6 +52,8 @@ test('restock adds a low item, reactivates a completed one and skips an open one
   await insertShoppingItem(a.client, a.household, a.id, { name: 'rice' });
   const oldEggs = await insertShoppingItem(a.client, a.household, a.id, { name: 'Eggs', pantryItemId: eggs.id });
   await setShoppingItemChecked(a.client, a.household, oldEggs.id, true);
+  // KAN-203: a completed entry is put back only once its pantry item changed after the tick.
+  await setPantryStatus(a, eggs.id, 'out');
 
   const plan = await planOf(a);
   assert.deepEqual(plan.add.map(i => i.id), [milk.id]);
@@ -53,6 +61,24 @@ test('restock adds a low item, reactivates a completed one and skips an open one
   assert.equal(plan.skip.length, 1);
   assert.deepEqual(await apply(a, plan), ['added', 'reactivated']);
   assert.deepEqual(open(await fetchAllShoppingItems(a.client, a.household)).map(i => i.name).sort((x, y) => x.localeCompare(y)), ['Eggs', 'Milk', 'rice']);
+}));
+
+test('a ticked entry is offered again only after a pantry status write (KAN-203)', () => withTestUsers(1, 'restock-ticked', async ([a]) => {
+  const milk = await addPantry(a, 'Milk');
+  const entry = await insertShoppingItem(a.client, a.household, a.id, { name: 'Milk', pantryItemId: milk.id });
+  await setShoppingItemChecked(a.client, a.household, entry.id, true);
+
+  const before = await planOf(a);
+  assert.deepEqual([before.add.length, before.reactivate.length, before.skip.length], [0, 0, 0], 'just bought: no offer, not even as skipped');
+
+  await setPantryStatus(a, milk.id, 'out');
+  const ticked = (await fetchAllShoppingItems(a.client, a.household)).find(i => i.id === entry.id);
+  const changed = (await fetchAllItems(a.client, a.household)).find(i => i.id === milk.id);
+  assert.ok(ticked?.completed_at && changed);
+  assert.equal(serverTimeAfter(changed.updated_at, ticked.completed_at), true, 'real server timestamps order the write after the tick');
+  const after = await planOf(a);
+  assert.deepEqual(after.reactivate.map(i => i.id), [entry.id]);
+  assert.deepEqual(await apply(a, after), ['reactivated']);
 }));
 
 test('a second client adding the same name between plan and write leaves one open row, counted as skipped', () => withTestUsers(1, 'restock-race', async ([a]) => {

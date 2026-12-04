@@ -1005,7 +1005,8 @@ const { awaitSessionBeforeWrite, SESSION_WAIT_TIMEOUT } = load('lib/auth-timeout
 const timedOutWait = () => awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), error => error);
 
 // ---- Add low and out pantry items to the list (KAN-146) ----
-const stock = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry' });
+// KAN-203: updated_at 01-03 is after the 01-02 ticks of the fixtures, so a completed entry of a Low item is offered again.
+const stock = (id, name, status = 'low', over = {}) => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry', updated_at: '2026-01-03', ...over });
 const dup = () => Object.assign(new Error('dup'), { code: '23505' });
 function restock(state) {
   const alerts = []; const calls = [];
@@ -1948,4 +1949,186 @@ test('a queued save that fails after an earlier queued save succeeded stops ther
     assert.equal(input().props.error, 'eggs, milk, rice: err_duplicate_shopping_item');
     assert.equal(input().props.value, 'eggs');
   } finally { act(() => renderer.unmount()); }
+});
+
+// ---- Ticked rows hold still before they move to Completed (KAN-203) ----
+const TICKED_AT = '2026-01-02T10:00:00+00:00';
+// completeItem writes the tick into the mutable state, as the provider's refresh would.
+function settlingState(extra = {}) {
+  const state = { items: [row('a'), row('b'), row('c')], pantry: [], householdId: 'h',
+    completeItem: async id => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); }, ...extra };
+  return state;
+}
+// An empty Completed section is not listed, so pad to [open, completed].
+const shownTwo = r => { const [open, done = []] = shownIds(r); return [open, done]; };
+const sectionItem = (r, id) => r.root.findByType('SectionList').props.sections.flatMap(s => s.data).find(i => i.id === id);
+const tickRow = async (r, id) => { await act(async () => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, id) }).props.onToggle(); }); };
+const tickFor = ms => act(() => mock.timers.tick(ms));
+
+test('a ticked row stays in Open, ticked, until 1.5 s after the last tick (KAN-203)', async () => {
+  const state = settlingState();
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []]);
+    assert.equal(sectionItem(r, 'a').is_checked, true);
+    tickFor(1499);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []]);
+    tickFor(1);
+    assert.deepEqual(shownTwo(r), [['b', 'c'], ['a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('a second tick within 1.5 s restarts the wait; both move together (KAN-203)', async () => {
+  const state = settlingState();
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    tickFor(1000);
+    await tickRow(r, 'b');
+    tickFor(1000);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'the first tick alone would have settled by now');
+    tickFor(500);
+    assert.deepEqual(shownTwo(r), [['c'], ['b', 'a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('the wait does not run while a tick write is still pending (KAN-203)', async () => {
+  const d = deferred();
+  const state = settlingState({ completeItem: id => { if (id === 'b') return d.promise; state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); return Promise.resolve(); } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    act(() => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, 'b') }).props.onToggle(); });
+    tickFor(5000);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'nothing moves while b is pending');
+    await act(async () => { state.items = state.items.map(i => i.id === 'b' ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); d.resolve(); await d.promise; });
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['c'], ['b', 'a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+// A focus stub that can lose focus: the real hook runs its cleanup on blur.
+function renderBlurrable(state) {
+  const listeners = [];
+  const alerts = [];
+  const shared = makeShared([], [], alerts);
+  const focusEffect = callback => {
+    const [on, setOn] = React.useState(true);
+    React.useEffect(() => { listeners.push(setOn); return () => { listeners.splice(listeners.indexOf(setOn), 1); }; }, []);
+    React.useEffect(() => (on ? callback() : undefined), [callback, on]);
+  };
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared, 'expo-router': { useRouter: () => ({ push() {} }), useFocusEffect: focusEffect },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus }) },
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
+  let renderer;
+  act(() => { renderer = create(React.createElement(Screen)); });
+  return { r: renderer, alerts, blur: () => act(() => listeners.slice().forEach(set => set(false))) };
+}
+
+test('a bulk action, a filter change and a blur move settling rows at once (KAN-203)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    // Blur.
+    const blurState = settlingState();
+    const b = renderBlurrable(blurState);
+    try {
+      await tickRow(b.r, 'a');
+      assert.deepEqual(shownTwo(b.r), [['a', 'b', 'c'], []]);
+      b.blur();
+      assert.deepEqual(shownTwo(b.r), [['b', 'c'], ['a']]);
+    } finally { act(() => b.r.unmount()); }
+    // Filter change.
+    const filterState = settlingState({ items: [withCategory('a', 'dairy'), withCategory('b', 'bakery'), withCategory('c', 'dairy')] });
+    const f = render(filterState);
+    try {
+      await tickRow(f, 'a');
+      assert.deepEqual(shownTwo(f), [['a', 'b', 'c'], []]);
+      act(() => chips(f)[0].props.onChange('bakery'));
+      act(() => chips(f)[0].props.onChange('all'));
+      assert.deepEqual(shownTwo(f), [['b', 'c'], ['a']]);
+    } finally { act(() => f.unmount()); }
+    // A bulk action: the restock run starts.
+    const bulkState = settlingState({ pantry: [stock('p9', 'Rice')], addItem: async () => row('n'), reopenItem: async () => {} });
+    const alerts = [];
+    const k = render(bulkState, [], alerts);
+    try {
+      await tickRow(k, 'a');
+      assert.deepEqual(shownTwo(k), [['a', 'b', 'c'], []]);
+      const button = k.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button')[0];
+      act(() => button.props.onPress());
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      assert.deepEqual(shownTwo(k).map(ids => ids.filter(id => ['a', 'b', 'c'].includes(id))), [['b', 'c'], ['a']]);
+    } finally { act(() => k.unmount()); }
+  } finally { mock.timers.reset(); }
+});
+
+test('a failed tick leaves the row open and unticked (KAN-203)', async () => {
+  const state = settlingState({ completeItem: async id => {
+    if (id === 'a') throw new Error('offline');
+    state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i);
+  } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    assert.equal(sectionItem(r, 'a').is_checked, false);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []]);
+    await tickRow(r, 'b');
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['a', 'c'], ['b']]);
+    assert.equal(sectionItem(r, 'a').is_checked, false);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('unticking leaves the settling set alone: the unticked row is simply open (KAN-203)', async () => {
+  const state = settlingState({ items: [row('a'), done('z', TICKED_AT)], reopenItem: async id => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: false, completed_at: null } : i); } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    assert.deepEqual(shownTwo(r), [['a'], ['z']]);
+    await tickRow(r, 'z');
+    assert.deepEqual(shownTwo(r), [['a', 'z'], []]);
+    tickFor(5000);
+    assert.deepEqual(shownTwo(r), [['a', 'z'], []]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('unmount clears the settle timer (KAN-203)', async () => {
+  const live = new Set();
+  let realSet; let realClear;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    // Wrap the mocked timers to see which settle timers are still pending.
+    realSet = globalThis.setTimeout; realClear = globalThis.clearTimeout;
+    globalThis.setTimeout = (fn, ms, ...rest) => { const h = realSet(fn, ms, ...rest); if (ms === 1500) live.add(h); return h; };
+    globalThis.clearTimeout = h => { live.delete(h); return realClear(h); };
+    const r = render(settlingState());
+    await tickRow(r, 'a');
+    assert.equal(live.size, 1, 'a settle timer runs');
+    act(() => r.unmount());
+    assert.equal(live.size, 0, 'unmounting cleared it');
+  } finally { if (realSet) { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; } mock.timers.reset(); }
+});
+
+test('ticking a Low item shows no Add low and out button until its pantry item changes (KAN-203)', async () => {
+  const milk = row('m', { pantry_item_id: 'p1', name: 'Milk' });
+  const state = settlingState({ items: [milk], pantry: [stock('p1', 'Milk', 'low', { updated_at: '2026-01-01T00:00:00+00:00' })] });
+  const r = render(state);
+  const button = () => r.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button');
+  try {
+    assert.equal(button().length, 0, 'open entry: nothing to offer');
+    await tickRow(r, 'm');
+    assert.equal(button().length, 0, 'just ticked: no offer');
+    update(r, state, { pantry: [stock('p1', 'Milk', 'low', { updated_at: '2026-01-03T00:00:00+00:00' })] });
+    assert.equal(button().length, 1, 'changed after the tick: offered again');
+  } finally { act(() => r.unmount()); }
 });

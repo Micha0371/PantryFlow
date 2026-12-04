@@ -189,6 +189,14 @@ test('splitShoppingItems separates open from completed and orders completions ne
   assert.deepEqual(tied.completed.map(i => i.id), ['c', 'b', 'a']);
 });
 
+test('splitShoppingItems keeps a settling checked entry in open at its position', () => {
+  const items = [row('a'), row('b', { is_checked: true, completed_at: '2026-01-02' }), row('c'), row('d', { is_checked: true, completed_at: '2026-01-03' })];
+  const { open, completed } = splitShoppingItems(items, new Set(['b']));
+  assert.deepEqual(open.map(i => i.id), ['a', 'b', 'c']);
+  assert.deepEqual(completed.map(i => i.id), ['d']);
+  assert.deepEqual(splitShoppingItems(items, new Set()).open.map(i => i.id), ['a', 'c']);
+});
+
 // KAN-127: a shopping write the server may have committed is never reported as failed.
 test('a shopping write with an unknown outcome maps to the could-not-be-confirmed message', () => {
   assert.equal(shoppingErrorKey(unconfirmedWrite({ message: 'AbortError', code: '' })), 'err_change_unconfirmed');

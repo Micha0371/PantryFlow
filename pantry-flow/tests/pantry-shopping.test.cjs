@@ -16,14 +16,16 @@ test('offersShoppingAdd prompts only on a change to low or out', () => {
 // ---- planRestock / restock result (KAN-146) ----
 const { planRestock, planSingleRestock, restockOutcome, restockFailure, summaryLines } = load('lib/pantry-shopping.ts');
 
-const pantry = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry', created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' });
+const pantry = (id, name, status = 'low', over = {}) => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry', created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
 const entry = (id, name, over = {}) => ({ id, household_id: 'h', pantry_item_id: null, name, is_checked: false, completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
 const completed = (id, name, over = {}) => entry(id, name, { is_checked: true, completed_at: '2026-01-02', ...over });
 const ids = list => list.map(x => x.id);
+// KAN-203: a pantry item changed after the tick (completed fixtures tick on 01-02 to 01-05), so its completed entry is put back.
+const changed = (id, name, status = 'low') => pantry(id, name, status, { updated_at: '2026-01-06' });
 
 test('planRestock adds, reactivates and skips in the three outcomes', () => {
   const plan = planRestock(
-    [pantry('p1', 'Milk'), pantry('p2', 'Eggs', 'out'), pantry('p3', 'Rice')],
+    [pantry('p1', 'Milk'), changed('p2', 'Eggs', 'out'), pantry('p3', 'Rice')],
     [entry('s1', 'rice'), completed('s2', 'Eggs')]);
   assert.deepEqual(ids(plan.add), ['p1']);
   assert.deepEqual(ids(plan.reactivate), ['s2']);
@@ -43,20 +45,43 @@ test('planRestock lets an open entry win over a completed one with the same name
 });
 
 test('planRestock prefers the completed entry with the same link over one with the same name', () => {
-  const plan = planRestock([pantry('p1', 'Milk')],
+  const plan = planRestock([changed('p1', 'Milk')],
     [completed('byName', 'Milk', { completed_at: '2026-01-05' }), completed('byLink', 'Old name', { pantry_item_id: 'p1' })]);
   assert.deepEqual(ids(plan.reactivate), ['byLink']);
-  const named = planRestock([pantry('p1', 'Milk')], [completed('byName', 'milk ')]);
+  const named = planRestock([changed('p1', 'Milk')], [completed('byName', 'milk ')]);
   assert.deepEqual(ids(named.reactivate), ['byName']);
 });
 
 test('planRestock reactivates at most one completed entry per name and never reuses one', () => {
-  const plan = planRestock([pantry('p1', 'Milk'), pantry('p2', 'MILK')],
+  const plan = planRestock([changed('p1', 'Milk'), changed('p2', 'MILK')],
     [completed('c1', 'Milk', { completed_at: '2026-01-03' }), completed('c2', 'milk', { completed_at: '2026-01-02' })]);
   assert.deepEqual(ids(plan.reactivate), ['c1']);
   assert.deepEqual(ids(plan.skip), ['p2']);
-  const two = planRestock([pantry('p1', 'Milk'), pantry('p2', 'Eggs')], [completed('c1', 'Milk'), completed('c2', 'Eggs')]);
+  const two = planRestock([changed('p1', 'Milk'), changed('p2', 'Eggs')], [completed('c1', 'Milk'), completed('c2', 'Eggs')]);
   assert.deepEqual(ids(two.reactivate), ['c1', 'c2']);
+});
+
+test('planRestock leaves out a completed entry whose pantry item has not changed since the tick', () => {
+  const plan = planRestock([pantry('p1', 'Milk')], [completed('c', 'Milk', { pantry_item_id: 'p1' })]);
+  assert.deepEqual([plan.add.length, plan.reactivate.length, plan.skip.length], [0, 0, 0]);
+});
+
+test('planRestock reactivates it once the pantry item changed after the tick', () => {
+  const plan = planRestock([changed('p1', 'Milk')], [completed('c', 'Milk', { pantry_item_id: 'p1' })]);
+  assert.deepEqual(ids(plan.reactivate), ['c']);
+});
+
+test('planSingleRestock still reactivates without a later change', () => {
+  assert.equal(planSingleRestock(pantry('p1', 'Milk'), [completed('c', 'Milk')]).kind, 'reactivate');
+});
+
+test('serverTimeAfter orders different fraction lengths and missing fractions by microsecond', () => {
+  const { serverTimeAfter } = load('lib/pantry-shopping.ts');
+  assert.equal(serverTimeAfter('2026-12-04T10:00:00.5+00:00', '2026-12-04T10:00:00.45+00:00'), true);
+  assert.equal(serverTimeAfter('2026-12-04T10:00:00+00:00', '2026-12-04T10:00:00.000001+00:00'), false);
+  assert.equal(serverTimeAfter('2026-12-04T10:00:00.123456+00:00', '2026-12-04T10:00:00.123455+00:00'), true);
+  assert.equal(serverTimeAfter('2026-12-04T10:00:00.5+00:00', '2026-12-04T10:00:00.500000+00:00'), false);
+  assert.equal(serverTimeAfter('2026-12-04T10:00:01+00:00', '2026-12-04T10:00:00.999999+00:00'), true);
 });
 
 test('planRestock ignores In Stock items and keeps the pantry order', () => {
@@ -65,7 +90,7 @@ test('planRestock ignores In Stock items and keeps the pantry order', () => {
 });
 
 test('planRestock matches a completed entry whose pantry link is gone by name', () => {
-  const plan = planRestock([pantry('p1', 'Milk')], [completed('c', 'Milk', { pantry_item_id: null })]);
+  const plan = planRestock([changed('p1', 'Milk')], [completed('c', 'Milk', { pantry_item_id: null })]);
   assert.deepEqual(ids(plan.reactivate), ['c']);
 });
 
@@ -208,7 +233,7 @@ test('bulkActionPlans plans nothing while stale', () => {
 
 test('bulkActionPlans offers the restock and the mark list from two loaded lists', () => {
   const bought = entry('s1', 'Milk', { pantry_item_id: 'p1', is_checked: true, completed_at: '2026-01-02' });
-  const plans = bulkActionPlans([pantry('p1', 'Milk'), pantry('p2', 'Rice', 'in_stock')], [bought], false);
+  const plans = bulkActionPlans([changed('p1', 'Milk'), pantry('p2', 'Rice', 'in_stock')], [bought], false);
   assert.equal(plans.showRestock, true);
   assert.deepEqual(plans.restockPlan.reactivate.map(e => e.id), ['s1']);
   assert.deepEqual(plans.itemsToMark.map(i => i.id), ['p1']);

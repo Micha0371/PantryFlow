@@ -25,6 +25,7 @@ import { shoppingCategoryOf } from '@/lib/shopping-category';
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
 
 const ADD_FIELD_MIN_WIDTH = 160;
+const SETTLE_MS = 1500;
 
 export default function ShoppingScreen() {
   const { householdId } = useShoppingItems();
@@ -82,12 +83,39 @@ function HouseholdShoppingScreen() {
   // A pantry whose first load failed has nothing to refresh yet; its retry is the same existing read.
   const pantryRead = useRef<(reason: 'pull' | 'focus') => void>(() => {});
   pantryRead.current = reason => { void (pantryError ? retryPantry() : refreshPantry(reason)); };
-  useFocusEffect(useCallback(() => { void refreshRef.current('focus'); pantryRead.current('focus'); }, []));
+  // KAN-203: ticked rows hold still in Open for SETTLE_MS, then move to Completed together. The set is flushed (the
+  // rows move at once) when a bulk action starts, the category filter changes or the tab loses focus.
+  const [settling, setSettling] = useState<ReadonlySet<string>>(() => new Set());
+  const settlingRef = useRef(new Set<string>());
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ticking = useRef(0);
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+  }, []);
+  const flushSettling = useCallback(() => {
+    clearSettleTimer();
+    if (settlingRef.current.size === 0) return;
+    settlingRef.current = new Set();
+    if (mounted.current) setSettling(new Set());
+  }, [clearSettleTimer]);
+  // The wait restarts whenever a tick write settles and runs only while no tick is pending.
+  const armSettleTimer = useCallback(() => {
+    clearSettleTimer();
+    if (ticking.current > 0 || settlingRef.current.size === 0) return;
+    settleTimer.current = setTimeout(flushSettling, SETTLE_MS);
+  }, [clearSettleTimer, flushSettling]);
+  useEffect(() => clearSettleTimer, [clearSettleTimer]);
+  useFocusEffect(useCallback(() => {
+    void refreshRef.current('focus'); pantryRead.current('focus');
+    return flushSettling;
+  }, [flushSettling]));
 
   // KAN-153: the category filter. A selected category that no entry has any more, or a list with fewer
   // than two categories, filters nothing and shows no row. The screen is remounted per household, so a
   // household change starts at All.
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const changeFilter = useCallback((key: string) => { flushSettling(); setCategoryFilter(key); }, [flushSettling]);
   const pantryById = useMemo(() => new Map(pantryItems.map(it => [it.id, it])), [pantryItems]);
   const presentCategories = useMemo(() => {
     const present = new Set(items.map(it => shoppingCategoryOf(it, pantryById)));
@@ -179,17 +207,27 @@ function HouseholdShoppingScreen() {
     setActionError(null);
     setBulkError(null);
     setPendingIds(new Set(toggling.current));
+    // KAN-203: only ticking an open entry settles; unticking leaves the set alone.
+    const ticks = !item.is_checked;
+    if (ticks) {
+      ticking.current += 1;
+      clearSettleTimer();
+      settlingRef.current = new Set(settlingRef.current).add(item.id);
+      setSettling(new Set(settlingRef.current));
+    }
     try {
       await (item.is_checked ? reopenItem(item.id) : completeItem(item.id));
     } catch (e) {
+      if (ticks && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
       if (mounted.current) {
         setActionError({ itemId: item.id, name: item.name, updatedAt: item.updated_at, key: shoppingErrorKey(e) });
       }
     } finally {
       toggling.current.delete(item.id);
       if (mounted.current) setPendingIds(new Set(toggling.current));
+      if (ticks) { ticking.current -= 1; if (mounted.current) armSettleTimer(); }
     }
-  }, [completeItem, reopenItem]);
+  }, [armSettleTimer, clearSettleTimer, completeItem, reopenItem]);
 
   // Remove (KAN-175). It shares the toggle's per-entry lock, so a delete and a toggle of one entry never overlap and a
   // tap burst sends one request; removingIds marks the entry whose delete runs. The row is then pending too.
@@ -241,6 +279,7 @@ function HouseholdShoppingScreen() {
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
     if (bulking.current) return;
     bulking.current = true;
+    flushSettling();
     setBulkBusy(true);
     setBulkError(null);
     try {
@@ -251,7 +290,7 @@ function HouseholdShoppingScreen() {
       bulking.current = false;
       if (mounted.current) setBulkBusy(false);
     }
-  }, []);
+  }, [flushSettling]);
   const confirmClear = useCallback(() => {
     if (bulking.current) return;
     Alert.alert(
@@ -278,6 +317,7 @@ function HouseholdShoppingScreen() {
   const runRestock = useCallback(async (plan: ReturnType<typeof planRestock>) => {
     if (bulking.current) return;
     bulking.current = true;
+    flushSettling();
     setBulkBusy(true);
     setRestockBusy(true);
     // Item names per outcome, in run order (KAN-172); the pre-skipped ones come first.
@@ -305,7 +345,7 @@ function HouseholdShoppingScreen() {
     ], t('result_names_more'));
     Alert.alert(names.failed.length > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
       [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
-  }, [addItem, reopenItem, t]);
+  }, [addItem, flushSettling, reopenItem, t]);
   const askRestock = useCallback(() => {
     if (bulking.current) return;
     const plan = planRestock(pantryItems, items);
@@ -323,6 +363,7 @@ function HouseholdShoppingScreen() {
   const runMark = useCallback(async (mark: PantryItem[]) => {
     if (bulking.current) return;
     bulking.current = true;
+    flushSettling();
     setBulkBusy(true);
     setMarkBusy(true);
     const names: Record<MarkOutcome, string[]> = { done: [], already: [], missing: [], failed: [] };
@@ -354,7 +395,7 @@ function HouseholdShoppingScreen() {
         { text: t('common_done') },
         { text: t('shopping_clear_completed'), onPress: () => { void runBulk(() => clearCompleted(shownCompleted), key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); } },
       ] : [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
-  }, [clearCompleted, items, runBulk, setItemStatus, t]);
+  }, [clearCompleted, flushSettling, items, runBulk, setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
     if (bulking.current || mark.length === 0) return;
     Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
@@ -383,7 +424,7 @@ function HouseholdShoppingScreen() {
     );
   }
 
-  const { open, completed } = splitShoppingItems(visibleItems);
+  const { open, completed } = splitShoppingItems(visibleItems, settling);
   const failedItem = actionError ? items.find(it => it.id === actionError.itemId) : undefined;
   const visibleActionError = actionError && (actionError.key === 'err_shopping_missing'
     || failedItem?.updated_at === actionError.updatedAt) ? actionError : null;
@@ -468,7 +509,7 @@ function HouseholdShoppingScreen() {
         <FilterChips
           options={['all', ...presentCategories]}
           value={activeFilter}
-          onChange={setCategoryFilter}
+          onChange={changeFilter}
           labelFor={key => key === 'all' ? t('filter_all') : t(`cat_${key}`)}
           accessibilityLabel={t('shopping_filter_label')}
           testIDPrefix="shopping-filter"
@@ -495,7 +536,7 @@ function HouseholdShoppingScreen() {
               removeBusy={removingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
+          extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
