@@ -25,6 +25,8 @@ exports.load = (file, stubs = {}) => {
     // The pantry Add button's scroll hiding (UX-03) is inert here (always visible); tests/fab-visibility.test.cjs loads the real hook.
     if (name === '@/hooks/useFabVisibility') return { useFabVisibility: () => ({ visible: true, slide: 0, onScroll: () => {}, onLayout: () => {}, onContentSizeChange: () => {} }) };
     if (name === '@/lib/fab-visibility') return exports.load('lib/fab-visibility.ts');
+    // The privacy link on the auth screens (KAN-193) is an inert host element here; tests/components and tests/legal-links.test.cjs cover it.
+    if (name === '@/components/PrivacyLink') return { PrivacyLink: 'PrivacyLink' };
     if (name === '@/lib/accessibility') return { announce: () => {}, announceError: () => {} };
     // Pure data modules the shopping item screen shares with the pantry screens.
     if (name === '@/lib/constants') return exports.load('lib/constants.ts');

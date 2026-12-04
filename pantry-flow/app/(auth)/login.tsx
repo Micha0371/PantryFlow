@@ -13,6 +13,7 @@ import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
+import { PrivacyLink } from '@/components/PrivacyLink';
 import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
 import { announce } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
@@ -164,6 +165,7 @@ export default function LoginScreen() {
               </Pressable>
             </Link>
           </View>
+          <PrivacyLink testID="login-privacy-policy" errorTestID="login-privacy-error" />
         </ScrollView>
       </KeyboardAvoidingView>
       </View>

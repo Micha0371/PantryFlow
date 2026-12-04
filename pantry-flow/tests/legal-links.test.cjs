@@ -31,13 +31,15 @@ test('each legal page has one householdkit.app address per language', () => {
 function fixture({ locale = 'en', open = async () => {} } = {}) {
   const opened = [];
   const Linking = { openURL: async url => { opened.push(url); return open(url); } };
+  const i18n = { useTranslation: () => ({ locale, t: k => catalogue[k] ?? `<<${k}>>` }) };
   const { LegalLinks } = load('components/LegalLinks.tsx', {
     'react-native': { ...native, Linking },
     '@/lib/theme': theme,
     '@/lib/legal-links': links,
     '@/components/InlineError': { InlineError },
     '@/components/SettingsSection': SettingsSection,
-    '@/lib/i18n': { useTranslation: () => ({ locale, t: k => catalogue[k] ?? `<<${k}>>` }) },
+    '@/hooks/useOpenLegalPage': load('hooks/useOpenLegalPage.ts', { 'react-native': { Linking }, '@/lib/legal-links': links, '@/lib/i18n': i18n }),
+    '@/lib/i18n': i18n,
   });
   let view;
   return {
@@ -111,7 +113,7 @@ async function renderSettings({ email, config = { version: '0.1.0', android: { v
     '@/components/Button': { Button: 'Button' }, '@/components/InlineError': { InlineError },
     '@/components/OptionChips': { OptionChips: 'OptionChips' },
     '@/components/LegalLinks': realLegal
-      ? load('components/LegalLinks.tsx', { 'react-native': rn, '@/lib/theme': theme, '@/lib/legal-links': links, '@/components/InlineError': { InlineError }, '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': rn, '@/lib/theme': theme }), '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k }) } })
+      ? load('components/LegalLinks.tsx', { 'react-native': rn, '@/lib/theme': theme, '@/lib/legal-links': links, '@/components/InlineError': { InlineError }, '@/components/SettingsSection': load('components/SettingsSection.tsx', { 'react-native': rn, '@/lib/theme': theme }), '@/hooks/useOpenLegalPage': load('hooks/useOpenLegalPage.ts', { 'react-native': rn, '@/lib/legal-links': links, '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k }) } }), '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k }) } })
       : { LegalLinks: 'LegalLinks' },
     '@/lib/auth': { useAuth: () => ({ user: { id: 'u1', email }, signOut: async () => {} }) },
     '@/lib/i18n': { useTranslation: () => ({ locale: 'en', t: k => k, setLocale() {} }) },

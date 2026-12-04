@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from '@/lib/i18n';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 
@@ -8,10 +8,15 @@ import { colors, formLayout, spacing, typography } from '@/lib/theme';
 // is read once by TalkBack, as a header); the logo is decorative. "PantryFlow" is a name and is not
 // translated. The text column takes the remaining width and wraps, so large fonts and German never clip.
 const LOGO_SIZE = 48;
+// UX-13 (ruling F-2): on a short screen the tagline goes, so the form stays in reach. The test is the height in
+// dp as the system font scale would leave it: below this the tagline is hidden, the logo and the name stay.
+const COMPACT_HEIGHT_DP = 480;
 const logo = require('../assets/brand/in-app/pantryflow-logo.png');
 
 export function BrandHeader() {
   const { t } = useTranslation();
+  const { height, fontScale } = useWindowDimensions();
+  const compact = height / (fontScale || 1) < COMPACT_HEIGHT_DP;
   return (
     <View style={styles.container}>
       <Image
@@ -24,7 +29,7 @@ export function BrandHeader() {
       />
       <View style={styles.textColumn}>
         <Text accessibilityRole="header" style={styles.name} testID="brand-name">PantryFlow</Text>
-        <Text style={styles.tagline} testID="brand-tagline">{t('brand_tagline')}</Text>
+        {compact ? null : <Text style={styles.tagline} testID="brand-tagline">{t('brand_tagline')}</Text>}
       </View>
     </View>
   );
