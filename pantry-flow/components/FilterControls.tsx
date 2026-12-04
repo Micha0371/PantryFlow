@@ -26,13 +26,13 @@ export function FilterButton({ count, onPress, testIDPrefix, ref }: Readonly<But
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={count > 0 ? t('filter_open_a11y').replace('{count}', String(count)) : t('filter_open')}
-      style={[styles.chip, styles.chipIdle, styles.chipRow]}
+      style={[filterChipStyles.chip, filterChipStyles.chipIdle, filterChipStyles.chipRow]}
     >
       <Ionicons name="options-outline" size={18} color={colors.text} />
-      <Text style={[styles.chipText, styles.chipTextIdle]}>{t('filter_open')}</Text>
+      <Text style={[filterChipStyles.chipText, filterChipStyles.chipTextIdle]}>{t('filter_open')}</Text>
       {count > 0 ? (
-        <View style={styles.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-          <Text style={styles.badgeText} testID={`${testIDPrefix}-open-count`} importantForAccessibility="no-hide-descendants">{count}</Text>
+        <View style={filterChipStyles.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Text style={filterChipStyles.badgeText} testID={`${testIDPrefix}-open-count`} importantForAccessibility="no-hide-descendants">{count}</Text>
         </View>
       ) : null}
     </Pressable>
@@ -53,9 +53,9 @@ export function ActiveFilterChip({ label, onRemove, testID }: Readonly<ChipProps
       onPress={onRemove}
       accessibilityRole="button"
       accessibilityLabel={t('filter_remove_a11y').replace('{name}', label)}
-      style={[styles.chip, styles.chipSelected, styles.chipRow]}
+      style={[filterChipStyles.chip, filterChipStyles.chipSelected, filterChipStyles.chipRow]}
     >
-      <Text style={[styles.chipText, styles.chipTextSelected]}>{label}</Text>
+      <Text style={[filterChipStyles.chipText, filterChipStyles.chipTextSelected]}>{label}</Text>
       <Ionicons name="close" size={18} color={colors.primaryOn} />
     </Pressable>
   );
@@ -78,4 +78,3 @@ export const filterChipStyles = StyleSheet.create({
   badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
   badgeText: { ...typography.small, color: colors.primaryOn, fontWeight: '600' },
 });
-const styles = filterChipStyles;

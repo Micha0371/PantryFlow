@@ -84,6 +84,19 @@ test('serverTimeAfter orders different fraction lengths and missing fractions by
   assert.equal(serverTimeAfter('2026-12-04T10:00:01+00:00', '2026-12-04T10:00:00.999999+00:00'), true);
 });
 
+// Documents the fail-open: a stamp that cannot be read counts as later, so the restock offer shows instead of hiding for good.
+test('serverTimeAfter treats an unreadable stamp as later on either side, and the offer then shows', () => {
+  const { serverTimeAfter, waitsForInStock } = load('lib/pantry-shopping.ts');
+  const good = '2026-12-04T10:00:00+00:00';
+  for (const bad of [undefined, '', 'garbage', '2026-13-45T99:99:99+00:00']) {
+    assert.equal(serverTimeAfter(bad, good), true, `a=${String(bad)}`);
+    assert.equal(serverTimeAfter(good, bad), true, `b=${String(bad)}`);
+  }
+  const entry = { is_checked: true, completed_at: good };
+  assert.equal(waitsForInStock({ updated_at: 'garbage' }, entry), false);
+  assert.equal(waitsForInStock({ updated_at: good }, { ...entry, completed_at: '' }), false);
+});
+
 test('planRestock ignores In Stock items and keeps the pantry order', () => {
   const plan = planRestock([pantry('p1', 'Zucchini', 'out'), pantry('p2', 'Salt', 'in_stock'), pantry('p3', 'Apples'), pantry('p4', 'Bread')], []);
   assert.deepEqual(ids(plan.add), ['p1', 'p3', 'p4']);

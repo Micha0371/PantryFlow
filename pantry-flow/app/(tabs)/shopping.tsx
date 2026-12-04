@@ -148,17 +148,16 @@ function HouseholdShoppingScreen() {
 
   // KAN-202: the field clears on submit and one add runs at a time. An Enter during an add is held (queued) and
   // sent once that add succeeded, in order; a failure stops the queue. A held name leaves the field at once, so the
-  // next typing never merges with it. The category is the filter active when each add is sent.
-  const queued = useRef<string[]>([]);
-  const activeFilterRef = useRef(activeFilter);
-  activeFilterRef.current = activeFilter;
-  const submitRef = useRef<(text?: string) => Promise<void>>(async () => {});
-  const submit = useCallback(async (held?: string) => {
+  // next typing never merges with it. The category is the filter active at the Enter, held with the name.
+  type Held = { text: string; filter: string };
+  const queued = useRef<Held[]>([]);
+  const submitRef = useRef<(held?: Held) => Promise<void>>(async () => {});
+  const submit = useCallback(async (held?: Held) => {
     if (!householdId) return;
-    const submitted = held ?? fieldText.current;
+    const submitted = held?.text ?? fieldText.current;
     if (lock.current) {
       if (held === undefined && submitted.trim() !== '') {
-        queued.current.push(submitted);
+        queued.current.push({ text: submitted, filter: activeFilter });
         fieldText.current = '';
         setName('');
       }
@@ -171,13 +170,13 @@ function HouseholdShoppingScreen() {
     let succeeded = false;
     try {
       // D-G-3: under a category filter a free add gets that category; unfiltered it stays plain.
-      const filter = activeFilterRef.current;
+      const filter = held?.filter ?? activeFilter;
       await addItem(filter === 'all' ? { name: submitted } : { name: submitted, category: filter });
       succeeded = true;
       if (mounted.current) { setActionError(null); setBulkError(null); }
     } catch (e) {
       const message = t(shoppingErrorKey(e));
-      const unsent = queued.current.splice(0);
+      const unsent = queued.current.splice(0).map(q => q.text);
       if (mounted.current) {
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
@@ -199,7 +198,7 @@ function HouseholdShoppingScreen() {
     }
     if (succeeded && mounted.current && queued.current.length > 0) await submitRef.current(queued.current.shift());
     else queued.current = [];
-  }, [addItem, householdId, t]);
+  }, [activeFilter, addItem, householdId, t]);
   submitRef.current = submit;
 
   // Per-item lock: the ref stops a second synchronous tap before the provider is called;
@@ -212,8 +211,11 @@ function HouseholdShoppingScreen() {
     setActionError(null);
     setBulkError(null);
     setPendingIds(new Set(toggling.current));
-    // KAN-203: only ticking an open entry settles; unticking leaves the set alone.
+    // KAN-203: only ticking an open entry settles; unticking a settling one holds the wait until its reopen answered.
     const ticks = !item.is_checked;
+    // Unticking a row that is still settling holds the wait like a tick, so the row never goes to Completed and back.
+    const reopensSettling = !ticks && settlingRef.current.has(item.id);
+    if (reopensSettling) { ticking.current += 1; clearSettleTimer(); }
     if (ticks) {
       ticking.current += 1;
       clearSettleTimer();
@@ -222,6 +224,7 @@ function HouseholdShoppingScreen() {
     }
     try {
       await (item.is_checked ? reopenItem(item.id) : completeItem(item.id));
+      if (reopensSettling && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
     } catch (e) {
       if (ticks && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
       if (mounted.current) {
@@ -230,7 +233,7 @@ function HouseholdShoppingScreen() {
     } finally {
       toggling.current.delete(item.id);
       if (mounted.current) setPendingIds(new Set(toggling.current));
-      if (ticks) { ticking.current -= 1; if (mounted.current) armSettleTimer(); }
+      if (ticks || reopensSettling) { ticking.current -= 1; if (mounted.current) armSettleTimer(); }
     }
   }, [armSettleTimer, clearSettleTimer, completeItem, reopenItem]);
 
@@ -528,8 +531,6 @@ function HouseholdShoppingScreen() {
             category={activeFilter}
             onCategoryChange={changeFilter}
             showNotOnList={false}
-            notOnList={false}
-            onNotOnListChange={() => {}}
             onClearAll={() => changeFilter('all')}
             returnFocusTo={filterButton}
           />

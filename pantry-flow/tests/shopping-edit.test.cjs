@@ -398,6 +398,27 @@ test('Back during a pending save asks (D-9); Keep editing stays', async () => {
     assert.equal(asked(log), 1);
     assert.equal(log.back, 0);
     await act(async () => { d.resolve(); await d.promise; });
+    assert.equal(log.back, 0, 'the save finishing does not leave while the question is open');
+    act(() => discardBtn(log, 'destructive').onPress());
+    assert.equal(log.back, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// KAN-204 / Review Focus 4: Back on the open question is Keep editing; the next Back asks again.
+test('Back (onDismiss) on the discard question keeps editing; a second Back asks again', () => {
+  const { renderer, log, by } = render();
+  try {
+    edits.name(by);
+    act(() => cancelBtn(by).props.onPress());
+    assert.equal(asked(log), 1);
+    assert.equal(log.alerts.at(-1)[3].cancelable, true);
+    act(() => log.alerts.at(-1)[3].onDismiss());
+    assert.equal(log.back, 0);
+    act(() => cancelBtn(by).props.onPress());
+    assert.equal(asked(log), 2);
+    assert.equal(log.back, 0);
+    act(() => discardBtn(log, 'destructive').onPress());
+    assert.equal(log.back, 1);
   } finally { act(() => renderer.unmount()); }
 });
 
@@ -418,6 +439,19 @@ test('Remove closes without asking, even with edits', async () => {
     act(() => by('shopping-edit-remove').props.onPress());
     await act(async () => destructive(log).onPress());
     assert.equal(asked(log), 0);
+    assert.equal(log.back, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// P-2: a free entry without a category already shows Other selected; tapping Other changes nothing.
+test('tapping Other on an entry without a category keeps the form clean', () => {
+  const { renderer, log, by } = render();
+  try {
+    assert.equal(by('shopping-edit-category-other').props.accessibilityState.checked, true);
+    act(() => by('shopping-edit-category-other').props.onPress());
+    assert.equal(log.guard.at(-1).prevent, false);
+    act(() => cancelBtn(by).props.onPress());
+    assert.equal(log.alerts.length, 0);
     assert.equal(log.back, 1);
   } finally { act(() => renderer.unmount()); }
 });

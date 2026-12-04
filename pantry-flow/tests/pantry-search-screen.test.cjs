@@ -91,7 +91,11 @@ function render(initial, dict) {
   let renderer;
   act(() => { renderer = create(React.createElement(Screen), { createNodeMock: el => (el.props.testID === 'pantry-filter-open' ? FILTER_NODE : NODE) }); });
   // ActiveFilterChip takes a testID prop and forwards it to its Pressable: the host element is the one that is pressed (KAN-195).
-  const by = id => renderer.root.findAllByProps({ testID: id }).find(n => typeof n.type === 'string');
+  const by = id => {
+    const hosts = renderer.root.findAllByProps({ testID: id }).filter(n => typeof n.type === 'string');
+    assert.equal(hosts.length, 1, `exactly one host element with testID ${id}, found ${hosts.length}`);
+    return hosts[0];
+  };
   const has = id => renderer.root.findAllByProps({ testID: id }).length > 0;
   const ids = () => renderer.root.findAll(n => n.type === 'Pressable' && /^pantry-item-\d+$/.test(String(n.props.testID)))
     .map(n => n.props.testID.slice('pantry-item-'.length));

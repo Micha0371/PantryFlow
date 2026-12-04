@@ -19,10 +19,10 @@ interface Props {
   categories: readonly string[];
   category: string;
   onCategoryChange: (key: string) => void;
-  // "Not on the list" exists only while the shopping list is loaded.
+  // "Not on the list" exists only while the shopping list is loaded; notOnList and its handler matter only then.
   showNotOnList: boolean;
-  notOnList: boolean;
-  onNotOnListChange: () => void;
+  notOnList?: boolean;
+  onNotOnListChange?: () => void;
   onClearAll: () => void;
   returnFocusTo?: React.RefObject<ViewRef | null>;
 }
@@ -36,7 +36,7 @@ function focusNode(ref: React.RefObject<ViewRef | null> | undefined) {
 // close it, accessibility focus starts on the title and returns to the Filters button. A choice applies at once and
 // leaves the sheet open (D-UI-2); Done closes it.
 export function FilterSheet({
-  open, title, testIDPrefix = 'pantry-filter', onClose, categories, category, onCategoryChange, showNotOnList, notOnList, onNotOnListChange, onClearAll, returnFocusTo,
+  open, title, testIDPrefix = 'pantry-filter', onClose, categories, category, onCategoryChange, showNotOnList, notOnList = false, onNotOnListChange, onClearAll, returnFocusTo,
 }: Readonly<Props>) {
   const { t } = useTranslation();
   const screen = useWindowDimensions();

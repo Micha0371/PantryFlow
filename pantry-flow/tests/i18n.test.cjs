@@ -144,3 +144,20 @@ test('KAN-205 (D-11): the combined-filters no-match title exists in both languag
   assert.equal(de.pantry_filter_no_match_all, 'Keine Artikel passen zu allen gew' + ae + 'hlten Filtern');
   assert.equal(en.pantry_search_no_match_title, 'No matching items');
 });
+
+// Carried over from the deleted filter-chips test (KAN-195): the filter texts, pinned in both languages.
+test('the filter texts are pinned in EN and DE', () => {
+  const { en } = load('lib/i18n/en.ts');
+  const { de } = load('lib/i18n/de.ts');
+  const pins = {
+    filter_all: ['All', 'Alle'],
+    filter_show_all: ['Show all', 'Alle anzeigen'],
+    pantry_filter_label: ['Filter pantry', 'Vorrat filtern'],
+    pantry_filter_restock: ['Low or out', 'Knapp oder leer'],
+    pantry_filter_not_on_list: ['Not on the list', 'Nicht auf der Liste'],
+  };
+  for (const [key, [e, d]] of Object.entries(pins)) {
+    assert.equal(en[key], e, `en ${key}`);
+    assert.equal(de[key], d, `de ${key}`);
+  }
+});

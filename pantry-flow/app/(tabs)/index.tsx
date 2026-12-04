@@ -19,7 +19,7 @@ import { PantryItem } from '@/components/PantryItem';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
 import { FilterSheet } from '@/components/FilterSheet';
-import { ActiveFilterChip, FilterButton, filterChipStyles as chipStyles, filterRowStyle } from '@/components/FilterControls';
+import { ActiveFilterChip, FilterButton, filterChipStyles, filterRowStyle } from '@/components/FilterControls';
 import { SearchField } from '@/components/SearchField';
 import { StatusSelector, type ViewRef } from '@/components/StatusSelector';
 import { useItemMutation } from '@/hooks/useItemMutation';
@@ -275,9 +275,9 @@ export default function PantryScreen() {
               onPress={() => setRestock(on => !on)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: restock }}
-              style={[chipStyles.chip, restock ? chipStyles.chipSelected : chipStyles.chipIdle]}
+              style={[filterChipStyles.chip, restock ? filterChipStyles.chipSelected : filterChipStyles.chipIdle]}
             >
-              <Text style={[chipStyles.chipText, restock ? chipStyles.chipTextSelected : chipStyles.chipTextIdle]}>{t('pantry_filter_restock')}</Text>
+              <Text style={[filterChipStyles.chipText, restock ? filterChipStyles.chipTextSelected : filterChipStyles.chipTextIdle]}>{t('pantry_filter_restock')}</Text>
             </Pressable>
             {sheetUseful ? (
               <FilterButton ref={filterButton} count={sheetCount} testIDPrefix="pantry-filter"

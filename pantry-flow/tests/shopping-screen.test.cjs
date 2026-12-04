@@ -1567,7 +1567,11 @@ test('the pantry buttons and the shopping list state follow a good pantry read (
 // ---- Category filter (KAN-153) ----
 const withCategory = (id, category, over = {}) => row(id, { category, ...over });
 // The host element: a shared component that takes a testID prop forwards it, so findByProps alone would return the component.
-const host = (r, id) => r.root.findAllByProps({ testID: id }).find(n => typeof n.type === 'string');
+const host = (r, id) => {
+  const hosts = r.root.findAllByProps({ testID: id }).filter(n => typeof n.type === 'string');
+  assert.equal(hosts.length, 1, `exactly one host element with testID ${id}, found ${hosts.length}`);
+  return hosts[0];
+};
 const has = (r, id) => r.root.findAllByProps({ testID: id }).length > 0;
 const fTap = (r, id) => act(() => host(r, id).props.onPress());
 // The Filters sheet (KAN-195): a pick opens it if needed and leaves it open, like the pantry's.
@@ -1907,7 +1911,7 @@ test('typing and Enter during a pending save sends the second name after the fir
   } finally { act(() => renderer.unmount()); }
 });
 
-test('a queued add under a filter takes the category active when it is sent', async () => {
+test('a queued add keeps the category active at its Enter, not at the send', async () => {
   const first = deferred(); const calls = [];
   const items = [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')];
   const r = render({ householdId: 'h', items, addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('e')); } });
@@ -1915,11 +1919,14 @@ test('a queued add under a filter takes the category active when it is sent', as
     const input = () => r.root.findByType('Input');
     act(() => input().props.onChangeText('bread'));
     act(() => { input().props.onSubmitEditing(); });
-    pick(r, 'dairy');
     act(() => input().props.onChangeText('eggs'));
     act(() => { input().props.onSubmitEditing(); });
+    pick(r, 'dairy');
+    act(() => input().props.onChangeText('milk'));
+    act(() => { input().props.onSubmitEditing(); });
+    pick(r, 'bakery');
     await act(async () => { first.resolve(row('b')); await first.promise; });
-    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs', category: 'dairy' }]);
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs' }, { name: 'milk', category: 'dairy' }]);
   } finally { act(() => r.unmount()); }
 });
 
@@ -2224,4 +2231,68 @@ test('ticking a Low item shows no Add low and out button until its pantry item c
     update(r, state, { pantry: [stock('p1', 'Milk', 'low', { updated_at: '2026-01-03T00:00:00+00:00' })] });
     assert.equal(button().length, 1, 'changed after the tick: offered again');
   } finally { act(() => r.unmount()); }
+});
+
+test('unticking a settling row while the reopen is pending never moves it to Completed and back (KAN-203)', async () => {
+  const d = deferred();
+  const state = settlingState({ reopenItem: id => d.promise.then(() => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: false, completed_at: null } : i); }) });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    await tickRow(r, 'b');
+    act(() => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, 'a') }).props.onToggle(); });
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'the wait holds while the reopen runs: nothing moves');
+    await act(async () => { d.resolve(); await d.promise; });
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'a is open again, b waits for its own 1.5 s');
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['a', 'c'], ['b']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+// KAN-203: every bulk run flushes the settling rows first, not only the restock run.
+test('Put all back, Clear completed and Mark In Stock move settling rows at once (KAN-203)', async () => {
+  const settled = r => shownTwo(r).map(ids => ids.filter(id => ['a', 'b'].includes(id)));
+  const completedButton = (r, testID) => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }))
+    .root.findAllByProps({ testID }).filter(n => n.type === 'Button')[0];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    // Put all back (runs without asking).
+    const back = settlingState({ items: [row('a'), row('b'), done('z', TICKED_AT)], reopenCompleted: async () => {} });
+    const k = render(back);
+    try {
+      await tickRow(k, 'a');
+      assert.deepEqual(settled(k), [['a', 'b'], []]);
+      const putBack = completedButton(k, 'shopping-reopen-completed');
+      await act(async () => { putBack.props.onPress(); });
+      assert.deepEqual(settled(k), [['b'], ['a']], 'a moved to Completed before the bulk run');
+    } finally { act(() => k.unmount()); }
+    // Clear completed (asks, then runs).
+    const alerts = [];
+    const clear = settlingState({ items: [row('a'), row('b'), done('z', TICKED_AT)], clearCompleted: async () => {} });
+    const c = render(clear, [], alerts);
+    try {
+      await tickRow(c, 'a');
+      assert.deepEqual(settled(c), [['a', 'b'], []]);
+      const clearButton = completedButton(c, 'shopping-clear-completed');
+      act(() => clearButton.props.onPress());
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      assert.deepEqual(settled(c), [['b'], ['a']]);
+    } finally { act(() => c.unmount()); }
+    // Mark In Stock (asks, then runs).
+    const markAlerts = [];
+    const markState = settlingState({ items: [row('a'), row('b'), linkedDone('c1', 'p1')], pantry: [stock('p1', 'Milk', 'low')], householdId: 'h',
+      setItemStatus: async id => inStock(id, id) });
+    const m = render(markState, [], markAlerts);
+    try {
+      await tickRow(m, 'a');
+      assert.deepEqual(settled(m), [['a', 'b'], []]);
+      const markButton = completedButton(m, 'shopping-mark-in-stock');
+      act(() => markButton.props.onPress());
+      await act(async () => { markAlerts.at(-1)[2][1].onPress(); });
+      assert.deepEqual(settled(m), [['b'], ['a']]);
+    } finally { act(() => m.unmount()); }
+  } finally { mock.timers.reset(); }
 });

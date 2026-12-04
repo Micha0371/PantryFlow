@@ -77,7 +77,7 @@ function EditShoppingItemContent() {
   // KAN-178: unsaved edits ask before Back, as on Edit Item; a save in flight counts as dirty (D-9).
   // The save's own close and Remove's close never ask.
   const dirty = !!item && hydrated && !removing.current && (
-    busy || name !== item.name || note !== (item.note ?? '') || category !== item.category
+    busy || name !== item.name || note !== (item.note ?? '') || categoryKey(category ?? 'other') !== categoryKey(item.category ?? 'other')
   );
   const leaveWithoutAsking = useDiscardGuard(dirty);
 

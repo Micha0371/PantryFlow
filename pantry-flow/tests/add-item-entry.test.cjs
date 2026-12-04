@@ -559,15 +559,22 @@ test('typing and Enter during a pending save sends the second name after the fir
     h.type('bread');
     act(() => { h.submit(); });
     h.type('eggs');
-    act(() => { h.submit(); });
-    assert.deepEqual(h.state.added.map(a => a.name), ['bread'], 'one save at a time');
     h.choose('location', 'fridge');
+    act(() => { h.submit(); });
+    // The held Enter keeps the category and location of its own Enter, whatever is chosen afterwards.
+    h.choose('category', 'canned');
+    h.choose('location', 'freezer');
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread'], 'one save at a time');
     await act(async () => { first.resolve({}); });
     assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs']);
     assert.deepEqual(h.state.added[0], { name: 'bread', category: 'dairy', location: 'pantry' });
     assert.deepEqual(h.state.added[1], { name: 'eggs', category: 'dairy', location: 'fridge' });
     assert.equal(h.input().props.value, '');
     assert.equal(h.savedText(), 'Added: eggs');
+    // The baseline is what the item was saved with: choosing it again is clean, the later choice is not.
+    assert.equal(lastGuard(h).prevent, true);
+    h.choose('category', 'dairy'); h.choose('location', 'fridge');
+    assert.equal(lastGuard(h).prevent, false);
   } finally { h.cleanup(); }
 });
 
