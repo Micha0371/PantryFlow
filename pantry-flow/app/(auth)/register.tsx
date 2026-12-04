@@ -13,6 +13,7 @@ import { Link, useRouter } from 'expo-router';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
+import { PrivacyLink } from '@/components/PrivacyLink';
 import { NewPasswordField, newPasswordMessage } from '@/components/NewPasswordField';
 import { useAuth } from '@/lib/auth';
 import { signUpErrorKey } from '@/lib/auth-error';
@@ -158,6 +159,8 @@ export default function RegisterScreen() {
               {t('auth_register_hint')}
             </Text>
           ) : null}
+
+          <PrivacyLink testID="register-privacy-policy" errorTestID="register-privacy-error" />
 
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>{t('auth_have_account')} </Text>

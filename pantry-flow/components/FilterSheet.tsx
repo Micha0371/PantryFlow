@@ -34,7 +34,7 @@ function focusNode(ref: React.RefObject<ViewRef | null> | undefined) {
 // leaves the sheet open (D-UI-2); Done closes it.
 export function FilterSheet({
   open, onClose, categories, category, onCategoryChange, showNotOnList, notOnList, onNotOnListChange, onClearAll, returnFocusTo,
-}: Props) {
+}: Readonly<Props>) {
   const { t } = useTranslation();
   const screen = useWindowDimensions();
   const insets = useContext(SafeAreaInsetsContext) ?? { bottom: 0 };

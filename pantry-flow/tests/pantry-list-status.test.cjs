@@ -23,7 +23,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
   store.commit = (id, status) => { store.items = store.items.map(i => (i.id === id ? { ...i, status } : i)); store.force(); };
 
   const native = { Keyboard: { dismiss: () => {} }, Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Pressable', Modal: 'Modal',
-    Platform: { OS: 'android' }, StyleSheet: { create: s => s, absoluteFill: {} },
+    Platform: { OS: 'android' }, StyleSheet: { create: s => s, absoluteFill: {} }, Animated: { View: 'AnimatedView' },
     useWindowDimensions: () => ({ width: 400, height: 800 }),
     AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
     Alert: { alert: (...args) => { log.alerts.push(args); log.onAlert?.(); } },

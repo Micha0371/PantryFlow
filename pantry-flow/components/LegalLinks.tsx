@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text } from 'react-native';
+import React from 'react';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { InlineError } from '@/components/InlineError';
 import { SettingsSection } from '@/components/SettingsSection';
+import { useOpenLegalPage } from '@/hooks/useOpenLegalPage';
 import { useTranslation } from '@/lib/i18n';
-import { legalUrl, type LegalPage } from '@/lib/legal-links';
+import type { LegalPage } from '@/lib/legal-links';
 import { colors, typography } from '@/lib/theme';
 
 const LINKS: ReadonlyArray<{ page: LegalPage; label: 'settings_privacy_policy' | 'settings_delete_account'; testID: string }> = [
@@ -14,17 +15,8 @@ const LINKS: ReadonlyArray<{ page: LegalPage; label: 'settings_privacy_policy' |
 // Settings links to the privacy policy and the account-deletion page in the app language
 // (Google Play: an in-app privacy link and deletion path; B5). They open in the browser.
 export function LegalLinks() {
-  const { locale, t } = useTranslation();
-  const [failed, setFailed] = useState(false);
-
-  const open = async (page: LegalPage) => {
-    setFailed(false);
-    try {
-      await Linking.openURL(legalUrl(page, locale));
-    } catch {
-      setFailed(true);
-    }
-  };
+  const { t } = useTranslation();
+  const { open, failed } = useOpenLegalPage();
 
   return (
     <SettingsSection title={t('settings_privacy')}>

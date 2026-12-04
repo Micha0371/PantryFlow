@@ -142,3 +142,12 @@ test('the name keeps two lines with the remove button present (KAN-175)', () => 
     assert.equal(root.findByProps({ testID: 'shopping-item-i1' }).findByType('Text').props.numberOfLines, 2);
   });
 });
+
+test('the name button carries the edit hint only when it is pressable', () => {
+  withRow({ item: item(), onPress: () => {} }, root => {
+    assert.equal(root.findByProps({ testID: 'shopping-item-i1' }).props.accessibilityHint, 'item_edit_hint');
+  });
+  withRow({ item: item() }, root => {
+    assert.equal(root.findByProps({ testID: 'shopping-item-i1' }).props.accessibilityHint, undefined);
+  });
+});

@@ -6,7 +6,7 @@ const { load } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
 const native = { Keyboard: { dismiss: () => {} }, Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', FlatList: 'FlatList', RefreshControl: 'RefreshControl',
   Pressable: 'Pressable', ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView',
-  Platform: { OS: 'ios' }, StyleSheet: { create: styles => styles } };
+  Platform: { OS: 'ios' }, StyleSheet: { create: styles => styles }, Animated: { View: 'AnimatedView' } };
 const t = key => key;
 // KAN-39: the real announcement hook and live region, with a recording AccessibilityInfo.
 const inlineError = load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } });
@@ -759,7 +759,8 @@ test('P15: sign-in shows no policy or length feedback, asks for the saved passwo
     const text = s.renderer.root.findAll(n => n.type === 'Text').map(n => [n.props.children].flat().join('')).join('|');
     assert.doesNotMatch(text, /15|characters|needed|Minimum|at least/i);
     // P15 forbids policy and length feedback only; the eye (KAN-182, owner 2026-12-03) is on every password field, sign-in included.
-    assert.equal(s.renderer.root.findAll(n => /policy|status/.test(String(n.props.testID))).length, 0);
+    // (The privacy-policy link, KAN-193, is a link and not password feedback.)
+    assert.equal(s.renderer.root.findAll(n => /policy|status/.test(String(n.props.testID)) && !/^login-privacy-(policy|error)$/.test(String(n.props.testID))).length, 0);
     assert.equal(s.renderer.root.findAll(n => typeof n.type === 'string' && n.props.testID === 'login-password-toggle').length, 1);
     assert.equal(s.renderer.root.findByType('Button').props.disabled, false);
     await s.submit();

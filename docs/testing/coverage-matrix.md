@@ -1187,7 +1187,7 @@ No P rows: the password-policy rows P08 to P17 belong to the reset screen and `N
 
 ## TEST-08 coverage — large-font regression flow (KAN-192)
 
-Contract: `.maestro/large-font.yaml` (flow `large-font`, last in `FLOWS`, `fontScale: 2`) runs at 1080x1920 with the device font at 2.0; the runner sets `font_scale` before it and restores 1.0 in a `finally` around the flow and again in the outer `finally`. The flow signs in with its own steps (no `hideKeyboard`, not the shared login helper). Device RED/GREEN by the controller (ruling H2-3): RED against the pre-fix H1 APK, GREEN against the H2 APK.
+Contract: `.maestro/large-font.yaml` (flow `large-font`, last in `FLOWS`, `fontScale: 2`) runs at 1080x1920 with the device font at 2.0; the runner sets `font_scale` before it and restores 1.0 in a `finally` around the flow and again in the outer `finally`. The flow signs in with its own steps (exactly one `hideKeyboard`, after the register proof and before leaving registration; none between `tapOn login-email` and `tapOn login-submit`; not the shared login helper). Device RED/GREEN by the controller (ruling H2-3): RED against the pre-fix H1 APK, GREEN against the H2 APK.
 
 | ID | Observable outcome | Automated coverage | Limit |
 | --- | --- | --- | --- |

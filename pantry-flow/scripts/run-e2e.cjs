@@ -90,9 +90,9 @@ finally {
   const logs = spawnSync(adb, ['logcat', '-d', '-v', 'threadtime'], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   fs.writeFileSync(path.join(out, 'android-logcat.txt'), logs.stdout || logs.stderr || 'No logs captured');
   const problem = logcatProblem(logs);
-  if (problem) failure ||= Error(problem);
+  if (problem) failure ||= new Error(problem);
   if (flows.some(flow => fontScaleSteps(flow))) { const restored = restoreFont(); fontRestoreProblem ||= restored; }
-  if (fontRestoreProblem) failure ||= Error(fontRestoreProblem);
+  if (fontRestoreProblem) failure ||= new Error(fontRestoreProblem);
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
   proxy.kill();
 }
@@ -107,7 +107,7 @@ async function main() {
   acquireRunLock(lock, process.pid, isAlive, root);
   // Ctrl-C / termination: free the lock and the proxy before exiting with the conventional code.
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) restoreFont(); proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
+    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
   }
   try { await runAll(flows); } finally { releaseRunLock(lock, process.pid); }
 }

@@ -11,7 +11,7 @@ const { load } = require('./helpers.cjs');
 
 const root = path.resolve(__dirname, '..');
 const theme = load('lib/theme.ts');
-const native = { Image: 'Image', Text: 'Text', View: 'View', StyleSheet: { create: s => s } };
+const native = { Image: 'Image', Text: 'Text', View: 'View', StyleSheet: { create: s => s }, useWindowDimensions: () => ({ height: 900, fontScale: 1 }) };
 const LOGO_SHA256 = 'ca203ea07f08afeb73a857570ae83158a67e61e5e06731857de9f4d83ec146db';
 const LOGO = 'assets/brand/in-app/pantryflow-logo.png';
 const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));

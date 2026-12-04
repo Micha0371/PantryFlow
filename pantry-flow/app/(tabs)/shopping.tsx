@@ -523,7 +523,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
   },
   addBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.lg, paddingBottom: 0 },
-  // The button wraps under the field once the field's minimum width no longer fits.
+  // flex only: the minimum width is ADD_FIELD_MIN_WIDTH * fontScale, set inline, so the button wraps under the field once it no longer fits.
   addField: { flex: 1 },
   addHint: { paddingHorizontal: spacing.lg },
   addButton: { minWidth: 72 },
