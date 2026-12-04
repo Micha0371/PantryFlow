@@ -2,6 +2,8 @@ import { createURL } from 'expo-linking';
 import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
+import { readCredentialOp, withAuthLock } from './auth-lifecycle';
+import { AUTH_FORM_TIMEOUT_MS } from './auth-timeout';
 
 export function confirmationCode(params: Readonly<Record<string, unknown>>): string | null {
   if (params.error !== undefined || params.error_code !== undefined || params.error_description !== undefined) return null;
@@ -17,17 +19,19 @@ export function confirmEmail(params: Readonly<Record<string, unknown>>): Promise
   if (!code) return Promise.reject(new Error('Invalid confirmation link'));
   const active = exchanges.get(code);
   if (active) return active;
-  const request = (async () => {
+  // The exchange stores a session, so it runs under the app auth lock like every other auth operation (red-team RT-1; it used to be the
+  // known residual C10). Inside the lock it re-checks that no session and no credential marker is on the device: a password reset's
+  // cleanup must never find another account's session in place of the marker's. A lock wait that times out exchanges nothing.
+  const request = withAuthLock(async () => {
     const current = await supabase.auth.getSession();
     if (current.error) throw current.error;
     if (current.data.session) throw new Error('Already signed in');
-    // Known residual (final review C10, pre-existing): this exchange does not run under the app auth lock (lib/auth-lifecycle.ts), so it
-    // can interleave with another app auth operation. The reset-link exchange (lib/password-recovery.ts) does run under it. Follow-up.
+    if (await readCredentialOp()) throw new Error('A credential operation is pending');
     // The persisted PKCE verifier binds the email link to this app installation.
     const result = await supabase.auth.exchangeCodeForSession(code);
     if (result.error) throw result.error;
     if (!result.data.session) throw new Error('Confirmation returned no session');
-  })();
+  }, { waitMs: AUTH_FORM_TIMEOUT_MS });
   exchanges.set(code, request);
   void request.finally(() => exchanges.delete(code)).catch(() => undefined);
   return request;

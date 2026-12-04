@@ -96,6 +96,23 @@ export async function clearCredentialOp(): Promise<void> {
   await AsyncStorage.removeItem(CREDENTIAL_OP_KEY);
 }
 
+// --- Reset request cooldown (KAN-196) ----------------------------------------------------------------
+// When this device may ask for another reset email, in ms since the epoch. It is stored, so leaving the screen or restarting the app
+// does not reopen the provider's per-user interval, whose 429 makes auth-js delete the shared PKCE verifier key and so strands the
+// earlier email's link. Device-wide, not per address; it holds no address. Unreadable or malformed reads as none.
+export const RESET_COOLDOWN_KEY = 'pf.auth.reset_cooldown_until';
+
+export async function readResetCooldownUntil(): Promise<number | null> {
+  let raw: string | null;
+  try { raw = await AsyncStorage.getItem(RESET_COOLDOWN_KEY); } catch { return null; }
+  const value = raw === null ? Number.NaN : Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+export async function writeResetCooldownUntil(until: number): Promise<void> {
+  await AsyncStorage.setItem(RESET_COOLDOWN_KEY, String(until));
+}
+
 // --- Access token claims --------------------------------------------------------------------------
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 

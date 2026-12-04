@@ -23,8 +23,8 @@ const APPROVED = {
     "Link senden",
   ],
   reset_sent: [
-    "If an account exists for this address, we've sent a reset link. Open it on this phone. If nothing arrives, wait a few minutes before requesting another.",
-    "Falls es ein Konto mit dieser Adresse gibt, haben wir dir einen Link zum Zurücksetzen gesendet. Öffne ihn auf diesem Handy. Wenn nichts ankommt, warte ein paar Minuten, bevor du einen neuen anforderst.",
+    "If an account exists, we've sent a reset link. Open it on this phone within 5 minutes.",
+    "Falls ein Konto existiert, haben wir dir einen Link gesendet. Öffne ihn innerhalb von 5 Minuten auf diesem Handy.",
   ],
   reset_request_failed: [
     "We couldn't send the email. Check your connection and try again.",

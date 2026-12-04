@@ -31,7 +31,7 @@ function stubs(os, overlap) {
     '@/lib/email-confirmation': { confirmationCode: () => null, confirmEmail: async () => {}, resendConfirmation: async () => {} },
     '@/lib/auth': { useAuth: () => ({ signIn: async () => {}, signUp: async () => 'confirmation_required',
       loading: false, session: null, user: { email: 'a@example.com' }, credentialOp: null, recoverySession: true, refreshCredentialOp: async () => {} }) },
-    '@/lib/password-recovery': { RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: async () => 'sent', exchangeRecoveryLink: async () => 'invalid',
+    '@/lib/password-recovery': { RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: async () => 'sent', resetCooldownUntil: async () => null, exchangeRecoveryLink: async () => 'invalid',
       resumeFinalSignOut: async () => {}, resumeReauthCleanup: async () => {}, signOutLocal: async () => {}, updateRecoveredPassword: async () => 'rejected_weak' },
     '@/components/ActiveSessionBlock': { ActiveSessionBlock: 'ActiveSessionBlock' }, '@/components/StillSavingHint': { StillSavingHint: 'StillSavingHint' },
     '@/hooks/useStillSaving': { useStillSaving: () => false }, '@/lib/reauth-notice': { armReauthDone: () => {} },

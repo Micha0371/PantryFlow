@@ -5,7 +5,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 const mockRequest = jest.fn();
 const mockAnnounce = jest.fn();
 const mockParams = jest.fn<Record<string, string>, []>(() => ({}));
-jest.mock('@/lib/password-recovery', () => ({ RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: (email: string) => mockRequest(email) }));
+const mockCooldown = jest.fn<Promise<number | null>, []>();
+jest.mock('@/lib/password-recovery', () => ({
+  RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: (email: string) => mockRequest(email), resetCooldownUntil: () => mockCooldown(),
+}));
 jest.mock('@/lib/accessibility', () => ({ announce: (m: string) => mockAnnounce(m), announceError: jest.fn() }));
 jest.mock('@/lib/i18n', () => {
   const { en } = jest.requireActual('@/lib/i18n/en');
@@ -25,7 +28,10 @@ const submit = () => screen.getByTestId('forgot-submit');
 const press = async (el: ReturnType<typeof submit>) => { await act(async () => { void fireEvent.press(el); }); };
 const disabled = () => screen.getByTestId('forgot-submit').props.accessibilityState.disabled;
 
-beforeEach(() => { jest.useFakeTimers(); mockRequest.mockReset(); mockAnnounce.mockReset(); mockParams.mockReturnValue({}); });
+beforeEach(() => {
+  jest.useFakeTimers(); mockRequest.mockReset(); mockAnnounce.mockReset(); mockParams.mockReturnValue({});
+  mockCooldown.mockReset(); mockCooldown.mockResolvedValue(null);
+});
 afterEach(() => { jest.useRealTimers(); });
 
 async function typeEmail(value = 'a@example.com') { await fireEvent.changeText(screen.getByTestId('forgot-email'), value); }
@@ -130,4 +136,44 @@ test('KAN-171: the still-saving hint shows after 5 s of waiting and goes with th
   expect(screen.getByTestId('forgot-still-saving')).toBeTruthy();
   await act(async () => { request.resolve('failed'); });
   expect(screen.queryByTestId('forgot-still-saving')).toBeNull();
+});
+
+// KAN-196: the cooldown outlives the screen. A cooldown stored by an earlier visit (or before a restart) shows the wait line and keeps
+// the button disabled; a request the service refuses inside the cooldown ('cooldown') shows the wait line, not the sent text.
+test('KAN-196: a cooldown left from an earlier visit shows the wait line and keeps the button disabled', async () => {
+  mockCooldown.mockResolvedValue(Date.now() + 30000);
+  await render(<ForgotPassword />);
+  await typeEmail();
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 30\u00A0s.');
+  expect(disabled()).toBe(true);
+  await press(submit());
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(screen.queryByTestId('forgot-sent')).toBeNull();
+});
+
+test('KAN-196: a refused request whose cooldown ended before the screen read it shows the failure text and can be retried', async () => {
+  mockRequest.mockResolvedValue('cooldown');
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByTestId('forgot-failed').props.children).toBe(en.reset_request_failed);
+  expect(screen.queryByTestId('forgot-sent')).toBeNull();
+  expect(screen.queryByTestId('forgot-wait')).toBeNull();
+  expect(disabled()).toBe(false);
+});
+
+test('KAN-196: a request refused inside the cooldown shows the wait line, with no sent text', async () => {
+  mockRequest.mockResolvedValue('cooldown');
+  await render(<ForgotPassword />);
+  mockCooldown.mockResolvedValue(Date.now() + 20000);
+  await typeEmail();
+  await press(submit());
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('forgot-sent')).toBeNull();
+  expect(screen.queryByTestId('forgot-failed')).toBeNull();
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 20\u00A0s.');
+  expect(disabled()).toBe(true);
+  expect(mockAnnounce).toHaveBeenCalledTimes(1);
+  expect(mockAnnounce).toHaveBeenCalledWith('You can request another link in 20\u00A0s.');
 });
