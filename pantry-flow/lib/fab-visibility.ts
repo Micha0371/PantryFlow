@@ -24,9 +24,11 @@ export const initialFabScroll: Readonly<FabScroll> = Object.freeze({ visible: tr
 // scrollable range, so an iOS bounce at either end is not read as a turn.
 export function nextFabScroll(prev: Readonly<FabScroll>, y: number, contentHeight: number, frameHeight: number): FabScroll {
   const range = contentHeight - frameHeight;
-  if (!(range > 0)) return { visible: true, lastY: 0, anchorY: 0, dir: 0 };
+  if (Number.isNaN(range) || range <= 0) return { visible: true, lastY: 0, anchorY: 0, dir: 0 };
   const at = Math.min(Math.max(y, 0), range);
-  const dir = at > prev.lastY ? 1 : at < prev.lastY ? -1 : prev.dir;
+  let dir = prev.dir;
+  if (at > prev.lastY) dir = 1;
+  else if (at < prev.lastY) dir = -1;
   const anchorY = dir !== 0 && dir !== prev.dir ? prev.lastY : prev.anchorY;
   let visible = prev.visible;
   if (at < TOP_ZONE) visible = true;

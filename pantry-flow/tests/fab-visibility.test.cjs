@@ -57,6 +57,12 @@ test('UX-03 reducer: always visible when the content does not exceed the frame',
   assert.deepEqual(s, fab.initialFabScroll);
 });
 
+test('UX-03 reducer: an unknown (NaN) content or frame height resets to the initial state', () => {
+  const hidden = { visible: false, lastY: 400, anchorY: 100, dir: 1 };
+  assert.deepEqual(fab.nextFabScroll(hidden, 400, NaN, 800), fab.initialFabScroll);
+  assert.deepEqual(fab.nextFabScroll(hidden, 400, 2000, NaN), fab.initialFabScroll);
+});
+
 test('UX-03 reducer: an iOS bounce past either end is not read as a turn', () => {
   // The scrollable range ends at 1200 (2000 - 800): rebounding from 1250 to 1240 is no upward move.
   assert.deepEqual(run([1000, 1100, 1200, 1250, 1240]), [false, false, false, false, false]);
