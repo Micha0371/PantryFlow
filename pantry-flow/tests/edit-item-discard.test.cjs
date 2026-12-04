@@ -333,3 +333,18 @@ test('Cancel while the shopping prompt is open after a saved edit does not ask t
     assert.equal(h.state.back, 1);
   } finally { h.cleanup(); }
 });
+
+test('Back on the discard question keeps editing; a later Back asks again', () => {
+  const h = render();
+  try {
+    h.type('Oat milk');
+    h.cancel();
+    assert.equal(h.state.alerts.at(-1)[3].cancelable, true);
+    act(() => h.state.alerts.at(-1)[3].onDismiss());
+    assert.equal(h.state.back, 0);
+    assert.equal(h.name().props.value, 'Oat milk');
+    h.cancel();
+    assert.equal(h.state.alerts.length, 2, 'the question came back');
+    assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});

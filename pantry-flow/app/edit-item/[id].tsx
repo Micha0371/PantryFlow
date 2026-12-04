@@ -152,7 +152,8 @@ function EditItemModalContent() {
             (failure) => { removing.current = false; setError(t(isUnconfirmedWrite(failure) ? 'err_change_unconfirmed' : 'err_delete_item')); },
           ); },
         },
-      ]
+      ],
+      { cancelable: true }, // KAN-204: Back is Cancel
     );
   };
 

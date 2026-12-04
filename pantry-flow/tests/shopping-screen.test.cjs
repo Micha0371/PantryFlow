@@ -1754,3 +1754,35 @@ test('with a category filter active the bulk buttons are hidden, the completed e
     assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
   } finally { act(() => r.unmount()); }
 });
+
+// ---- Back closes the bulk dialogs (KAN-204) ----
+test('clear, restock and mark dialogs are cancelable and dismissing them writes nothing', async () => {
+  const writes = [];
+  const record = name => async (...args) => { writes.push([name, ...args]); return row('n'); };
+  const dismiss = alert => { assert.equal(alert[3]?.cancelable, true, String(alert[0])); act(() => alert[3].onDismiss?.()); };
+
+  const clear = bulk({ items: [done('d', '2026-01-02')], clearCompleted: record('clear') });
+  try { press(clear.buttons().clear[0]); dismiss(clear.alerts.at(-1)); } finally { act(() => clear.r.unmount()); }
+
+  const restocking = restock({ pantry: [stock('p1', 'Milk')], addItem: record('add'), reopenItem: record('reopen') });
+  try {
+    act(() => restocking.button()[0].props.onPress());
+    dismiss(restocking.alerts.at(-1));
+    await restocking.confirm();
+    assert.equal(restocking.alerts.at(-1)[0], 'shopping_restock_result_title');
+    dismiss(restocking.alerts.at(-1));
+  } finally { act(() => restocking.r.unmount()); }
+  writes.length = 0;
+
+  const marking = mark({ ...markable, setItemStatus: async id => { writes.push(['mark', id]); return inStock(id, id); }, clearCompleted: record('clear') });
+  try {
+    press(marking.button()[0]);
+    dismiss(marking.alerts.at(-1));
+    assert.deepEqual(writes, [], 'dismissing the questions writes nothing');
+    await marking.confirm();
+    assert.equal(marking.alerts.at(-1)[0], 'shopping_mark_in_stock_result_title');
+    writes.length = 0;
+    dismiss(marking.alerts.at(-1));
+    assert.deepEqual(writes, [], 'Back on the result is Done: it clears nothing');
+  } finally { act(() => marking.r.unmount()); }
+});

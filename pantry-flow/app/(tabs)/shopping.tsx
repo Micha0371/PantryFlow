@@ -235,6 +235,7 @@ function HouseholdShoppingScreen() {
           onPress: () => { void runBulk(clearCompleted, key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); },
         },
       ],
+      { cancelable: true }, // KAN-204: Back is Cancel
     );
   }, [clearCompleted, runBulk, t]);
   const reopenAll = useCallback(() => {
@@ -272,7 +273,7 @@ function HouseholdShoppingScreen() {
       [t('shopping_restock_skipped'), names.skipped], [t('shopping_result_check'), names.failed],
     ], t('result_names_more'));
     Alert.alert(names.failed.length > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
-      [{ text: t('common_done') }]);
+      [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
   }, [addItem, reopenItem, t]);
   const askRestock = useCallback(() => {
     if (bulking.current) return;
@@ -282,7 +283,7 @@ function HouseholdShoppingScreen() {
     Alert.alert(t('shopping_add_from_pantry_title'), names.join(', '), [
       { text: t('common_cancel'), style: 'cancel' },
       { text: t('shopping_prompt_add'), onPress: () => { void runRestock(plan); } },
-    ]);
+    ], { cancelable: true }); // KAN-204: Back is Cancel
   }, [items, pantryItems, runRestock, t]);
 
   // Mark the pantry items of bought entries In Stock (KAN-150), through the pantry's own status write. One run at
@@ -321,14 +322,14 @@ function HouseholdShoppingScreen() {
       clean ? [
         { text: t('common_done') },
         { text: t('shopping_clear_completed'), onPress: () => { void runBulk(() => clearCompleted(shownCompleted), key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); } },
-      ] : [{ text: t('common_done') }]);
+      ] : [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
   }, [clearCompleted, items, runBulk, setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
     if (bulking.current || mark.length === 0) return;
     Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
       { text: t('common_cancel'), style: 'cancel' },
       { text: t('shopping_mark_in_stock_confirm'), onPress: () => { void runMark(mark); } },
-    ]);
+    ], { cancelable: true }); // KAN-204: Back is Cancel
   }, [runMark, t]);
 
   const showLoading = loading && items.length === 0;

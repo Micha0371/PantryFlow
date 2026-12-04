@@ -122,7 +122,8 @@ function EditShoppingItemContent() {
             (failure) => { removing.current = false; setError(t(shoppingErrorKey(failure))); },
           ); },
         },
-      ]
+      ],
+      { cancelable: true }, // KAN-204: Back is Cancel
     );
   };
 
