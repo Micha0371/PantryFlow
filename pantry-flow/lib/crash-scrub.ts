@@ -15,16 +15,25 @@ const DB_KEY_VALUES = /Key \([^)]*(?:\([^)]*\))*[^)]*\)=\([^)]*\)/g;
 // its tokens in the fragment (final review C5).
 const URL_WITH_DATA = /\b([a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
 // A secret named in text, as `password=...`, `"password":"..."`, `access_token=...` or `code=...`. The name is kept, the value is not.
-const NAMED_SECRET = /\b(password|access_token|refresh_token|token_hash|token)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&;}"']+)/gi;
+// A password value runs to the end of its field, spaces included (a passphrase), and prefixed names such as `current_password` count
+// too (red-team RT-4).
+const NAMED_PASSWORD = /\b([a-z_]*pass(?:word|phrase))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\r\n,&;}"']+)/gi;
+const NAMED_SECRET = /\b([a-z_]*(?:access_token|refresh_token|token_hash|token|secret))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&;}"']+)/gi;
 const NAMED_CODE = /\b(code=)[^\s&;,}"']+/gi;
+// `"code":"..."` or `{ code: '...' }` (RT-4): a PKCE auth code is a UUID. An error code (a snake_case word or a short number) is kept,
+// because it is what a report is for; any other value is not. `error_code` is not matched (no word boundary before `code`).
+const QUOTED_CODE = /(\bcode["']?\s*:\s*)(["'])([^"']*)\2/gi;
+const READABLE_CODE = /^(?:[a-z][a-z0-9_]{0,63}|\d{1,5})$/;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 export function scrubText(text: string): string {
   return text
     .replace(DB_KEY_VALUES, 'Key ([redacted])')
     .replace(URL_WITH_DATA, '$1')
+    .replace(NAMED_PASSWORD, '$1$2[redacted]')
     .replace(NAMED_SECRET, '$1$2[redacted]')
     .replace(NAMED_CODE, '$1[redacted]')
+    .replace(QUOTED_CODE, (match, name: string, quote: string, value: string) => (READABLE_CODE.test(value) ? match : `${name}${quote}[redacted]${quote}`))
     .replace(JWT, '[jwt]')
     .replace(SUPABASE_KEY, '[key]')
     .replace(EMAIL, '[email]');

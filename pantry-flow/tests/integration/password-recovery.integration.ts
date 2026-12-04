@@ -15,13 +15,16 @@ const { load } = require('../helpers.cjs');
 // Links and codes are read programmatically from Mailpit and are never printed or put into assertion messages.
 const redirectTo = 'pantryflowtest://auth/reset';
 type Recovery = {
-  requestPasswordReset(email: string): Promise<'sent' | 'failed'>;
+  requestPasswordReset(email: string): Promise<'sent' | 'failed' | 'cooldown'>;
   exchangeRecoveryLink(params: Record<string, unknown>): Promise<string>;
   updateRecoveredPassword(password: string, options?: { backoffMs?: number[]; updateTimeoutMs?: number }): Promise<string>;
   resumeFinalSignOut(options?: { backoffMs?: number[] }): Promise<string | null>;
   resolveCredentialOp(options?: { backoffMs?: number[] }): Promise<{ phase: string; user_id: string; replacement_session_id?: string } | null>;
   reauthSignInStep(): Promise<'complete' | 'reauth_required' | 'retry' | 'wrong_account' | 'no_marker'>;
 };
+
+// The reset cooldown (KAN-196) is the one key a finished flow may leave: a time, nothing about the account.
+const leftKeys = (markers: Map<string, string>) => [...markers.keys()].filter(k => k !== 'pf.auth.reset_cooldown_until');
 
 // One "installation": a client with its own storage and its own copy of the app modules (own lock, own coalescing state).
 function installation(key: string, storage = new Map<string, string>(), url = localUrl) {
@@ -259,7 +262,7 @@ test('R10: a lost 200 is unknown, then proven; the new password signs in and not
     assert.equal(proxy.seen.filter(isUpdate).length, 1, 'no automatic resend');
     assert.equal(proxy.seen.filter(isLogout).length, 1);
     assert.equal((await user.own.client.auth.getSession()).data.session, null);
-    assert.equal(user.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
     assert.equal(await signInWorks(stack, email, newPassword), true, 'the update did commit');
     assert.equal(await refreshWorks(stack, others[0]), false);
     assert.ok(!dump(user.own.storage, user.own.markers).includes(newPassword), 'no password in storage');
@@ -277,7 +280,7 @@ test('R10: a request dropped before Auth takes the same path; the previous passw
     assert.equal(await user.own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_unknown');
     assert.equal(await signInWorks(stack, email, newPassword), false);
     assert.equal(await signInWorks(stack, email, password), true);
-    assert.equal(user.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
   }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
 });
 
@@ -308,7 +311,7 @@ test('R12: rejections keep every session and leave no marker', { timeout: 90000 
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak');
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(73), fastRetry), 'rejected_too_long');
     assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'rejected_same');
-    assert.equal(user.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
     assert.equal(proxy.seen.filter(isLogout).length, 0);
     for (const token of others) assert.equal(await refreshWorks(stack, token), true);
     assert.equal((await user.own.client.auth.refreshSession()).error, null);
@@ -352,7 +355,7 @@ test('R11/R15b: a recovery reset ends every session, including a copy of the rec
 
     assert.equal(await own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_changed');
     assert.equal((await own.client.auth.getSession()).data.session, null);
-    assert.equal(own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
+    assert.deepEqual(leftKeys(own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
     for (const token of [...others, copy.refresh_token]) assert.equal(await refreshWorks(stack, token), false);
     const read = await rest(copy.access_token, 'GET', '/auth/v1/user');
     assert.equal(read.status, 403);
@@ -392,7 +395,7 @@ test('R18: a 204 is proven and the session is really revoked', { timeout: 60000 
   const run = await logoutCase(() => 'forward');
   assert.equal(run.result, 'signed_out_changed');
   assert.equal(await refreshWorks(run.stack, run.refresh), false);
-  assert.equal(run.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
+  assert.deepEqual(leftKeys(run.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
 });
 
 test('R18: an expired access token is refreshed and the logout is proven once, without a loop', { timeout: 60000 }, async () => {
@@ -568,6 +571,8 @@ test('R20 + link, same account: the exchange runs, the recovery session ends the
     id = a.id;
     assert.equal(markerOf(a.own).phase, 'reauth_required');
     const code = await requestedRecoveryCode(a.own, email);
+    // KAN-196 F1: the foreground resolve before the link opens (the app comes back from the mail app) must keep the PKCE verifier.
+    assert.equal((await a.own.app.resolveCredentialOp(fastRetry))?.phase, 'reauth_required');
     const a2 = (await stack.client().auth.signInWithPassword({ email, password })).data.session!; // another device, signed in before the link opens
     assert.equal(await a.own.app.exchangeRecoveryLink({ code }), 'recovery');
     assert.equal(proxy.seen.filter(isOthers).length, 1, 'one raw scope=others, sent by the recovery session');

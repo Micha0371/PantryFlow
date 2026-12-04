@@ -195,6 +195,14 @@ async function removeLocalSession(): Promise<boolean> {
   return read.kind === 'gone';
 }
 
+// Cleanup authority (red-team RT-1): only the session the marker names may prove its global logout. A session of another account, or
+// another session, stored beside the marker (for example one a confirmation exchange wrote) is not: logging out with it would end the
+// wrong sessions and prove nothing about the marker's. It is treated like the marker's session being gone: the obligation stays.
+function isMarkerSession(marker: CredentialOp, read: { accessToken: string; userId: string }): boolean {
+  if (read.userId !== marker.user_id) return false;
+  try { return accessTokenClaims(read.accessToken).session_id === marker.session_id; } catch { return false; }
+}
+
 async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[], wake: { cancel?: () => void }): Promise<FinalSignOutResult> {
   let marker: CredentialOp = start;
   const outcome: FinalSignOutResult = start.reason === 'changed' ? 'signed_out_changed' : 'signed_out_unknown';
@@ -222,6 +230,7 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
     const read = await readStoredSession();
     if (read.kind === 'gone') return gone();
     if (read.kind === 'retry') { await backoff(); continue; }
+    if (!isMarkerSession(marker, read)) return gone();
     let accessToken = read.accessToken;
     if (expiresSoon(accessToken)) {
       const refreshed = await refreshStored();
@@ -230,6 +239,7 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
       const again = await readStoredSession();
       if (again.kind === 'gone') return gone();
       if (again.kind === 'retry') { await backoff(); continue; }
+      if (!isMarkerSession(marker, again)) return gone();
       accessToken = again.accessToken;
       refreshedLast = true;
     }

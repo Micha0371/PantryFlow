@@ -41,6 +41,7 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
       updateUser: async args => { state.updates++; state.markerAtUpdate = JSON.parse(store.get(KEY) ?? 'null'); assert.deepEqual(Object.keys(args), ['password']); return update(); },
       refreshSession: async () => {
         state.refreshes++; events.push('refresh');
+        if (state.onRefresh) { stored = state.onRefresh(); return { data: { session: stored }, error: null }; }
         if (state.refreshResult === 'ok') { stored = { ...stored, access_token: token({ session_id: 'sess-1', exp: farFuture(), amr: [] }) }; return { data: { session: stored }, error: null }; }
         return { data: { session: null }, error: state.refreshResult };
       },
@@ -49,7 +50,7 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': fakeLifecycle,
   });
-  return { service, store, events, state, marker: () => JSON.parse(store.get(KEY) ?? 'null'), queue };
+  return { service, store, events, state, marker: () => JSON.parse(store.get(KEY) ?? 'null'), queue, setStored(value) { stored = value; } };
 }
 const fast = { backoffMs: [1], updateTimeoutMs: 50 };
 const apiError = (status, code) => new AuthApiError('rejected', status, code);
@@ -258,4 +259,35 @@ test('R14: the recovery modules import no Sentry, and no password, token or code
   assert.ok(thrown, 'the refusal threw');
   const text = JSON.stringify(seen) + String(thrown.message) + JSON.stringify([...f.store.entries()]);
   for (const secret of secrets) assert.ok(!text.includes(secret), 'a secret leaked');
+});
+
+// RT-1 (red-team review 2026-12-04, KAN-196): only the session the marker names may prove the global logout. Another account's
+// session (or another session) stored beside the marker, for example one a confirmation exchange wrote, is not cleanup authority:
+// no global logout with it, and the marker's obligation stays (reauth_required).
+const otherAccount = { access_token: token({ session_id: 'sess-b', exp: farFuture(), amr: [] }), refresh_token: 'fake-refresh-b', user: { id: 'u2', email: 'b@example.test' } };
+const otherSession = { access_token: token({ session_id: 'sess-2', exp: farFuture(), amr: [] }), refresh_token: 'fake-refresh-2', user: { id: 'u1', email: 'a@example.test' } };
+const pendingMarker = JSON.stringify({ user_id: 'u1', session_id: 'sess-1', email: 'a@example.test', flow: 'recovery', phase: 'signout_pending', reason: 'changed' });
+
+test('RT-1: a stored session of another account or another session never proves the marker\'s logout; the obligation stays', async () => {
+  for (const foreign of [otherAccount, otherSession]) {
+    const f = fixture({ accessToken: foreign.access_token });
+    f.setStored(foreign);
+    f.store.set(KEY, pendingMarker);
+    assert.equal(await f.service.resumeFinalSignOut(fast), 'reauth_required');
+    assert.equal(f.state.logoutCalls, 0, 'no global logout with a session the marker does not name');
+    assert.equal(f.marker().phase, 'reauth_required');
+    assert.equal(f.marker().user_id, 'u1');
+    assert.deepEqual(f.state.signOuts, [{ scope: 'local' }], 'the foreign session is removed from this device only');
+  }
+});
+
+test('RT-1: a refresh that leaves another account\'s session stored is checked again before the logout', async () => {
+  const expiring = token({ session_id: 'sess-1', exp: Math.floor(Date.now() / 1000) + 5, amr: [{ method: 'recovery' }] });
+  const f = fixture({ accessToken: expiring });
+  f.store.set(KEY, pendingMarker);
+  f.state.onRefresh = () => otherAccount;
+  assert.equal(await f.service.resumeFinalSignOut(fast), 'reauth_required');
+  assert.equal(f.state.refreshes, 1);
+  assert.equal(f.state.logoutCalls, 0);
+  assert.equal(f.marker().phase, 'reauth_required');
 });

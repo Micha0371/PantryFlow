@@ -27,7 +27,7 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState(prefill ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  // When the resend cooldown ends (ms since epoch), and the clock the countdown reads. Feedback only: the server limits requests.
+  // When the resend cooldown ends (ms since epoch), and the clock the countdown reads. Stored on the device (KAN-196); the server limits requests too.
   const [until, setUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const { error, failures, setError } = useFormError();
@@ -42,6 +42,7 @@ export default function ForgotPasswordScreen() {
     let stored: number | null = null;
     try { stored = await resetCooldownUntil(); } catch { /* no stored cooldown is shown; the server still limits requests */ }
     if (stored !== null && mounted.current) { setNow(Date.now()); setUntil(stored); }
+    return stored;
   };
   useEffect(() => { void showStoredCooldown(); }, []);
   useEffect(() => {
@@ -75,7 +76,10 @@ export default function ForgotPasswordScreen() {
       setSent(true); setNow(start); setUntil(start + RESET_RESEND_COOLDOWN_MS);
       announce(t('reset_sent'));
     } else if (result === 'cooldown') {
-      await showStoredCooldown();
+      // Nothing was sent; a screen reader hears the wait line, the only visible change.
+      const stored = await showStoredCooldown();
+      const left = stored === null ? 0 : Math.ceil((stored - Date.now()) / 1000);
+      if (left > 0 && mounted.current) announce(t('reset_resend_wait').replace('{seconds}', String(left)));
     } else {
       failure.setError(t('reset_request_failed'));
     }

@@ -239,3 +239,28 @@ test('R14: a reset-link code, a JWT-shaped token and the password do not survive
   }
   assert.equal(breadcrumbs[0].data.to, 'pantryflowtest://auth/reset', 'the route itself is still useful');
 });
+
+// Red-team RT-4 (2026-12-04): JSON-formatted codes and multiword passphrases must not survive either. A PKCE auth code is a UUID;
+// error codes (snake_case words, short numbers) stay readable, because they are what a crash report is for. Fixed fake values only.
+test('RT-4: a JSON or object-style code and a multiword passphrase do not survive; error codes stay readable', () => {
+  const AUTH_CODE = '0b9f2c1e-7a54-4c3d-9e21-5f6a7b8c9d0e';
+  const PHRASE = 'synthetic horse battery staple';
+  const SECRET = 'opaqueSyntheticValue4711';
+  const texts = [
+    `exchange failed: {"code":"${AUTH_CODE}","code_verifier":"x"}`,
+    `exchange failed: { code: '${AUTH_CODE}' }`,
+    `update rejected: password=${PHRASE}`,
+    `update rejected: current_password=${PHRASE}&x=1`,
+    `form state: password: ${PHRASE}`,
+    `reset form: new_password=${PHRASE}; passphrase: ${PHRASE}`,
+    `retry body: {"refresh_token":"${SECRET}","token_hash":"${SECRET}"} access_token=${SECRET}`,
+  ];
+  const event = scrub.scrubEvent({ message: texts.join(' | '), exception: { values: texts.map(value => ({ type: 'Error', value })) } });
+  const out = JSON.stringify(event);
+  assert.ok(!out.includes(AUTH_CODE), 'the auth code survived');
+  assert.ok(!out.includes(SECRET), 'a token-named value survived');
+  for (const word of ['horse', 'battery', 'staple']) assert.ok(!out.includes(word), `part of the passphrase survived: ${word}`);
+  assert.equal(scrub.scrubText('{"code":"flow_state_expired","msg":"x"}'), '{"code":"flow_state_expired","msg":"x"}');
+  assert.equal(scrub.scrubText('{"code":"23505"}'), '{"code":"23505"}');
+  assert.equal(scrub.scrubText('error_code=otp_expired'), 'error_code=otp_expired');
+});

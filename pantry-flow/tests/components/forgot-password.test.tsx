@@ -162,4 +162,6 @@ test('KAN-196: a request refused inside the cooldown shows the wait line, with n
   expect(screen.queryByTestId('forgot-failed')).toBeNull();
   expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 20\u00A0s.');
   expect(disabled()).toBe(true);
+  expect(mockAnnounce).toHaveBeenCalledTimes(1);
+  expect(mockAnnounce).toHaveBeenCalledWith('You can request another link in 20\u00A0s.');
 });
