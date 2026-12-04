@@ -8,7 +8,7 @@ const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
 const makeShared = (announced, pushes, alerts = []) => {
 const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
-  Pressable: 'Pressable', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles },
+  Pressable: 'Pressable', Modal: 'Modal', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles, absoluteFill: {} }, AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } },
   AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // The real single-open hook runs with the same router stub; the list stays focused.
@@ -18,14 +18,16 @@ const routerStubs = push => {
 };
 const announcing = { Platform: { OS: 'android' }, AccessibilityInfo: { announceForAccessibility: m => announced.push(m) } };
 const accessibility = load('lib/accessibility.ts', { 'react-native': announcing });
+const i18n = { useTranslation: () => ({ t }) };
+const filterControls = load('components/FilterControls.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n, '@expo/vector-icons': { Ionicons: 'Icon' } });
 return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
   '@/lib/accessibility': accessibility,
   '@/hooks/useErrorAnnouncement': load('hooks/useErrorAnnouncement.ts', { '@/lib/accessibility': accessibility,
     'expo-router': { useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
   '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } }),
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' },
-  '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
-  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
+  '@/lib/i18n': i18n, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
+  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterControls': filterControls, '@/components/FilterSheet': load('components/FilterSheet.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n, '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) } }), '@/components/ShoppingItem': { ShoppingItem: 'Row' },
   '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
@@ -1564,29 +1566,120 @@ test('the pantry buttons and the shopping list state follow a good pantry read (
 
 // ---- Category filter (KAN-153) ----
 const withCategory = (id, category, over = {}) => row(id, { category, ...over });
-const chips = r => r.root.findAllByType('FilterChips');
+// The host element: a shared component that takes a testID prop forwards it, so findByProps alone would return the component.
+const host = (r, id) => r.root.findAllByProps({ testID: id }).find(n => typeof n.type === 'string');
+const has = (r, id) => r.root.findAllByProps({ testID: id }).length > 0;
+const fTap = (r, id) => act(() => host(r, id).props.onPress());
+// The Filters sheet (KAN-195): a pick opens it if needed and leaves it open, like the pantry's.
+const sheetOpen = r => has(r, 'shopping-filter-sheet');
+const pick = (r, key) => { if (!sheetOpen(r)) fTap(r, 'shopping-filter-open'); fTap(r, `shopping-filter-${key}`); };
+// The category now applied: the active chip's label, or 'all'.
+const current = r => has(r, 'shopping-filter-active-category')
+  ? host(r, 'shopping-filter-active-category').findByType('Text').props.children.replace('cat_', '') : 'all';
 const shownIds = r => r.root.findByType('SectionList').props.sections.map(s => s.data.map(i => i.id));
 // The mutable state object is read on every render, so a test can change the list and update.
 const update = (r, state, patch) => { Object.assign(state, patch); act(() => r.update(React.createElement(r.root.type))); };
 
-test('the filter row offers All and the present categories in category order, and hides with one category', () => {
+test('shopping shows Filters only with two or more categories', () => {
   const r = render({ items: [withCategory('a', 'bakery'), withCategory('b', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('c', 'bakery')] });
   try {
-    assert.equal(chips(r).length, 1);
-    const props = chips(r)[0].props;
-    assert.deepEqual(props.options, ['all', 'dairy', 'bakery']);
-    assert.equal(props.value, 'all');
-    assert.equal(props.accessibilityLabel, 'shopping_filter_label');
-    assert.equal(props.testIDPrefix, 'shopping-filter');
-    assert.deepEqual([props.labelFor('all'), props.labelFor('dairy')], ['filter_all', 'cat_dairy']);
+    assert.equal(has(r, 'shopping-filter-open'), true);
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-open' }).props.accessibilityRole, 'button');
+    assert.equal(has(r, 'shopping-filter-active-category'), false);
+    assert.equal(has(r, 'shopping-filter-open-count'), false);
+    assert.equal(sheetOpen(r), false, 'the sheet starts closed');
+    assert.equal(r.root.findAllByProps({ testID: 'shopping-filter-row' }).length > 0, true);
   } finally { act(() => r.unmount()); }
   const one = render({ items: [withCategory('a', 'bakery'), row('b', { category: 'bakery' })] });
-  try { assert.equal(chips(one).length, 0); } finally { act(() => one.unmount()); }
+  try { assert.equal(has(one, 'shopping-filter-open'), false); } finally { act(() => one.unmount()); }
+});
+
+test('the sheet offers All and the present categories in category order, titled for the shopping list, with no Not on the list', () => {
+  const r = render({ items: [withCategory('a', 'bakery'), withCategory('b', 'dairy'), withCategory('c', 'bakery')] });
+  fTap(r, 'shopping-filter-open');
+  try {
+    assert.equal(has(r, 'pantry-filter-sheet'), false);
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-title' }).findByType('Text').props.children, 'shopping_filter_title');
+    const radios = r.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID);
+    assert.deepEqual(radios, ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
+    assert.equal(has(r, 'shopping-filter-not-on-list'), false);
+    assert.equal(has(r, 'shopping-filter-clear-all'), true);
+    assert.equal(has(r, 'shopping-filter-done'), true);
+  } finally { act(() => r.unmount()); }
+});
+
+test('picking a category keeps the sheet open, Done closes it, the chip shows the category and its x sets All', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    pick(r, 'dairy');
+    assert.equal(sheetOpen(r), true);
+    assert.equal(current(r), 'dairy');
+    assert.deepEqual(shownIds(r), [['o1']]);
+    fTap(r, 'shopping-filter-done');
+    assert.equal(sheetOpen(r), false);
+    assert.equal(has(r, 'shopping-filter-active-category'), true);
+    assert.equal(host(r, 'shopping-filter-active-category').props.accessibilityLabel, 'filter_remove_a11y'.replace('{name}', 'cat_dairy'));
+    fTap(r, 'shopping-filter-active-category');
+    assert.equal(current(r), 'all');
+    assert.deepEqual(shownIds(r), [['o1', 'o2']]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('Clear all in the shopping sheet sets All and leaves the sheet open', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    pick(r, 'bakery');
+    fTap(r, 'shopping-filter-clear-all');
+    assert.equal(current(r), 'all');
+    assert.equal(sheetOpen(r), true);
+  } finally { act(() => r.unmount()); }
+});
+
+test('Back (onRequestClose) and the scrim close the sheet', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    fTap(r, 'shopping-filter-open');
+    act(() => r.root.findByType('Modal').props.onRequestClose());
+    assert.equal(sheetOpen(r), false);
+    fTap(r, 'shopping-filter-open');
+    fTap(r, 'shopping-filter-scrim');
+    assert.equal(sheetOpen(r), false);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the count badge shows 1 while a category is set and not at All', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    assert.equal(has(r, 'shopping-filter-open-count'), false);
+    pick(r, 'dairy');
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-open-count' }).props.children, 1);
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-open' }).props.accessibilityLabel, 'filter_open_a11y'.replace('{count}', '1'));
+    pick(r, 'all');
+    assert.equal(has(r, 'shopping-filter-open-count'), false);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the sheet closes when the list falls below two categories (D-5)', () => {
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    fTap(r, 'shopping-filter-open');
+    assert.equal(sheetOpen(r), true);
+    update(r, state, { items: [withCategory('o1', 'dairy')] });
+    assert.equal(sheetOpen(r), false);
+    assert.equal(has(r, 'shopping-filter-open'), false);
+    // It stays closed when a second category returns.
+    update(r, state, { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+    assert.equal(sheetOpen(r), false);
+  } finally { act(() => r.unmount()); }
 });
 
 test('a linked entry is filed under its pantry item category', () => {
   const r = render({ items: [withCategory('a', 'bakery', { pantry_item_id: 'p' }), withCategory('b', 'bakery')], pantry: [{ id: 'p', name: 'Milk', status: 'in_stock', category: 'dairy' }] });
-  try { assert.deepEqual(chips(r)[0].props.options, ['all', 'dairy', 'bakery']); } finally { act(() => r.unmount()); }
+  try {
+    fTap(r, 'shopping-filter-open');
+    assert.deepEqual(r.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID), ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
+  } finally { act(() => r.unmount()); }
 });
 
 test('a category filters both sections', () => {
@@ -1594,10 +1687,10 @@ test('a category filters both sections', () => {
     withCategory('d1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('d2', 'bakery', { is_checked: true, completed_at: 'y' })] });
   try {
     assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
-    act(() => chips(r)[0].props.onChange('dairy'));
-    assert.equal(chips(r)[0].props.value, 'dairy');
+    pick(r, 'dairy');
+    assert.equal(current(r), 'dairy');
     assert.deepEqual(shownIds(r), [['o1'], ['d1']]);
-    act(() => chips(r)[0].props.onChange('all'));
+    pick(r, 'all');
     assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
   } finally { act(() => r.unmount()); }
 });
@@ -1606,10 +1699,10 @@ test('ticking off under a filter keeps the entry visible in Completed', () => {
   const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.deepEqual(shownIds(r), [['o1']]);
     update(r, state, { items: [withCategory('o1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('o2', 'bakery')] });
-    assert.equal(chips(r)[0].props.value, 'dairy');
+    assert.equal(current(r), 'dairy');
     assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['completed', ['o1']]]);
   } finally { act(() => r.unmount()); }
 });
@@ -1618,12 +1711,12 @@ test('a category that is no longer present resets the filter to All, and stays r
   const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     update(r, state, { items: [withCategory('o2', 'bakery'), withCategory('o3', 'frozen')] });
-    assert.equal(chips(r)[0].props.value, 'all');
+    assert.equal(current(r), 'all');
     assert.deepEqual(shownIds(r), [['o2', 'o3']]);
     update(r, state, { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
-    assert.equal(chips(r)[0].props.value, 'all');
+    assert.equal(current(r), 'all');
   } finally { act(() => r.unmount()); }
 });
 
@@ -1635,7 +1728,7 @@ test('a free add under a category filter is stored with that category, and unfil
     const input = () => r.root.findByType('Input');
     act(() => input().props.onChangeText('Milk'));
     await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     act(() => input().props.onChangeText('Cheese'));
     await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
     assert.deepEqual(calls, [{ name: 'Milk' }, { name: 'Cheese', category: 'dairy' }]);
@@ -1648,12 +1741,12 @@ test('each filter change announces the visible count once', () => {
   const r = render(state, announced);
   try {
     assert.deepEqual(announced, []);
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.deepEqual(announced, ['2 pantry_search_results_many']);
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     update(r, state, { refreshing: true });
     assert.equal(announced.length, 1);
-    act(() => chips(r)[0].props.onChange('bakery'));
+    pick(r, 'bakery');
     assert.deepEqual(announced.slice(1), ['pantry_search_results_one']);
   } finally { act(() => r.unmount()); }
 });
@@ -1663,10 +1756,10 @@ test('emptying the list under a filter announces nothing', () => {
   const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state, announced);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.equal(announced.length, 1);
     update(r, state, { items: [] });
-    assert.equal(chips(r).length, 0);
+    assert.equal(has(r, 'shopping-filter-open'), false);
     assert.equal(announced.length, 1);
   } finally { act(() => r.unmount()); }
 });
@@ -1675,10 +1768,10 @@ test('a household change resets the filter to All', () => {
   const state = { householdId: 'h1', items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
-    assert.equal(chips(r)[0].props.value, 'dairy');
+    pick(r, 'dairy');
+    assert.equal(current(r), 'dairy');
     update(r, state, { householdId: 'h2' });
-    assert.equal(chips(r)[0].props.value, 'all');
+    assert.equal(current(r), 'all');
     assert.deepEqual(shownIds(r), [['o1', 'o2']]);
   } finally { act(() => r.unmount()); }
 });
@@ -1746,12 +1839,12 @@ test('with a category filter active the bulk buttons are hidden, the completed e
   const r = render(state);
   try {
     assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.deepEqual(headerLabels(r), []);
     assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['open', ['o1']], ['completed', ['d1']]]);
     const header = mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed', title: 'T' } }));
     assert.equal(header.root.findAllByProps({ testID: 'shopping-section-completed' }).length > 0, true, 'the heading stays');
-    act(() => chips(r)[0].props.onChange('all'));
+    pick(r, 'all');
     assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
   } finally { act(() => r.unmount()); }
 });
@@ -1822,7 +1915,7 @@ test('a queued add under a filter takes the category active when it is sent', as
     const input = () => r.root.findByType('Input');
     act(() => input().props.onChangeText('bread'));
     act(() => { input().props.onSubmitEditing(); });
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     act(() => input().props.onChangeText('eggs'));
     act(() => { input().props.onSubmitEditing(); });
     await act(async () => { first.resolve(row('b')); await first.promise; });
@@ -2050,8 +2143,8 @@ test('a bulk action, a filter change and a blur move settling rows at once (KAN-
     try {
       await tickRow(f, 'a');
       assert.deepEqual(shownTwo(f), [['a', 'b', 'c'], []]);
-      act(() => chips(f)[0].props.onChange('bakery'));
-      act(() => chips(f)[0].props.onChange('all'));
+      pick(f, 'bakery');
+      pick(f, 'all');
       assert.deepEqual(shownTwo(f), [['b', 'c'], ['a']]);
     } finally { act(() => f.unmount()); }
     // A bulk action: the restock run starts.

@@ -127,3 +127,11 @@ test('section 2.6 (P11): no password string claims strength or security', () => 
     }
   }
 });
+
+test('KAN-195: the shopping filter sheet title exists in both languages and the chip-row label is retired', () => {
+  const { en } = load('lib/i18n/en.ts');
+  const { de } = load('lib/i18n/de.ts');
+  assert.equal(en.shopping_filter_title, 'Filter shopping list');
+  assert.equal(de.shopping_filter_title, 'Einkaufsliste filtern');
+  for (const c of [en, de]) assert.ok(!('shopping_filter_label' in c), 'shopping_filter_label');
+});

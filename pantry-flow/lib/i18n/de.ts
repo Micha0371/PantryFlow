@@ -197,7 +197,7 @@ export const de: Record<TranslationKey, string> = {
   filter_remove_a11y: 'Filter {name} entfernen',
   filter_section_list: 'Einkaufsliste',
   filter_clear_all: 'Alle zurücksetzen',
-  shopping_filter_label: 'Nach Kategorie filtern',
+  shopping_filter_title: 'Einkaufsliste filtern',
   shopping_add_button: 'Hinzufügen',
   shopping_edit_title: 'Eintrag bearbeiten',
   shopping_note_label: 'Notiz',

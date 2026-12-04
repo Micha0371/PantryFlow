@@ -193,7 +193,7 @@ export const en = {
   filter_remove_a11y: 'Remove filter {name}',
   filter_section_list: 'Shopping list',
   filter_clear_all: 'Clear all',
-  shopping_filter_label: 'Filter by category',
+  shopping_filter_title: 'Filter shopping list',
   shopping_add_button: 'Add',
   shopping_edit_title: 'Edit item',
   shopping_note_label: 'Note',

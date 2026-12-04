@@ -90,7 +90,8 @@ function render(initial, dict) {
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen), { createNodeMock: el => (el.props.testID === 'pantry-filter-open' ? FILTER_NODE : NODE) }); });
-  const by = id => renderer.root.findByProps({ testID: id });
+  // ActiveFilterChip takes a testID prop and forwards it to its Pressable: the host element is the one that is pressed (KAN-195).
+  const by = id => renderer.root.findAllByProps({ testID: id }).find(n => typeof n.type === 'string');
   const has = id => renderer.root.findAllByProps({ testID: id }).length > 0;
   const ids = () => renderer.root.findAll(n => n.type === 'Pressable' && /^pantry-item-\d+$/.test(String(n.props.testID)))
     .map(n => n.props.testID.slice('pantry-item-'.length));
@@ -770,5 +771,22 @@ test('the count badge grows with its text at large fonts (no fixed height)', () 
     const badge = h.by('pantry-filter-open-count').parent.props.style;
     assert.ok(badge.minHeight >= 22 && badge.minWidth >= 22);
     assert.equal(badge.height, undefined);
+  } finally { h.unmount(); }
+});
+
+test('the pantry filter row renders the same testIDs as before the shared controls (KAN-195)', () => {
+  const h = render(mixed());
+  try {
+    assert.deepEqual(['pantry-filter-row', 'pantry-filter-restock', 'pantry-filter-open'].map(id => h.has(id)), [true, true, true]);
+    pick(h, 'pantry-filter-bakery');
+    for (const id of ['pantry-filter-open-count', 'pantry-filter-active-category', 'pantry-filter-modal', 'pantry-filter-scrim', 'pantry-filter-sheet',
+      'pantry-filter-title', 'pantry-filter-all', 'pantry-filter-bakery', 'pantry-filter-not-on-list', 'pantry-filter-clear-all', 'pantry-filter-done']) {
+      assert.equal(h.has(id), true, id);
+    }
+    assert.equal(h.by('pantry-filter-title').findByType('Text').props.children, 'pantry_filter_label');
+    assert.equal(h.by('pantry-filter-open-count').props.children, 1);
+    assert.equal(h.by('pantry-filter-active-category').props.accessibilityLabel, 'filter_remove_a11y');
+    act(() => h.by('pantry-filter-active-category').props.onPress());
+    assert.equal(h.has('pantry-filter-active-category'), false);
   } finally { h.unmount(); }
 });

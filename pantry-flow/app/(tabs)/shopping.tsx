@@ -4,7 +4,8 @@ import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
-import { FilterChips } from '@/components/FilterChips';
+import { ActiveFilterChip, FilterButton, filterRowStyle } from '@/components/FilterControls';
+import { FilterSheet } from '@/components/FilterSheet';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
 import { StillSavingHint } from '@/components/StillSavingHint';
@@ -122,6 +123,10 @@ function HouseholdShoppingScreen() {
     return CATEGORIES.filter(key => present.has(key));
   }, [items, pantryById]);
   const showFilter = presentCategories.length >= 2;
+  // KAN-195: the categories live in a Filters sheet like the pantry's; it closes when the choice goes away (D-5).
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const filterButton = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => { if (!showFilter) setSheetOpen(false); }, [showFilter]);
   const activeFilter = showFilter && presentCategories.includes(categoryFilter as typeof CATEGORIES[number]) ? categoryFilter : 'all';
   useEffect(() => { if (activeFilter !== categoryFilter) setCategoryFilter(activeFilter); }, [activeFilter, categoryFilter]);
   const visibleItems = useMemo(
@@ -506,14 +511,29 @@ function HouseholdShoppingScreen() {
       ) : null}
       {hintUnderRestock ? <View style={styles.addHint}>{bulkHint}</View> : null}
       {showFilter ? (
-        <FilterChips
-          options={['all', ...presentCategories]}
-          value={activeFilter}
-          onChange={changeFilter}
-          labelFor={key => key === 'all' ? t('filter_all') : t(`cat_${key}`)}
-          accessibilityLabel={t('shopping_filter_label')}
-          testIDPrefix="shopping-filter"
-        />
+        <>
+          <View style={filterRowStyle} testID="shopping-filter-row">
+            <FilterButton ref={filterButton} count={activeFilter === 'all' ? 0 : 1} testIDPrefix="shopping-filter"
+              onPress={() => { Keyboard.dismiss(); setSheetOpen(true); }} />
+            {activeFilter !== 'all' ? (
+              <ActiveFilterChip testID="shopping-filter-active-category" label={t(`cat_${activeFilter}`)} onRemove={() => changeFilter('all')} />
+            ) : null}
+          </View>
+          <FilterSheet
+            open={sheetOpen}
+            title={t('shopping_filter_title')}
+            testIDPrefix="shopping-filter"
+            onClose={() => setSheetOpen(false)}
+            categories={presentCategories}
+            category={activeFilter}
+            onCategoryChange={changeFilter}
+            showNotOnList={false}
+            notOnList={false}
+            onNotOnListChange={() => {}}
+            onClearAll={() => changeFilter('all')}
+            returnFocusTo={filterButton}
+          />
+        </>
       ) : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.

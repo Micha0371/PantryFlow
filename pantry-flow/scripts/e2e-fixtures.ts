@@ -104,9 +104,12 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
     await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
   },
   // TEST-08 (KAN-192): two categories so the Filters button exists; Edit Item's Delete is opened and cancelled.
+  // KAN-195: two open free shopping entries in two categories, so the shopping Filters button exists too (this seed is the large-font flow's alone).
   'large-font': async (stack, alice) => {
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }, { name: 'Rice' }]);
-    await assertSeeded(stack, alice, { pantry: [milkOut, stocked[0]], shopping: [] });
+    await addShopping(alice, [{ name: 'Bread', category: 'bakery' }, { name: 'Cheddar', category: 'dairy' }]);
+    await assertSeeded(stack, alice, { pantry: [milkOut, stocked[0]],
+      shopping: [{ name: 'Bread', linked: false, checked: false }, { name: 'Cheddar', linked: false, checked: false }] });
   },
   // The confirmation scenario is one test: the PKCE link only opens in the app that registered.
   // Alice owns one row in another household, so the new user's "empty household" (the flow's
@@ -378,10 +381,12 @@ async function verifyLargeFont(stack: Stack) {
   const pantry = await alice.from('pantry_items').select('name, category, status').order('name');
   assert.equal(pantry.error, null);
   assert.deepEqual(pantry.data, [milkOut, stocked[0]], 'The large-font flow must leave Milk (Out) and Rice as seeded; Delete was cancelled');
-  const shopping = await alice.from('pantry_shopping_items').select('id');
-  assert.deepEqual(shopping.data, []);
+  const shopping = await alice.from('pantry_shopping_items').select('name, category, is_checked').order('name');
+  assert.equal(shopping.error, null);
+  assert.deepEqual(shopping.data, [{ name: 'Bread', category: 'bakery', is_checked: false }, { name: 'Cheddar', category: 'dairy', is_checked: false }],
+    'The large-font flow only opens and closes the shopping sheet; Bread and Cheddar stay as seeded');
   await alice.auth.signOut();
-  console.log('Verified the large-font flow wrote nothing: Milk and Rice unchanged.');
+  console.log('Verified the large-font flow wrote nothing: Milk, Rice, Bread and Cheddar unchanged.');
 }
 
 // The flow reset Alice's password on the app. Prove it through independent clients, then put the fixture password back so a later

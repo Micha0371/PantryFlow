@@ -19,6 +19,7 @@ import { PantryItem } from '@/components/PantryItem';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
 import { FilterSheet } from '@/components/FilterSheet';
+import { ActiveFilterChip, FilterButton, filterChipStyles as chipStyles, filterRowStyle } from '@/components/FilterControls';
 import { SearchField } from '@/components/SearchField';
 import { StatusSelector, type ViewRef } from '@/components/StatusSelector';
 import { useItemMutation } from '@/hooks/useItemMutation';
@@ -265,49 +266,27 @@ export default function PantryScreen() {
       ) : (
         <>
           <SearchField value={query} onChangeText={setQuery} />
-          <View style={styles.filterRow} testID="pantry-filter-row">
+          <View style={filterRowStyle} testID="pantry-filter-row">
             <Pressable
               testID="pantry-filter-restock"
               onPress={() => setRestock(on => !on)}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: restock }}
-              style={[styles.chip, restock ? styles.chipSelected : styles.chipIdle]}
+              style={[chipStyles.chip, restock ? chipStyles.chipSelected : chipStyles.chipIdle]}
             >
-              <Text style={[styles.chipText, restock ? styles.chipTextSelected : styles.chipTextIdle]}>{t('pantry_filter_restock')}</Text>
+              <Text style={[chipStyles.chipText, restock ? chipStyles.chipTextSelected : chipStyles.chipTextIdle]}>{t('pantry_filter_restock')}</Text>
             </Pressable>
             {sheetUseful ? (
-              <Pressable
-                ref={filterButton}
-                testID="pantry-filter-open"
-                onPress={() => { Keyboard.dismiss(); setSheetOpen(true); }}
-                accessibilityRole="button"
-                accessibilityLabel={sheetCount > 0 ? t('filter_open_a11y').replace('{count}', String(sheetCount)) : t('filter_open')}
-                style={[styles.chip, styles.chipIdle, styles.chipRow]}
-              >
-                <Ionicons name="options-outline" size={18} color={colors.text} />
-                <Text style={[styles.chipText, styles.chipTextIdle]}>{t('filter_open')}</Text>
-                {sheetCount > 0 ? (
-                  <View style={styles.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
-                    <Text style={styles.badgeText} testID="pantry-filter-open-count" importantForAccessibility="no-hide-descendants">{sheetCount}</Text>
-                  </View>
-                ) : null}
-              </Pressable>
+              <FilterButton ref={filterButton} count={sheetCount} testIDPrefix="pantry-filter"
+                onPress={() => { Keyboard.dismiss(); setSheetOpen(true); }} />
             ) : null}
             {activeCategory !== 'all' ? (
-              <Pressable
-                testID="pantry-filter-active-category"
-                onPress={() => setCategoryFilter('all')}
-                accessibilityRole="button"
-                accessibilityLabel={t('filter_remove_a11y').replace('{name}', t(`cat_${activeCategory}`))}
-                style={[styles.chip, styles.chipSelected, styles.chipRow]}
-              >
-                <Text style={[styles.chipText, styles.chipTextSelected]}>{t(`cat_${activeCategory}`)}</Text>
-                <Ionicons name="close" size={18} color={colors.primaryOn} />
-              </Pressable>
+              <ActiveFilterChip testID="pantry-filter-active-category" label={t(`cat_${activeCategory}`)} onRemove={() => setCategoryFilter('all')} />
             ) : null}
           </View>
           <FilterSheet
             open={sheetOpen}
+            title={t('pantry_filter_label')}
             onClose={() => setSheetOpen(false)}
             categories={categoryOptions}
             category={activeCategory}
@@ -429,17 +408,6 @@ const styles = StyleSheet.create({
   },
   refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   emptyScroll: { flexGrow: 1 },
-  // KAN-153 (D-G-4) chip styling; the row wraps (no sideways scrolling), so at font 2.0 a chip drops to the next line.
-  filterRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm, paddingVertical: spacing.xs, paddingHorizontal: spacing.lg },
-  chip: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.pill, borderWidth: 1 },
-  chipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  chipIdle: { backgroundColor: colors.surface, borderColor: colors.border },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { ...typography.label },
-  chipTextIdle: { color: colors.text },
-  chipTextSelected: { color: colors.primaryOn, fontWeight: '600' },
-  badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
-  badgeText: { ...typography.small, color: colors.primaryOn, fontWeight: '600' },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
   noMatchTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
   noMatchQuery: { ...typography.body, color: colors.textMuted, textAlign: 'center' },

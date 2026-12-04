@@ -19,7 +19,7 @@ const mount = (overrides = {}, insets = null) => {
     '@/lib/i18n': { useTranslation: () => ({ t }) }, '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-native-safe-area-context': { SafeAreaInsetsContext: InsetsContext } });
   const returnFocusTo = { current: { id: 'pantry-filter-open' } };
-  const props = { open: true, onClose: () => { calls.close += 1; }, categories: ['dairy', 'bakery'], category: 'all',
+  const props = { open: true, title: 'sheet_title', onClose: () => { calls.close += 1; }, categories: ['dairy', 'bakery'], category: 'all',
     onCategoryChange: key => calls.change.push(key), showNotOnList: true, notOnList: false,
     onNotOnListChange: () => { calls.notOnList += 1; }, onClearAll: () => { calls.clear += 1; }, returnFocusTo, ...overrides };
   let renderer;
@@ -49,7 +49,7 @@ test('the sheet is a slide-up modal that closes on Back and on a scrim tap, and 
 test('title, sections and radios: All plus the present categories with checked state and 48 dp rows', () => {
   const h = mount({ category: 'bakery' });
   try {
-    assert.equal(h.by('pantry-filter-title').findByType('Text').props.children, 'pantry_filter_label');
+    assert.equal(h.by('pantry-filter-title').findByType('Text').props.children, 'sheet_title');
     assert.deepEqual(['all', 'dairy', 'bakery'].map(k => h.by(`pantry-filter-${k}`).props.accessibilityState.checked), [false, false, true]);
     assert.equal(h.by('pantry-filter-dairy').props.accessibilityRole, 'radio');
     assert.equal(h.by('pantry-filter-dairy').props.accessibilityLabel, 'cat_dairy');
@@ -138,5 +138,27 @@ test('the section headings are not read twice: the group label carries the name,
     const list = h.by('pantry-filter-not-on-list').parent;
     const listHeading = list.findAllByType('Text').find(n => n.props.children === 'filter_section_list');
     assert.notEqual(listHeading.props.importantForAccessibility, 'no');
+  } finally { h.unmount(); }
+});
+
+test('title and testIDPrefix are parameters: the shopping sheet shares the component and keeps the pantry ids away (KAN-195)', () => {
+  const h = mount({ title: 'shopping_filter_title', testIDPrefix: 'shopping-filter', showNotOnList: false });
+  try {
+    assert.equal(h.by('shopping-filter-title').findByType('Text').props.children, 'shopping_filter_title');
+    for (const id of ['modal', 'scrim', 'sheet', 'all', 'dairy', 'bakery', 'clear-all', 'done']) assert.equal(h.has(`shopping-filter-${id}`), true, id);
+    assert.equal(h.renderer.root.findAll(n => typeof n.props.testID === 'string' && n.props.testID.startsWith('pantry-filter')).length, 0);
+    assert.equal(h.has('shopping-filter-not-on-list'), false);
+    h.by('shopping-filter-dairy').props.onPress();
+    h.by('shopping-filter-clear-all').props.onPress();
+    h.by('shopping-filter-done').props.onPress();
+    assert.deepEqual([h.calls.change, h.calls.clear, h.calls.close], [['dairy'], 1, 1]);
+  } finally { h.unmount(); }
+});
+
+test('without a testIDPrefix the ids stay the pantry ones', () => {
+  const h = mount();
+  try {
+    assert.equal(h.has('pantry-filter-sheet'), true);
+    assert.equal(h.has('pantry-filter-done'), true);
   } finally { h.unmount(); }
 });
