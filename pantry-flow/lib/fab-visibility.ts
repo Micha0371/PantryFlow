@@ -18,7 +18,7 @@ export type FabScroll = {
   dir: 1 | 0 | -1;
 };
 
-export const initialFabScroll: FabScroll = { visible: true, lastY: 0, anchorY: 0, dir: 0 };
+export const initialFabScroll: FabScroll = Object.freeze({ visible: true, lastY: 0, anchorY: 0, dir: 0 });
 
 // One scroll event (or a layout / content-size change, which re-feeds the last offset). The offset is clamped to the
 // scrollable range, so an iOS bounce at either end is not read as a turn.

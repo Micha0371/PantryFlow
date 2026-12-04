@@ -37,8 +37,14 @@ export function useFabVisibility(listShown: boolean, offscreen: number) {
   const onLayout = useCallback((e: LayoutChangeEvent) => { sizes.current.frame = e.nativeEvent.layout.height; feed(scroll.current.lastY); }, [feed]);
   const onContentSizeChange = useCallback((_w: number, h: number) => { sizes.current.content = h; feed(scroll.current.lastY); }, [feed]);
 
-  // A list that unmounts (empty or no-match state) and remounts starts at the top: forget the old position.
-  useEffect(() => { scroll.current = initialFabScroll; setScrolledAway(false); }, [listShown]);
+  // A list that unmounts (empty or no-match state) and remounts starts at the top: forget the old position. Reset
+  // during render (not in an effect), so no committed render sees a stale scrolledAway and slides the button.
+  const [shown, setShown] = useState(listShown);
+  if (shown !== listShown) {
+    setShown(listShown);
+    setScrolledAway(false);
+    scroll.current = initialFabScroll;
+  }
 
   const visible = !scrolledAway || screenReader || !listShown;
   useEffect(() => {

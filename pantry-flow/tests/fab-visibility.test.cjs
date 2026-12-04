@@ -67,7 +67,7 @@ test('UX-03 reducer: an iOS bounce past either end is not read as a turn', () =>
 // ---- the screen ----
 
 function screen({ screenReader = false, reduceMotion = false, items = ['a', 'b', 'c'], overlap = 0, filter = null } = {}) {
-  const log = { timings: [], values: [] };
+  const log = { timings: [], values: [], renders: [] };
   const listeners = [];
   class Value { constructor(v) { this.v = v; log.values.push(this); } setValue(v) { this.v = v; } }
   const native = { Text: 'Text', View: 'View', TextInput: 'TextInput', ActivityIndicator: 'Spinner', Pressable: 'Pressable', Modal: 'Modal',
@@ -76,7 +76,7 @@ function screen({ screenReader = false, reduceMotion = false, items = ['a', 'b',
     useWindowDimensions: () => ({ width: 400, height: 800 }), findNodeHandle: () => null,
     RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
     FlatList: props => React.createElement('FlatList', props, props.data.map(item => React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))),
-    Animated: { View: 'AnimatedView', Value, timing: (v, cfg) => ({ start: () => { log.timings.push(cfg); v.setValue(cfg.toValue); } }) },
+    Animated: { View: props => { log.renders.push(props.pointerEvents); return React.createElement('AnimatedView', props); }, Value, timing: (v, cfg) => ({ start: () => { log.timings.push(cfg); v.setValue(cfg.toValue); } }) },
     AccessibilityInfo: { setAccessibilityFocus: () => {},
       isScreenReaderEnabled: () => Promise.resolve(screenReader), isReduceMotionEnabled: () => Promise.resolve(reduceMotion),
       addEventListener: (name, cb) => { const l = { name, cb }; listeners.push(l); return { remove: () => listeners.splice(listeners.indexOf(l), 1) }; } } };
@@ -104,7 +104,7 @@ function screen({ screenReader = false, reduceMotion = false, items = ['a', 'b',
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({}) }); });
-  const wrap = () => renderer.root.findByProps({ testID: 'pantry-fab-wrap' });
+  const wrap = () => renderer.root.findByType('AnimatedView');
   const scroll = (y, content = 2000, frame = 800) => act(() => renderer.root.findByType('FlatList').props.onScroll(
     { nativeEvent: { contentOffset: { y }, contentSize: { height: content }, layoutMeasurement: { height: frame } } }));
   return { log, listeners, renderer, wrap, scroll, settle: () => act(async () => {}), unmount: () => act(() => renderer.unmount()) };
@@ -214,4 +214,28 @@ test('UX-03: the button shows again at the top after the list unmounts and remou
     act(() => h.renderer.root.findByType('FlatList').props.onContentSizeChange(400, 2000));
     assert.deepEqual(props(h.wrap()), SHOWN);
   } finally { h.unmount(); }
+});
+
+test('UX-03: no slide when the list comes back after a hidden button (the first render is already visible)', async () => {
+  const h = screen({ filter: { query: 'zzz' } });
+  try {
+    await h.settle();
+    h.scroll(100); h.scroll(400);
+    const offscreen = 56 + theme.spacing.xl;
+    const staleScroll = h.renderer.root.findByType('FlatList').props.onScroll;
+    act(() => h.renderer.root.findByType('SearchField').props.onChangeText('zzz'));
+    assert.deepEqual(props(h.wrap()), SHOWN);
+    // A late event from the unmounted list lands while the no-match state is shown: it must not survive the return.
+    act(() => staleScroll({ nativeEvent: { contentOffset: { y: 700 }, contentSize: { height: 2000 }, layoutMeasurement: { height: 800 } } }));
+    h.log.timings.length = 0;
+    h.log.renders.length = 0;
+    act(() => h.renderer.root.findByType('SearchField').props.onChangeText(''));
+    assert.equal(h.renderer.root.findAllByType('FlatList').length, 1);
+    assert.deepEqual(h.log.renders, ['box-none'], 'every committed render after the switch is visible');
+    assert.equal(h.log.timings.some(c => c.toValue === offscreen), false, 'no animation toward off screen');
+  } finally { h.unmount(); }
+});
+
+test('UX-03: the initial scroll state is frozen', () => {
+  assert.equal(Object.isFrozen(fab.initialFabScroll), true);
 });
