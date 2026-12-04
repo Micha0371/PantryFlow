@@ -12,7 +12,7 @@ const existing = { id: '1', household_id: 'h', pantry_item_id: null, name: 'Milk
   completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01' };
 
 function render({ state = {} } = {}) {
-  const log = { back: 0, alerts: [] };
+  const log = { back: 0, alerts: [], guard: [] };
   const announced = [];
   const announcement = load('hooks/useErrorAnnouncement.ts', {
     '@/lib/accessibility': load('lib/accessibility.ts', { 'react-native': { Platform: { OS: 'android' }, AccessibilityInfo: { announceForAccessibility: m => announced.push(m) } } }),
@@ -20,11 +20,22 @@ function render({ state = {} } = {}) {
   const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', Pressable: 'Pressable',
     ScrollView: 'ScrollView', KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'android' },
     Alert: { alert: (...args) => log.alerts.push(args) }, StyleSheet: { create: s => s } };
+  // The navigation guard is stood in for: router.back() asks the registered callback first, as React Navigation does.
+  const expoRouter = {
+    useRouter: () => ({ back: () => {
+      const last = log.guard.at(-1);
+      if (last && last.prevent) last.callback({ data: { action: { type: 'POP' } }, repeat: () => { log.back++; } });
+      else log.back++;
+    } }),
+    useLocalSearchParams: () => ({ id: '1' }),
+    usePreventRemove: (prevent, callback) => { log.guard.push({ prevent, callback }); return () => { log.guard.push({ prevent: false, callback }); }; },
+  };
+  const guard = load('hooks/useDiscardGuard.ts', { 'react-native': native, 'expo-router': expoRouter, '@/lib/i18n': { useTranslation: () => ({ t }) } });
   const { default: Screen } = load('app/shopping-item/[id].tsx', {
-    'react-native': native, '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
+    '@/hooks/useDiscardGuard': guard, 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/components/MissingItemState': load('components/MissingItemState.tsx', { 'react-native': native, '@/lib/theme': theme, '@/components/Button': { Button: 'Button' }, '@/lib/i18n': { useTranslation: () => ({ t }) } }),
     '@/components/FormFooter': { FormFooter: 'FormFooter' }, '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => 0 },
-    'expo-router': { useRouter: () => ({ back: () => { log.back++; } }), useLocalSearchParams: () => ({ id: '1' }) },
+    'expo-router': expoRouter,
     '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
     '@/components/OptionChips': load('components/OptionChips.tsx', { 'react-native': native, '@/lib/theme': theme }),
     '@/components/AuthGate': { AuthGate: ({ children }) => children },
@@ -307,5 +318,106 @@ test('a linked entry shows no category chips and keeps its stored copy on save',
     assert.equal(renderer.root.findAll(n => n.props.accessibilityRole === 'radio').length, 0);
     await act(async () => by('shopping-edit-save').props.onPress());
     assert.deepEqual(calls, [['1', { name: 'Milk', category: 'dairy', note: '' }]]);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// ---- Discard guard (KAN-178, UX-41) ----
+const cancelBtn = by => by('shopping-edit-cancel');
+const discardBtn = (log, style) => log.alerts.at(-1)[2].find(b => b.style === style);
+const asked = log => log.alerts.filter(a => a[0] === 'item_discard_title').length;
+const edits = {
+  name: by => act(() => by('shopping-edit-name').props.onChangeText('Oat milk')),
+  note: by => act(() => by('shopping-edit-note').props.onChangeText('ripe')),
+  category: by => act(() => by('shopping-edit-category-bakery').props.onPress()),
+};
+
+for (const field of ['name', 'note', 'category']) {
+  test(`Back with a changed ${field} asks Discard this item?`, () => {
+    const { renderer, log, by } = render();
+    try {
+      edits[field](by);
+      act(() => cancelBtn(by).props.onPress());
+      assert.equal(log.alerts.length, 1);
+      assert.deepEqual(log.alerts[0].slice(0, 2), ['item_discard_title', 'item_discard_message']);
+      assert.equal(log.back, 0);
+    } finally { act(() => renderer.unmount()); }
+  });
+}
+
+test('a clean form leaves without asking', () => {
+  const { renderer, log, by } = render();
+  try {
+    act(() => cancelBtn(by).props.onPress());
+    assert.equal(log.alerts.length, 0);
+    assert.equal(log.back, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('changing the note back to the stored one is clean again', () => {
+  const { renderer, log, by } = render();
+  try {
+    edits.note(by);
+    assert.equal(log.guard.at(-1).prevent, true);
+    act(() => by('shopping-edit-note').props.onChangeText(''));
+    assert.equal(log.guard.at(-1).prevent, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('Keep editing, then a new edit, asks again', () => {
+  const { renderer, log, by } = render();
+  try {
+    edits.name(by);
+    act(() => cancelBtn(by).props.onPress());
+    act(() => discardBtn(log, 'cancel').onPress?.());
+    assert.equal(log.back, 0);
+    act(() => by('shopping-edit-name').props.onChangeText('Oat milk 2'));
+    act(() => cancelBtn(by).props.onPress());
+    assert.equal(asked(log), 2);
+    assert.equal(log.back, 0);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('Discard leaves once', () => {
+  const { renderer, log, by } = render();
+  try {
+    edits.name(by);
+    act(() => cancelBtn(by).props.onPress());
+    act(() => discardBtn(log, 'destructive').onPress());
+    assert.equal(log.back, 1);
+    assert.equal(asked(log), 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('Back during a pending save asks (D-9); Keep editing stays', async () => {
+  const d = deferred();
+  const { renderer, log, by } = render({ state: { updateDetails: () => d.promise } });
+  try {
+    act(() => { void by('shopping-edit-save').props.onPress(); });
+    assert.equal(log.guard.at(-1).prevent, true);
+    act(() => log.guard.at(-1).callback({ data: { action: { type: 'GO_BACK' } }, repeat: () => { log.back++; } }));
+    assert.equal(asked(log), 1);
+    assert.equal(log.back, 0);
+    await act(async () => { d.resolve(); await d.promise; });
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a successful save closes without asking, even with edits', async () => {
+  const { renderer, log, by } = render();
+  try {
+    edits.name(by);
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.equal(asked(log), 0);
+    assert.equal(log.back, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('Remove closes without asking, even with edits', async () => {
+  const { renderer, log, by } = render();
+  try {
+    edits.name(by);
+    act(() => by('shopping-edit-remove').props.onPress());
+    await act(async () => destructive(log).onPress());
+    assert.equal(asked(log), 0);
+    assert.equal(log.back, 1);
   } finally { act(() => renderer.unmount()); }
 });

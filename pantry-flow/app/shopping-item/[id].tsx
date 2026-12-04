@@ -18,6 +18,7 @@ import { Input } from '@/components/Input';
 import { OptionChips } from '@/components/OptionChips';
 import { AuthGate } from '@/components/AuthGate';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
+import { useDiscardGuard } from '@/hooks/useDiscardGuard';
 import { useItemMutation } from '@/hooks/useItemMutation';
 import { StillSavingHint } from '@/components/StillSavingHint';
 import { useStillSaving } from '@/hooks/useStillSaving';
@@ -73,6 +74,13 @@ function EditShoppingItemContent() {
     items.filter(it => !it.is_checked).flatMap(it => (it.category ? [it.category] : [])),
   ));
 
+  // KAN-178: unsaved edits ask before Back, as on Edit Item; a save in flight counts as dirty (D-9).
+  // The save's own close and Remove's close never ask.
+  const dirty = !!item && hydrated && !removing.current && (
+    busy || name !== item.name || note !== (item.note ?? '') || category !== item.category
+  );
+  const leaveWithoutAsking = useDiscardGuard(dirty);
+
   const missing = !item && !removing.current && !loading;
   useFocusedErrorAnnouncement(missing ? t(loadError ?? 'err_shopping_missing') : null);
 
@@ -101,7 +109,8 @@ function EditShoppingItemContent() {
     setError(null);
     await run(
       () => updateDetails(item.id, { name, category, note }),
-      () => router.back(),
+      // An unanswered discard question decides for itself; closing behind it would leave it stale.
+      () => { if (!leaveWithoutAsking()) router.back(); },
       (failure) => setError(t(shoppingErrorKey(failure))),
     );
   };
@@ -118,7 +127,7 @@ function EditShoppingItemContent() {
           style: 'destructive',
           onPress: () => { void run(
             () => { removing.current = true; return deleteItem(item.id); },
-            () => router.back(),
+            () => { leaveWithoutAsking(); router.back(); },
             (failure) => { removing.current = false; setError(t(shoppingErrorKey(failure))); },
           ); },
         },
