@@ -38,6 +38,8 @@
 | package | final review (sonnet), fix wave, gate, PR, CI | ~1 h |
 | **total** | | **~10½ h** (range 9–12½ h; up to ~16 h with the H1 calibration) |
 
+**Note (owner, 2026-12-04 ~06:40, after recording):** the "up to ~16 h with the H1 calibration" bound is void. H1's figures included inactivity while waiting for usage-limit resets. The recorded estimates above stay unchanged for calibration. Usage-limit waits in this package are logged as `excluded_wait_min`; the first was ~06:2x to 06:31.
+
 **Measurement:** times come from `date`, git or file mtimes; agent runtimes come from the subagent notifications. After closure: one CSV row for KAN-57 and one for `package-I-a`.
 
 ## Global constraints
