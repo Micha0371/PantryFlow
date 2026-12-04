@@ -17,7 +17,7 @@ import { ReauthDoneNotice } from '@/components/ReauthDoneNotice';
 import { PantryItem } from '@/components/PantryItem';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
-import { FilterChips } from '@/components/FilterChips';
+import { FilterSheet } from '@/components/FilterSheet';
 import { SearchField } from '@/components/SearchField';
 import { StatusSelector, type ViewRef } from '@/components/StatusSelector';
 import { useItemMutation } from '@/hooks/useItemMutation';
@@ -88,6 +88,13 @@ export default function PantryScreen() {
   );
   const trimmedQuery = query.trim();
   const clearFilters = () => { setRestock(false); setNotOnList(false); setCategoryFilter('all'); };
+  // UX-52 (KAN-191): the category and Not on the list live in the Filters sheet; Low or out stays in the row. The button
+  // is offered only while the sheet has something to choose, and the count is the filters set in the sheet.
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const filterButton = useRef<React.ComponentRef<typeof View>>(null);
+  const sheetUseful = categoryOptions.length > 0 || cartVisible;
+  const sheetCount = (activeCategory !== 'all' ? 1 : 0) + (notOnListActive ? 1 : 0);
+  useEffect(() => { if (!sheetUseful) setSheetOpen(false); }, [sheetUseful]);
   const openItem = open ? results.find((it) => it.id === open.id) ?? null : null;
   const { invalidate } = prompt;
 
@@ -119,11 +126,11 @@ export default function PantryScreen() {
   }), [navigation]);
 
   // A query and the filters belong to one household's list.
-  useEffect(() => { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); }, [householdId]);
+  useEffect(() => { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); setSheetOpen(false); }, [householdId]);
 
   // An emptied pantry (not a loading one) drops its query, so a later add is not hidden by it.
   const emptied = !loading && items.length === 0;
-  useEffect(() => { if (emptied) { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); } }, [emptied]);
+  useEffect(() => { if (emptied) { setQuery(''); setRestock(false); setNotOnList(false); setCategoryFilter('all'); setSheetOpen(false); } }, [emptied]);
 
   // One count announcement once typing pauses, never one per keystroke, and once per filter change. Clearing the
   // search and every filter announces nothing.
@@ -237,7 +244,7 @@ export default function PantryScreen() {
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.refreshError} testID="pantry-refresh-error" />
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
-        <ScrollView testID="pantry-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
+        <ScrollView testID="pantry-list" style={{ marginBottom: keyboardOverlap }} contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
           <EmptyState
             title={t('empty_pantry_title')}
             subtitle={t('empty_pantry_subtitle')}
@@ -250,19 +257,58 @@ export default function PantryScreen() {
       ) : (
         <>
           <SearchField value={query} onChangeText={setQuery} />
-          <FilterChips
-            toggles={[
-              { key: 'restock', label: t('pantry_filter_restock'), on: restock, onPress: () => setRestock(on => !on) },
-              ...(cartVisible
-                ? [{ key: 'not-on-list', label: t('pantry_filter_not_on_list'), on: notOnList, onPress: () => setNotOnList(on => !on) }]
-                : []),
-            ]}
-            options={['all', ...categoryOptions]}
-            value={activeCategory}
-            onChange={setCategoryFilter}
-            labelFor={key => key === 'all' ? t('filter_all') : t(`cat_${key}`)}
-            accessibilityLabel={t('pantry_filter_label')}
-            testIDPrefix="pantry-filter"
+          <View style={styles.filterRow} testID="pantry-filter-row">
+            <Pressable
+              testID="pantry-filter-restock"
+              onPress={() => setRestock(on => !on)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: restock }}
+              style={[styles.chip, restock ? styles.chipSelected : styles.chipIdle]}
+            >
+              <Text style={[styles.chipText, restock ? styles.chipTextSelected : styles.chipTextIdle]}>{t('pantry_filter_restock')}</Text>
+            </Pressable>
+            {sheetUseful ? (
+              <Pressable
+                ref={filterButton}
+                testID="pantry-filter-open"
+                onPress={() => { Keyboard.dismiss(); setSheetOpen(true); }}
+                accessibilityRole="button"
+                accessibilityLabel={sheetCount > 0 ? t('filter_open_a11y').replace('{count}', String(sheetCount)) : t('filter_open')}
+                style={[styles.chip, styles.chipIdle, styles.chipRow]}
+              >
+                <Ionicons name="options-outline" size={18} color={colors.text} />
+                <Text style={[styles.chipText, styles.chipTextIdle]}>{t('filter_open')}</Text>
+                {sheetCount > 0 ? (
+                  <View style={styles.badge} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                    <Text style={styles.badgeText} testID="pantry-filter-open-count" importantForAccessibility="no-hide-descendants">{sheetCount}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+            ) : null}
+            {activeCategory !== 'all' ? (
+              <Pressable
+                testID="pantry-filter-active-category"
+                onPress={() => setCategoryFilter('all')}
+                accessibilityRole="button"
+                accessibilityLabel={t('filter_remove_a11y').replace('{name}', t(`cat_${activeCategory}`))}
+                style={[styles.chip, styles.chipSelected, styles.chipRow]}
+              >
+                <Text style={[styles.chipText, styles.chipTextSelected]}>{t(`cat_${activeCategory}`)}</Text>
+                <Ionicons name="close" size={18} color={colors.primaryOn} />
+              </Pressable>
+            ) : null}
+          </View>
+          <FilterSheet
+            open={sheetOpen}
+            onClose={() => setSheetOpen(false)}
+            categories={categoryOptions}
+            category={activeCategory}
+            onCategoryChange={setCategoryFilter}
+            showNotOnList={cartVisible}
+            notOnList={notOnListActive}
+            onNotOnListChange={() => setNotOnList(on => !on)}
+            onClearAll={() => { setCategoryFilter('all'); setNotOnList(false); }}
+            returnFocusTo={filterButton}
           />
           {filtersActive && results.length === 0 ? (
             <View style={styles.noMatch} testID="pantry-filter-no-match">
@@ -314,7 +360,8 @@ export default function PantryScreen() {
                   onCartPress={() => { void addToShopping(item); }}
                 />
               )}
-              contentContainerStyle={[styles.list, { paddingBottom: styles.list.paddingBottom + keyboardOverlap }]}
+              style={{ marginBottom: keyboardOverlap }}
+              contentContainerStyle={styles.list}
             />
           )}
         </>
@@ -359,6 +406,17 @@ const styles = StyleSheet.create({
   },
   refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   emptyScroll: { flexGrow: 1 },
+  // KAN-153 (D-G-4) chip styling; the row wraps (no sideways scrolling), so at font 2.0 a chip drops to the next line.
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm, marginTop: spacing.sm, paddingVertical: spacing.xs, paddingHorizontal: spacing.lg },
+  chip: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.pill, borderWidth: 1 },
+  chipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  chipIdle: { backgroundColor: colors.surface, borderColor: colors.border },
+  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { ...typography.label },
+  chipTextIdle: { color: colors.text },
+  chipTextSelected: { color: colors.primaryOn, fontWeight: '600' },
+  badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  badgeText: { ...typography.small, color: colors.primaryOn, fontWeight: '600' },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
   noMatchTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },
   noMatchQuery: { ...typography.body, color: colors.textMuted, textAlign: 'center' },

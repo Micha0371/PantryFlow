@@ -69,7 +69,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     '@/lib/accessibility': { announce: m => log.announced.push(m) },
     '@/lib/pantry-data': pantryData, '@/lib/pantry-shopping': pantryShopping,
     '@/lib/status-menu': statusMenu,
-    '@/components/SearchField': { SearchField: 'SearchField' }, '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/lib/pantry-search': { filterPantryItems: items => items },
+    '@/components/SearchField': { SearchField: 'SearchField' }, '@/components/FilterSheet': { FilterSheet: 'FilterSheet' }, '@/lib/pantry-search': { filterPantryItems: items => items },
     '@/hooks/usePantryItems': { usePantryItems: () => {
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
@@ -364,7 +364,7 @@ test('opening the selector passes the status control ref for focus return', () =
   const h = render();
   try {
     h.open('1');
-    const sel = h.renderer.root.findAll(n => n.props && n.props.returnFocusTo)[0];
+    const sel = h.renderer.root.findAll(n => n.props && n.props.returnFocusTo && n.props.anchor)[0];
     assert.equal(sel.props.returnFocusTo.current, NODE);
     assert.deepEqual(sel.props.anchor, { x: 10, y: 20, width: 30, height: 40 });
   } finally { h.unmount(); }
