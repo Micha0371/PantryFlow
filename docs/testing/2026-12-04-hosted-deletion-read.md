@@ -95,7 +95,7 @@ Every FK that references `auth.users`, `auth.sessions` or `auth.mfa_factors`:
 
 `pgrst.db_schemas` isn't set as a role setting on hosted. The exposed schemas are configured outside the database (API settings), so this read can't show them. The FV-B10 hosted RPC check in I-c covers it: `private` must answer PGRST106.
 
-**Evaluation:** the hosted `authenticator` timeouts equal the local values the spec assumes (§4.2 "Timeouts"). The 5 s fence `lock_timeout` stays below the 8 s statement timeout on hosted too. The service role's RPCs run under `authenticator`'s settings, as locally. Re-check this in I-c through a real RPC.
+**Evaluation:** the hosted `authenticator` timeouts equal the local values the spec assumes (§4.2 "Timeouts"). The 5 s fence `lock_timeout` stays below the 8 s statement timeout on hosted too, for a single waiter; under contention round 4b (local) saw fences end at up to 8 s, so the spec treats any fence error as 'fence not completed' (spec v0.12 §4.2). The service role's RPCs run under `authenticator`'s settings, as locally. Re-check this in I-c through a real RPC.
 
 **Default privileges in `public` (hosted, identical to local):**
 - tables, sequences and functions created by `postgres` or `supabase_admin` grant full rights to `anon` and `authenticated`;
@@ -110,8 +110,8 @@ This confirms spec §2 item 4: the explicit `REVOKE … FROM PUBLIC, anon, authe
 | 9 | **9** | **24 days 19 hours** |
 
 **Evaluation:**
-- Auth v2.198.0 deletes flow states older than 24 hours only when `DB.CleanupEnabled` is set (spec R-2b). All 9 rows are older than 24 hours, and the oldest is about 25 days old, so **the cleanup does not run on hosted**.
-- The owner's 2026-11-26 decision on OD-B7 required the hosted cleanup to be confirmed (or observed under KAN-77) before the leftover rows count as acceptable. **That condition is now known to fail**, and OD-B7 needs a new owner decision (approval summary).
+- Auth v2.198.0 deletes flow states older than 24 hours only when `DB.CleanupEnabled` is set (spec R-2b). All 9 rows are older than 24 hours, and the oldest is about 25 days old, so the aggregate **indicates that the cleanup does not run on hosted** (inference: Auth's code, v2.198.0, cleans up only with `DB.CleanupEnabled`; the hosted Auth version was not re-read since FV-A1 on 2026-11-21 and may have moved).
+- The owner's 2026-11-26 decision on OD-B7 required the hosted cleanup to be confirmed (or observed under KAN-77) before the leftover rows count as acceptable. **That condition is not met: the cleanup is not confirmed**, and OD-B7 needs a new owner decision (approval summary).
 - The read shows ages only. It doesn't show which rows belong to deleted users.
 
 ### FV-A1 gap: access-token lifetime

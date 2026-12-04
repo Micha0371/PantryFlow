@@ -137,6 +137,7 @@
   - header "Remaining before implementation authorization" rewritten;
   - §3 status: FV-A1 done, with the access-token gap or its value;
   - §4 rows: OD-B3 accepted; OD-B4 decided (90 days after case closure, subject to legal review); OD-B7 decided (no extra privileged deletion), with its verification open (hosted cleanup or KAN-77);
+  - **Outcome (2026-12-04):** the hosted read showed the cleanup does not run, so OD-B7 was reopened for a new owner decision (spec v0.12 R-2b).
   - §5 sequence: an I-c post-deploy check list (hosted FV-B1/B9/B10 runs, FV-B4 gateway, FV-B7, hosted FV-B8 invocation limits, D26).
 - [ ] **`docs/planning/2026-12-04-kan57-approval-summary.md`**, one page for the owner:
   - what is approved by closing KAN-57;

@@ -1,6 +1,6 @@
 # KAN-57 approval summary — account deletion design v0.12 (2026-12-04)
 
-For the owner. Closing KAN-57 (account-deletion design) approves the items below and nothing else. Details: [deletion spec v0.12](2026-11-19-account-deletion-spec.md), [overview v0.12](2026-11-19-account-lifecycle-overview.md). Every status says where it was shown: **local** (disposable stack), **hosted catalog** (read-only SQL), **documentation claim** (provider docs, not tested) or **I-c** (a check on hosted after deploy).
+For the owner. Closing KAN-57 (account-deletion design) approves the items below and nothing else. Details: [deletion spec v0.12](2026-11-19-account-deletion-spec.md), [overview v0.12](2026-11-19-account-lifecycle-overview.md). Every status says where it was shown: **local** (disposable stack), **hosted catalog** (read-only SQL), **owner dashboard read** (read by the owner in the Supabase dashboard), **documentation claim** (provider docs, not tested) or **I-c** (a check on hosted after deploy).
 
 ## What closing KAN-57 approves
 - The design in spec v0.12 as the basis for KAN-58 (database migration and Edge Function).
@@ -14,11 +14,11 @@ For the owner. Closing KAN-57 (account-deletion design) approves the items below
 - **OD-B1, option B:** the app signs in again, the function verifies the fresh token (conditions folded into spec §3).
 - **OD-B2:** guard active only for self-service requests.
 - **OD-B3, accepted today:** 5 deletion requests per user per 24 h and a **5-minute** in-flight window. **The spec said 2 minutes; v0.12 changes it to 5** (§5.1, §5.3, D09). Tell us if you meant to keep 2 minutes. Local test: 4 min 50 s is refused as in progress, 5 min 10 s is superseded, the 6th request in 24 h is refused.
-- **OD-B4 (2026-11-26):** 90 days after case closure for the support thread and the minimal log, then deletion; subject to legal review and any legal hold.
+- **OD-B4 (2026-11-26):** 90 days after case closure for **support records** (the support thread and the minimal log), then deletion; subject to legal review and any legal hold. It sets no period for the Auth audit log (R-2), which is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim).
 - **OD-B6:** maintenance pause with drain. **OD-B8:** restore blocked per unresolved ledger intent. **OD-B9, option X:** deletion runs in one service-only database function, not the Auth Admin API.
 
 ## Open owner decisions
-1. **OD-B7, reopened.** Your 2026-11-26 decision needed hosted cleanup of `auth.flow_state` to be confirmed. The hosted read shows 9 rows, all older than 24 h (oldest about 24 days 19 h), so the cleanup does not run. These rows hold a deleted user's id and sign-in flow data. Options:
+1. **OD-B7, reopened.** Your 2026-11-26 decision needed hosted cleanup of `auth.flow_state` to be confirmed. The hosted read shows 9 rows, all older than 24 h (oldest about 24 days 19 h), which indicates that the cleanup does not run (inference from the age aggregate and Auth's code; the hosted Auth version was not re-read since 2026-11-21 and may have moved). The condition of your decision is therefore not met. These rows hold a deleted user's id and sign-in flow data. Options:
    - **(a)** the deletion function deletes the user's rows after the confirmed delete, in the same transaction (needs a reviewed privileged statement and a hosted check that `postgres` may delete there, not yet read);
    - **(b)** a periodic purge of rows older than N days;
    - **(c)** accept and disclose.
@@ -26,11 +26,11 @@ For the owner. Closing KAN-57 (account-deletion design) approves the items below
 2. **OD-B5a:** how often the operator checks for deletions whose ledger outcome is missing (the `ledger_failed` case; spec §7 lists intents without an outcome older than one hour). **Recommendation: daily during the beta**, and always before any restore; unresolved intents block a restore anyway. Revisit when deletions become frequent.
 
 ## New design items for KAN-58 (from the evidence)
-- **Pool protection (open, recommendation only):** ten blocked calls exhausted the local PostgREST pool and delayed another user's call by several seconds. The spec has always said the status request shares the request rate limit, but the only specified counter sits in admission, so fence and status calls are not counted. KAN-58 must bound them per user, for example by rejecting a call while one is in flight.
+- **Pool protection (open, recommendation only):** ten blocked calls reached the local PostgREST pool's apparent ceiling of 10, and an unrelated user's call waited 3.8 s once; "5 to 8 s" is round 4b's estimate, not a measurement, and the lock holder was a direct pg session (whether an API-only user can hold the lock long enough is not shown). The spec has always said the status request shares the request rate limit, but the only specified counter sits in admission, so fence and status calls are not counted. KAN-58 must bound them per user, for example by rejecting a call while one is in flight.
 - **The function refuses a missing or non-Bearer `Authorization` itself.** Locally a request with only an `apikey` header got past the gateway.
 - **Any `getUser` error is a 401.** supabase-js reports a gone session differently from a gone user; never branch on the status alone.
 - **`iss` is compared with a configured public project URL,** not the function's internal `SUPABASE_URL`.
-- **A fence that does not complete** (`55P03`, `57014` or any other error) gives 503 `unknown` and no generation outcome; under contention fences end at about 8 s, an invocation lasts 18 to 24 s.
+- **A fence that does not complete** (`55P03`, `57014` or any other error) gives 503 `unknown` and no generation outcome; under contention fences end between about 5 and 8 s (up to the 8 s statement timeout), an invocation lasts 18 to 24 s.
 - **`PF_DELETION_ACCOUNT_GONE`:** ENSURE_ROW matches schema, table and constraint name. Local: confirmed. Message-language independence is by construction, **not demonstrated** (no non-English catalog in the image).
 
 ## Residual risks (stated plainly)
