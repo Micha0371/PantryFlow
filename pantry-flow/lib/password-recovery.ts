@@ -21,8 +21,13 @@ export type ResetRequestResult = 'sent' | 'failed' | 'cooldown';
 // is ignored, so a wrong clock cannot block requests.
 export async function resetCooldownUntil(now = Date.now()): Promise<number | null> {
   const until = await readResetCooldownUntil();
-  if (until === null || until <= now || until - now > RESET_RESEND_COOLDOWN_MS) return null;
-  return until;
+  if (until === null || until <= now) return null;
+  if (until - now <= RESET_RESEND_COOLDOWN_MS) return until;
+  // More than one cooldown away: the clock was set back (branch review N1). Dropping it would let the next request meet the 429 this
+  // cooldown exists to avoid, so it is capped and stored again; it then ends one cooldown from now, not when the clock catches up.
+  const capped = now + RESET_RESEND_COOLDOWN_MS;
+  await writeResetCooldownUntil(capped).catch(() => undefined);
+  return capped;
 }
 
 let requestActive = false;
@@ -181,11 +186,12 @@ async function refreshStored(): Promise<'ok' | 'gone' | 'retry'> {
   } catch { return 'retry'; }
 }
 
-// Removes the local session without sending a global logout. `signOut({ scope: 'local' })` is used for this only AFTER the
-// server session is already ended (or lost): auth-js 2.119.0 removes the stored session and emits SIGNED_OUT first, then sends
-// `logout?scope=local` for that one session, which answers 403 session_not_found and is ignored. That request is not evidence of
-// anything and revokes nothing else; removal never depends on it, so a hanging request is not waited for. Returns whether no
-// session is left in storage.
+// Removes the local session without sending a global logout. auth-js 2.119.0 removes the stored session (and every PKCE verifier)
+// and emits SIGNED_OUT first, then sends `logout?scope=local` for that one session. Usually the server session is already ended (or
+// lost) and that request answers 403 session_not_found. For a session the marker does not name (red-team RT-1, `gone()`), it is
+// still live and the request ends that one session on the server, as `endForeignSession` does. Either way the request is not
+// evidence of anything and revokes nothing else; removal never depends on it, so a hanging request is not waited for. Returns
+// whether no session is left in storage.
 async function removeLocalSession(): Promise<boolean> {
   const wake: { cancel?: () => void } = {};
   try {

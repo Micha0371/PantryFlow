@@ -253,16 +253,30 @@ test('KAN-196 F2: a sent request (200 or 429) stores a cooldown, and a request i
   }
 });
 
-test('KAN-196 F2: a failed request stores no cooldown; an ended, implausible or unreadable cooldown is ignored', async () => {
+test('KAN-196 F2: a failed request stores no cooldown; an ended or unreadable cooldown is ignored', async () => {
   const f = statefulFixture();
   f.setReset({ data: null, error: new AuthRetryableFetchError('fetch failed', 0) });
   assert.equal(await f.service.requestPasswordReset('a@example.com'), 'failed');
   assert.equal(f.store.has(COOLDOWN_KEY), false);
   f.setReset({ data: {}, error: null });
-  for (const value of [String(Date.now() - 1), String(Date.now() + 10 * 60000), 'not a number']) {
+  for (const value of [String(Date.now() - 1), 'not a number']) {
     f.store.set(COOLDOWN_KEY, value);
     assert.equal(await f.service.resetCooldownUntil(), null, `ignored: ${value === 'not a number' ? value : 'time value'}`);
     assert.equal(await f.service.requestPasswordReset('a@example.com'), 'sent');
   }
-  assert.equal(f.calls.reset.length, 4, 'the failed request and each of the three ignored cooldowns sent');
+  assert.equal(f.calls.reset.length, 3, 'the failed request and each of the two ignored cooldowns sent');
+});
+
+// Branch review N1: a clock set back leaves a cooldown far in the future. It is capped to one cooldown from now and stored again,
+// so it neither disappears (a 429 would strand the first link) nor lasts until the clock catches up.
+test('KAN-196 F2: a cooldown more than one cooldown away is capped to one cooldown from now and sends nothing', async () => {
+  const f = statefulFixture();
+  f.setReset({ data: {}, error: null });
+  const now = Date.now();
+  f.store.set(COOLDOWN_KEY, String(now + 10 * 60000));
+  assert.equal(await f.service.resetCooldownUntil(now), now + 60000);
+  assert.equal(f.store.get(COOLDOWN_KEY), String(now + 60000), 'the capped value is stored');
+  assert.equal(await f.service.requestPasswordReset('a@example.com'), 'cooldown');
+  assert.equal(f.calls.reset.length, 0);
+  assert.equal(await f.service.resetCooldownUntil(now + 60000), null, 'it ends one cooldown later');
 });

@@ -151,6 +151,18 @@ test('KAN-196: a cooldown left from an earlier visit shows the wait line and kee
   expect(screen.queryByTestId('forgot-sent')).toBeNull();
 });
 
+test('KAN-196: a refused request whose cooldown ended before the screen read it shows the failure text and can be retried', async () => {
+  mockRequest.mockResolvedValue('cooldown');
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  await act(async () => { await Promise.resolve(); });
+  expect(screen.getByTestId('forgot-failed').props.children).toBe(en.reset_request_failed);
+  expect(screen.queryByTestId('forgot-sent')).toBeNull();
+  expect(screen.queryByTestId('forgot-wait')).toBeNull();
+  expect(disabled()).toBe(false);
+});
+
 test('KAN-196: a request refused inside the cooldown shows the wait line, with no sent text', async () => {
   mockRequest.mockResolvedValue('cooldown');
   await render(<ForgotPassword />);

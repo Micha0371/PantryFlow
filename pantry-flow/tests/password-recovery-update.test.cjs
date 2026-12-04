@@ -277,7 +277,7 @@ test('RT-1: a stored session of another account or another session never proves 
     assert.equal(f.state.logoutCalls, 0, 'no global logout with a session the marker does not name');
     assert.equal(f.marker().phase, 'reauth_required');
     assert.equal(f.marker().user_id, 'u1');
-    assert.deepEqual(f.state.signOuts, [{ scope: 'local' }], 'the foreign session is removed from this device only');
+    assert.deepEqual(f.state.signOuts, [{ scope: 'local' }], 'the foreign session is removed with a local sign-out (it ends only that session), never a global logout');
   }
 });
 

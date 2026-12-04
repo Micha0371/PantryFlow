@@ -6,7 +6,8 @@
 
 type Dict = Record<string, unknown>;
 
-const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// The local part is bounded (64, the RFC limit): unbounded, a long run of letters made this quadratic (about 10 s at 100 KB).
+const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
 const SUPABASE_KEY = /\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+/g;
 // Postgres quotes the offending values in constraint errors: Key (columns)=(values).
@@ -16,14 +17,20 @@ const DB_KEY_VALUES = /Key \([^)]*(?:\([^)]*\))*[^)]*\)=\([^)]*\)/g;
 const URL_WITH_DATA = /\b([a-z][a-z0-9+.-]*:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*/gi;
 // A secret named in text, as `password=...`, `"password":"..."`, `access_token=...` or `code=...`. The name is kept, the value is not.
 // A password value runs to the end of its field, spaces included (a passphrase), and prefixed names such as `current_password` count
-// too (red-team RT-4).
-const NAMED_PASSWORD = /\b([a-z_]*pass(?:word|phrase))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\r\n,&;}"']+)/gi;
-const NAMED_SECRET = /\b([a-z_]*(?:access_token|refresh_token|token_hash|token|secret))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,&;}"']+)/gi;
+// too, and so do suffixed ones such as `password_confirmation` (red-team RT-4, branch review S2). `auth_code` and `code_verifier`
+// are auth-js's own PKCE exchange fields.
+// A quoted value runs to its closing quote, escaped quotes included (TQ-2): `"a\"b"`, `'it\'s'`, and JSON escaped inside a string,
+// `\"x y\"`. The separator may carry that escaping too (`\"password\":\"...\"`).
+const SEPARATOR = String.raw`(\\?["']?\s*[:=]\s*)`;
+const QUOTED_VALUE = String.raw`\\"(?:(?!\\").)*\\"|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'`;
+const NAMED_PASSWORD = new RegExp(String.raw`\b([a-z_]*pass(?:word|phrase)[a-z_]*)${SEPARATOR}(${QUOTED_VALUE}|[^\r\n,&;}"'\\]+)`, 'gi');
+const NAMED_SECRET = new RegExp(String.raw`\b([a-z_]*(?:access_token|refresh_token|token_hash|token|secret|auth_code|code_verifier))${SEPARATOR}(${QUOTED_VALUE}|[^\s,&;}"'\\]+)`, 'gi');
 const NAMED_CODE = /\b(code=)[^\s&;,}"']+/gi;
-// `"code":"..."` or `{ code: '...' }` (RT-4): a PKCE auth code is a UUID. An error code (a snake_case word or a short number) is kept,
+// `"code":"..."` or `{ code: '...' }` (RT-4): a PKCE auth code is a UUID. An error code (a snake_case word, or a short code such as
+// `23505`, `42P01` or `PGRST116`) is kept,
 // because it is what a report is for; any other value is not. `error_code` is not matched (no word boundary before `code`).
-const QUOTED_CODE = /(\bcode["']?\s*:\s*)(["'])([^"']*)\2/gi;
-const READABLE_CODE = /^(?:[a-z][a-z0-9_]{0,63}|\d{1,5})$/;
+const QUOTED_CODE = /(\bcode\\?["']?\s*:\s*)(\\?["'])((?:[^"'\\\r\n]|\\.)*?)\2/gi;
+const READABLE_CODE = /^(?:[a-z][a-z0-9_]{0,63}|[0-9a-z]{1,8})$/i;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
 export function scrubText(text: string): string {

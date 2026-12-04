@@ -79,7 +79,10 @@ export default function ForgotPasswordScreen() {
       // Nothing was sent; a screen reader hears the wait line, the only visible change.
       const stored = await showStoredCooldown();
       const left = stored === null ? 0 : Math.ceil((stored - Date.now()) / 1000);
-      if (left > 0 && mounted.current) announce(t('reset_resend_wait').replace('{seconds}', String(left)));
+      if (!mounted.current) return;
+      if (left > 0) announce(t('reset_resend_wait').replace('{seconds}', String(left)));
+      // The cooldown ended between the check and this read (branch review N2): nothing was sent, so say so; the button is free again.
+      else failure.setError(t('reset_request_failed'));
     } else {
       failure.setError(t('reset_request_failed'));
     }

@@ -240,6 +240,42 @@ test('R14: a reset-link code, a JWT-shaped token and the password do not survive
   assert.equal(breadcrumbs[0].data.to, 'pantryflowtest://auth/reset', 'the route itself is still useful');
 });
 
+// Test-quality review TQ-2 (2026-12-04): checking only that a whole secret is gone lets a scrubber that leaves most of it through
+// pass. These cases pin the exact output, so any surviving part of a value fails. String.raw keeps the backslashes of escaped values.
+test('TQ-2: secret fields are removed whole, escaped and multiword values included; the exact output is pinned', () => {
+  const cases = [
+    ['update rejected: password=correct horse battery staple', 'update rejected: password=[redacted]'],
+    ['body {"password":"Fake-Pass 1"}', 'body {"password":[redacted]}'],
+    [String.raw`body {"password":"a\"b c d"}`, 'body {"password":[redacted]}'],
+    [String.raw`obj { password: 'it\'s a secret' }`, 'obj { password: [redacted] }'],
+    [String.raw`body: "{\"current_password\":\"x y z\",\"other\":1}"`, String.raw`body: "{\"current_password\":[redacted],\"other\":1}"`],
+    ['body {"new_password":"x y z","passphrase":"p q"}', 'body {"new_password":[redacted],"passphrase":[redacted]}'],
+    ['body {"code":"0b9f2c1e-7a54-4c3d-9e21-5f6a7b8c9d0e"}', 'body {"code":"[redacted]"}'],
+    [String.raw`body {"code":"ab\"cd-0b9f2c1e"}`, 'body {"code":"[redacted]"}'],
+    [String.raw`body: "{\"code\":\"0b9f2c1e-7a54-4c3d-9e21-5f6a7b8c9d0e\"}"`, String.raw`body: "{\"code\":\"[redacted]\"}"`],
+    ["obj { code: 'fake-recovery-code-0123456789' }", "obj { code: '[redacted]' }"],
+    ['exchange code=abc&x=1', 'exchange code=[redacted]&x=1'],
+    ['retry {"refresh_token":"rt-1","token_hash":"th-2"} access_token=at-3', 'retry {"refresh_token":[redacted],"token_hash":[redacted]} access_token=[redacted]'],
+    // Error codes stay readable: they are what a report is for.
+    ['{"code":"flow_state_expired"}', '{"code":"flow_state_expired"}'],
+    [String.raw`body: "{\"code\":\"23505\"}"`, String.raw`body: "{\"code\":\"23505\"}"`],
+    ['error_code=otp_expired', 'error_code=otp_expired'],
+    ['{"code":"PGRST116"} {"code":"42P01"}', '{"code":"PGRST116"} {"code":"42P01"}'],
+    // Branch review S2: suffixed password names and auth-js's PKCE exchange body.
+    ['password_confirmation=hunter2 hunter3', 'password_confirmation=[redacted]'],
+    ['form { passwordConfirm: "x y" }', 'form { passwordConfirm: [redacted] }'],
+    ['body {"auth_code":"0b9f2c1e-7a54-4c3d-9e21-5f6a7b8c9d0e","code_verifier":"v-1"}', 'body {"auth_code":[redacted],"code_verifier":[redacted]}'],
+  ];
+  for (const [input, expected] of cases) assert.equal(scrub.scrubText(input), expected);
+});
+
+// Branch review S2: the e-mail pattern was quadratic on a long run of letters (about 10 s at 100 KB) and an error message can be long.
+test('the scrubber stays fast on 100 KB of text with no e-mail in it', () => {
+  const started = Date.now();
+  scrub.scrubText(`${'a'.repeat(100000)} done`);
+  assert.ok(Date.now() - started < 2000, 'scrubText took more than 2 s on 100 KB');
+});
+
 // Red-team RT-4 (2026-12-04): JSON-formatted codes and multiword passphrases must not survive either. A PKCE auth code is a UUID;
 // error codes (snake_case words, short numbers) stay readable, because they are what a crash report is for. Fixed fake values only.
 test('RT-4: a JSON or object-style code and a multiword passphrase do not survive; error codes stay readable', () => {
