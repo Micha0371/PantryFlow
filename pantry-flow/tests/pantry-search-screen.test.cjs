@@ -90,7 +90,12 @@ function render(initial, dict) {
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Screen), { createNodeMock: el => (el.props.testID === 'pantry-filter-open' ? FILTER_NODE : NODE) }); });
-  const by = id => renderer.root.findByProps({ testID: id });
+  // ActiveFilterChip takes a testID prop and forwards it to its Pressable: the host element is the one that is pressed (KAN-195).
+  const by = id => {
+    const hosts = renderer.root.findAllByProps({ testID: id }).filter(n => typeof n.type === 'string');
+    assert.equal(hosts.length, 1, `exactly one host element with testID ${id}, found ${hosts.length}`);
+    return hosts[0];
+  };
   const has = id => renderer.root.findAllByProps({ testID: id }).length > 0;
   const ids = () => renderer.root.findAll(n => n.type === 'Pressable' && /^pantry-item-\d+$/.test(String(n.props.testID)))
     .map(n => n.props.testID.slice('pantry-item-'.length));
@@ -631,6 +636,72 @@ test('with only a query active the existing no-match state stays', () => {
   } finally { h.unmount(); }
 });
 
+const noMatchTexts = (h, id) => h.by(id).findAllByType('Text').map(n => n.props.children);
+
+test('KAN-205: two active filters and no match say that the filters combine', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-bakery');
+    closeSheet(h);
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_filter_no_match_all']);
+    assert.equal(h.by('pantry-filter-show-all').props.label, 'filter_show_all');
+    h.type('milk');
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_filter_no_match_all', '"milk"']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: Not on the list counts as a filter only while it is active', () => {
+  const h = render(mixed());
+  try {
+    h.set(() => { h.store.shopping = { items: [{ id: 's1', name: 'Milk', is_checked: false, pantry_item_id: '1' }, { id: 's3', name: 'Eggs', is_checked: false, pantry_item_id: '3' }], error: null }; });
+    pick(h, 'pantry-filter-not-on-list');
+    chip(h, 'pantry-filter-restock');
+    closeSheet(h);
+    assert.deepEqual(h.ids(), []);
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_filter_no_match_all']);
+    // The list fails to load: Not on the list stops counting, so Low or out alone remains.
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    h.set(() => { h.store.items = h.store.items.map(i => ({ ...i, status: 'in_stock' })); });
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_search_no_match_title']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: one filter and no match keep No matching items', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    h.set(() => { h.store.items = h.store.items.map(i => ({ ...i, status: 'in_stock' })); });
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_search_no_match_title']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: the search text does not count as a filter', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    h.type('zzz');
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_search_no_match_title', '"zzz"']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: the announcement says that the filters combine exactly when the title does', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-bakery');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_filter_no_match_all');
+    h.type('zzz');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_filter_no_match_all');
+    pick(h, 'pantry-filter-all');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_search_no_match_title', 'one filter plus a query keeps the old text');
+  } finally { h.unmount(); }
+});
+
 test('filters reset on a household change and when the pantry empties', () => {
   const h = render(mixed());
   try {
@@ -671,7 +742,7 @@ test('the count is announced once per filter change and nothing when everything 
     assert.equal(h.log.announced.length, 1);
     pick(h, 'pantry-filter-bakery');
     ctx.mock.timers.tick(600);
-    assert.equal(h.log.announced.at(-1), 'pantry_search_no_match_title');
+    assert.equal(h.log.announced.at(-1), 'pantry_filter_no_match_all');
     assert.equal(h.log.announced.length, 2);
     const n = h.log.announced.length;
     chip(h, 'pantry-filter-restock');
@@ -770,5 +841,22 @@ test('the count badge grows with its text at large fonts (no fixed height)', () 
     const badge = h.by('pantry-filter-open-count').parent.props.style;
     assert.ok(badge.minHeight >= 22 && badge.minWidth >= 22);
     assert.equal(badge.height, undefined);
+  } finally { h.unmount(); }
+});
+
+test('the pantry filter row renders the same testIDs as before the shared controls (KAN-195)', () => {
+  const h = render(mixed());
+  try {
+    assert.deepEqual(['pantry-filter-row', 'pantry-filter-restock', 'pantry-filter-open'].map(id => h.has(id)), [true, true, true]);
+    pick(h, 'pantry-filter-bakery');
+    for (const id of ['pantry-filter-open-count', 'pantry-filter-active-category', 'pantry-filter-modal', 'pantry-filter-scrim', 'pantry-filter-sheet',
+      'pantry-filter-title', 'pantry-filter-all', 'pantry-filter-bakery', 'pantry-filter-not-on-list', 'pantry-filter-clear-all', 'pantry-filter-done']) {
+      assert.equal(h.has(id), true, id);
+    }
+    assert.equal(h.by('pantry-filter-title').findByType('Text').props.children, 'pantry_filter_label');
+    assert.equal(h.by('pantry-filter-open-count').props.children, 1);
+    assert.equal(h.by('pantry-filter-active-category').props.accessibilityLabel, 'filter_remove_a11y');
+    act(() => h.by('pantry-filter-active-category').props.onPress());
+    assert.equal(h.has('pantry-filter-active-category'), false);
   } finally { h.unmount(); }
 });

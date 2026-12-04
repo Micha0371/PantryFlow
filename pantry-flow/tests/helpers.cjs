@@ -38,6 +38,8 @@ exports.load = (file, stubs = {}) => {
     '@/components/StillSavingHint': () => ({ StillSavingHint: 'StillSavingHint' }),
     // The one-shot "other devices are signed out" notice on the pantry list (package H1): inert here; tests/components covers it.
     '@/components/ReauthDoneNotice': () => ({ ReauthDoneNotice: 'ReauthDoneNotice' }),
+    // The Filters button and active chip (KAN-195) are shared by the pantry and shopping screens: the real component, with the screen's own stubs.
+    '@/components/FilterControls': () => exports.load('components/FilterControls.tsx', { '@expo/vector-icons': { Ionicons: 'Icon' }, ...stubs }),
     // The password eye (KAN-182) is part of every password field: the real component, with the screen's own stubs for its imports.
     '@/components/PasswordVisibilityToggle': () => exports.load('components/PasswordVisibilityToggle.tsx', { '@expo/vector-icons': { Ionicons: 'Icon' }, ...stubs }),
   };

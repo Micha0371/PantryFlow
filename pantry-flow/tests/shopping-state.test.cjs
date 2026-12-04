@@ -572,6 +572,37 @@ test('put all back stops after the first unclear failure instead of trying every
   f.dispose();
 });
 
+// KAN-199: the scope is checked before every write, not only before the loop.
+test('reopenCompleted starts no write after the scope ends (KAN-199)', async () => {
+  for (const end of ['household', 'unmount']) {
+    const f = fixture();
+    await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+    const gate = deferred();
+    f.impl.check = async (_c, _h, id, checked) => { await gate.promise; return row(id, 'Eggs', checked); };
+    let reopening;
+    act(() => { reopening = f.first.reopenCompleted(); });
+    assert.equal(f.calls.length, 1, 'the first write is held');
+    if (end === 'household') f.change({ id: 'u' }, 'h2'); else f.dispose();
+    const readsBefore = f.reads.length;
+    await act(async () => { gate.resolve(); await reopening; });
+    assert.equal(f.calls.length, 1, `${end}: exactly one write`);
+    assert.equal(f.reads.length, readsBefore, `${end}: no re-read for the dead scope`);
+    if (end === 'household') f.dispose();
+  }
+});
+
+test('a rejection then a lost response throws the unconfirmed-write error (KAN-199)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  const rejection = Object.assign(new Error('dup'), { code: '23505' });
+  const lost = new TypeError('Network request failed');
+  let n = 0;
+  f.impl.check = async () => { throw n++ === 0 ? rejection : lost; };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e.code === real.WRITE_UNCONFIRMED && e.cause === lost); });
+  assert.equal(f.calls.length, 2);
+  f.dispose();
+});
+
 // UX-11 (KAN-132): the forced re-read after an unconfirmed write shows as refreshing.
 test('the re-read after an unconfirmed write is refreshing until it settles, rows kept', async () => {
   const f = fixture();

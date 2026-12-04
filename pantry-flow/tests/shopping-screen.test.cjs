@@ -8,7 +8,7 @@ const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
 const makeShared = (announced, pushes, alerts = []) => {
 const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
-  Pressable: 'Pressable', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles },
+  Pressable: 'Pressable', Modal: 'Modal', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles, absoluteFill: {} }, AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } },
   AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // The real single-open hook runs with the same router stub; the list stays focused.
@@ -18,14 +18,16 @@ const routerStubs = push => {
 };
 const announcing = { Platform: { OS: 'android' }, AccessibilityInfo: { announceForAccessibility: m => announced.push(m) } };
 const accessibility = load('lib/accessibility.ts', { 'react-native': announcing });
+const i18n = { useTranslation: () => ({ t }) };
+const filterControls = load('components/FilterControls.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n, '@expo/vector-icons': { Ionicons: 'Icon' } });
 return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
   '@/lib/accessibility': accessibility,
   '@/hooks/useErrorAnnouncement': load('hooks/useErrorAnnouncement.ts', { '@/lib/accessibility': accessibility,
     'expo-router': { useFocusEffect: callback => React.useEffect(callback, [callback]) } }),
   '@/components/InlineError': load('components/InlineError.tsx', { 'react-native': { Text: 'Text', View: 'View' } }),
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' },
-  '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
-  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterChips': { FilterChips: 'FilterChips' }, '@/components/ShoppingItem': { ShoppingItem: 'Row' },
+  '@/lib/i18n': i18n, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
+  '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterControls': filterControls, '@/components/FilterSheet': load('components/FilterSheet.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n, '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) } }), '@/components/ShoppingItem': { ShoppingItem: 'Row' },
   '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
@@ -225,7 +227,7 @@ test('a failed add after the field was edited names the submitted item (KAN-37)'
   } finally { act(() => renderer.unmount()); }
 });
 
-test('a failed add after an edit back to the submitted text shows the plain error', async () => {
+test('a failed add after an edit back to the submitted text names the item (KAN-202: only an empty field gets the plain error)', async () => {
   const d = deferred();
   const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
   try {
@@ -234,7 +236,7 @@ test('a failed add after an edit back to the submitted text shows the plain erro
     act(() => input().props.onChangeText('Eggs'));
     act(() => input().props.onChangeText('Milk'));
     await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
-    assert.equal(input().props.error, 'err_duplicate_shopping_item');
+    assert.equal(input().props.error, 'Milk: err_duplicate_shopping_item');
   } finally { act(() => renderer.unmount()); }
 });
 
@@ -568,7 +570,7 @@ test('a pending add from an obsolete household cannot show an error or block a n
       await old.promise.catch(() => {});
     });
     assert.equal(input().props.error, null);
-    assert.equal(input().props.value, 'Eggs');
+    assert.equal(input().props.value, ''); // KAN-202: the field cleared when Eggs was submitted
     assert.equal(submit().props.loading, true);
     await act(async () => { current.resolve(row('e')); await current.promise; });
     assert.equal(input().props.value, '');
@@ -1005,7 +1007,8 @@ const { awaitSessionBeforeWrite, SESSION_WAIT_TIMEOUT } = load('lib/auth-timeout
 const timedOutWait = () => awaitSessionBeforeWrite({ auth: { getSession: () => new Promise(() => {}) } }, 1).then(() => assert.fail('the wait should time out'), error => error);
 
 // ---- Add low and out pantry items to the list (KAN-146) ----
-const stock = (id, name, status = 'low') => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry' });
+// KAN-203: updated_at 01-03 is after the 01-02 ticks of the fixtures, so a completed entry of a Low item is offered again.
+const stock = (id, name, status = 'low', over = {}) => ({ id, household_id: 'h', name, status, category: 'other', location: 'pantry', updated_at: '2026-01-03', ...over });
 const dup = () => Object.assign(new Error('dup'), { code: '23505' });
 function restock(state) {
   const alerts = []; const calls = [];
@@ -1563,29 +1566,124 @@ test('the pantry buttons and the shopping list state follow a good pantry read (
 
 // ---- Category filter (KAN-153) ----
 const withCategory = (id, category, over = {}) => row(id, { category, ...over });
-const chips = r => r.root.findAllByType('FilterChips');
+// The host element: a shared component that takes a testID prop forwards it, so findByProps alone would return the component.
+const host = (r, id) => {
+  const hosts = r.root.findAllByProps({ testID: id }).filter(n => typeof n.type === 'string');
+  assert.equal(hosts.length, 1, `exactly one host element with testID ${id}, found ${hosts.length}`);
+  return hosts[0];
+};
+const has = (r, id) => r.root.findAllByProps({ testID: id }).length > 0;
+const fTap = (r, id) => act(() => host(r, id).props.onPress());
+// The Filters sheet (KAN-195): a pick opens it if needed and leaves it open, like the pantry's.
+const sheetOpen = r => has(r, 'shopping-filter-sheet');
+const pick = (r, key) => { if (!sheetOpen(r)) fTap(r, 'shopping-filter-open'); fTap(r, `shopping-filter-${key}`); };
+// The category now applied: the active chip's label, or 'all'.
+const current = r => has(r, 'shopping-filter-active-category')
+  ? host(r, 'shopping-filter-active-category').findByType('Text').props.children.replace('cat_', '') : 'all';
 const shownIds = r => r.root.findByType('SectionList').props.sections.map(s => s.data.map(i => i.id));
 // The mutable state object is read on every render, so a test can change the list and update.
 const update = (r, state, patch) => { Object.assign(state, patch); act(() => r.update(React.createElement(r.root.type))); };
 
-test('the filter row offers All and the present categories in category order, and hides with one category', () => {
+test('shopping shows Filters only with two or more categories', () => {
   const r = render({ items: [withCategory('a', 'bakery'), withCategory('b', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('c', 'bakery')] });
   try {
-    assert.equal(chips(r).length, 1);
-    const props = chips(r)[0].props;
-    assert.deepEqual(props.options, ['all', 'dairy', 'bakery']);
-    assert.equal(props.value, 'all');
-    assert.equal(props.accessibilityLabel, 'shopping_filter_label');
-    assert.equal(props.testIDPrefix, 'shopping-filter');
-    assert.deepEqual([props.labelFor('all'), props.labelFor('dairy')], ['filter_all', 'cat_dairy']);
+    assert.equal(has(r, 'shopping-filter-open'), true);
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-open' }).props.accessibilityRole, 'button');
+    assert.equal(has(r, 'shopping-filter-active-category'), false);
+    assert.equal(has(r, 'shopping-filter-open-count'), false);
+    assert.equal(sheetOpen(r), false, 'the sheet starts closed');
+    assert.equal(r.root.findAllByProps({ testID: 'shopping-filter-row' }).length > 0, true);
   } finally { act(() => r.unmount()); }
   const one = render({ items: [withCategory('a', 'bakery'), row('b', { category: 'bakery' })] });
-  try { assert.equal(chips(one).length, 0); } finally { act(() => one.unmount()); }
+  try { assert.equal(has(one, 'shopping-filter-open'), false); } finally { act(() => one.unmount()); }
+});
+
+test('the sheet offers All and the present categories in category order, titled for the shopping list, with no Not on the list', () => {
+  const r = render({ items: [withCategory('a', 'bakery'), withCategory('b', 'dairy'), withCategory('c', 'bakery')] });
+  fTap(r, 'shopping-filter-open');
+  try {
+    assert.equal(has(r, 'pantry-filter-sheet'), false);
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-title' }).findByType('Text').props.children, 'shopping_filter_title');
+    const radios = r.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID);
+    assert.deepEqual(radios, ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
+    assert.equal(has(r, 'shopping-filter-not-on-list'), false);
+    assert.equal(has(r, 'shopping-filter-clear-all'), true);
+    assert.equal(has(r, 'shopping-filter-done'), true);
+  } finally { act(() => r.unmount()); }
+});
+
+test('picking a category keeps the sheet open, Done closes it, the chip shows the category and its x sets All', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    pick(r, 'dairy');
+    assert.equal(sheetOpen(r), true);
+    assert.equal(current(r), 'dairy');
+    assert.deepEqual(shownIds(r), [['o1']]);
+    fTap(r, 'shopping-filter-done');
+    assert.equal(sheetOpen(r), false);
+    assert.equal(has(r, 'shopping-filter-active-category'), true);
+    assert.equal(host(r, 'shopping-filter-active-category').props.accessibilityLabel, 'filter_remove_a11y'.replace('{name}', 'cat_dairy'));
+    fTap(r, 'shopping-filter-active-category');
+    assert.equal(current(r), 'all');
+    assert.deepEqual(shownIds(r), [['o1', 'o2']]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('Clear all in the shopping sheet sets All and leaves the sheet open', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    pick(r, 'bakery');
+    fTap(r, 'shopping-filter-clear-all');
+    assert.equal(current(r), 'all');
+    assert.equal(sheetOpen(r), true);
+  } finally { act(() => r.unmount()); }
+});
+
+test('Back (onRequestClose) and the scrim close the sheet', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    fTap(r, 'shopping-filter-open');
+    act(() => r.root.findByType('Modal').props.onRequestClose());
+    assert.equal(sheetOpen(r), false);
+    fTap(r, 'shopping-filter-open');
+    fTap(r, 'shopping-filter-scrim');
+    assert.equal(sheetOpen(r), false);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the count badge shows 1 while a category is set and not at All', () => {
+  const r = render({ items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+  try {
+    assert.equal(has(r, 'shopping-filter-open-count'), false);
+    pick(r, 'dairy');
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-open-count' }).props.children, 1);
+    assert.equal(r.root.findByProps({ testID: 'shopping-filter-open' }).props.accessibilityLabel, 'filter_open_a11y'.replace('{count}', '1'));
+    pick(r, 'all');
+    assert.equal(has(r, 'shopping-filter-open-count'), false);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the sheet closes when the list falls below two categories (D-5)', () => {
+  const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
+  const r = render(state);
+  try {
+    fTap(r, 'shopping-filter-open');
+    assert.equal(sheetOpen(r), true);
+    update(r, state, { items: [withCategory('o1', 'dairy')] });
+    assert.equal(sheetOpen(r), false);
+    assert.equal(has(r, 'shopping-filter-open'), false);
+    // It stays closed when a second category returns.
+    update(r, state, { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
+    assert.equal(sheetOpen(r), false);
+  } finally { act(() => r.unmount()); }
 });
 
 test('a linked entry is filed under its pantry item category', () => {
   const r = render({ items: [withCategory('a', 'bakery', { pantry_item_id: 'p' }), withCategory('b', 'bakery')], pantry: [{ id: 'p', name: 'Milk', status: 'in_stock', category: 'dairy' }] });
-  try { assert.deepEqual(chips(r)[0].props.options, ['all', 'dairy', 'bakery']); } finally { act(() => r.unmount()); }
+  try {
+    fTap(r, 'shopping-filter-open');
+    assert.deepEqual(r.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID), ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
+  } finally { act(() => r.unmount()); }
 });
 
 test('a category filters both sections', () => {
@@ -1593,10 +1691,10 @@ test('a category filters both sections', () => {
     withCategory('d1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('d2', 'bakery', { is_checked: true, completed_at: 'y' })] });
   try {
     assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
-    act(() => chips(r)[0].props.onChange('dairy'));
-    assert.equal(chips(r)[0].props.value, 'dairy');
+    pick(r, 'dairy');
+    assert.equal(current(r), 'dairy');
     assert.deepEqual(shownIds(r), [['o1'], ['d1']]);
-    act(() => chips(r)[0].props.onChange('all'));
+    pick(r, 'all');
     assert.deepEqual(shownIds(r), [['o1', 'o2'], ['d2', 'd1']]);
   } finally { act(() => r.unmount()); }
 });
@@ -1605,10 +1703,10 @@ test('ticking off under a filter keeps the entry visible in Completed', () => {
   const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.deepEqual(shownIds(r), [['o1']]);
     update(r, state, { items: [withCategory('o1', 'dairy', { is_checked: true, completed_at: 'x' }), withCategory('o2', 'bakery')] });
-    assert.equal(chips(r)[0].props.value, 'dairy');
+    assert.equal(current(r), 'dairy');
     assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['completed', ['o1']]]);
   } finally { act(() => r.unmount()); }
 });
@@ -1617,12 +1715,12 @@ test('a category that is no longer present resets the filter to All, and stays r
   const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     update(r, state, { items: [withCategory('o2', 'bakery'), withCategory('o3', 'frozen')] });
-    assert.equal(chips(r)[0].props.value, 'all');
+    assert.equal(current(r), 'all');
     assert.deepEqual(shownIds(r), [['o2', 'o3']]);
     update(r, state, { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] });
-    assert.equal(chips(r)[0].props.value, 'all');
+    assert.equal(current(r), 'all');
   } finally { act(() => r.unmount()); }
 });
 
@@ -1634,7 +1732,7 @@ test('a free add under a category filter is stored with that category, and unfil
     const input = () => r.root.findByType('Input');
     act(() => input().props.onChangeText('Milk'));
     await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     act(() => input().props.onChangeText('Cheese'));
     await act(async () => { r.root.findByProps({ testID: 'shopping-add-submit' }).props.onPress(); });
     assert.deepEqual(calls, [{ name: 'Milk' }, { name: 'Cheese', category: 'dairy' }]);
@@ -1647,12 +1745,12 @@ test('each filter change announces the visible count once', () => {
   const r = render(state, announced);
   try {
     assert.deepEqual(announced, []);
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.deepEqual(announced, ['2 pantry_search_results_many']);
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     update(r, state, { refreshing: true });
     assert.equal(announced.length, 1);
-    act(() => chips(r)[0].props.onChange('bakery'));
+    pick(r, 'bakery');
     assert.deepEqual(announced.slice(1), ['pantry_search_results_one']);
   } finally { act(() => r.unmount()); }
 });
@@ -1662,10 +1760,10 @@ test('emptying the list under a filter announces nothing', () => {
   const state = { items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state, announced);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.equal(announced.length, 1);
     update(r, state, { items: [] });
-    assert.equal(chips(r).length, 0);
+    assert.equal(has(r, 'shopping-filter-open'), false);
     assert.equal(announced.length, 1);
   } finally { act(() => r.unmount()); }
 });
@@ -1674,10 +1772,10 @@ test('a household change resets the filter to All', () => {
   const state = { householdId: 'h1', items: [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')] };
   const r = render(state);
   try {
-    act(() => chips(r)[0].props.onChange('dairy'));
-    assert.equal(chips(r)[0].props.value, 'dairy');
+    pick(r, 'dairy');
+    assert.equal(current(r), 'dairy');
     update(r, state, { householdId: 'h2' });
-    assert.equal(chips(r)[0].props.value, 'all');
+    assert.equal(current(r), 'all');
     assert.deepEqual(shownIds(r), [['o1', 'o2']]);
   } finally { act(() => r.unmount()); }
 });
@@ -1745,12 +1843,456 @@ test('with a category filter active the bulk buttons are hidden, the completed e
   const r = render(state);
   try {
     assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
-    act(() => chips(r)[0].props.onChange('dairy'));
+    pick(r, 'dairy');
     assert.deepEqual(headerLabels(r), []);
     assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => [s.key, s.data.map(i => i.id)]), [['open', ['o1']], ['completed', ['d1']]]);
     const header = mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed', title: 'T' } }));
     assert.equal(header.root.findAllByProps({ testID: 'shopping-section-completed' }).length > 0, true, 'the heading stays');
-    act(() => chips(r)[0].props.onChange('all'));
+    pick(r, 'all');
     assert.deepEqual(headerLabels(r), ['shopping-mark-in-stock', 'shopping-reopen-completed', 'shopping-clear-completed']);
   } finally { act(() => r.unmount()); }
+});
+
+// ---- Back closes the bulk dialogs (KAN-204) ----
+test('clear, restock and mark dialogs are cancelable and dismissing them writes nothing', async () => {
+  const writes = [];
+  const record = name => async (...args) => { writes.push([name, ...args]); return row('n'); };
+  const dismiss = alert => { assert.equal(alert[3]?.cancelable, true, String(alert[0])); act(() => alert[3].onDismiss?.()); };
+
+  const clear = bulk({ items: [done('d', '2026-01-02')], clearCompleted: record('clear') });
+  try { press(clear.buttons().clear[0]); dismiss(clear.alerts.at(-1)); } finally { act(() => clear.r.unmount()); }
+
+  const restocking = restock({ pantry: [stock('p1', 'Milk')], addItem: record('add'), reopenItem: record('reopen') });
+  try {
+    act(() => restocking.button()[0].props.onPress());
+    dismiss(restocking.alerts.at(-1));
+    await restocking.confirm();
+    assert.equal(restocking.alerts.at(-1)[0], 'shopping_restock_result_title');
+    dismiss(restocking.alerts.at(-1));
+  } finally { act(() => restocking.r.unmount()); }
+  writes.length = 0;
+
+  const marking = mark({ ...markable, setItemStatus: async id => { writes.push(['mark', id]); return inStock(id, id); }, clearCompleted: record('clear') });
+  try {
+    press(marking.button()[0]);
+    dismiss(marking.alerts.at(-1));
+    assert.deepEqual(writes, [], 'dismissing the questions writes nothing');
+    await marking.confirm();
+    assert.equal(marking.alerts.at(-1)[0], 'shopping_mark_in_stock_result_title');
+    writes.length = 0;
+    dismiss(marking.alerts.at(-1));
+    assert.deepEqual(writes, [], 'Back on the result is Done: it clears nothing');
+  } finally { act(() => marking.r.unmount()); }
+});
+
+// KAN-202 (UX-55): the field clears on submit; one add at a time; an Enter during an add is held and sent after it succeeds.
+test('submit clears the field before the save answers', () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    act(() => { submit().props.onPress(); });
+    assert.equal(input().props.value, '');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('typing and Enter during a pending save sends the second name after the first succeeds, never "breadeggs"', async () => {
+  const first = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('e')); } });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.deepEqual(calls, [{ name: 'bread' }], 'one save at a time');
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs' }]);
+    assert.equal(input().props.value, '');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a queued add keeps the category active at its Enter, not at the send', async () => {
+  const first = deferred(); const calls = [];
+  const items = [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')];
+  const r = render({ householdId: 'h', items, addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('e')); } });
+  try {
+    const input = () => r.root.findByType('Input');
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    pick(r, 'dairy');
+    act(() => input().props.onChangeText('milk'));
+    act(() => { input().props.onSubmitEditing(); });
+    pick(r, 'bakery');
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs' }, { name: 'milk', category: 'dairy' }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed save with an empty field puts the name back', async () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText(' Milk '));
+    act(() => { submit().props.onPress(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    assert.equal(input().props.value, ' Milk ');
+    assert.equal(input().props.error, 'err_duplicate_shopping_item');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a blank Enter during a pending save shows no error and sends nothing', async () => {
+  const d = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('  '));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.error, null);
+    await act(async () => { d.resolve(row('m')); await d.promise; });
+    assert.equal(calls.length, 1);
+    assert.equal(input().props.error, null);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a queued Enter is not sent after the screen unmounted', async () => {
+  const d = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+  act(() => input().props.onChangeText('Milk'));
+  act(() => { input().props.onSubmitEditing(); });
+  act(() => input().props.onChangeText('Eggs'));
+  act(() => { input().props.onSubmitEditing(); });
+  act(() => renderer.unmount());
+  await act(async () => { d.resolve(row('m')); await d.promise; });
+  assert.equal(calls.length, 1);
+});
+
+// KAN-202 fix round 1: a held Enter moves its text out of the field, so typing on never merges with it.
+test('a held Enter clears the field; typing a third name never merges, and the held name is sent on success', async () => {
+  const first = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('x')); } });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.value, '');
+    act(() => input().props.onChangeText('milk'));
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs' }]);
+    assert.equal(input().props.value, 'milk');
+  } finally { act(() => renderer.unmount()); }
+});
+
+
+// KAN-202 fix round 2: held names form a FIFO queue; a failure stops it and nothing typed is lost silently.
+test('three Enters during one pending save leave the field empty each time, and all three are sent in order on success', async () => {
+  const first = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg.name); return calls.length === 1 ? first.promise : Promise.resolve(row('x')); } });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    for (const n of ['eggs', 'milk', 'rice']) {
+      act(() => input().props.onChangeText(n));
+      act(() => { input().props.onSubmitEditing(); });
+      assert.equal(input().props.value, '');
+    }
+    act(() => input().props.onChangeText('tea'));
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, ['bread', 'eggs', 'milk', 'rice']);
+    assert.equal(input().props.value, 'tea');
+  } finally { act(() => renderer.unmount()); }
+});
+
+const failWithTwoQueued = async typed => {
+  const d = deferred(); const calls = [];
+  const h = renderAdd({ addItem: arg => { calls.push(arg.name); return d.promise; } });
+  for (const n of ['bread', 'eggs', 'milk']) {
+    act(() => h.input().props.onChangeText(n));
+    act(() => { h.input().props.onSubmitEditing(); });
+  }
+  if (typed) act(() => h.input().props.onChangeText(typed));
+  await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+  return { ...h, calls };
+};
+
+test('a failure with two queued names lists the failed and both unsent names, and an empty field gets the failed name back', async () => {
+  const { renderer, input, calls } = await failWithTwoQueued(null);
+  try {
+    assert.equal(input().props.error, 'bread, eggs, milk: err_duplicate_shopping_item');
+    assert.equal(input().props.value, 'bread');
+    assert.deepEqual(calls, ['bread']);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a failure with two queued names leaves a field the user is typing in unchanged', async () => {
+  const { renderer, input } = await failWithTwoQueued('rice');
+  try {
+    assert.equal(input().props.error, 'bread, eggs, milk: err_duplicate_shopping_item');
+    assert.equal(input().props.value, 'rice');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a queued save that fails after an earlier queued save succeeded stops there and names it and the rest', async () => {
+  const calls = []; const gate = deferred(); let n = 0;
+  const { renderer, input } = renderAdd({ addItem: async arg => { calls.push(arg.name); if (n++ === 0) await gate.promise; if (arg.name === 'eggs') throw duplicate(); return row('x'); } });
+  try {
+    for (const name of ['bread', 'eggs', 'milk', 'rice']) {
+      act(() => input().props.onChangeText(name));
+      act(() => { input().props.onSubmitEditing(); });
+    }
+    await act(async () => { gate.resolve(); await gate.promise; });
+    assert.deepEqual(calls, ['bread', 'eggs']);
+    assert.equal(input().props.error, 'eggs, milk, rice: err_duplicate_shopping_item');
+    assert.equal(input().props.value, 'eggs');
+  } finally { act(() => renderer.unmount()); }
+});
+
+// ---- Ticked rows hold still before they move to Completed (KAN-203) ----
+const TICKED_AT = '2026-01-02T10:00:00+00:00';
+// completeItem writes the tick into the mutable state, as the provider's refresh would.
+function settlingState(extra = {}) {
+  const state = { items: [row('a'), row('b'), row('c')], pantry: [], householdId: 'h',
+    completeItem: async id => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); }, ...extra };
+  return state;
+}
+// An empty Completed section is not listed, so pad to [open, completed].
+const shownTwo = r => { const [open, done = []] = shownIds(r); return [open, done]; };
+const sectionItem = (r, id) => r.root.findByType('SectionList').props.sections.flatMap(s => s.data).find(i => i.id === id);
+const tickRow = async (r, id) => { await act(async () => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, id) }).props.onToggle(); }); };
+const tickFor = ms => act(() => mock.timers.tick(ms));
+
+test('a ticked row stays in Open, ticked, until 1.5 s after the last tick (KAN-203)', async () => {
+  const state = settlingState();
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []]);
+    assert.equal(sectionItem(r, 'a').is_checked, true);
+    tickFor(1499);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []]);
+    tickFor(1);
+    assert.deepEqual(shownTwo(r), [['b', 'c'], ['a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('a second tick within 1.5 s restarts the wait; both move together (KAN-203)', async () => {
+  const state = settlingState();
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    tickFor(1000);
+    await tickRow(r, 'b');
+    tickFor(1000);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'the first tick alone would have settled by now');
+    tickFor(500);
+    assert.deepEqual(shownTwo(r), [['c'], ['b', 'a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('the wait does not run while a tick write is still pending (KAN-203)', async () => {
+  const d = deferred();
+  const state = settlingState({ completeItem: id => { if (id === 'b') return d.promise; state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); return Promise.resolve(); } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    act(() => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, 'b') }).props.onToggle(); });
+    tickFor(5000);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'nothing moves while b is pending');
+    await act(async () => { state.items = state.items.map(i => i.id === 'b' ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); d.resolve(); await d.promise; });
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['c'], ['b', 'a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+// A focus stub that can lose focus: the real hook runs its cleanup on blur.
+function renderBlurrable(state) {
+  const listeners = [];
+  const alerts = [];
+  const shared = makeShared([], [], alerts);
+  const focusEffect = callback => {
+    const [on, setOn] = React.useState(true);
+    React.useEffect(() => { listeners.push(setOn); return () => { listeners.splice(listeners.indexOf(setOn), 1); }; }, []);
+    React.useEffect(() => (on ? callback() : undefined), [callback, on]);
+  };
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared, 'expo-router': { useRouter: () => ({ push() {} }), useFocusEffect: focusEffect },
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus }) },
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
+  let renderer;
+  act(() => { renderer = create(React.createElement(Screen)); });
+  return { r: renderer, alerts, blur: () => act(() => listeners.slice().forEach(set => set(false))) };
+}
+
+test('a bulk action, a filter change and a blur move settling rows at once (KAN-203)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    // Blur.
+    const blurState = settlingState();
+    const b = renderBlurrable(blurState);
+    try {
+      await tickRow(b.r, 'a');
+      assert.deepEqual(shownTwo(b.r), [['a', 'b', 'c'], []]);
+      b.blur();
+      assert.deepEqual(shownTwo(b.r), [['b', 'c'], ['a']]);
+    } finally { act(() => b.r.unmount()); }
+    // Filter change.
+    const filterState = settlingState({ items: [withCategory('a', 'dairy'), withCategory('b', 'bakery'), withCategory('c', 'dairy')] });
+    const f = render(filterState);
+    try {
+      await tickRow(f, 'a');
+      assert.deepEqual(shownTwo(f), [['a', 'b', 'c'], []]);
+      pick(f, 'bakery');
+      pick(f, 'all');
+      assert.deepEqual(shownTwo(f), [['b', 'c'], ['a']]);
+    } finally { act(() => f.unmount()); }
+    // A bulk action: the restock run starts.
+    const bulkState = settlingState({ pantry: [stock('p9', 'Rice')], addItem: async () => row('n'), reopenItem: async () => {} });
+    const alerts = [];
+    const k = render(bulkState, [], alerts);
+    try {
+      await tickRow(k, 'a');
+      assert.deepEqual(shownTwo(k), [['a', 'b', 'c'], []]);
+      const button = k.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button')[0];
+      act(() => button.props.onPress());
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      assert.deepEqual(shownTwo(k).map(ids => ids.filter(id => ['a', 'b', 'c'].includes(id))), [['b', 'c'], ['a']]);
+    } finally { act(() => k.unmount()); }
+  } finally { mock.timers.reset(); }
+});
+
+test('a failed tick leaves the row open and unticked (KAN-203)', async () => {
+  const state = settlingState({ completeItem: async id => {
+    if (id === 'a') throw new Error('offline');
+    state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i);
+  } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    assert.equal(sectionItem(r, 'a').is_checked, false);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []]);
+    await tickRow(r, 'b');
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['a', 'c'], ['b']]);
+    assert.equal(sectionItem(r, 'a').is_checked, false);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('unticking leaves the settling set alone: the unticked row is simply open (KAN-203)', async () => {
+  const state = settlingState({ items: [row('a'), done('z', TICKED_AT)], reopenItem: async id => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: false, completed_at: null } : i); } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    assert.deepEqual(shownTwo(r), [['a'], ['z']]);
+    await tickRow(r, 'z');
+    assert.deepEqual(shownTwo(r), [['a', 'z'], []]);
+    tickFor(5000);
+    assert.deepEqual(shownTwo(r), [['a', 'z'], []]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('unmount clears the settle timer (KAN-203)', async () => {
+  const live = new Set();
+  let realSet; let realClear;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    // Wrap the mocked timers to see which settle timers are still pending.
+    realSet = globalThis.setTimeout; realClear = globalThis.clearTimeout;
+    globalThis.setTimeout = (fn, ms, ...rest) => { const h = realSet(fn, ms, ...rest); if (ms === 1500) live.add(h); return h; };
+    globalThis.clearTimeout = h => { live.delete(h); return realClear(h); };
+    const r = render(settlingState());
+    await tickRow(r, 'a');
+    assert.equal(live.size, 1, 'a settle timer runs');
+    act(() => r.unmount());
+    assert.equal(live.size, 0, 'unmounting cleared it');
+  } finally { if (realSet) { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; } mock.timers.reset(); }
+});
+
+test('ticking a Low item shows no Add low and out button until its pantry item changes (KAN-203)', async () => {
+  const milk = row('m', { pantry_item_id: 'p1', name: 'Milk' });
+  const state = settlingState({ items: [milk], pantry: [stock('p1', 'Milk', 'low', { updated_at: '2026-01-01T00:00:00+00:00' })] });
+  const r = render(state);
+  const button = () => r.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button');
+  try {
+    assert.equal(button().length, 0, 'open entry: nothing to offer');
+    await tickRow(r, 'm');
+    assert.equal(button().length, 0, 'just ticked: no offer');
+    update(r, state, { pantry: [stock('p1', 'Milk', 'low', { updated_at: '2026-01-03T00:00:00+00:00' })] });
+    assert.equal(button().length, 1, 'changed after the tick: offered again');
+  } finally { act(() => r.unmount()); }
+});
+
+test('unticking a settling row while the reopen is pending never moves it to Completed and back (KAN-203)', async () => {
+  const d = deferred();
+  const state = settlingState({ reopenItem: id => d.promise.then(() => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: false, completed_at: null } : i); }) });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    await tickRow(r, 'b');
+    act(() => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, 'a') }).props.onToggle(); });
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'the wait holds while the reopen runs: nothing moves');
+    await act(async () => { d.resolve(); await d.promise; });
+    assert.deepEqual(shownTwo(r), [['a', 'b', 'c'], []], 'a is open again, b waits for its own 1.5 s');
+    tickFor(1500);
+    assert.deepEqual(shownTwo(r), [['a', 'c'], ['b']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+// KAN-203: every bulk run flushes the settling rows first, not only the restock run.
+test('Put all back, Clear completed and Mark In Stock move settling rows at once (KAN-203)', async () => {
+  const settled = r => shownTwo(r).map(ids => ids.filter(id => ['a', 'b'].includes(id)));
+  const completedButton = (r, testID) => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }))
+    .root.findAllByProps({ testID }).filter(n => n.type === 'Button')[0];
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    // Put all back (runs without asking).
+    const back = settlingState({ items: [row('a'), row('b'), done('z', TICKED_AT)], reopenCompleted: async () => {} });
+    const k = render(back);
+    try {
+      await tickRow(k, 'a');
+      assert.deepEqual(settled(k), [['a', 'b'], []]);
+      const putBack = completedButton(k, 'shopping-reopen-completed');
+      await act(async () => { putBack.props.onPress(); });
+      assert.deepEqual(settled(k), [['b'], ['a']], 'a moved to Completed before the bulk run');
+    } finally { act(() => k.unmount()); }
+    // Clear completed (asks, then runs).
+    const alerts = [];
+    const clear = settlingState({ items: [row('a'), row('b'), done('z', TICKED_AT)], clearCompleted: async () => {} });
+    const c = render(clear, [], alerts);
+    try {
+      await tickRow(c, 'a');
+      assert.deepEqual(settled(c), [['a', 'b'], []]);
+      const clearButton = completedButton(c, 'shopping-clear-completed');
+      act(() => clearButton.props.onPress());
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      assert.deepEqual(settled(c), [['b'], ['a']]);
+    } finally { act(() => c.unmount()); }
+    // Mark In Stock (asks, then runs).
+    const markAlerts = [];
+    const markState = settlingState({ items: [row('a'), row('b'), linkedDone('c1', 'p1')], pantry: [stock('p1', 'Milk', 'low')], householdId: 'h',
+      setItemStatus: async id => inStock(id, id) });
+    const m = render(markState, [], markAlerts);
+    try {
+      await tickRow(m, 'a');
+      assert.deepEqual(settled(m), [['a', 'b'], []]);
+      const markButton = completedButton(m, 'shopping-mark-in-stock');
+      act(() => markButton.props.onPress());
+      await act(async () => { markAlerts.at(-1)[2][1].onPress(); });
+      assert.deepEqual(settled(m), [['b'], ['a']]);
+    } finally { act(() => m.unmount()); }
+  } finally { mock.timers.reset(); }
 });

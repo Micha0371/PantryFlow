@@ -152,15 +152,24 @@ function useShoppingState() {
       rereadIfUnloaded(reread);
     }
   };
+  // A checker bound to the scope at call time: false after a household or identity change, even if
+  // the scope later returns to the same value, and once the provider unmounts.
+  const epoch = useRef({ scope });
+  if (epoch.current.scope !== scope) epoch.current = { scope };
+  const scopeCheck = () => { const started = epoch.current; return () => epoch.current === started && isCurrent(started.scope); };
   // Reopens the entries reopenCandidates picks, one after another. A failed entry does not stop the
-  // others; the first failure is thrown afterwards.
+  // others; the first failure is thrown afterwards, except that an unclear outcome wins (KAN-199).
   const reopenCompleted = async () => {
     const ids = reopenCandidates(visibleItems).map(it => it.id);
     if (ids.length === 0) return;
     let reread = beginBulkMutation(ids);
     let failure: { error: unknown } | null = null;
+    let unclear: { error: unknown } | null = null;
+    const current = scopeCheck();
     try {
       for (const id of ids) {
+        // KAN-199: no write once the scope ended (sign-out, account or household change).
+        if (!current()) break;
         try {
           const item = await setShoppingItemChecked(supabase, householdId!, id, false);
           applyResult(prev => prev.map(it => it.id === id ? item : it));
@@ -171,7 +180,7 @@ function useShoppingState() {
           // A timed-out session wait sent nothing, so it also needs no re-read, and it ends the run too.
           if (!isSessionWaitTimeout(error)) reread = true;
           failure ??= { error };
-          if (isUncodedFailure(error)) { unknownOutcome.current = true; break; }
+          if (isUncodedFailure(error)) { unknownOutcome.current = true; unclear = { error }; break; }
           if (isSessionWaitTimeout(error)) break;
         }
       }
@@ -179,13 +188,9 @@ function useShoppingState() {
       for (const id of ids) pendingItems.current.delete(id);
       rereadIfUnloaded(reread);
     }
-    if (failure) throw isUncodedFailure(failure.error) ? unconfirmedWrite(failure.error) : failure.error;
+    if (unclear) throw unconfirmedWrite(unclear.error);
+    if (failure) throw failure.error;
   };
-  // A checker bound to the scope at call time: false after a household or identity change, even if
-  // the scope later returns to the same value, and once the provider unmounts.
-  const epoch = useRef({ scope });
-  if (epoch.current.scope !== scope) epoch.current = { scope };
-  const scopeCheck = () => { const started = epoch.current; return () => epoch.current === started && isCurrent(started.scope); };
   return { ...view, scopeCheck, addItem, renameItem, updateDetails, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted };
 }
 

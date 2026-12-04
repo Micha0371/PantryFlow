@@ -5,7 +5,7 @@ name: Slice 3 categories and filters journey
 # the newest row) and 14 Dairy rows "Cheese 01" to "Cheese 14" (In Stock, so the list
 # scrolls); shopping has one open free entry, Eggs. verify:slice-3-categories reads the
 # final rows back: Bread (Bakery, note "Sliced", completed) is the only shopping row.
-# Chips are matched by their testID (shopping-filter-<key>, pantry-filter-<key>).
+# Filter controls are matched by their testID (shopping-filter-<key>, pantry-filter-<key>); both tabs pick the category in the Filters sheet (KAN-195).
 - runScript: helpers/restore.js
 - launchApp:
     clearState: true
@@ -73,15 +73,21 @@ name: Slice 3 categories and filters journey
     below:
       id: shopping-section-open
 
-# 2. Two categories are on the list, so the filter row shows. Bakery keeps only Bread;
+# 2. Two categories are on the list, so the Filters button shows. Bakery, picked in the sheet, keeps only Bread;
 # ticking it off moves it to Completed, and the bulk buttons are hidden while a filter
 # is active (KAN-179).
 - extendedWaitUntil:
     visible:
-      id: shopping-filter-bakery
+      id: shopping-filter-open
     timeout: 15000
 - tapOn:
+    id: shopping-filter-open
+- tapOn:
     id: shopping-filter-bakery
+- tapOn:
+    id: shopping-filter-done
+- assertVisible:
+    id: shopping-filter-active-category
 - extendedWaitUntil:
     notVisible: Eggs
     timeout: 15000
@@ -103,9 +109,9 @@ name: Slice 3 categories and filters journey
     id: shopping-reopen-completed
 - assertNotVisible:
     id: shopping-mark-in-stock
-# All brings Eggs and the bulk buttons back.
+# All (the chip's x) brings Eggs and the bulk buttons back.
 - tapOn:
-    id: shopping-filter-all
+    id: shopping-filter-active-category
 - extendedWaitUntil:
     visible:
       id: shopping-clear-completed

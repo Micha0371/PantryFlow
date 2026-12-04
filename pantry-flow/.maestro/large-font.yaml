@@ -2,7 +2,8 @@ appId: com.pantryflow.test
 name: Large-font regression flow (font scale 2.0)
 ---
 # TEST-08 (KAN-192). Seed: seed:large-font. Starting state: Alice (pf.test.alice@example.com) has Milk (dairy, Out) and
-# Rice (other, In stock), so the pantry has two categories and shows the Filters button. No shopping entries.
+# Rice (other, In stock), so the pantry has two categories and shows the Filters button. Shopping has two open entries,
+# Cheddar (dairy) and Bread (bakery), so the shopping list has two categories and shows its Filters button too (KAN-195).
 # The runner sets the device font to 2.0 before this flow and restores 1.0 afterwards (FLOWS fontScale); size 1080x1920.
 # Signs in with its own steps: the shared login helper calls hideKeyboard first, which hides what this flow proves.
 # The flow opens Delete's confirmation but cancels, so verify:large-font finds the data unchanged.
@@ -90,6 +91,27 @@ name: Large-font regression flow (font scale 2.0)
 # KAN-191: the Filters button is visible at font 2.0.
 - assertVisible:
     id: pantry-filter-open
+
+# KAN-195: the Shopping Filters button and sheet are usable at font 2.0; Done is reachable.
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-filter-open
+    timeout: 15000
+- tapOn:
+    id: shopping-filter-open
+- extendedWaitUntil:
+    visible:
+      id: shopping-filter-done
+    timeout: 10000
+- tapOn:
+    id: shopping-filter-done
+- assertNotVisible:
+    id: shopping-filter-done
+- tapOn: Pantry
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000
 
 # UI-01 guard: Delete is reachable at the end of Edit Item and asks for confirmation; Cancel leaves the item.
 - tapOn: Milk

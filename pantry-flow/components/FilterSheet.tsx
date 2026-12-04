@@ -11,15 +11,18 @@ type ViewRef = React.ComponentRef<typeof View>;
 
 interface Props {
   open: boolean;
+  // The heading, and the prefix of every testID in the sheet: the pantry's ('pantry-filter') or the shopping list's.
+  title: string;
+  testIDPrefix?: string;
   onClose: () => void;
   // The categories present, in order; the section shows only when there are some (the screen passes none for fewer than two).
   categories: readonly string[];
   category: string;
   onCategoryChange: (key: string) => void;
-  // "Not on the list" exists only while the shopping list is loaded.
+  // "Not on the list" exists only while the shopping list is loaded; notOnList and its handler matter only then.
   showNotOnList: boolean;
-  notOnList: boolean;
-  onNotOnListChange: () => void;
+  notOnList?: boolean;
+  onNotOnListChange?: () => void;
   onClearAll: () => void;
   returnFocusTo?: React.RefObject<ViewRef | null>;
 }
@@ -29,11 +32,11 @@ function focusNode(ref: React.RefObject<ViewRef | null> | undefined) {
   if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
 }
 
-// UX-52 / KAN-191: the pantry's Filters sheet. A bottom sheet in an RN Modal like StatusSelector: Back and a scrim tap
+// UX-52 / KAN-191 / KAN-195: the Filters sheet, shared by the pantry and the shopping list. A bottom sheet in an RN Modal like StatusSelector: Back and a scrim tap
 // close it, accessibility focus starts on the title and returns to the Filters button. A choice applies at once and
 // leaves the sheet open (D-UI-2); Done closes it.
 export function FilterSheet({
-  open, onClose, categories, category, onCategoryChange, showNotOnList, notOnList, onNotOnListChange, onClearAll, returnFocusTo,
+  open, title, testIDPrefix = 'pantry-filter', onClose, categories, category, onCategoryChange, showNotOnList, notOnList = false, onNotOnListChange, onClearAll, returnFocusTo,
 }: Readonly<Props>) {
   const { t } = useTranslation();
   const screen = useWindowDimensions();
@@ -53,13 +56,13 @@ export function FilterSheet({
   const options = categories.length > 0 ? ['all', ...categories] : [];
 
   return (
-    <Modal transparent visible animationType="slide" statusBarTranslucent onRequestClose={onClose} testID="pantry-filter-modal">
+    <Modal transparent visible animationType="slide" statusBarTranslucent onRequestClose={onClose} testID={`${testIDPrefix}-modal`}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose}
-        accessible={false} importantForAccessibility="no" testID="pantry-filter-scrim" />
+        accessible={false} importantForAccessibility="no" testID={`${testIDPrefix}-scrim`} />
       <View style={styles.anchor} pointerEvents="box-none">
-        <View accessibilityViewIsModal style={[styles.sheet, { maxHeight: screen.height * 0.85 }]} testID="pantry-filter-sheet">
-          <View ref={titleRef} accessible accessibilityRole="header" testID="pantry-filter-title">
-            <Text style={styles.title}>{t('pantry_filter_label')}</Text>
+        <View accessibilityViewIsModal style={[styles.sheet, { maxHeight: screen.height * 0.85 }]} testID={`${testIDPrefix}-sheet`}>
+          <View ref={titleRef} accessible accessibilityRole="header" testID={`${testIDPrefix}-title`}>
+            <Text style={styles.title}>{title}</Text>
           </View>
           <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
             {options.length > 0 ? (
@@ -75,7 +78,7 @@ export function FilterSheet({
                       accessibilityRole="radio"
                       accessibilityState={{ checked }}
                       accessibilityLabel={label}
-                      testID={`pantry-filter-${key}`}
+                      testID={`${testIDPrefix}-${key}`}
                       style={({ pressed }) => [styles.option, pressed && styles.pressed]}
                     >
                       <Ionicons name={checked ? 'radio-button-on' : 'radio-button-off'} size={22}
@@ -94,7 +97,7 @@ export function FilterSheet({
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: notOnList }}
                   accessibilityLabel={t('pantry_filter_not_on_list')}
-                  testID="pantry-filter-not-on-list"
+                  testID={`${testIDPrefix}-not-on-list`}
                   style={({ pressed }) => [styles.option, pressed && styles.pressed]}
                 >
                   <Ionicons name={notOnList ? 'checkbox' : 'square-outline'} size={22}
@@ -109,7 +112,7 @@ export function FilterSheet({
               onPress={onClearAll}
               accessibilityRole="button"
               accessibilityLabel={t('filter_clear_all')}
-              testID="pantry-filter-clear-all"
+              testID={`${testIDPrefix}-clear-all`}
               style={({ pressed }) => [styles.button, styles.secondary, pressed && styles.pressed]}
             >
               <Text style={[styles.buttonText, styles.secondaryText]}>{t('filter_clear_all')}</Text>
@@ -118,7 +121,7 @@ export function FilterSheet({
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel={t('common_done')}
-              testID="pantry-filter-done"
+              testID={`${testIDPrefix}-done`}
               style={({ pressed }) => [styles.button, styles.primary, pressed && styles.pressed]}
             >
               <Text style={[styles.buttonText, styles.primaryText]}>{t('common_done')}</Text>

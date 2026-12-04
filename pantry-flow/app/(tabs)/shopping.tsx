@@ -4,7 +4,8 @@ import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
 import { Button } from '@/components/Button';
-import { FilterChips } from '@/components/FilterChips';
+import { ActiveFilterChip, FilterButton, filterRowStyle } from '@/components/FilterControls';
+import { FilterSheet } from '@/components/FilterSheet';
 import { Input } from '@/components/Input';
 import { InlineError } from '@/components/InlineError';
 import { StillSavingHint } from '@/components/StillSavingHint';
@@ -25,6 +26,7 @@ import { shoppingCategoryOf } from '@/lib/shopping-category';
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
 
 const ADD_FIELD_MIN_WIDTH = 160;
+const SETTLE_MS = 1500;
 
 export default function ShoppingScreen() {
   const { householdId } = useShoppingItems();
@@ -42,7 +44,7 @@ function HouseholdShoppingScreen() {
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus, refresh: refreshPantry, retry: retryPantry } = usePantryItems();
   const [name, setName] = useState('');
-  // The field's latest text, readable when a pending add settles (KAN-37).
+  // The field's latest text, readable when a pending add settles (KAN-37, KAN-202).
   const fieldText = useRef('');
   const [busy, setBusy] = useState(false);
   const addStillSaving = useStillSaving(busy);
@@ -82,18 +84,49 @@ function HouseholdShoppingScreen() {
   // A pantry whose first load failed has nothing to refresh yet; its retry is the same existing read.
   const pantryRead = useRef<(reason: 'pull' | 'focus') => void>(() => {});
   pantryRead.current = reason => { void (pantryError ? retryPantry() : refreshPantry(reason)); };
-  useFocusEffect(useCallback(() => { void refreshRef.current('focus'); pantryRead.current('focus'); }, []));
+  // KAN-203: ticked rows hold still in Open for SETTLE_MS, then move to Completed together. The set is flushed (the
+  // rows move at once) when a bulk action starts, the category filter changes or the tab loses focus.
+  const [settling, setSettling] = useState<ReadonlySet<string>>(() => new Set());
+  const settlingRef = useRef(new Set<string>());
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ticking = useRef(0);
+  const clearSettleTimer = useCallback(() => {
+    if (settleTimer.current !== null) clearTimeout(settleTimer.current);
+    settleTimer.current = null;
+  }, []);
+  const flushSettling = useCallback(() => {
+    clearSettleTimer();
+    if (settlingRef.current.size === 0) return;
+    settlingRef.current = new Set();
+    if (mounted.current) setSettling(new Set());
+  }, [clearSettleTimer]);
+  // The wait restarts whenever a tick write settles and runs only while no tick is pending.
+  const armSettleTimer = useCallback(() => {
+    clearSettleTimer();
+    if (ticking.current > 0 || settlingRef.current.size === 0) return;
+    settleTimer.current = setTimeout(flushSettling, SETTLE_MS);
+  }, [clearSettleTimer, flushSettling]);
+  useEffect(() => clearSettleTimer, [clearSettleTimer]);
+  useFocusEffect(useCallback(() => {
+    void refreshRef.current('focus'); pantryRead.current('focus');
+    return flushSettling;
+  }, [flushSettling]));
 
   // KAN-153: the category filter. A selected category that no entry has any more, or a list with fewer
   // than two categories, filters nothing and shows no row. The screen is remounted per household, so a
   // household change starts at All.
   const [categoryFilter, setCategoryFilter] = useState('all');
+  const changeFilter = useCallback((key: string) => { flushSettling(); setCategoryFilter(key); }, [flushSettling]);
   const pantryById = useMemo(() => new Map(pantryItems.map(it => [it.id, it])), [pantryItems]);
   const presentCategories = useMemo(() => {
     const present = new Set(items.map(it => shoppingCategoryOf(it, pantryById)));
     return CATEGORIES.filter(key => present.has(key));
   }, [items, pantryById]);
   const showFilter = presentCategories.length >= 2;
+  // KAN-195: the categories live in a Filters sheet like the pantry's; it closes when the choice goes away (D-5).
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const filterButton = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => { if (!showFilter) setSheetOpen(false); }, [showFilter]);
   const activeFilter = showFilter && presentCategories.includes(categoryFilter as typeof CATEGORIES[number]) ? categoryFilter : 'all';
   useEffect(() => { if (activeFilter !== categoryFilter) setCategoryFilter(activeFilter); }, [activeFilter, categoryFilter]);
   const visibleItems = useMemo(
@@ -113,30 +146,60 @@ function HouseholdShoppingScreen() {
     announce(count === 1 ? t('pantry_search_results_one') : `${count} ${t('pantry_search_results_many')}`);
   }, [activeFilter, showFilter, t]);
 
-  const submit = useCallback(async () => {
-    if (!householdId || lock.current) return;
+  // KAN-202: the field clears on submit and one add runs at a time. An Enter during an add is held (queued) and
+  // sent once that add succeeded, in order; a failure stops the queue. A held name leaves the field at once, so the
+  // next typing never merges with it. The category is the filter active at the Enter, held with the name.
+  type Held = { text: string; filter: string };
+  const queued = useRef<Held[]>([]);
+  const submitRef = useRef<(held?: Held) => Promise<void>>(async () => {});
+  const submit = useCallback(async (held?: Held) => {
+    if (!householdId) return;
+    const submitted = held?.text ?? fieldText.current;
+    if (lock.current) {
+      if (held === undefined && submitted.trim() !== '') {
+        queued.current.push({ text: submitted, filter: activeFilter });
+        fieldText.current = '';
+        setName('');
+      }
+      return;
+    }
     lock.current = true;
     setBusy(true);
     setAddError(null);
-    const submitted = name;
+    if (held === undefined) { fieldText.current = ''; setName(''); }
+    let succeeded = false;
     try {
       // D-G-3: under a category filter a free add gets that category; unfiltered it stays plain.
-      await addItem(activeFilter === 'all' ? { name: submitted } : { name: submitted, category: activeFilter });
+      const filter = held?.filter ?? activeFilter;
+      await addItem(filter === 'all' ? { name: submitted } : { name: submitted, category: filter });
+      succeeded = true;
       if (mounted.current) { setActionError(null); setBulkError(null); }
-      // Clear only if the user has not started typing the next item.
-      if (fieldText.current === submitted) fieldText.current = '';
-      if (mounted.current) setName(current => (current === submitted ? '' : current));
     } catch (e) {
-      // After an edit, name the item so the error is not read as about the new text.
       const message = t(shoppingErrorKey(e));
+      const unsent = queued.current.splice(0).map(q => q.text);
       if (mounted.current) {
-        setAddError(fieldText.current === submitted ? message : `${submitted.trim()}: ${message}`);
+        if (unsent.length > 0) {
+          // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
+          if (fieldText.current === '') { fieldText.current = submitted; setName(submitted); }
+          setAddError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
+        } else if (fieldText.current === '') {
+          // Nothing typed since: the name goes back into the field and the error is the plain message.
+          fieldText.current = submitted;
+          setName(submitted);
+          setAddError(message);
+        } else {
+          // After typing on, name the item so the error is not read as about the new text.
+          setAddError(`${submitted.trim()}: ${message}`);
+        }
       }
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(false);
     }
-  }, [activeFilter, addItem, householdId, name, t]);
+    if (succeeded && mounted.current && queued.current.length > 0) await submitRef.current(queued.current.shift());
+    else queued.current = [];
+  }, [activeFilter, addItem, householdId, t]);
+  submitRef.current = submit;
 
   // Per-item lock: the ref stops a second synchronous tap before the provider is called;
   // the mirrored state drives each row's pending prop.
@@ -148,17 +211,31 @@ function HouseholdShoppingScreen() {
     setActionError(null);
     setBulkError(null);
     setPendingIds(new Set(toggling.current));
+    // KAN-203: only ticking an open entry settles; unticking a settling one holds the wait until its reopen answered.
+    const ticks = !item.is_checked;
+    // Unticking a row that is still settling holds the wait like a tick, so the row never goes to Completed and back.
+    const reopensSettling = !ticks && settlingRef.current.has(item.id);
+    if (reopensSettling) { ticking.current += 1; clearSettleTimer(); }
+    if (ticks) {
+      ticking.current += 1;
+      clearSettleTimer();
+      settlingRef.current = new Set(settlingRef.current).add(item.id);
+      setSettling(new Set(settlingRef.current));
+    }
     try {
       await (item.is_checked ? reopenItem(item.id) : completeItem(item.id));
+      if (reopensSettling && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
     } catch (e) {
+      if (ticks && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
       if (mounted.current) {
         setActionError({ itemId: item.id, name: item.name, updatedAt: item.updated_at, key: shoppingErrorKey(e) });
       }
     } finally {
       toggling.current.delete(item.id);
       if (mounted.current) setPendingIds(new Set(toggling.current));
+      if (ticks || reopensSettling) { ticking.current -= 1; if (mounted.current) armSettleTimer(); }
     }
-  }, [completeItem, reopenItem]);
+  }, [armSettleTimer, clearSettleTimer, completeItem, reopenItem]);
 
   // Remove (KAN-175). It shares the toggle's per-entry lock, so a delete and a toggle of one entry never overlap and a
   // tap burst sends one request; removingIds marks the entry whose delete runs. The row is then pending too.
@@ -210,6 +287,7 @@ function HouseholdShoppingScreen() {
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
     if (bulking.current) return;
     bulking.current = true;
+    flushSettling();
     setBulkBusy(true);
     setBulkError(null);
     try {
@@ -220,7 +298,7 @@ function HouseholdShoppingScreen() {
       bulking.current = false;
       if (mounted.current) setBulkBusy(false);
     }
-  }, []);
+  }, [flushSettling]);
   const confirmClear = useCallback(() => {
     if (bulking.current) return;
     Alert.alert(
@@ -235,6 +313,7 @@ function HouseholdShoppingScreen() {
           onPress: () => { void runBulk(clearCompleted, key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); },
         },
       ],
+      { cancelable: true }, // KAN-204: Back is Cancel
     );
   }, [clearCompleted, runBulk, t]);
   const reopenAll = useCallback(() => {
@@ -246,6 +325,7 @@ function HouseholdShoppingScreen() {
   const runRestock = useCallback(async (plan: ReturnType<typeof planRestock>) => {
     if (bulking.current) return;
     bulking.current = true;
+    flushSettling();
     setBulkBusy(true);
     setRestockBusy(true);
     // Item names per outcome, in run order (KAN-172); the pre-skipped ones come first.
@@ -272,8 +352,8 @@ function HouseholdShoppingScreen() {
       [t('shopping_restock_skipped'), names.skipped], [t('shopping_result_check'), names.failed],
     ], t('result_names_more'));
     Alert.alert(names.failed.length > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
-      [{ text: t('common_done') }]);
-  }, [addItem, reopenItem, t]);
+      [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
+  }, [addItem, flushSettling, reopenItem, t]);
   const askRestock = useCallback(() => {
     if (bulking.current) return;
     const plan = planRestock(pantryItems, items);
@@ -282,7 +362,7 @@ function HouseholdShoppingScreen() {
     Alert.alert(t('shopping_add_from_pantry_title'), names.join(', '), [
       { text: t('common_cancel'), style: 'cancel' },
       { text: t('shopping_prompt_add'), onPress: () => { void runRestock(plan); } },
-    ]);
+    ], { cancelable: true }); // KAN-204: Back is Cancel
   }, [items, pantryItems, runRestock, t]);
 
   // Mark the pantry items of bought entries In Stock (KAN-150), through the pantry's own status write. One run at
@@ -291,6 +371,7 @@ function HouseholdShoppingScreen() {
   const runMark = useCallback(async (mark: PantryItem[]) => {
     if (bulking.current) return;
     bulking.current = true;
+    flushSettling();
     setBulkBusy(true);
     setMarkBusy(true);
     const names: Record<MarkOutcome, string[]> = { done: [], already: [], missing: [], failed: [] };
@@ -321,14 +402,14 @@ function HouseholdShoppingScreen() {
       clean ? [
         { text: t('common_done') },
         { text: t('shopping_clear_completed'), onPress: () => { void runBulk(() => clearCompleted(shownCompleted), key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); } },
-      ] : [{ text: t('common_done') }]);
-  }, [clearCompleted, items, runBulk, setItemStatus, t]);
+      ] : [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
+  }, [clearCompleted, flushSettling, items, runBulk, setItemStatus, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
     if (bulking.current || mark.length === 0) return;
     Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
       { text: t('common_cancel'), style: 'cancel' },
       { text: t('shopping_mark_in_stock_confirm'), onPress: () => { void runMark(mark); } },
-    ]);
+    ], { cancelable: true }); // KAN-204: Back is Cancel
   }, [runMark, t]);
 
   const showLoading = loading && items.length === 0;
@@ -351,7 +432,7 @@ function HouseholdShoppingScreen() {
     );
   }
 
-  const { open, completed } = splitShoppingItems(visibleItems);
+  const { open, completed } = splitShoppingItems(visibleItems, settling);
   const failedItem = actionError ? items.find(it => it.id === actionError.itemId) : undefined;
   const visibleActionError = actionError && (actionError.key === 'err_shopping_missing'
     || failedItem?.updated_at === actionError.updatedAt) ? actionError : null;
@@ -433,14 +514,27 @@ function HouseholdShoppingScreen() {
       ) : null}
       {hintUnderRestock ? <View style={styles.addHint}>{bulkHint}</View> : null}
       {showFilter ? (
-        <FilterChips
-          options={['all', ...presentCategories]}
-          value={activeFilter}
-          onChange={setCategoryFilter}
-          labelFor={key => key === 'all' ? t('filter_all') : t(`cat_${key}`)}
-          accessibilityLabel={t('shopping_filter_label')}
-          testIDPrefix="shopping-filter"
-        />
+        <>
+          <View style={filterRowStyle} testID="shopping-filter-row">
+            <FilterButton ref={filterButton} count={activeFilter === 'all' ? 0 : 1} testIDPrefix="shopping-filter"
+              onPress={() => { Keyboard.dismiss(); setSheetOpen(true); }} />
+            {activeFilter !== 'all' ? (
+              <ActiveFilterChip testID="shopping-filter-active-category" label={t(`cat_${activeFilter}`)} onRemove={() => changeFilter('all')} />
+            ) : null}
+          </View>
+          <FilterSheet
+            open={sheetOpen}
+            title={t('shopping_filter_title')}
+            testIDPrefix="shopping-filter"
+            onClose={() => setSheetOpen(false)}
+            categories={presentCategories}
+            category={activeFilter}
+            onCategoryChange={changeFilter}
+            showNotOnList={false}
+            onClearAll={() => changeFilter('all')}
+            returnFocusTo={filterButton}
+          />
+        </>
       ) : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
@@ -463,7 +557,7 @@ function HouseholdShoppingScreen() {
               removeBusy={removingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
+          extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>

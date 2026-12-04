@@ -7,6 +7,31 @@ export function offersShoppingAdd(previous: StatusKey, next: StatusKey): boolean
   return next !== previous && (next === 'low' || next === 'out');
 }
 
+// KAN-203: true if server timestamp `a` is strictly later than `b`, to the microsecond. PostgREST sends 0 to 6
+// fraction digits and a +00:00 offset; Hermes may truncate Date.parse to milliseconds, so the whole seconds are
+// parsed as a date and the fraction (padded to 6 digits) is compared as an integer. A stamp that cannot be read
+// counts as later, so an unreadable value never hides an offer for good.
+const SERVER_TIME = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}(?::?\d{2})?)?)?$/;
+function serverTimeParts(value: string): { seconds: number; micros: number } | null {
+  const m = SERVER_TIME.exec(value);
+  if (!m) return null;
+  const offset = m[4] === undefined || m[4] === 'Z' ? 'Z' : m[4].replace(/^([+-]\d{2}):?(\d{2})?$/, (_all, h: string, mm?: string) => `${h}:${mm ?? '00'}`);
+  const seconds = Date.parse(`${m[1]}T${m[2] ?? '00:00:00'}${offset}`);
+  return Number.isNaN(seconds) ? null : { seconds, micros: Number((m[3] ?? '').padEnd(6, '0').slice(0, 6)) };
+}
+export function serverTimeAfter(a: string, b: string): boolean {
+  const x = serverTimeParts(a);
+  const y = serverTimeParts(b);
+  if (!x || !y) return true;
+  return x.seconds !== y.seconds ? x.seconds > y.seconds : x.micros > y.micros;
+}
+
+// A just-ticked entry whose pantry item has not changed since (updated_at is set by the database on every pantry
+// update, completed_at when the tick lands) is bought and waits for "Mark bought items as In Stock" (KAN-203).
+export function waitsForInStock(item: PantryItem, entry: ShoppingItem): boolean {
+  return entry.is_checked && entry.completed_at !== null && !serverTimeAfter(item.updated_at, entry.completed_at);
+}
+
 export interface RestockPlan { add: PantryItem[]; reactivate: ShoppingItem[]; skip: PantryItem[] }
 
 export type SingleRestock = { kind: 'add' } | { kind: 'reactivate'; entry: ShoppingItem } | { kind: 'skip' };
@@ -37,7 +62,8 @@ export function planSingleRestock(
   return { kind: 'reactivate', entry };
 }
 
-// What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item.
+// What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item. An item whose
+// completed entry waits for In Stock is in no bucket (KAN-203); the cart (planSingleRestock) is an explicit request.
 export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): RestockPlan {
   const plan: RestockPlan = { add: [], reactivate: [], skip: [] };
   const claims: RestockClaims = { claimed: new Set(), chosen: new Set() };
@@ -45,7 +71,7 @@ export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): Res
     if (item.status === 'in_stock') continue;
     const one = planSingleRestock(item, shopping, claims);
     if (one.kind === 'add') plan.add.push(item);
-    else if (one.kind === 'reactivate') plan.reactivate.push(one.entry);
+    else if (one.kind === 'reactivate') { if (!waitsForInStock(item, one.entry)) plan.reactivate.push(one.entry); }
     else plan.skip.push(item);
   }
   return plan;

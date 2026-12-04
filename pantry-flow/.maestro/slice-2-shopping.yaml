@@ -371,51 +371,23 @@ name: Slice 2 shopping journey
     below:
       id: shopping-section-completed
 
-# Restock from the pantry (KAN-146), tick off, mark In Stock (KAN-150). Milk is open on the list and Low in
-# the pantry, so nothing is offered until it is ticked off: then the pantry restock puts it back.
+# Restock from the pantry (KAN-146), tick off, mark In Stock (KAN-150). Milk is open on the list and Low in the
+# pantry. Ticking it off offers no restock (KAN-203): it is bought and waits for In Stock. The row holds still
+# for 1.5 s, then moves to Completed.
 - tapOn:
     id: shopping-toggle-.*
     text: Milk
-- extendedWaitUntil:
-    visible:
-      id: shopping-add-from-pantry
-    timeout: 15000
-- tapOn:
-    id: shopping-add-from-pantry
-- extendedWaitUntil:
-    visible:
-      text: Add these items to your shopping list?
-    timeout: 15000
-- assertVisible:
-    id: android:id/message
-    text: Milk
-- tapOn:
-    id: android:id/button1
-- extendedWaitUntil:
-    visible:
-      text: Shopping list updated
-    timeout: 15000
-- assertVisible:
-    id: android:id/message
-    text: "Back on the list: 1\nMilk"
-- tapOn:
-    id: android:id/button1
-- extendedWaitUntil:
-    visible:
+- scrollUntilVisible:
+    element:
       text: Milk
       below:
-        id: shopping-section-open
+        id: shopping-section-completed
+    direction: DOWN
     timeout: 15000
 - assertNotVisible:
     id: shopping-add-from-pantry
-# Milk is open again, so no completed entry points to a Low or Out item.
-- assertNotVisible:
-    id: shopping-mark-in-stock
 
-# Bought: tick Milk off again. The completed-section actions can sit below the fold on a short screen.
-- tapOn:
-    id: shopping-toggle-.*
-    text: Milk
+# Bought: mark In Stock. The completed-section actions can sit below the fold on a short screen.
 - scrollUntilVisible:
     element:
       id: shopping-mark-in-stock
@@ -471,6 +443,103 @@ name: Slice 2 shopping journey
     direction: DOWN
     timeout: 15000
 # The pantry shows Milk In Stock, and the shopping entry stays completed.
+- tapOn: Pantry
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- extendedWaitUntil:
+    visible: In Stock
+    timeout: 15000
+- assertNotVisible: Low
+- assertNotVisible: Out
+
+# Milk runs low again (a pantry write after the tick): decline the add prompt, then the shopping button offers
+# the bought entry again (KAN-203).
+- tapOn: Milk
+- tapOn:
+    id: edit-item-status-low
+- tapOn:
+    id: edit-item-save
+- extendedWaitUntil:
+    visible:
+      text: Add to shopping list?
+    timeout: 15000
+- tapOn:
+    id: android:id/button2
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- assertVisible: Low
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-add-from-pantry
+    timeout: 15000
+- tapOn:
+    id: shopping-add-from-pantry
+- extendedWaitUntil:
+    visible:
+      text: Add these items to your shopping list?
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: Milk
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      text: Shopping list updated
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: "Back on the list: 1\nMilk"
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      text: Milk
+      below:
+        id: shopping-section-open
+    timeout: 15000
+- assertNotVisible:
+    id: shopping-add-from-pantry
+# Milk is open again, so no completed entry points to a Low or Out item.
+- assertNotVisible:
+    id: shopping-mark-in-stock
+
+# Bought again: tick Milk off (it settles into Completed) and mark it In Stock, so the cart below puts a
+# completed entry back. The completed-section actions can sit below the fold on a short screen.
+- tapOn:
+    id: shopping-toggle-.*
+    text: Milk
+- scrollUntilVisible:
+    element:
+      id: shopping-mark-in-stock
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: shopping-mark-in-stock
+- extendedWaitUntil:
+    visible:
+      text: Mark as In Stock?
+    timeout: 15000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      text: Pantry updated
+    timeout: 15000
+- assertVisible:
+    id: android:id/message
+    text: "Marked as In Stock: 1\nMilk"
+- tapOn:
+    id: android:id/button2
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-mark-in-stock
+    timeout: 15000
 - tapOn: Pantry
 - extendedWaitUntil:
     visible:

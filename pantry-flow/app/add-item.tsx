@@ -69,10 +69,15 @@ function AddItemModalContent() {
     category: DEFAULT_CATEGORY,
     location: DEFAULT_LOCATION,
   });
-  // A save in flight still counts: the name stays in the field until the save succeeds,
-  // and a failure after the screen has closed would drop it without any error.
-  const dirty = name.trim() !== '' || category !== saved.category || location !== saved.location;
+  // A save in flight still counts (KAN-202): the name has left the field, and a failure after the
+  // screen has closed would drop it without any error.
+  const dirty = busy || name.trim() !== '' || category !== saved.category || location !== saved.location;
   useDiscardGuard(dirty);
+  // KAN-202: one save at a time; an Enter during a save is held and sent once that save succeeded.
+  const saving = useRef(false);
+// held entries in order, with the category and location of their Enter; they have left the field
+  const queued = useRef<{ text: string; category: string; location: string }[]>([]);
+  const onSaveRef = useRef<(held?: { text: string; category: string; location: string }) => Promise<void>>(async () => {});
 
   const onNameChange = (text: string) => {
     nameRef.current = text;
@@ -80,10 +85,17 @@ function AddItemModalContent() {
     setError(null);
   };
 
-  const onSave = async () => {
-    if (busy) return;
-    const submitted = name;
-    const trimmed = name.trim();
+  const onSave = async (held?: { text: string; category: string; location: string }) => {
+    // The field is read from the ref: a queued submit runs from a later render than the one that started it.
+    const submitted = held?.text ?? nameRef.current;
+    const trimmed = submitted.trim();
+    if (saving.current) {
+      if (held === undefined && trimmed) {
+        queued.current.push({ text: submitted, category, location });
+        onNameChange('');
+      }
+      return;
+    }
     if (!trimmed) {
       setSavedName(null);
       setError(t('err_required_name'));
@@ -98,24 +110,46 @@ function AddItemModalContent() {
       setError(t('err_no_household'));
       return;
     }
-    setError(null);
+    // KAN-202: a held Enter saves with the category and location it was entered with.
+    const entered = { category: held?.category ?? category, location: held?.location ?? location };
+    saving.current = true;
+    if (held === undefined) onNameChange(''); // clears the field at once and any error
+    else setError(null);
+    let succeeded = false;
     await run(
-      () => addItem({ name: trimmed, category, location }),
+      () => addItem({ name: trimmed, ...entered }),
       () => {
-        if (nameRef.current === submitted) onNameChange('');
+        succeeded = true;
         setSavedName(trimmed);
         setSavedAny(true);
-        setSaved({ category, location });
+        setSaved(entered);
         announce(`${trimmed}, ${t('item_added_announcement')}`);
         nameInput.current?.focus();
       },
       (failure) => {
         setSavedName(null);
         const message = t(itemSaveErrorKey(failure));
-        setError(nameRef.current === submitted ? message : `${trimmed}: ${message}`);
+        const unsent = queued.current.splice(0).map(q => q.text);
+        if (unsent.length > 0) {
+          // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
+          if (nameRef.current === '') { nameRef.current = submitted; setName(submitted); }
+          setError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
+        } else if (nameRef.current === '') {
+          // Nothing typed since: the name goes back into the field and the error is the plain message.
+          nameRef.current = submitted;
+          setName(submitted);
+          setError(message);
+        } else {
+          setError(`${trimmed}: ${message}`);
+        }
       },
     );
+    saving.current = false;
+    // Only after a success (which also means the screen is still open and focused).
+    if (succeeded && queued.current.length > 0) await onSaveRef.current(queued.current.shift());
+    else queued.current = [];
   };
+  onSaveRef.current = onSave;
 
   return (
     <View ref={screenRef} style={styles.safe}>

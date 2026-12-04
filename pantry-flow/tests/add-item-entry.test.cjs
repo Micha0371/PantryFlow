@@ -478,7 +478,7 @@ test('Back while a save is pending asks with the discard dialog (KAN-147 fix rou
   } finally { h.cleanup(); }
 });
 
-test('Keep editing during a pending save stays on the screen with the name intact', async () => {
+test('Keep editing during a pending save stays on the screen', async () => {
   const pending = deferred();
   const h = setup({ addItem: () => pending.promise });
   try {
@@ -487,7 +487,7 @@ test('Keep editing during a pending save stays on the screen with the name intac
     back(h);
     act(() => h.dialog()[2][0].onPress());
     assert.equal(h.state.back, 0);
-    assert.equal(h.input().props.value, 'Milk');
+    assert.equal(h.input().props.value, ''); // KAN-202: the submitted name has left the field
     await act(async () => { pending.resolve({}); });
   } finally { h.cleanup(); }
 });
@@ -536,5 +536,176 @@ test('without loaded items the chips keep the fixed order, also after items arri
     h.setPantry(pantry(['snacks', 'freezer'], ['snacks', 'freezer'], ['dairy', 'freezer']));
     assert.deepEqual(h.chips('add-item-category').props.options, [...constants.CATEGORIES]);
     assert.deepEqual(h.chips('add-item-location').props.options, [...constants.LOCATIONS]);
+  } finally { h.cleanup(); }
+});
+
+// KAN-202 (UX-55): the field clears on submit; one save at a time; an Enter during a save is held and sent after it succeeds.
+test('submit clears the field before the save answers', () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    assert.deepEqual(h.state.added, [{ name: 'Milk', category: 'other', location: 'pantry' }]);
+  } finally { h.cleanup(); }
+});
+
+test('typing and Enter during a pending save sends the second name after the first succeeds, never "breadeggs"', async () => {
+  const first = deferred();
+  const h = setup({ addItem: (input, saved) => { if (input.name === 'bread') return first.promise; saved.push(input.name); return Promise.resolve({}); } });
+  try {
+    h.choose('category', 'dairy');
+    h.type('bread');
+    act(() => { h.submit(); });
+    h.type('eggs');
+    h.choose('location', 'fridge');
+    act(() => { h.submit(); });
+    // The held Enter keeps the category and location of its own Enter, whatever is chosen afterwards.
+    h.choose('category', 'canned');
+    h.choose('location', 'freezer');
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread'], 'one save at a time');
+    await act(async () => { first.resolve({}); });
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs']);
+    assert.deepEqual(h.state.added[0], { name: 'bread', category: 'dairy', location: 'pantry' });
+    assert.deepEqual(h.state.added[1], { name: 'eggs', category: 'dairy', location: 'fridge' });
+    assert.equal(h.input().props.value, '');
+    assert.equal(h.savedText(), 'Added: eggs');
+    // The baseline is what the item was saved with: choosing it again is clean, the later choice is not.
+    assert.equal(lastGuard(h).prevent, true);
+    h.choose('category', 'dairy'); h.choose('location', 'fridge');
+    assert.equal(lastGuard(h).prevent, false);
+  } finally { h.cleanup(); }
+});
+
+test('a failed save with an empty field puts the name back', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type(' Milk ');
+    act(() => { h.submit(); });
+    await act(async () => { pending.reject(new Error('offline')); });
+    assert.equal(h.input().props.value, ' Milk ');
+    assert.equal(h.input().props.error, en.err_save_item);
+  } finally { h.cleanup(); }
+});
+
+test('a blank Enter during a pending save shows no error and sends nothing', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    act(() => { h.submit(); });
+    h.type('   ');
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.error, null);
+    await act(async () => { pending.resolve({}); });
+    assert.equal(h.state.added.length, 1);
+    assert.equal(h.input().props.error, null);
+  } finally { h.cleanup(); }
+});
+
+test('a queued Enter is not sent after the screen closed', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    h.type('Eggs');
+    act(() => { h.submit(); });
+    act(() => h.renderer.unmount());
+    await act(async () => { pending.resolve({}); });
+    assert.equal(h.state.added.length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('Back during a pending save still asks', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Milk');
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    assert.equal(lastGuard(h).prevent, true);
+    back(h);
+    assert.equal(h.state.alerts.length, 1);
+    assert.equal(h.state.back, 0);
+    await act(async () => { pending.resolve({}); });
+  } finally { h.cleanup(); }
+});
+
+// KAN-202 fix round 1: a held Enter moves its text out of the field, so typing on never merges with it.
+test('a held Enter clears the field; typing a third name never merges, and the held name is sent on success', async () => {
+  const first = deferred();
+  const h = setup({ addItem: input => input.name === 'bread' ? first.promise : Promise.resolve({}) });
+  try {
+    h.type('bread');
+    act(() => { h.submit(); });
+    h.type('eggs');
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    h.type('milk');
+    await act(async () => { first.resolve({}); });
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs']);
+    assert.equal(h.input().props.value, 'milk');
+  } finally { h.cleanup(); }
+});
+
+
+// KAN-202 fix round 2: held names form a FIFO queue; a failure stops it and nothing typed is lost silently.
+test('three Enters during one pending save leave the field empty each time, and all three are sent in order on success', async () => {
+  const first = deferred();
+  const h = setup({ addItem: input => input.name === 'bread' ? first.promise : Promise.resolve({}) });
+  try {
+    h.type('bread');
+    act(() => { h.submit(); });
+    for (const n of ['eggs', 'milk', 'rice']) {
+      h.type(n);
+      act(() => { h.submit(); });
+      assert.equal(h.input().props.value, '');
+    }
+    h.type('tea');
+    await act(async () => { first.resolve({}); });
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs', 'milk', 'rice']);
+    assert.equal(h.input().props.value, 'tea');
+  } finally { h.cleanup(); }
+});
+
+const failWithTwoQueued = async typed => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  for (const n of ['bread', 'eggs', 'milk']) { h.type(n); act(() => { h.submit(); }); }
+  if (typed) h.type(typed);
+  await act(async () => { pending.reject(new Error('offline')); });
+  return h;
+};
+
+test('a failure with two queued names lists the failed and both unsent names, and an empty field gets the failed name back', async () => {
+  const h = await failWithTwoQueued(null);
+  try {
+    assert.equal(h.input().props.error, `bread, eggs, milk: ${en.err_save_item}`);
+    assert.equal(h.input().props.value, 'bread');
+    assert.equal(h.state.added.length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('a failure with two queued names leaves a field the user is typing in unchanged', async () => {
+  const h = await failWithTwoQueued('rice');
+  try {
+    assert.equal(h.input().props.error, `bread, eggs, milk: ${en.err_save_item}`);
+    assert.equal(h.input().props.value, 'rice');
+  } finally { h.cleanup(); }
+});
+
+test('a queued save that fails after an earlier queued save succeeded stops there and names it and the rest', async () => {
+  const gate = deferred(); let n = 0;
+  const h = setup({ addItem: async input => { if (n++ === 0) await gate.promise; if (input.name === 'eggs') throw new Error('offline'); return {}; } });
+  try {
+    for (const name of ['bread', 'eggs', 'milk', 'rice']) { h.type(name); act(() => { h.submit(); }); }
+    await act(async () => { gate.resolve(); await gate.promise; });
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs']);
+    assert.equal(h.input().props.error, `eggs, milk, rice: ${en.err_save_item}`);
+    assert.equal(h.input().props.value, 'eggs');
   } finally { h.cleanup(); }
 });

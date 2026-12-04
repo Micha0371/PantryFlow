@@ -216,10 +216,12 @@ export function reopenCandidates(items: ShoppingItem[]): ShoppingItem[] {
 }
 
 // Open items keep the fetched (newest-created first) order; completed items
-// are ordered newest completion first, ties broken by id descending.
-export function splitShoppingItems(items: ShoppingItem[]): { open: ShoppingItem[]; completed: ShoppingItem[] } {
-  const open = items.filter(item => !item.is_checked);
-  const completed = items.filter(item => item.is_checked).sort((a, b) => {
+// are ordered newest completion first, ties broken by id descending. A checked entry in `settling` (just ticked,
+// KAN-203) stays in open at its position until the screen lets it move.
+export function splitShoppingItems(items: ShoppingItem[], settling?: ReadonlySet<string>): { open: ShoppingItem[]; completed: ShoppingItem[] } {
+  const stays = (item: ShoppingItem) => !item.is_checked || settling?.has(item.id) === true;
+  const open = items.filter(stays);
+  const completed = items.filter(item => !stays(item)).sort((a, b) => {
     const at = a.completed_at ?? '';
     const bt = b.completed_at ?? '';
     if (at !== bt) return at < bt ? 1 : -1;

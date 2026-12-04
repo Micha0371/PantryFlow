@@ -124,10 +124,14 @@ name: Slice 3 pantry status journey
     text: Milk
     below:
       id: shopping-section-open
-- assertVisible:
-    text: Rye bread
-    below:
-      id: shopping-section-completed
+# Completed can sit below the fold at 1080x1920 (Filters row plus the new open Milk), as in slice-2-shopping.
+- scrollUntilVisible:
+    element:
+      text: Rye bread
+      below:
+        id: shopping-section-completed
+    direction: DOWN
+    timeout: 15000
 - assertNotVisible: Not added to the shopping list
 
 # 5. Out again with the new open linked Milk on the list: no prompt, nothing is

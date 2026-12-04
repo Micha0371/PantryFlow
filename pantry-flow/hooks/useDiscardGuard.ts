@@ -35,7 +35,7 @@ export function useDiscardGuard(dirty: boolean): () => boolean {
           repeat();
         },
       },
-    ], { onDismiss: stay });
+    ], { cancelable: true, onDismiss: stay }); // KAN-204: Back is Keep editing
   });
   return () => { setLeaving(true); disablePrevention(); return asking.current; };
 }
