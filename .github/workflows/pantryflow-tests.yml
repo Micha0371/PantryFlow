@@ -48,7 +48,8 @@ jobs:
           path: pantry-flow/fast-tests.log
   isolated:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # One process per top-level test: the run grows with the test count (14m41s on PR #167 at 1368 tests).
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0

@@ -17,6 +17,7 @@ function stubs(os, overlap) {
     'react-native': native,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': { Link: 'Link', useRouter: () => ({ replace: () => {} }), useLocalSearchParams: () => ({}) },
+    '@/lib/accessibility': { announce: () => {}, announceError: () => {} },
     '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/components/BrandHeader': { BrandHeader: 'BrandHeader' }, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
     '@/hooks/useKeyboardOverlap': { useKeyboardOverlap: () => overlap },
@@ -28,7 +29,12 @@ function stubs(os, overlap) {
       '@/components/Input': { Input: 'Input' }, '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/lib/accessibility': { announce: () => {} },
       '@/lib/password-policy': load('lib/password-policy.ts') }),
     '@/lib/email-confirmation': { confirmationCode: () => null, confirmEmail: async () => {}, resendConfirmation: async () => {} },
-    '@/lib/auth': { useAuth: () => ({ signIn: async () => {}, signUp: async () => 'confirmation_required' }) },
+    '@/lib/auth': { useAuth: () => ({ signIn: async () => {}, signUp: async () => 'confirmation_required',
+      loading: false, session: null, user: { email: 'a@example.com' }, credentialOp: null, recoverySession: true, refreshCredentialOp: async () => {} }) },
+    '@/lib/password-recovery': { RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: async () => 'sent', exchangeRecoveryLink: async () => 'invalid',
+      resumeFinalSignOut: async () => {}, resumeReauthCleanup: async () => {}, signOutLocal: async () => {}, updateRecoveredPassword: async () => 'rejected_weak' },
+    '@/components/ActiveSessionBlock': { ActiveSessionBlock: 'ActiveSessionBlock' }, '@/components/StillSavingHint': { StillSavingHint: 'StillSavingHint' },
+    '@/hooks/useStillSaving': { useStillSaving: () => false }, '@/lib/reauth-notice': { armReauthDone: () => {} },
   };
 }
 
@@ -39,18 +45,56 @@ function mount(file, os = 'android', overlap = 240) {
   return renderer;
 }
 
-for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx']) {
-  test(`${file}: sign-in and registration add the keyboard overlap to the ScrollView bottom padding`, () => {
-    const android = mount(file, 'android', 240);
-    const ios = mount(file, 'ios', 240);
+// KAN-184: the ScrollView frame, not its content, stops above the keyboard, so Android's
+// focus scroll sees a field behind the keyboard as hidden and scrolls it into view.
+for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx', 'app/(auth)/forgot-password.tsx', 'app/auth/reset.tsx']) {
+  test(`${file}: the keyboard overlap shrinks the ScrollView frame on Android, never its content padding`, () => {
+    const android = mount(file, 'android', 300);
+    const ios = mount(file, 'ios', 300);
+    const closed = mount(file, 'android', 0);
     try {
-      assert.equal(flat(android.root.findByType('ScrollView').props.contentContainerStyle).paddingBottom,
-        theme.formLayout.paddingBottom + 240);
-      assert.equal(flat(ios.root.findByType('ScrollView').props.contentContainerStyle).paddingBottom,
-        theme.formLayout.paddingBottom, 'iOS keeps KeyboardAvoidingView and applies no overlap');
+      const frame = r => flat(r.root.findByType('ScrollView').props.style);
+      const content = r => flat(r.root.findByType('ScrollView').props.contentContainerStyle);
+      assert.equal(frame(android).marginBottom, 300);
+      assert.equal(content(android).paddingBottom, theme.formLayout.paddingBottom, 'content padding is the base value only');
+      assert.ok(!frame(ios).marginBottom, 'iOS applies no overlap to the frame');
+      assert.equal(content(ios).paddingBottom, theme.formLayout.paddingBottom);
+      assert.ok(!frame(closed).marginBottom, 'keyboard closed: no frame inset');
+      assert.equal(content(closed).paddingBottom, theme.formLayout.paddingBottom);
       assert.equal(ios.root.findByType('KeyboardAvoidingView').props.behavior, 'padding');
-    } finally { act(() => { android.unmount(); ios.unmount(); }); }
+    } finally { act(() => { android.unmount(); ios.unmount(); closed.unmount(); }); }
   });
+}
+
+// KAN-184 (CI evidence, 3-button navigation): the frame must end exactly at the keyboard top. The
+// real hook measures the element passed as its ref; SafeAreaView pads its bottom by the inset, so
+// a ref on the SafeAreaView itself would count that inset twice. Window 1920 px high, the
+// SafeAreaView fills it, every other View sits inside the bottom padding.
+const WINDOW_H = 1920;
+for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx', 'app/(auth)/forgot-password.tsx']) {
+  for (const inset of [0, 126]) { // 0 dp (gesture navigation) and 48 dp * 2.625 (3-button navigation)
+    test(`${file}: with a bottom inset of ${inset} px the ScrollView frame ends at the keyboard top`, () => {
+      const keyboardTop = 1020;
+      const listeners = [];
+      const Keyboard = { isVisible: () => false, metrics: () => undefined,
+        addListener: (name, cb) => { const l = { name, cb }; listeners.push(l); return { remove: () => listeners.splice(listeners.indexOf(l), 1) }; } };
+      const AppState = { addEventListener: () => ({ remove: () => {} }) };
+      const base = stubs('android', 0);
+      const native = { ...base['react-native'], Keyboard, AppState };
+      const { default: Screen } = load(file, { ...base, 'react-native': native,
+        '@/hooks/useKeyboardOverlap': load('hooks/useKeyboardOverlap.ts', { 'react-native': native }) });
+      const bottomOf = el => (el.type === 'SafeAreaView' ? WINDOW_H : WINDOW_H - inset);
+      let r;
+      act(() => { r = create(React.createElement(Screen), { createNodeMock: el => ({ measureInWindow: cb => cb(0, 0, 1080, bottomOf(el)) }) }); });
+      try {
+        act(() => listeners.filter(l => l.name === 'keyboardDidShow').forEach(l => l.cb({ endCoordinates: { screenY: keyboardTop } })));
+        const scroll = r.root.findByType('ScrollView');
+        const mb = flat(scroll.props.style).marginBottom || 0;
+        // The ScrollView's parent chain ends at the SafeAreaView's content box (inside the inset).
+        assert.equal(WINDOW_H - inset - mb, keyboardTop);
+      } finally { act(() => r.unmount()); }
+    });
+  }
 }
 
 async function registered() {
@@ -108,3 +152,24 @@ test('Go to sign in uses the secondary variant on all three confirmation screens
     assert.notEqual(c.root.findByProps({ testID: 'confirmation-resend' }).props.variant, 'secondary');
   } finally { act(() => { r.unmount(); c.unmount(); k.unmount(); }); }
 });
+
+// KAN-187: prompt and link wrap at large font sizes; the link keeps a 48 dp target.
+for (const [file, id] of [['app/(auth)/login.tsx', 'go-register'], ['app/(auth)/register.tsx', 'go-login'], ['app/(auth)/forgot-password.tsx', 'forgot-back-to-login']]) {
+  test(`${file}: the ${id} row wraps, centres and its link is at least 48 dp tall`, () => {
+    const r = mount(file, 'android', 0);
+    try {
+      const link = r.root.findByProps({ testID: id });
+      let row = link.parent;
+      while (row.type !== 'View') row = row.parent;
+      const rowStyle = flat(row.props.style);
+      assert.equal(rowStyle.flexDirection, 'row');
+      assert.equal(rowStyle.flexWrap, 'wrap');
+      assert.equal(rowStyle.alignItems, 'center');
+      assert.equal(rowStyle.justifyContent, 'center');
+      assert.ok(rowStyle.marginTop > 0, 'the row keeps its top margin');
+      const linkStyle = flat(link.props.style);
+      assert.ok(linkStyle.minHeight >= 48, 'link target is at least 48 dp');
+      assert.equal(linkStyle.justifyContent, 'center');
+    } finally { act(() => r.unmount()); }
+  });
+}

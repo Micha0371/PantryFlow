@@ -7,6 +7,8 @@ type Measurable = { measureInWindow: (cb: (x: number, y: number, w: number, h: n
 // Edge-to-edge Android does not resize the window, so a bottom-anchored control
 // would sit behind the keyboard. The overlap is measured against the view's own
 // bottom edge, so a tab bar or inset below the view is accounted for.
+// Pass the view whose bottom edge is where the consumer's frame ends without the keyboard
+// (inside any SafeAreaView padding), or that inset is counted twice when applied as a margin.
 export function useKeyboardOverlap(ref: RefObject<Measurable | null>): number {
   const [overlap, setOverlap] = useState(0);
   // Every show/hide bumps the token; a measurement from an older one is dropped.

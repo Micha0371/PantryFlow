@@ -31,8 +31,8 @@ const APPROVED = {
     "Wir konnten die E-Mail nicht senden. Prüfe deine Verbindung und versuche es erneut.",
   ],
   reset_resend_wait: [
-    "You can request another link in {seconds} s.",
-    "Einen neuen Link kannst du in {seconds} s anfordern.",
+    "You can request another link in {seconds}\u00A0s.",
+    "Einen neuen Link kannst du in {seconds}\u00A0s anfordern.",
   ],
   reset_active_session: [
     "Reset links can only be used while signed out. You're signed in as:",
@@ -59,8 +59,12 @@ const APPROVED = {
     "Wir konnten das Zurücksetzen nicht abschließen. Fordere einen neuen Link an.",
   ],
   reset_new_password_title: [
-    "Set a new password for {email}",
-    "Neues Passwort für {email} festlegen",
+    "Set a new password",
+    "Neues Passwort festlegen",
+  ],
+  reset_new_password_for: [
+    "For {email}",
+    "Für {email}",
   ],
   reset_submit: [
     "Save new password",
@@ -105,12 +109,16 @@ test('every approved recovery text is in the catalogues, word for word', () => {
     assert.equal(en[key], english, `en.${key}`);
     assert.equal(de[key], german, `de.${key}`);
   }
-  assert.equal(Object.keys(APPROVED).length, 23);
+  assert.equal(Object.keys(APPROVED).length, 24);
 });
 
 test('the interpolated texts keep their placeholders, which the screens replace', () => {
   assert.match(en.reset_resend_wait, /\{seconds\}/);
   assert.match(de.reset_resend_wait, /\{seconds\}/);
-  assert.match(en.reset_new_password_title, /\{email\}/);
-  assert.match(de.reset_new_password_title, /\{email\}/);
+  assert.match(en.reset_new_password_for, /\{email\}/);
+  assert.match(de.reset_new_password_for, /\{email\}/);
+  assert.doesNotMatch(en.reset_new_password_title, /\{email\}/);
+  assert.doesNotMatch(de.reset_new_password_title, /\{email\}/);
+  assert.ok(en.reset_resend_wait.includes('\u00A0s'));
+  assert.ok(de.reset_resend_wait.includes('\u00A0s'));
 });
