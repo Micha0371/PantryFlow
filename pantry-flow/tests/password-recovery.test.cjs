@@ -280,3 +280,13 @@ test('KAN-196 F2: a cooldown more than one cooldown away is capped to one cooldo
   assert.equal(f.calls.reset.length, 0);
   assert.equal(await f.service.resetCooldownUntil(now + 60000), null, 'it ends one cooldown later');
 });
+
+test('KAN-196 F2: a far-future cooldown that cannot be stored again is no cooldown, so requests are never blocked for good', async () => {
+  const f = statefulFixture();
+  f.setReset({ data: {}, error: null });
+  f.store.set(COOLDOWN_KEY, String(Date.now() + 10 * 60000));
+  f.store.set = () => { throw new Error('storage full'); };
+  assert.equal(await f.service.resetCooldownUntil(), null);
+  assert.equal(await f.service.requestPasswordReset('a@example.com'), 'sent');
+  assert.equal(f.calls.reset.length, 1);
+});

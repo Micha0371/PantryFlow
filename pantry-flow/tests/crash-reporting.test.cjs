@@ -265,15 +265,24 @@ test('TQ-2: secret fields are removed whole, escaped and multiword values includ
     ['password_confirmation=hunter2 hunter3', 'password_confirmation=[redacted]'],
     ['form { passwordConfirm: "x y" }', 'form { passwordConfirm: [redacted] }'],
     ['body {"auth_code":"0b9f2c1e-7a54-4c3d-9e21-5f6a7b8c9d0e","code_verifier":"v-1"}', 'body {"auth_code":[redacted],"code_verifier":[redacted]}'],
+    // Re-review: an escaped quote inside JSON escaped in a string, a backslash in an unquoted value, a value cut before its quote closes.
+    [String.raw`body: "{\"password\":\"a\\\" b c\"}"`, String.raw`body: "{\"password\":[redacted]}"`],
+    [String.raw`password: a\b c`, 'password: [redacted]'],
+    ['{"password":"abc', '{"password":[redacted]'],
+    [String.raw`{"password":"a\"b`, '{"password":[redacted]'],
+    ['{"code":"123456"}', '{"code":"[redacted]"}'],
   ];
   for (const [input, expected] of cases) assert.equal(scrub.scrubText(input), expected);
 });
 
 // Branch review S2: the e-mail pattern was quadratic on a long run of letters (about 10 s at 100 KB) and an error message can be long.
-test('the scrubber stays fast on 100 KB of text with no e-mail in it', () => {
-  const started = Date.now();
-  scrub.scrubText(`${'a'.repeat(100000)} done`);
-  assert.ok(Date.now() - started < 2000, 'scrubText took more than 2 s on 100 KB');
+// The re-review found the same shape in the URL scheme (`a.a.a.`) and in the field names (`passwordpassword...`).
+test('the scrubber stays fast on 100 KB runs of letters, dotted letters and repeated field names', () => {
+  for (const text of ['a'.repeat(100000), 'a.'.repeat(50000), 'password'.repeat(12500), 'secret_'.repeat(14000)]) {
+    const started = Date.now();
+    scrub.scrubText(`${text} done`);
+    assert.ok(Date.now() - started < 1000, `scrubText took more than 1 s on 100 KB of ${JSON.stringify(text.slice(0, 16))}`);
+  }
 });
 
 // Red-team RT-4 (2026-12-04): JSON-formatted codes and multiword passphrases must not survive either. A PKCE auth code is a UUID;

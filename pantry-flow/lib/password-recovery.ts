@@ -25,8 +25,9 @@ export async function resetCooldownUntil(now = Date.now()): Promise<number | nul
   if (until - now <= RESET_RESEND_COOLDOWN_MS) return until;
   // More than one cooldown away: the clock was set back (branch review N1). Dropping it would let the next request meet the 429 this
   // cooldown exists to avoid, so it is capped and stored again; it then ends one cooldown from now, not when the clock catches up.
+  // If the capped value cannot be stored, there is no cooldown: holding `now + 60 s` on every call would block requests for good.
   const capped = now + RESET_RESEND_COOLDOWN_MS;
-  await writeResetCooldownUntil(capped).catch(() => undefined);
+  try { await writeResetCooldownUntil(capped); } catch { return null; }
   return capped;
 }
 
