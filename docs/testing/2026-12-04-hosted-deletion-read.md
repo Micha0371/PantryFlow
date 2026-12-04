@@ -110,7 +110,8 @@ This confirms spec §2 item 4: the explicit `REVOKE … FROM PUBLIC, anon, authe
 | 9 | **9** | **24 days 19 hours** |
 
 **Evaluation:**
-- Auth v2.198.0 deletes flow states older than 24 hours only when `DB.CleanupEnabled` is set (spec R-2b). All 9 rows are older than 24 hours, and the oldest is about 25 days old, so the aggregate **indicates that the cleanup does not run on hosted** (inference: Auth's code, v2.198.0, cleans up only with `DB.CleanupEnabled`; the hosted Auth version was not re-read since FV-A1 on 2026-11-21 and may have moved).
+- Auth v2.198.0 deletes flow states older than 24 hours only when `DB.CleanupEnabled` is set (spec R-2b). All 9 rows are older than 24 hours, and the oldest is about 25 days old: **overdue rows were observed, so the 24-hour cleanup is not confirmed.** Disabled cleanup is one possible explanation; failing cleanup or changed provider behaviour are others (the hosted Auth version was not re-read since FV-A1 on 2026-11-21).
+- **Correction (Codex review of v0.12, V12-3):** the query file's comment "If the oldest row is much older than 24 h, the cleanup is not enabled" overstates what an age aggregate can show. The file stays unchanged because it is the text the owner approved; this record carries the corrected reading.
 - The owner's 2026-11-26 decision on OD-B7 required the hosted cleanup to be confirmed (or observed under KAN-77) before the leftover rows count as acceptable. **That condition is not met: the cleanup is not confirmed**, and OD-B7 needs a new owner decision (approval summary).
 - The read shows ages only. It doesn't show which rows belong to deleted users.
 
@@ -123,4 +124,5 @@ The owner read the dashboard on 2026-12-04: access-token expiry **3600 seconds**
 - **FV-B9:** the function deletes; `set_config` reaches the trigger; the cascades run.
 - **FV-B10:** the `P0001` code, message and `details` arrive through hosted PostgREST; `anon` and `authenticated` get 42501; `private` answers PGRST106.
 - **FV-B8:** the fence and statement timeouts inside a hosted Edge invocation.
-- **The Auth version** re-read before the deploy.
+
+Not post-deploy: **the Auth version re-read** belongs to the pre-deploy gate (overview §5, v0.12.1).
