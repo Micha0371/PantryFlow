@@ -259,7 +259,7 @@ test('R10: a lost 200 is unknown, then proven; the new password signs in and not
     assert.equal(proxy.seen.filter(isUpdate).length, 1, 'no automatic resend');
     assert.equal(proxy.seen.filter(isLogout).length, 1);
     assert.equal((await user.own.client.auth.getSession()).data.session, null);
-    assert.equal(user.own.markers.size, 0);
+    assert.equal(user.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
     assert.equal(await signInWorks(stack, email, newPassword), true, 'the update did commit');
     assert.equal(await refreshWorks(stack, others[0]), false);
     assert.ok(!dump(user.own.storage, user.own.markers).includes(newPassword), 'no password in storage');
@@ -277,7 +277,7 @@ test('R10: a request dropped before Auth takes the same path; the previous passw
     assert.equal(await user.own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_unknown');
     assert.equal(await signInWorks(stack, email, newPassword), false);
     assert.equal(await signInWorks(stack, email, password), true);
-    assert.equal(user.own.markers.size, 0);
+    assert.equal(user.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
   }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
 });
 
@@ -308,7 +308,7 @@ test('R12: rejections keep every session and leave no marker', { timeout: 90000 
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak');
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(73), fastRetry), 'rejected_too_long');
     assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'rejected_same');
-    assert.equal(user.own.markers.size, 0);
+    assert.equal(user.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
     assert.equal(proxy.seen.filter(isLogout).length, 0);
     for (const token of others) assert.equal(await refreshWorks(stack, token), true);
     assert.equal((await user.own.client.auth.refreshSession()).error, null);
@@ -352,7 +352,7 @@ test('R11/R15b: a recovery reset ends every session, including a copy of the rec
 
     assert.equal(await own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_changed');
     assert.equal((await own.client.auth.getSession()).data.session, null);
-    assert.equal(own.markers.size, 0);
+    assert.equal(own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
     for (const token of [...others, copy.refresh_token]) assert.equal(await refreshWorks(stack, token), false);
     const read = await rest(copy.access_token, 'GET', '/auth/v1/user');
     assert.equal(read.status, 403);
@@ -392,7 +392,7 @@ test('R18: a 204 is proven and the session is really revoked', { timeout: 60000 
   const run = await logoutCase(() => 'forward');
   assert.equal(run.result, 'signed_out_changed');
   assert.equal(await refreshWorks(run.stack, run.refresh), false);
-  assert.equal(run.own.markers.size, 0);
+  assert.equal(run.own.markers.has('pf.auth.credential_op'), false, 'no credential marker is left');
 });
 
 test('R18: an expired access token is refreshed and the logout is proven once, without a loop', { timeout: 60000 }, async () => {

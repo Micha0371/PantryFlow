@@ -9,7 +9,7 @@ import { StillSavingHint } from '@/components/StillSavingHint';
 import { announce, announceError } from '@/lib/accessibility';
 import { isEmailShape } from '@/lib/email-shape';
 import { useTranslation } from '@/lib/i18n';
-import { RESET_RESEND_COOLDOWN_MS, requestPasswordReset } from '@/lib/password-recovery';
+import { RESET_RESEND_COOLDOWN_MS, requestPasswordReset, resetCooldownUntil, type ResetRequestResult } from '@/lib/password-recovery';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
@@ -37,6 +37,13 @@ export default function ForgotPasswordScreen() {
   const stillSaving = useStillSaving(submitting);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // A cooldown stored by an earlier visit or before a restart still holds (KAN-196): leaving the screen must not reopen it.
+  const showStoredCooldown = async () => {
+    let stored: number | null = null;
+    try { stored = await resetCooldownUntil(); } catch { /* no stored cooldown is shown; the server still limits requests */ }
+    if (stored !== null && mounted.current) { setNow(Date.now()); setUntil(stored); }
+  };
+  useEffect(() => { void showStoredCooldown(); }, []);
   useEffect(() => {
     if (until === null) return undefined;
     const timer = setInterval(() => {
@@ -58,7 +65,7 @@ export default function ForgotPasswordScreen() {
     submitLock.current = true;
     setError(null); failure.setError(null); setSent(false);
     setSubmitting(true);
-    let result: 'sent' | 'failed';
+    let result: ResetRequestResult;
     try { result = await requestPasswordReset(address); } catch { result = 'failed'; }
     submitLock.current = false;
     if (!mounted.current) return;
@@ -67,6 +74,8 @@ export default function ForgotPasswordScreen() {
       const start = Date.now();
       setSent(true); setNow(start); setUntil(start + RESET_RESEND_COOLDOWN_MS);
       announce(t('reset_sent'));
+    } else if (result === 'cooldown') {
+      await showStoredCooldown();
     } else {
       failure.setError(t('reset_request_failed'));
     }

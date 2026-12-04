@@ -234,7 +234,7 @@ export const en = {
   reset_request_title: 'Reset password',
   reset_request_hint: "Enter your account's email address. We'll send you a link to set a new password.",
   reset_request_submit: 'Send reset link',
-  reset_sent: "If an account exists for this address, we've sent a reset link. Open it on this phone. If nothing arrives, wait a few minutes before requesting another.",
+  reset_sent: "If an account exists, we've sent a reset link. Open it on this phone within 5 minutes.",
   reset_request_failed: "We couldn't send the email. Check your connection and try again.",
   reset_resend_wait: 'You can request another link in {seconds}\u00A0s.',
   reset_active_session: "Reset links can only be used while signed out. You're signed in as:",

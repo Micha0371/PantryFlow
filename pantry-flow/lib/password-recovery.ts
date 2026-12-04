@@ -4,7 +4,10 @@ import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
 import { confirmationCode } from './email-confirmation';
-import { accessTokenClaims, clearCredentialOp, isAuthLockTimeout, rawLogout, readCredentialOp, withAuthLock, writeCredentialOp, type CredentialOp } from './auth-lifecycle';
+import {
+  accessTokenClaims, clearCredentialOp, isAuthLockTimeout, rawLogout, readCredentialOp, readResetCooldownUntil, withAuthLock, writeCredentialOp,
+  writeResetCooldownUntil, type CredentialOp,
+} from './auth-lifecycle';
 import { abortPendingUserUpdates, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
@@ -12,11 +15,20 @@ import { abortPendingUserUpdates, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS 
 // The earliest the screen lets the user ask for another reset email (spec 3.3, NeutralSent).
 export const RESET_RESEND_COOLDOWN_MS = 60000;
 
-export type ResetRequestResult = 'sent' | 'failed';
+export type ResetRequestResult = 'sent' | 'failed' | 'cooldown';
+
+// The end of the stored cooldown (KAN-196), or null when none is running. A value further away than one cooldown (a clock change)
+// is ignored, so a wrong clock cannot block requests.
+export async function resetCooldownUntil(now = Date.now()): Promise<number | null> {
+  const until = await readResetCooldownUntil();
+  if (until === null || until <= now || until - now > RESET_RESEND_COOLDOWN_MS) return null;
+  return until;
+}
 
 let requestActive = false;
 // The provider answers 200 for known and unknown addresses alike, so 'sent' never says whether mail went out. A rate limit
 // (429) is shown as 'sent' too: a mail from an earlier request may already be on its way and the screen stays neutral.
+// Both store the cooldown, and inside it nothing is sent ('cooldown'): a 429 would strand the earlier email's link (KAN-196).
 export async function requestPasswordReset(email: string): Promise<ResetRequestResult> {
   assertSecurePkce();
   if (requestActive) throw new Error('Reset request already running');
@@ -24,14 +36,17 @@ export async function requestPasswordReset(email: string): Promise<ResetRequestR
   if (address.length > 254 || !isEmailShape(address)) return 'failed';
   requestActive = true;
   try {
+    if (await resetCooldownUntil() !== null) return 'cooldown';
     // resetPasswordForEmail writes the PKCE verifier; a concurrent sign-out (removes all verifiers) or exchange must not interleave
     // (spec 3.4). A lock wait that times out sent nothing and is a plain failure.
     const { error } = await withAuthLock(
       () => supabase.auth.resetPasswordForEmail(address, { redirectTo: createURL('auth/reset') }),
       { waitMs: AUTH_FORM_TIMEOUT_MS },
     );
-    if (!error) return 'sent';
-    return isAuthApiError(error) && error.status === 429 ? 'sent' : 'failed';
+    if (error && !(isAuthApiError(error) && error.status === 429)) return 'failed';
+    // Feedback only, like the screen's countdown: a storage failure must not turn a sent request into a failure.
+    await writeResetCooldownUntil(Date.now() + RESET_RESEND_COOLDOWN_MS).catch(() => undefined);
+    return 'sent';
   } catch {
     return 'failed';
   } finally { requestActive = false; }
@@ -453,8 +468,11 @@ export async function resolveCredentialOp(options: RecoveryUpdateOptions = {}): 
       // A kill can land after the exchange (or a sign-in) stored a session and before the cleanup wrote `reauth_cleanup`. Under the
       // lock no sign-in or link exchange is mid-way, so a session stored beside this marker is not cleanup authority: it is removed
       // locally (scope=local only; no scope=others or global logout) and the next link exchanges. The marker stays.
+      // auth-js removes every PKCE verifier on a local sign-out even with no session stored, so with none stored nothing is signed out:
+      // a reset requested while ReauthRequired waits keeps its verifier (KAN-196). An unreadable session is removed as before.
       await withAuthLock(async () => {
-        if ((await readCredentialOp())?.phase === 'reauth_required') await removeLocalSession();
+        if ((await readCredentialOp())?.phase !== 'reauth_required') return;
+        if ((await readStoredSession()).kind !== 'gone') await removeLocalSession();
       }).catch(() => undefined);
       return readCredentialOp();
     default:

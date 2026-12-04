@@ -193,3 +193,76 @@ test('a held auth lock past the wait makes the request fail without sending', as
   f.setReset(Promise.resolve({ data: {}, error: null }));
   assert.equal(await f.service.requestPasswordReset('a@example.com'), 'sent');
 });
+
+// KAN-196: a fixture whose AsyncStorage keeps values (marker and reset cooldown), with a session store that local sign-outs clear.
+const COOLDOWN_KEY = 'pf.auth.reset_cooldown_until';
+function statefulFixture({ session = null } = {}) {
+  const store = new Map();
+  const calls = { reset: [], signOut: [] };
+  let stored = session;
+  let resetResult = { data: {}, error: null };
+  const lifecycle = load('lib/auth-lifecycle.ts', {
+    '@react-native-async-storage/async-storage': {
+      getItem: async k => store.get(k) ?? null,
+      setItem: async (k, v) => { store.set(k, v); },
+      removeItem: async k => { store.delete(k); },
+    },
+    './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
+  });
+  const service = load('lib/password-recovery.ts', {
+    'expo-linking': { createURL: path => `pantryflowtest://${path}` },
+    './native-auth-crypto': { assertSecurePkce() {} },
+    './supabase': { supabase: { auth: {
+      getSession: async () => ({ data: { session: stored }, error: null }),
+      // auth-js removes every PKCE verifier on a local sign-out, with or without a stored session (KAN-196 F1).
+      signOut: async options => { calls.signOut.push(options); stored = null; return { error: null }; },
+      resetPasswordForEmail: (email, options) => { calls.reset.push({ email, options }); return Promise.resolve(resetResult); },
+    } } },
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './auth-lifecycle': lifecycle,
+  });
+  return { service, calls, store, setReset(result) { resetResult = result; } };
+}
+const reauthMarker = JSON.stringify({ user_id: 'u', session_id: 's', email: 'a@example.com', flow: 'recovery', phase: 'reauth_required' });
+
+test('KAN-196 F1: reauth_required with no stored session signs nothing out, so a pending reset keeps its PKCE verifier', async () => {
+  const f = statefulFixture();
+  f.store.set('pf.auth.credential_op', reauthMarker);
+  assert.equal((await f.service.resolveCredentialOp()).phase, 'reauth_required');
+  assert.deepEqual(f.calls.signOut, []);
+});
+
+test('KAN-196 F1: reauth_required with a stored session still removes it, locally only', async () => {
+  const f = statefulFixture({ session: { access_token: plainToken, user: { id: 'u' } } });
+  f.store.set('pf.auth.credential_op', reauthMarker);
+  assert.equal((await f.service.resolveCredentialOp()).phase, 'reauth_required');
+  assert.deepEqual(f.calls.signOut, [{ scope: 'local' }]);
+});
+
+test('KAN-196 F2: a sent request (200 or 429) stores a cooldown, and a request inside it sends nothing', async () => {
+  for (const result of [{ data: {}, error: null }, { data: null, error: new AuthApiError('rate', 429, 'over_email_send_rate_limit') }]) {
+    const f = statefulFixture();
+    f.setReset(result);
+    const before = Date.now();
+    assert.equal(await f.service.requestPasswordReset('a@example.com'), 'sent');
+    const until = Number(f.store.get(COOLDOWN_KEY));
+    assert.ok(until >= before + 60000 && until <= Date.now() + 60000, 'the cooldown ends one cooldown after the request');
+    assert.equal(await f.service.resetCooldownUntil(), until);
+    assert.equal(await f.service.requestPasswordReset('b@example.com'), 'cooldown');
+    assert.equal(f.calls.reset.length, 1, 'nothing was sent inside the cooldown');
+  }
+});
+
+test('KAN-196 F2: a failed request stores no cooldown; an ended, implausible or unreadable cooldown is ignored', async () => {
+  const f = statefulFixture();
+  f.setReset({ data: null, error: new AuthRetryableFetchError('fetch failed', 0) });
+  assert.equal(await f.service.requestPasswordReset('a@example.com'), 'failed');
+  assert.equal(f.store.has(COOLDOWN_KEY), false);
+  f.setReset({ data: {}, error: null });
+  for (const value of [String(Date.now() - 1), String(Date.now() + 10 * 60000), 'not a number']) {
+    f.store.set(COOLDOWN_KEY, value);
+    assert.equal(await f.service.resetCooldownUntil(), null, `ignored: ${value === 'not a number' ? value : 'time value'}`);
+    assert.equal(await f.service.requestPasswordReset('a@example.com'), 'sent');
+  }
+  assert.equal(f.calls.reset.length, 4, 'the failed request and each of the three ignored cooldowns sent');
+});
