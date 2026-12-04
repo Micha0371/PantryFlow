@@ -1,5 +1,8 @@
 # Package H3 (KAN-56: real recovery email, deep links, regressions) Plan
 
+> Progress reconciliation (2026-12-04): task 1 version/plan PR #172 is merged (`74eb77e`); source is 0.1.3 (5). The committed build ledger still ends at 0.1.2 (4). Remaining unchecked hosted/build/device steps are not inferred complete from the version bump; KAN-56 remains Backlog.
+> Timing follow-up: KAN-196 tracks the reset-link lifetime correction. The historical 3600-second OTP setting below does not establish the PKCE exchange lifetime; reconcile D2/S9 against that ticket before the phone session.
+
 > **For agentic workers:** steps use checkbox (`- [ ]`) syntax. Hosted steps and the phone session are run by the controller with the owner, never by a subagent.
 
 **Status: APPROVED by the owner on 2026-12-04 (~12:15, "D1 - D5 as recommended").** This approves the plan. It does not authorize the hosted change, the AAB build, the upload, the release or the hosted SQL; each needs its own go (below).
@@ -64,8 +67,8 @@
 ## Tasks
 
 ### Task 1: Version 0.1.3 (versionCode 5) and this plan
-- [ ] `pantry-flow/app.json` `version` 0.1.3 and `android.versionCode` 5; `package.json` and both `package-lock.json` version fields 0.1.3 (as `8d7791f` did for 0.1.2).
-- [ ] Gate; commit; push; PR. CI runs Android once. The owner merges.
+- [x] `pantry-flow/app.json` `version` 0.1.3 and `android.versionCode` 5; `package.json` and both `package-lock.json` version fields 0.1.3 (as `8d7791f` did for 0.1.2).
+- [ ] Reconcile the gate/CI evidence for merged version/plan PR #172 in the release record. The merge establishes integration, not artifact/device qualification.
 
 ### Task 2: Hosted read (owner screenshots)
 The owner shares cropped screenshots (no keys, no SMTP password, no user list) of:

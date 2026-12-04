@@ -1,0 +1,33 @@
+# PantryFlow documentation
+
+Approved decisions and specifications define required behavior; code shows what is implemented, and `pantry-flow/app.json` holds the configured version. Jira tracks work status and task acceptance. Dated plans, reviews and release records describe their recorded commit or event; they are not current task lists.
+
+## Start here
+
+| Need | Maintained source |
+| --- | --- |
+| Setup, architecture and database migrations | [Application README](../pantry-flow/README.md) |
+| Commands and local/device verification | [Testing guide](testing/README.md) |
+| Behavior and regression contracts | [Coverage matrix](testing/coverage-matrix.md) |
+| Product decisions | [Slice 3 decision record](planning/2026-11-19-slice-3-decision-record.md), amended by the approved feature specs |
+| Password recovery contract | [Recovery specification](planning/2026-11-19-password-recovery-session-spec.md) |
+| Deletion contract | [Deletion specification](planning/2026-11-19-account-deletion-spec.md) and [approval summary](planning/2026-12-04-kan57-approval-summary.md) |
+| Release operations | [Android build runbook](release-readiness/2026-11-27-android-release-build.md) and [hosted CLI guide](testing/hosted-cli3.md) |
+| Outstanding release gates | [Production follow-ups](testing/production-follow-ups.md), with links to Jira |
+| Dependency risk | [Dated advisory register](security/tooling-advisories.md) |
+
+## Release position
+
+Reconciled on **2026-12-04**.
+
+The configured version is **0.1.3 (5)**. Its version change is merged; the [H3 plan](planning/2026-12-04-package-h3-plan.md) still requires build and hosted/device recovery evidence. The latest committed build ledger entry and owner-reported Play installation are **0.1.2 (4)**: [release record](release-readiness/2026-12-03-release-0.1.2-4.md). A version bump is not a built or deployed artifact.
+
+Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device qualification remains KAN-56. Deletion design is approved (KAN-57 Fertig); implementation and qualification remain KAN-58/59. iOS qualification is deferred (KAN-47/68–70/101). The [beta entry checklist](release-readiness/2026-11-21-beta-entry-checklist.md) records the original invited-beta sign-off; it does not approve each later artifact or public launch. These distinctions were checked against code, release records and Jira on 2026-12-04.
+
+## Keep maintenance proportionate
+
+- Update an existing guide or spec when behavior changes. Small fixes use the PR description and relevant tests; they need no new planning/report document unless an existing approval rule requires one.
+- Keep task descriptions and progress in Jira. Link to tickets instead of copying their payloads, acceptance criteria or full backlog into Markdown/JSON.
+- Record a decision once. Link to it from plans and evidence; preserve the date and scope of historical observations instead of rewriting their original verdicts.
+- Keep reproducible test contracts and artifact/device/hosted evidence in Git. Meeting notes, stakeholder summaries and exploratory planning may live outside the repo; avoid maintaining copies in both places.
+- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Git history retains the originals. Existing owner approval, security and release gates still apply.

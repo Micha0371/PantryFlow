@@ -27,7 +27,7 @@ Read [the existing inventory](existing-inventory.md), [behavior matrix](coverage
 
 Hosted checks with confirmed disposable accounts, exact cleanup and read-only
 catalog comparison are documented in [hosted verification](hosted-verification.md). Hosted commands on the pinned CLI 3, and the hosted Auth password
-procedure (KAN-82, on hold), are in the [hosted CLI 3 guide](hosted-cli3.md).
+procedure and its completed KAN-82 record are in the [hosted CLI 3 guide](hosted-cli3.md).
 Do not disable hosted email confirmation to run the legacy account-creation flag.
 
 ## Fast checks
@@ -94,7 +94,7 @@ npm run e2e:build
 npm run test:e2e
 ```
 
-The build copies current application sources into ignored `.verification/e2e-app`, generates native Android there, and produces a release-mode, debug-signed `com.pantryflow.test` APK. It never installs over `com.pantryflow.app` or Expo Go. Test-only cleartext transport targets the host's local proxy through emulator address `10.0.2.2:54329`; the proxy forwards only to local Supabase at port 54321. No service key enters the app bundle. This command targets an emulator, not the previously paired physical phone.
+The build copies current application sources into ignored `.verification/e2e-app`, generates native Android there, and produces a release-mode, debug-signed `com.pantryflow.test` APK. It never installs over production `com.householdkit.pantryflow` or Expo Go. Test-only cleartext transport targets the host's local proxy through emulator address `10.0.2.2:54329`; the proxy forwards only to local Supabase at port 54321. No service key enters the app bundle. This command targets an emulator, not the previously paired physical phone.
 
 The runner takes the run lock, starts a local test proxy, resets the reserved fixture accounts (`prepare`), installs that APK and then, for each flow, resets the accounts again and builds exactly that flow's starting state (`seed:<flow>`), executes the flow in Maestro and checks real database outcomes (`verify:<flow>`). It then captures logcat and cleans accounts. See "Running one flow, seeds and the run lock" below. The flow covers login, cold restart, background/foreground, keyboard-open category selection, add/duplicate add/duplicate edit, distinct names, cancel/confirm delete, all stock states, account switching, protected deep links, real confirmation-required signup, REST load failure/retry and delayed-save navigation. A direct database assertion verifies exactly one Milk record with Dairy and Low; an empty second household verifies cache isolation. Hook tests retain immediate double-submit coverage. Since Slice 2 step 4, saving Milk as Out or Low offers a shopping add, which this flow answers with Not now.
 
@@ -128,7 +128,7 @@ Diagnostics: ignored `.verification/maestro/results.xml`, `debug/`, screenshots 
 ## Manual checks on a phone
 
 - A manual check with a test build needs the local e2e proxy running: `node scripts/e2e-proxy.cjs` from `pantry-flow` (127.0.0.1:54329), plus `adb reverse tcp:54329 tcp:54329`. `npm run test:e2e` starts and stops it itself.
-- Without the proxy every sign-in fails and the app currently shows the wrong-credentials message (KAN-122 UX-09 tracks the misleading message).
+- Without the proxy the local test build cannot reach its backend. Sign-in distinguishes connection failures from rejected credentials (KAN-122 Fertig); it cannot succeed until the proxy is running.
 - `adb shell input text` inside single quotes must not escape `!`.
 - Fixture accounts are created server-side, so their account language is `en`.
 

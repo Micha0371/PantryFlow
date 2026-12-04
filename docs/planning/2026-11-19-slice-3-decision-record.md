@@ -15,7 +15,7 @@ The decisions resolve:
 - S3-Q14 (KAN-6 closed);
 - the Slice 3 development authorization and phase order 3.1–3.8 of 2026-11-18.
 
-**Still open:** S3-Q8's website-stack part (KAN-71) and S3-Q9 to S3-Q13 and S3-Q15. S3-Q8's language part was decided on 2026-11-22 (Amendment 2).
+**Decision-status reconciliation (2026-12-04, Jira):** KAN-71 website architecture is Fertig, as are KAN-61 language selection, KAN-57 deletion design and KAN-104 crash reporting. S3-Q9's required Android check remains KAN-108; the governance write-up remains KAN-113. S3-Q12's planning import is committed and S3-Q13's optional native Jira links remain optional. Study recruitment/consent remains with KAN-98/99. These task states do not alter the owner decisions below.
 
 This record authorizes none of the following. Each needs its own separate approval:
 - an implementation of authentication or account-deletion changes, before its technical design is reviewed;
@@ -58,7 +58,7 @@ The original D5 (Slice 2 plan) is revised.
 
 ## 3. S3-Q6 / OPS-01 — Crash and error reporting (conditional approval)
 
-Sentry with EU data storage in Frankfurt is the preferred service. The integration starts only after the OPS-01 comparison note is complete and the owner confirms it.
+The owner selected Sentry with EU event storage in Frankfurt on 2026-11-29. Integration and device verification followed (KAN-104 Fertig); [beta B2](../release-readiness/2026-11-21-beta-entry-checklist.md) holds the acceptance/disclosure record. The original requirements below continue to apply.
 
 Requirements:
 - Capture crashes and unhandled errors only. No behavioral analytics, session replay or performance tracing.

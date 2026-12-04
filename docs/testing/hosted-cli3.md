@@ -1,6 +1,6 @@
 # Hosted operations with Supabase CLI 3
 
-**Status:** guide, 2026-11-28. Written after the local and CI pin moved to CLI 3.2.0 (#94). This guide authorizes no hosted operation. Every hosted read or change still needs the owner's approval for that exact operation, and the hosted Auth password change (KAN-82) stays on HOLD until the owner approves it separately.
+**Status:** guide, 2026-11-28. Written after the local and CI pin moved to CLI 3.2.0 (#94). This guide authorizes no hosted operation. Every hosted read or change still needs the owner's approval for that exact operation. KAN-82 is now Fertig (Jira checked 2026-12-04); the password-policy procedure below records the completed rollout and is not a standing authorization to repeat it.
 
 Hosted project: `PantryFlow_Emergent`, `oiqteedkfwmcertgxqga`.
 
@@ -40,7 +40,7 @@ Checked against `--help` of the pinned CLI 3.2.0; no hosted command was run for 
 
 ## 4. Hosted Auth password policy (KAN-82)
 
-**HOLD until the owner approves this exact change.** It sets the hosted minimum to the approved policy, 15 characters with no character rules (KAN-81). The app (#95) already checks 15 code points before sending, and hosted Auth v2.198.0 counts the minimum in code points too (FV-A1, 2026-11-21). Per the password spec §2.6, the app's new hint must not reach testers before the server enforces it. So no release build with #95 goes to testers before this change and its read-back.
+**Completed rollout:** KAN-82 and KAN-83 are Fertig (Jira checked 2026-12-04); see [beta B3](../release-readiness/2026-11-21-beta-entry-checklist.md) for the recorded acceptance. The procedure below is retained for audit and future separately authorized changes. It set the hosted minimum to the approved policy, 15 characters with no character rules (KAN-81). The rollout paired the app's 15-code-point validation (#95) with server enforcement and read-back before distribution (password spec §2.6). FV-A1's Auth version/counting observation remains dated November 21; it is not a fresh provider-version check.
 
 | Step | Who | Action | Check |
 |---|---|---|---|

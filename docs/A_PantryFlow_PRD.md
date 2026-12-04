@@ -1,5 +1,7 @@
 # Pantry Flow — Product Requirements Document (PRD)
 
+> Foundational product/design history. Later approved decisions and feature specifications take precedence; this document is not a current implementation-status checklist. See the [documentation map](README.md) and [application README](../pantry-flow/README.md).
+
 > **Source of Truth**: Ecosystem Foundation Blueprint (Household_Bundle P0)
 > **Version**: 1.1 MVP (Refined)
 > **Last Updated**: January 2026
