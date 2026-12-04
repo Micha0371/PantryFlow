@@ -18,11 +18,11 @@ export type FabScroll = {
   dir: 1 | 0 | -1;
 };
 
-export const initialFabScroll: FabScroll = Object.freeze({ visible: true, lastY: 0, anchorY: 0, dir: 0 });
+export const initialFabScroll: Readonly<FabScroll> = Object.freeze({ visible: true, lastY: 0, anchorY: 0, dir: 0 });
 
 // One scroll event (or a layout / content-size change, which re-feeds the last offset). The offset is clamped to the
 // scrollable range, so an iOS bounce at either end is not read as a turn.
-export function nextFabScroll(prev: FabScroll, y: number, contentHeight: number, frameHeight: number): FabScroll {
+export function nextFabScroll(prev: Readonly<FabScroll>, y: number, contentHeight: number, frameHeight: number): FabScroll {
   const range = contentHeight - frameHeight;
   if (!(range > 0)) return { visible: true, lastY: 0, anchorY: 0, dir: 0 };
   const at = Math.min(Math.max(y, 0), range);

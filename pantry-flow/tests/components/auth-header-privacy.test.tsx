@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => { openURL.mockRestore(); });
 
-for (const [height, fontScale, shown] of [[731, 2, false], [731, 1.45, true], [914, 1, true], [914, 1.9, true], [914, 2, false]] as const) {
+for (const [height, fontScale, shown] of [[731, 2, false], [731, 1.45, true], [914, 1, true], [914, 1.9, true], [914, 2, false], [960, 2, true]] as const) {
   test(`the tagline is ${shown ? 'shown' : 'hidden'} at ${height} dp and font scale ${fontScale}`, async () => {
     mockDims.mockReturnValue({ width: 411, height, scale: 2.6, fontScale });
     await render(<BrandHeader />);
@@ -81,3 +81,35 @@ for (const [name, Screen, linkId, errorId] of screens) {
     expect(screen.getByTestId(errorId).props.children).toBe(en.err_open_link);
   });
 }
+
+// Tree order of every testID, for the placement checks below.
+const order = () => {
+  const out: string[] = [];
+  const walk = (node: unknown) => {
+    if (!node || typeof node === 'string') return;
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    const n = node as { props?: Record<string, unknown>; children?: unknown };
+    if (typeof n.props?.testID === 'string') out.push(n.props.testID);
+    walk(n.children);
+  };
+  walk(screen.toJSON());
+  return out;
+};
+
+test('login: the privacy link comes after the resend row', async () => {
+  await render(<LoginScreen />);
+  const ids = order();
+  expect(ids.indexOf('login-resend-row')).toBeGreaterThanOrEqual(0);
+  expect(ids.indexOf('login-privacy-policy')).toBeGreaterThan(ids.indexOf('login-resend-row'));
+});
+
+test('register: the privacy link sits between Create Account and the switch row', async () => {
+  await render(<RegisterScreen />);
+  const ids = order();
+  const submit = ids.indexOf('register-submit');
+  const link = ids.indexOf('register-privacy-policy');
+  const back = ids.indexOf('go-login');
+  expect(submit).toBeGreaterThanOrEqual(0);
+  expect(link).toBeGreaterThan(submit);
+  expect(back).toBeGreaterThan(link);
+});

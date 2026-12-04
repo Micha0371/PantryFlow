@@ -141,8 +141,8 @@ function fontWiringProblems(runner) {
   if (!/finally \{\s*const logs[\s\S]*?const restored = restoreFont\(\); fontRestoreProblem \|\|= restored;/.test(runner)) problems.push('the outer finally must restore the font scale too');
   // The restore never throws (it must not replace a flow's error) and a failed restore fails the run without overriding an earlier error.
   if (!/const restoreFont = \(\) => \{ try \{ run\(adb[^\n]*return null; \} catch/.test(runner) || /const restoreFont[^\n]*throw/.test(runner)) problems.push('restoreFont must be non-throwing and return null on success');
-  if (!/if \(fontRestoreProblem\) failure \|\|= Error\(fontRestoreProblem\)/.test(runner)) problems.push('a failed font restore must be recorded with failure ||=');
-  if (!/process\.once\(signal, \(\) => \{ if \(flows\.some\(flow => fontScaleSteps\(flow\)\)\) restoreFont\(\);/.test(runner)) problems.push('the SIGINT/SIGTERM handler must restore the font');
+  if (!/if \(fontRestoreProblem\) failure \|\|= new Error\(fontRestoreProblem\)/.test(runner)) problems.push('a failed font restore must be recorded with failure ||=');
+  if (!/process\.once\(signal, \(\) => \{ if \(flows\.some\(flow => fontScaleSteps\(flow\)\)\) \{ restoreFont\(\); \}/.test(runner)) problems.push('the SIGINT/SIGTERM handler must restore the font');
   if (/fontSteps\.restore\)/.test(runner) && /run\(adb, fontSteps\.restore\)/.test(runner)) problems.push('no throwing restore');
   // `x ||= restoreFont()` short-circuits: once a problem is set the restore is skipped and the device stays at 2.0.
   if (/\|\|= restoreFont\(\)/.test(runner)) problems.push('no short-circuit: call restoreFont() unconditionally, then keep the first problem');
@@ -160,8 +160,8 @@ test('font scale wiring pins fail on broken copies', () => {
   assert.match(fontWiringProblems(runner.replaceAll('restoreFont()', '')).join(), /outer finally/);
   assert.match(fontWiringProblems(runner.replace('const restored = restoreFont(); fontRestoreProblem ||= restored;', 'run(adb, fontSteps.restore);')).join(), /own finally|no throwing/);
   assert.match(fontWiringProblems(runner.replace('return null; } catch (error) {', 'return null; } catch (error) { throw error;')).join(), /non-throwing/);
-  assert.match(fontWiringProblems(runner.replace('if (fontRestoreProblem) failure ||= Error(fontRestoreProblem);', '')).join(), /failure \|\|=/);
-  assert.match(fontWiringProblems(runner.replace('process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) restoreFont();', 'process.once(signal, () => {')).join(), /SIGINT/);
+  assert.match(fontWiringProblems(runner.replace('if (fontRestoreProblem) failure ||= new Error(fontRestoreProblem);', '')).join(), /failure \|\|=/);
+  assert.match(fontWiringProblems(runner.replace('process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); }', 'process.once(signal, () => {')).join(), /SIGINT/);
   assert.match(fontWiringProblems(runner.replaceAll('const restored = restoreFont(); fontRestoreProblem ||= restored;', 'fontRestoreProblem ||= restoreFont();')).join(), /short-circuit/);
   assert.match(fontWiringProblems(runner.replace(', { timeout: 15000 }', '')).join(), /timeout/);
   assert.match(fontWiringProblems(runner + ' PANTRY_E2E_FONT_SCALE').join(), /no global/);
@@ -171,7 +171,7 @@ test('font scale wiring pins fail on broken copies', () => {
 // never hides the keyboard, so it reaches password and Sign In by scrolling with the keyboard open.
 function largeFontYamlProblems(yaml) {
   const problems = [];
-  const code = yaml.split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
+  const code = yaml.replace(/\r\n/g, '\n').split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
   if (/helpers\/login\.yaml/.test(code)) problems.push('must not use helpers/login.yaml');
   if (!yaml.includes('Seed: seed:large-font')) problems.push('must name its seed');
   for (const id of ['go-register', 'login-password', 'login-submit', 'pantry-filter-open', 'edit-item-delete']) {
@@ -186,6 +186,14 @@ function largeFontYamlProblems(yaml) {
   const tapSubmit = code.search(/tapOn:\s*\n\s*id: login-submit/);
   if (tapEmail < 0 || tapSubmit < tapEmail) problems.push('sign-in steps must run login-email to login-submit');
   else if (hides.some(h => h > tapEmail && h < tapSubmit)) problems.push('no hideKeyboard between login-email and login-submit');
+  // Sign-in: the typed email is asserted right after its inputText; password and Sign In are reached by scrolling.
+  if (!/inputText: pf\.test\.alice@example\.com\n- assertVisible:\s*\n\s*id: login-email\s*\n\s*text: pf\.test\.alice@example\.com/.test(code)) problems.push('login-email must be asserted visible with its text right after its inputText');
+  for (const id of ['login-password', 'login-submit']) {
+    if (!new RegExp(`scrollUntilVisible:\\s*\\n\\s*element:\\s*\\n\\s*id: ${id}\\b`).test(code)) problems.push(`${id} must be reached by scrollUntilVisible`);
+  }
+  if (!/scrollUntilVisible:\s*\n\s*element:\s*\n\s*id: login-email\s*\n\s*text: pf\.test\.alice@example\.com\s*\n\s*direction: UP/.test(code)) problems.push('the email text after the password must be checked by scrollUntilVisible direction UP');
+  const regInput = code.search(/inputText: large\.font@example\.com/);
+  if (regInput < 0 || (proof >= 0 && proof < regInput)) problems.push('the register-email assertion must come after its inputText');
   // An element block is its id line plus any deeper-indented lines; visibilityPercentage there is nested (Maestro 2.12 rejects it).
   if (/element:\s*\n(?:\s{6,}\S.*\n)*\s{6,}visibilityPercentage/.test(code)) problems.push('visibilityPercentage must sit at the scrollUntilVisible level, not under element');
   return problems;
@@ -202,6 +210,16 @@ test('large-font.yaml pins fail on broken copies', () => {
   assert.match(largeFontYamlProblems(swap('- hideKeyboard\n', '').replace('- inputText: large.font@example.com', '- hideKeyboard\n- inputText: large.font@example.com')).join(), /before hideKeyboard/);
   assert.match(largeFontYamlProblems(swap('    text: large.font@example.com\n', '')).join(), /register-email must be asserted/);
   assert.match(largeFontYamlProblems(swap('      id: edit-item-delete\n    direction: DOWN\n    visibilityPercentage: 100', '      id: edit-item-delete\n      visibilityPercentage: 100\n    direction: DOWN')).join(), /not under element/);
+  assert.match(largeFontYamlProblems(swap('    text: pf.test.alice@example.com\n- scrollUntilVisible:', '    text: x\n- scrollUntilVisible:')).join(), /right after its inputText/);
+  assert.match(largeFontYamlProblems(swap('- inputText: pf.test.alice@example.com\n', '- inputText: pf.test.alice@example.com\n- tapOn: Milk\n')).join(), /right after its inputText/);
+  assert.match(largeFontYamlProblems(swap('- scrollUntilVisible:\n    element:\n      id: login-password\n', '- assertVisible:\n    id: login-password\n- scrollUntilVisible:\n    element:\n      id: x\n')).join(), /login-password must be reached by scrollUntilVisible/);
+  assert.match(largeFontYamlProblems(swap('- scrollUntilVisible:\n    element:\n      id: login-submit\n', '- assertVisible:\n    id: login-submit\n- scrollUntilVisible:\n    element:\n      id: x\n')).join(), /login-submit must be reached by scrollUntilVisible/);
+  assert.match(largeFontYamlProblems(swap('    direction: UP', '    direction: DOWN')).join(), /direction UP/);
+  assert.match(largeFontYamlProblems(swap('      text: pf.test.alice@example.com\n    direction: UP', '    direction: UP')).join(), /direction UP/);
+  assert.match(largeFontYamlProblems(swap('- inputText: large.font@example.com\n- assertVisible:\n    id: register-email\n    text: large.font@example.com\n', '- assertVisible:\n    id: register-email\n    text: large.font@example.com\n- inputText: large.font@example.com\n')).join(), /after its inputText/);
+  const nested = swap('      id: edit-item-delete\n    direction: DOWN\n    visibilityPercentage: 100', '      id: edit-item-delete\n      visibilityPercentage: 100\n    direction: DOWN');
+  assert.match(largeFontYamlProblems(nested.replace(/\n/g, '\r\n')).join(), /not under element/);
+  assert.deepEqual(largeFontYamlProblems(yaml.replace(/\n/g, '\r\n')), []);
   assert.match(largeFontYamlProblems(yaml + '\nfile: helpers/login.yaml').join(), /login\.yaml/);
   assert.match(largeFontYamlProblems(yaml.replace('id: pantry-filter-open', '')).join(), /pantry-filter-open/);
 });

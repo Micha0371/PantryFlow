@@ -16,6 +16,7 @@ const t = key => key;
 const i18nFor = dict => { const tr = dict ? key => dict[key] ?? key : t; const api = { t: tr }; return { useTranslation: () => api }; };
 const { en } = load('lib/i18n/en.ts');
 const { de } = load('lib/i18n/de.ts');
+const FILTER_NODE = { measureInWindow: cb => cb(1, 2, 3, 4) };
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status = 'in_stock', category = 'dairy') => ({ id, household_id: 'h', name, category, location: 'fridge', status });
 
@@ -88,7 +89,7 @@ function render(initial, dict) {
     } },
   });
   let renderer;
-  act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => NODE }); });
+  act(() => { renderer = create(React.createElement(Screen), { createNodeMock: el => (el.props.testID === 'pantry-filter-open' ? FILTER_NODE : NODE) }); });
   const by = id => renderer.root.findByProps({ testID: id });
   const has = id => renderer.root.findAllByProps({ testID: id }).length > 0;
   const ids = () => renderer.root.findAll(n => n.type === 'Pressable' && /^pantry-item-\d+$/.test(String(n.props.testID)))
@@ -463,6 +464,23 @@ test('the Filters button counts the category and Not on the list, not Low or out
   } finally { h.unmount(); }
 });
 
+test('Clear all with filters active announces the count exactly once', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    h.type('e');
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-dairy');
+    ctx.mock.timers.tick(600);
+    const n = h.log.announced.length;
+    openSheet(h);
+    act(() => h.by('pantry-filter-clear-all').props.onPress());
+    ctx.mock.timers.tick(5000);
+    // The search stays, so the new count is announced once, not once per cleared filter.
+    assert.equal(h.log.announced.length, n + 1, 'one announcement after Clear all');
+  } finally { h.unmount(); }
+});
+
 test('Clear all resets the category, Not on the list and Low or out, keeps the search, and stays open', () => {
   const h = render(mixed());
   try {
@@ -740,7 +758,7 @@ test('the sheet gets the ref attached to the Filters button for focus return', (
   const h = render(mixed());
   try {
     const sheet = h.renderer.root.findAll(n => n.props && 'returnFocusTo' in n.props && 'onClearAll' in n.props)[0];
-    assert.equal(sheet.props.returnFocusTo.current, NODE, 'the createNodeMock node of the pantry-filter-open button');
+    assert.equal(sheet.props.returnFocusTo.current, FILTER_NODE, 'the node of the pantry-filter-open button, not any other element');
     assert.equal(h.by('pantry-filter-open').props.testID, 'pantry-filter-open');
   } finally { h.unmount(); }
 });
