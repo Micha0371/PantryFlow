@@ -69,10 +69,14 @@ function AddItemModalContent() {
     category: DEFAULT_CATEGORY,
     location: DEFAULT_LOCATION,
   });
-  // A save in flight still counts: the name stays in the field until the save succeeds,
-  // and a failure after the screen has closed would drop it without any error.
-  const dirty = name.trim() !== '' || category !== saved.category || location !== saved.location;
+  // A save in flight still counts (KAN-202): the name has left the field, and a failure after the
+  // screen has closed would drop it without any error.
+  const dirty = busy || name.trim() !== '' || category !== saved.category || location !== saved.location;
   useDiscardGuard(dirty);
+  // KAN-202: one save at a time; an Enter during a save is held and sent once that save succeeded.
+  const saving = useRef(false);
+  const queued = useRef(false);
+  const onSaveRef = useRef<() => Promise<void>>(async () => {});
 
   const onNameChange = (text: string) => {
     nameRef.current = text;
@@ -81,9 +85,13 @@ function AddItemModalContent() {
   };
 
   const onSave = async () => {
-    if (busy) return;
-    const submitted = name;
-    const trimmed = name.trim();
+    // The field is read from the ref: a queued submit runs from a later render than the one that started it.
+    const submitted = nameRef.current;
+    const trimmed = submitted.trim();
+    if (saving.current) {
+      if (trimmed) queued.current = true;
+      return;
+    }
     if (!trimmed) {
       setSavedName(null);
       setError(t('err_required_name'));
@@ -98,11 +106,14 @@ function AddItemModalContent() {
       setError(t('err_no_household'));
       return;
     }
-    setError(null);
+    saving.current = true;
+    queued.current = false;
+    onNameChange(''); // clears the field at once and any error
+    let succeeded = false;
     await run(
       () => addItem({ name: trimmed, category, location }),
       () => {
-        if (nameRef.current === submitted) onNameChange('');
+        succeeded = true;
         setSavedName(trimmed);
         setSavedAny(true);
         setSaved({ category, location });
@@ -112,10 +123,23 @@ function AddItemModalContent() {
       (failure) => {
         setSavedName(null);
         const message = t(itemSaveErrorKey(failure));
-        setError(nameRef.current === submitted ? message : `${trimmed}: ${message}`);
+        if (nameRef.current === '') {
+          // Nothing typed since: the name goes back into the field and the error is the plain message.
+          nameRef.current = submitted;
+          setName(submitted);
+          setError(message);
+        } else {
+          setError(`${trimmed}: ${message}`);
+        }
       },
     );
+    saving.current = false;
+    const next = queued.current;
+    queued.current = false;
+    // Only after a success (which also means the screen is still open and focused) and a non-blank field.
+    if (succeeded && next && nameRef.current.trim() !== '') await onSaveRef.current();
   };
+  onSaveRef.current = onSave;
 
   return (
     <View ref={screenRef} style={styles.safe}>

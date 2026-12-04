@@ -225,7 +225,7 @@ test('a failed add after the field was edited names the submitted item (KAN-37)'
   } finally { act(() => renderer.unmount()); }
 });
 
-test('a failed add after an edit back to the submitted text shows the plain error', async () => {
+test('a failed add after an edit back to the submitted text names the item (KAN-202: only an empty field gets the plain error)', async () => {
   const d = deferred();
   const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
   try {
@@ -234,7 +234,7 @@ test('a failed add after an edit back to the submitted text shows the plain erro
     act(() => input().props.onChangeText('Eggs'));
     act(() => input().props.onChangeText('Milk'));
     await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
-    assert.equal(input().props.error, 'err_duplicate_shopping_item');
+    assert.equal(input().props.error, 'Milk: err_duplicate_shopping_item');
   } finally { act(() => renderer.unmount()); }
 });
 
@@ -568,7 +568,7 @@ test('a pending add from an obsolete household cannot show an error or block a n
       await old.promise.catch(() => {});
     });
     assert.equal(input().props.error, null);
-    assert.equal(input().props.value, 'Eggs');
+    assert.equal(input().props.value, ''); // KAN-202: the field cleared when Eggs was submitted
     assert.equal(submit().props.loading, true);
     await act(async () => { current.resolve(row('e')); await current.promise; });
     assert.equal(input().props.value, '');
@@ -1785,4 +1785,101 @@ test('clear, restock and mark dialogs are cancelable and dismissing them writes 
     dismiss(marking.alerts.at(-1));
     assert.deepEqual(writes, [], 'Back on the result is Done: it clears nothing');
   } finally { act(() => marking.r.unmount()); }
+});
+
+// KAN-202 (UX-55): the field clears on submit; one add at a time; an Enter during an add is held and sent after it succeeds.
+test('submit clears the field before the save answers', () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    act(() => { submit().props.onPress(); });
+    assert.equal(input().props.value, '');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('typing and Enter during a pending save sends the second name after the first succeeds, never "breadeggs"', async () => {
+  const first = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('e')); } });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.deepEqual(calls, [{ name: 'bread' }], 'one save at a time');
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs' }]);
+    assert.equal(input().props.value, '');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a queued add under a filter takes the category active when it is sent', async () => {
+  const first = deferred(); const calls = [];
+  const items = [withCategory('o1', 'dairy'), withCategory('o2', 'bakery')];
+  const r = render({ householdId: 'h', items, addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('e')); } });
+  try {
+    const input = () => r.root.findByType('Input');
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => chips(r)[0].props.onChange('dairy'));
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs', category: 'dairy' }]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('a failed save with an empty field puts the name back', async () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText(' Milk '));
+    act(() => { submit().props.onPress(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    assert.equal(input().props.value, ' Milk ');
+    assert.equal(input().props.error, 'err_duplicate_shopping_item');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a failed save after the user typed on keeps the new text, names the failed item and drops the queue', async () => {
+  const d = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('Eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    assert.equal(input().props.value, 'Eggs');
+    assert.equal(input().props.error, 'Milk: err_duplicate_shopping_item');
+    assert.equal(calls.length, 1, 'the queued name is not sent after a failure');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a blank Enter during a pending save shows no error and sends nothing', async () => {
+  const d = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('  '));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.error, null);
+    await act(async () => { d.resolve(row('m')); await d.promise; });
+    assert.equal(calls.length, 1);
+    assert.equal(input().props.error, null);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a queued Enter is not sent after the screen unmounted', async () => {
+  const d = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+  act(() => input().props.onChangeText('Milk'));
+  act(() => { input().props.onSubmitEditing(); });
+  act(() => input().props.onChangeText('Eggs'));
+  act(() => { input().props.onSubmitEditing(); });
+  act(() => renderer.unmount());
+  await act(async () => { d.resolve(row('m')); await d.promise; });
+  assert.equal(calls.length, 1);
 });

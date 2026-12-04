@@ -42,7 +42,7 @@ function HouseholdShoppingScreen() {
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus, refresh: refreshPantry, retry: retryPantry } = usePantryItems();
   const [name, setName] = useState('');
-  // The field's latest text, readable when a pending add settles (KAN-37).
+  // The field's latest text, readable when a pending add settles (KAN-37, KAN-202).
   const fieldText = useRef('');
   const [busy, setBusy] = useState(false);
   const addStillSaving = useStillSaving(busy);
@@ -113,30 +113,54 @@ function HouseholdShoppingScreen() {
     announce(count === 1 ? t('pantry_search_results_one') : `${count} ${t('pantry_search_results_many')}`);
   }, [activeFilter, showFilter, t]);
 
+  // KAN-202: the field clears on submit and one add runs at a time. An Enter during an add is held (queued) and
+  // sent once that add succeeded; a failure drops it. The category is the filter active when each add is sent.
+  const queued = useRef(false);
+  const activeFilterRef = useRef(activeFilter);
+  activeFilterRef.current = activeFilter;
+  const submitRef = useRef<() => Promise<void>>(async () => {});
   const submit = useCallback(async () => {
-    if (!householdId || lock.current) return;
+    if (!householdId) return;
+    const submitted = fieldText.current;
+    if (lock.current) {
+      if (submitted.trim() !== '') queued.current = true;
+      return;
+    }
     lock.current = true;
+    queued.current = false;
     setBusy(true);
     setAddError(null);
-    const submitted = name;
+    fieldText.current = '';
+    setName('');
+    let succeeded = false;
     try {
       // D-G-3: under a category filter a free add gets that category; unfiltered it stays plain.
-      await addItem(activeFilter === 'all' ? { name: submitted } : { name: submitted, category: activeFilter });
+      const filter = activeFilterRef.current;
+      await addItem(filter === 'all' ? { name: submitted } : { name: submitted, category: filter });
+      succeeded = true;
       if (mounted.current) { setActionError(null); setBulkError(null); }
-      // Clear only if the user has not started typing the next item.
-      if (fieldText.current === submitted) fieldText.current = '';
-      if (mounted.current) setName(current => (current === submitted ? '' : current));
     } catch (e) {
-      // After an edit, name the item so the error is not read as about the new text.
       const message = t(shoppingErrorKey(e));
       if (mounted.current) {
-        setAddError(fieldText.current === submitted ? message : `${submitted.trim()}: ${message}`);
+        if (fieldText.current === '') {
+          // Nothing typed since: the name goes back into the field and the error is the plain message.
+          fieldText.current = submitted;
+          setName(submitted);
+          setAddError(message);
+        } else {
+          // After typing on, name the item so the error is not read as about the new text.
+          setAddError(`${submitted.trim()}: ${message}`);
+        }
       }
     } finally {
       lock.current = false;
       if (mounted.current) setBusy(false);
     }
-  }, [activeFilter, addItem, householdId, name, t]);
+    const next = queued.current;
+    queued.current = false;
+    if (succeeded && next && mounted.current && fieldText.current.trim() !== '') await submitRef.current();
+  }, [addItem, householdId, t]);
+  submitRef.current = submit;
 
   // Per-item lock: the ref stops a second synchronous tap before the provider is called;
   // the mirrored state drives each row's pending prop.
