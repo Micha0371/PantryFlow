@@ -238,7 +238,7 @@ export const de: Record<TranslationKey, string> = {
   reset_request_title: 'Passwort zurücksetzen',
   reset_request_hint: 'Gib die E-Mail-Adresse deines Kontos ein. Wir senden dir einen Link, mit dem du ein neues Passwort festlegst.',
   reset_request_submit: 'Link senden',
-  reset_sent: 'Falls es ein Konto mit dieser Adresse gibt, haben wir dir einen Link zum Zurücksetzen gesendet. Öffne ihn auf diesem Handy. Wenn nichts ankommt, warte ein paar Minuten, bevor du einen neuen anforderst.',
+  reset_sent: 'Falls ein Konto existiert, haben wir dir einen Link gesendet. Öffne ihn innerhalb von 5 Minuten auf diesem Handy.',
   reset_request_failed: 'Wir konnten die E-Mail nicht senden. Prüfe deine Verbindung und versuche es erneut.',
   reset_resend_wait: 'Einen neuen Link kannst du in {seconds}\u00A0s anfordern.',
   reset_active_session: 'Links zum Zurücksetzen funktionieren nur, wenn du abgemeldet bist. Du bist angemeldet als:',

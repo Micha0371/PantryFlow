@@ -10,7 +10,16 @@ function fixture() {
   const calls = { exchange: [], resend: [] };
   let session = null;
   let sessionError = null;
+  // The real app auth lock and marker (lib/auth-lifecycle.ts) over an in-memory AsyncStorage (red-team RT-1).
+  const storage = new Map();
+  const lifecycle = load('lib/auth-lifecycle.ts', {
+    '@react-native-async-storage/async-storage': {
+      getItem: async k => (storage.has(k) ? storage.get(k) : null), setItem: async (k, v) => { storage.set(k, v); }, removeItem: async k => { storage.delete(k); },
+    },
+    './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
+  });
   const service = load('lib/email-confirmation.ts', {
+    './auth-lifecycle': lifecycle,
     'expo-linking': { createURL: path => `pantryflow://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
     './email-shape': load('lib/email-shape.ts'),
@@ -27,7 +36,7 @@ function fixture() {
     } } },
   });
   return {
-    service, calls, exchange, sent,
+    service, calls, exchange, sent, lifecycle,
     // Own controllable exchange for one code; a code never asked for here falls back to the shared `exchange`.
     exchangeFor(code) { if (!perCode.has(code)) perCode.set(code, deferred()); return perCode.get(code); },
     signOut() { session = null; },
@@ -51,7 +60,7 @@ test('confirmation coalesces duplicate active callbacks and requires an actual a
   const first = f.service.confirmEmail({ code: 'auth-code' });
   const second = f.service.confirmEmail({ code: 'auth-code' });
   assert.equal(first, second);
-  await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve)); // the exchange starts once the app auth lock is taken (RT-1)
   assert.deepEqual(f.calls.exchange, ['auth-code']);
   f.exchange.resolve({ data: { session: { user: { id: 'confirmed' } } }, error: null });
   await first;
@@ -62,7 +71,8 @@ test('confirmation coalesces duplicate active callbacks and requires an actual a
 });
 
 // KAN-125: coalescing is per code; a callback with another code must not be handed an unrelated active request.
-test('concurrent callbacks with different codes each exchange their own code', async () => {
+// Since RT-1 the exchanges run under the app auth lock, so the second code exchanges after the first settled.
+test('concurrent callbacks with different codes each exchange their own code, one after the other', async () => {
   const f = fixture();
   const exchangeA = f.exchangeFor('code-a');
   const exchangeB = f.exchangeFor('code-b');
@@ -70,8 +80,11 @@ test('concurrent callbacks with different codes each exchange their own code', a
   const b = f.service.confirmEmail({ code: 'code-b' });
   const outcomes = Promise.allSettled([a, b]);
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(f.calls.exchange, ['code-a', 'code-b']);
+  assert.deepEqual(f.calls.exchange, ['code-a'], 'B waits for the lock');
   exchangeA.resolve({ data: { session: null }, error: new Error('expired') });
+  await a.catch(() => undefined);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.calls.exchange, ['code-a', 'code-b']);
   exchangeB.resolve({ data: { session: { user: { id: 'confirmed-b' } } }, error: null });
   const [outcomeA, outcomeB] = await outcomes;
   assert.equal(outcomeA.status, 'rejected');
@@ -208,4 +221,42 @@ test('the email shape check runs in linear time', () => {
     const [small, large] = [10000, 100000].map(n => { const address = build(n); return medianMs(() => isEmailShape(address)); });
     assert.ok(large < 40 * small + 5, `small ${small.toFixed(1)} ms, large ${large.toFixed(1)} ms`);
   }
+});
+
+// Red-team RT-1: the confirmation exchange stores a session, so it runs under the app auth lock like every other auth operation, and
+// re-checks inside it that no session and no credential marker is on the device. A confirmation opened while a password reset holds
+// the lock waits; if the reset left a marker, nothing is exchanged and the marker's account is not replaced.
+const pendingMarker = JSON.stringify({ user_id: 'u1', session_id: 'sess-1', email: 'a@example.test', flow: 'recovery', phase: 'signout_pending' });
+
+test('RT-1: the confirmation exchange runs inside the app auth lock', async () => {
+  const f = fixture();
+  const held = f.lifecycle.withAuthLock(() => new Promise(resolve => setTimeout(resolve, 30)));
+  const confirming = f.service.confirmEmail({ code: 'abc' });
+  await new Promise(resolve => setTimeout(resolve, 10));
+  assert.deepEqual(f.calls.exchange, [], 'no exchange while another auth operation holds the lock');
+  await held;
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(f.calls.exchange, ['abc']);
+  f.exchange.resolve({ data: { session: { user: { id: 'new' } } }, error: null });
+  await confirming;
+});
+
+test('RT-1: a delayed confirmation after a reset wrote its marker exchanges nothing', async () => {
+  const f = fixture();
+  const reset = f.lifecycle.withAuthLock(async () => {
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await f.lifecycle.writeCredentialOp(JSON.parse(pendingMarker));
+  });
+  const confirming = f.service.confirmEmail({ code: 'late' });
+  await reset;
+  await assert.rejects(confirming, /credential operation/i);
+  assert.deepEqual(f.calls.exchange, []);
+  assert.equal((await f.lifecycle.readCredentialOp()).user_id, 'u1');
+});
+
+test('RT-1: a confirmation with a credential marker already stored exchanges nothing', async () => {
+  const f = fixture();
+  await f.lifecycle.writeCredentialOp(JSON.parse(pendingMarker));
+  await assert.rejects(f.service.confirmEmail({ code: 'abc' }), /credential operation/i);
+  assert.deepEqual(f.calls.exchange, []);
 });

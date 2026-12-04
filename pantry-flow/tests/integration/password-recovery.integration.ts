@@ -5,7 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createServer, type Server } from 'node:http';
 import { createClient } from '@supabase/supabase-js';
 import { localStack, localUrl, password, removeUserByEmail, runThenCleanup } from './local-stack';
-import { confirmationLink, messages, openRecoveryVerification, otpExpirySeconds } from './confirmation-mail';
+import { confirmationLink, messages, openRecoveryVerification, openVerification, otpExpirySeconds } from './confirmation-mail';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { load } = require('../helpers.cjs');
@@ -15,7 +15,7 @@ const { load } = require('../helpers.cjs');
 // Links and codes are read programmatically from Mailpit and are never printed or put into assertion messages.
 const redirectTo = 'pantryflowtest://auth/reset';
 type Recovery = {
-  requestPasswordReset(email: string): Promise<'sent' | 'failed'>;
+  requestPasswordReset(email: string): Promise<'sent' | 'failed' | 'cooldown'>;
   exchangeRecoveryLink(params: Record<string, unknown>): Promise<string>;
   updateRecoveredPassword(password: string, options?: { backoffMs?: number[]; updateTimeoutMs?: number }): Promise<string>;
   resumeFinalSignOut(options?: { backoffMs?: number[] }): Promise<string | null>;
@@ -23,9 +23,13 @@ type Recovery = {
   reauthSignInStep(): Promise<'complete' | 'reauth_required' | 'retry' | 'wrong_account' | 'no_marker'>;
 };
 
+// The reset cooldown (KAN-196) is the one key a finished flow may leave: a time, nothing about the account.
+const leftKeys = (markers: Map<string, string>) => [...markers.keys()].filter(k => k !== 'pf.auth.reset_cooldown_until');
+
 // One "installation": a client with its own storage and its own copy of the app modules (own lock, own coalescing state).
-function installation(key: string, storage = new Map<string, string>(), url = localUrl) {
-  const markers = new Map<string, string>(); // AsyncStorage stand-in: the credential marker lives here
+// A restart is a new installation over the same `storage` and `markers` (TQ-1).
+function installation(key: string, storage = new Map<string, string>(), url = localUrl, markers = new Map<string, string>()) {
+  // `markers` is the AsyncStorage stand-in: the credential marker and the reset cooldown live here
   const client = createClient(url, key, {
     auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false,
       storage: { getItem: k => storage.get(k) ?? null, setItem: (k, value) => { storage.set(k, value); }, removeItem: k => { storage.delete(k); } } },
@@ -46,7 +50,14 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });
-  return { storage, markers, client, app, lifecycle };
+  // The confirmation callback on the same client and the same app lock (TQ-1: it competes with recovery cleanup).
+  const confirm: { confirmEmail(params: Record<string, unknown>): Promise<void> } = load('lib/email-confirmation.ts', {
+    'expo-linking': { createURL: (path: string) => `pantryflowtest://${path}` },
+    './native-auth-crypto': { assertSecurePkce() {} },
+    './supabase': { supabase: client },
+    './auth-lifecycle': lifecycle,
+  });
+  return { storage, markers, client, app, lifecycle, confirm };
 }
 
 async function openRecovery(link: string): Promise<string> {
@@ -259,7 +270,7 @@ test('R10: a lost 200 is unknown, then proven; the new password signs in and not
     assert.equal(proxy.seen.filter(isUpdate).length, 1, 'no automatic resend');
     assert.equal(proxy.seen.filter(isLogout).length, 1);
     assert.equal((await user.own.client.auth.getSession()).data.session, null);
-    assert.equal(user.own.markers.size, 0);
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
     assert.equal(await signInWorks(stack, email, newPassword), true, 'the update did commit');
     assert.equal(await refreshWorks(stack, others[0]), false);
     assert.ok(!dump(user.own.storage, user.own.markers).includes(newPassword), 'no password in storage');
@@ -277,7 +288,7 @@ test('R10: a request dropped before Auth takes the same path; the previous passw
     assert.equal(await user.own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_unknown');
     assert.equal(await signInWorks(stack, email, newPassword), false);
     assert.equal(await signInWorks(stack, email, password), true);
-    assert.equal(user.own.markers.size, 0);
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
   }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, email, id); });
 });
 
@@ -308,7 +319,7 @@ test('R12: rejections keep every session and leave no marker', { timeout: 90000 
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak');
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(73), fastRetry), 'rejected_too_long');
     assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'rejected_same');
-    assert.equal(user.own.markers.size, 0);
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
     assert.equal(proxy.seen.filter(isLogout).length, 0);
     for (const token of others) assert.equal(await refreshWorks(stack, token), true);
     assert.equal((await user.own.client.auth.refreshSession()).error, null);
@@ -352,7 +363,7 @@ test('R11/R15b: a recovery reset ends every session, including a copy of the rec
 
     assert.equal(await own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_changed');
     assert.equal((await own.client.auth.getSession()).data.session, null);
-    assert.equal(own.markers.size, 0);
+    assert.deepEqual(leftKeys(own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
     for (const token of [...others, copy.refresh_token]) assert.equal(await refreshWorks(stack, token), false);
     const read = await rest(copy.access_token, 'GET', '/auth/v1/user');
     assert.equal(read.status, 403);
@@ -392,7 +403,7 @@ test('R18: a 204 is proven and the session is really revoked', { timeout: 60000 
   const run = await logoutCase(() => 'forward');
   assert.equal(run.result, 'signed_out_changed');
   assert.equal(await refreshWorks(run.stack, run.refresh), false);
-  assert.equal(run.own.markers.size, 0);
+  assert.deepEqual(leftKeys(run.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');
 });
 
 test('R18: an expired access token is refreshed and the logout is proven once, without a loop', { timeout: 60000 }, async () => {
@@ -568,6 +579,8 @@ test('R20 + link, same account: the exchange runs, the recovery session ends the
     id = a.id;
     assert.equal(markerOf(a.own).phase, 'reauth_required');
     const code = await requestedRecoveryCode(a.own, email);
+    // KAN-196 F1: the foreground resolve before the link opens (the app comes back from the mail app) must keep the PKCE verifier.
+    assert.equal((await a.own.app.resolveCredentialOp(fastRetry))?.phase, 'reauth_required');
     const a2 = (await stack.client().auth.signInWithPassword({ email, password })).data.session!; // another device, signed in before the link opens
     assert.equal(await a.own.app.exchangeRecoveryLink({ code }), 'recovery');
     assert.equal(proxy.seen.filter(isOthers).length, 1, 'one raw scope=others, sent by the recovery session');
@@ -630,4 +643,138 @@ test('FV-A3: after a second accepted request the older link redirects with otp_e
     assert.equal(await own.app.exchangeRecoveryLink(Object.fromEntries(target.searchParams)), 'invalid');
     assert.equal((await own.client.auth.getSession()).data.session, null);
   }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+// Test-quality review TQ-1 (2026-12-04): the unit fixtures do not model every SDK side effect (a local sign-out removing PKCE
+// verifiers, a 429 removing the shared verifier key, a logout with whatever session is stored). These contract tests run the app
+// modules over the real auth-js client and local Auth, for the interactions that produced the KAN-196 and red-team RT-1 defects.
+const sessionIdOf = (accessToken: string) => JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString()).session_id as string;
+const isPkceExchange = (r: Seen) => r.method === 'POST' && r.path.startsWith('/auth/v1/token?grant_type=pkce');
+
+test('TQ-1: accepted request, restart, refused resend and a foreground resolve; the first link still exchanges', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    id = await createUser(stack, email);
+    const storage = new Map<string, string>();
+    const markers = new Map<string, string>();
+    const before = new Set((await messages()).map(m => m.ID));
+    assert.equal(await installation(stack.key, storage, localUrl, markers).app.requestPasswordReset(email), 'sent');
+    const link = await confirmationLink(email, before);
+    const afterFirst = new Set((await messages()).map(m => m.ID));
+    const restarted = installation(stack.key, storage, localUrl, markers);
+    assert.equal(await restarted.app.resolveCredentialOp(fastRetry), null, 'no marker: the foreground resolve does nothing');
+    assert.equal(await restarted.app.requestPasswordReset(email), 'cooldown', 'the cooldown outlives the restart');
+    assert.equal(await mailFor(email, afterFirst, 3000), false, 'nothing was sent inside the cooldown');
+    assert.equal(await restarted.app.exchangeRecoveryLink({ code: await openRecovery(link) }), 'recovery');
+  }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+test('TQ-1: account A\'s marker beside account B\'s session sends no logout with B\'s session and keeps A unresolved', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const emailA = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const emailB = `pf.test.other.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(() => 'forward');
+  const ids: (string | undefined)[] = [];
+  await runThenCleanup(async () => {
+    ids.push(await createUser(stack, emailA), await createUser(stack, emailB));
+    const a = (await stack.client().auth.signInWithPassword({ email: emailA, password })).data.session!;
+    const bElsewhere = (await stack.client().auth.signInWithPassword({ email: emailB, password })).data.session!;
+    const own = installation(stack.key, new Map(), proxy.url);
+    assert.equal((await own.client.auth.signInWithPassword({ email: emailB, password })).error, null);
+    await own.lifecycle.writeCredentialOp({ user_id: ids[0]!, session_id: sessionIdOf(a.access_token), email: emailA, flow: 'recovery', phase: 'signout_pending', reason: 'changed' });
+    assert.equal(await own.app.resumeFinalSignOut(fastRetry), 'reauth_required');
+    assert.equal(proxy.seen.filter(isLogout).length, 0, 'no global logout with a session the marker does not name');
+    assert.equal(markerOf(own).phase, 'reauth_required');
+    assert.equal(markerOf(own).user_id, ids[0]);
+    assert.equal((await own.client.auth.getSession()).data.session, null, 'B\'s session is removed from this device');
+    assert.equal(await refreshWorks(stack, bElsewhere.refresh_token), true, 'B\'s other device is untouched');
+    assert.equal(await refreshWorks(stack, a.refresh_token), true, 'A\'s revocation is unresolved, not claimed');
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, emailA, ids[0]); await removeUserByEmail(stack.admin, emailB, ids[1]); });
+});
+
+// A signup confirmation code for `email`, with its PKCE verifier moved into `own`'s storage as if `own` had signed up.
+async function signupCodeFor(stack: ReturnType<typeof localStack>, own: ReturnType<typeof installation>, email: string) {
+  const store = new Map<string, string>();
+  const signer = createClient(localUrl, stack.key, {
+    auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: false, detectSessionInUrl: false,
+      storage: { getItem: k => store.get(k) ?? null, setItem: (k, value) => { store.set(k, value); }, removeItem: k => { store.delete(k); } } },
+  });
+  const previous = new Set((await messages()).map(m => m.ID));
+  const signup = await signer.auth.signUp({ email, password, options: { emailRedirectTo: 'pantryflowtest://auth/callback' } });
+  assert.equal(signup.error, null);
+  // auth-js 2.119.0 also keeps per-flow slots; an exchange without a flow id (the app's) reads only the legacy key.
+  const storageKeyOf = (c: unknown) => (c as { auth: { storageKey: string } }).auth.storageKey;
+  const verifier = store.get(`${storageKeyOf(signer)}-code-verifier`);
+  assert.ok(verifier, 'the signup stored its legacy verifier');
+  own.storage.set(`${storageKeyOf(own.client)}-code-verifier`, verifier);
+  const location = await openVerification(await confirmationLink(email, previous));
+  const code = location.searchParams.get('code');
+  assert.ok(code, 'the confirmation redirect carries a code');
+  return { code, id: signup.data.user!.id };
+}
+
+// Provider fact pinned here (auth-js 2.119.0): the cleanup's local sign-out removes every PKCE verifier, so a confirmation that waited
+// for the lock cannot exchange afterwards; it fails on the device, sends nothing and signs nobody in. The link can be sent again.
+test('TQ-1: a confirmation that arrives during recovery cleanup waits for the lock and never exchanges beside the cleanup', { timeout: 120000 }, async () => {
+  const stack = localStack();
+  const emailA = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const emailC = `pf.test.signup.${randomUUID().slice(0, 8)}@example.com`;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const proxy = await faultProxy(async (request): Promise<Action> => { if (isLogout(request)) await gate; return 'forward'; });
+  const ids: (string | undefined)[] = [];
+  await runThenCleanup(async () => {
+    ids.push(await createUser(stack, emailA));
+    const own = installation(stack.key, new Map(), proxy.url);
+    assert.equal(await own.app.requestPasswordReset(emailA), 'sent');
+    const code = await openRecovery(await confirmationLink(emailA, new Set()));
+    assert.equal(await own.app.exchangeRecoveryLink({ code }), 'recovery');
+    const recovery = (await own.client.auth.getSession()).data.session!;
+    const signup = await signupCodeFor(stack, own, emailC);
+    ids.push(signup.id);
+    const from = proxy.seen.length; // A's own recovery exchange went through the proxy too
+    const since = () => proxy.seen.slice(from);
+    const update = own.app.updateRecoveredPassword(newPassword, fastRetry);
+    for (let i = 0; i < 200 && !proxy.seen.some(isLogout); i++) await delay(25);
+    assert.ok(proxy.seen.some(isLogout), 'the cleanup reached its global logout');
+    const confirming = own.confirm.confirmEmail({ code: signup.code });
+    await delay(500);
+    assert.equal(since().filter(isPkceExchange).length, 0, 'no confirmation exchange while the cleanup holds the lock');
+    release();
+    assert.equal(await update, 'signed_out_changed');
+    await assert.rejects(confirming, (error: { name?: string }) => error.name === 'AuthPKCECodeVerifierMissingError');
+    assert.equal(since().filter(isPkceExchange).length, 0, 'the waiting confirmation never reached Auth');
+    assert.equal(markerOf(own), null);
+    assert.equal((await own.client.auth.getSession()).data.session, null, 'nobody is signed in on this device');
+    assert.equal(await refreshWorks(stack, recovery.refresh_token), false, 'A\'s recovery session is revoked');
+  }, async () => { release(); await proxy.close(); await removeUserByEmail(stack.admin, emailA, ids[0]); await removeUserByEmail(stack.admin, emailC, ids[1]); });
+});
+
+test('TQ-1: a confirmation after a cleanup that ended in ReauthRequired exchanges nothing', { timeout: 120000 }, async () => {
+  const stack = localStack();
+  const emailA = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const emailC = `pf.test.signup.${randomUUID().slice(0, 8)}@example.com`;
+  const proxy = await faultProxy(request => (isLogout(request) ? { status: 403, body: { code: 403, error_code: 'session_not_found', msg: 'Session not found' } } : 'forward'));
+  const ids: (string | undefined)[] = [];
+  await runThenCleanup(async () => {
+    ids.push(await createUser(stack, emailA));
+    const own = installation(stack.key, new Map(), proxy.url);
+    assert.equal(await own.app.requestPasswordReset(emailA), 'sent');
+    const code = await openRecovery(await confirmationLink(emailA, new Set()));
+    assert.equal(await own.app.exchangeRecoveryLink({ code }), 'recovery');
+    const signup = await signupCodeFor(stack, own, emailC);
+    ids.push(signup.id);
+    const from = proxy.seen.length; // A's own recovery exchange went through the proxy too
+    const update = own.app.updateRecoveredPassword(newPassword, fastRetry);
+    for (let i = 0; i < 200 && !own.markers.has('pf.auth.credential_op'); i++) await delay(10);
+    assert.ok(own.markers.has('pf.auth.credential_op'), 'the update wrote its marker');
+    const confirming = own.confirm.confirmEmail({ code: signup.code });
+    assert.equal(await update, 'reauth_required');
+    await assert.rejects(confirming, /credential operation/i);
+    assert.equal(proxy.seen.slice(from).filter(isPkceExchange).length, 0, 'no confirmation exchange beside an unresolved marker');
+    assert.equal(markerOf(own).phase, 'reauth_required');
+    assert.equal((await own.client.auth.getSession()).data.session, null);
+  }, async () => { await proxy.close(); await removeUserByEmail(stack.admin, emailA, ids[0]); await removeUserByEmail(stack.admin, emailC, ids[1]); });
 });

@@ -9,7 +9,7 @@ import { StillSavingHint } from '@/components/StillSavingHint';
 import { announce, announceError } from '@/lib/accessibility';
 import { isEmailShape } from '@/lib/email-shape';
 import { useTranslation } from '@/lib/i18n';
-import { RESET_RESEND_COOLDOWN_MS, requestPasswordReset } from '@/lib/password-recovery';
+import { RESET_RESEND_COOLDOWN_MS, requestPasswordReset, resetCooldownUntil, type ResetRequestResult } from '@/lib/password-recovery';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
@@ -27,7 +27,7 @@ export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState(prefill ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  // When the resend cooldown ends (ms since epoch), and the clock the countdown reads. Feedback only: the server limits requests.
+  // When the resend cooldown ends (ms since epoch), and the clock the countdown reads. Stored on the device (KAN-196); the server limits requests too.
   const [until, setUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const { error, failures, setError } = useFormError();
@@ -37,6 +37,14 @@ export default function ForgotPasswordScreen() {
   const stillSaving = useStillSaving(submitting);
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // A cooldown stored by an earlier visit or before a restart still holds (KAN-196): leaving the screen must not reopen it.
+  const showStoredCooldown = async () => {
+    let stored: number | null = null;
+    try { stored = await resetCooldownUntil(); } catch { /* no stored cooldown is shown; the server still limits requests */ }
+    if (stored !== null && mounted.current) { setNow(Date.now()); setUntil(stored); }
+    return stored;
+  };
+  useEffect(() => { void showStoredCooldown(); }, []);
   useEffect(() => {
     if (until === null) return undefined;
     const timer = setInterval(() => {
@@ -58,7 +66,7 @@ export default function ForgotPasswordScreen() {
     submitLock.current = true;
     setError(null); failure.setError(null); setSent(false);
     setSubmitting(true);
-    let result: 'sent' | 'failed';
+    let result: ResetRequestResult;
     try { result = await requestPasswordReset(address); } catch { result = 'failed'; }
     submitLock.current = false;
     if (!mounted.current) return;
@@ -67,6 +75,14 @@ export default function ForgotPasswordScreen() {
       const start = Date.now();
       setSent(true); setNow(start); setUntil(start + RESET_RESEND_COOLDOWN_MS);
       announce(t('reset_sent'));
+    } else if (result === 'cooldown') {
+      // Nothing was sent; a screen reader hears the wait line, the only visible change.
+      const stored = await showStoredCooldown();
+      const left = stored === null ? 0 : Math.ceil((stored - Date.now()) / 1000);
+      if (!mounted.current) return;
+      if (left > 0) announce(t('reset_resend_wait').replace('{seconds}', String(left)));
+      // The cooldown ended between the check and this read (branch review N2): nothing was sent, so say so; the button is free again.
+      else failure.setError(t('reset_request_failed'));
     } else {
       failure.setError(t('reset_request_failed'));
     }
