@@ -53,7 +53,7 @@ test('R02: a double submit sends one request; the neutral text and the cooldown 
   expect(screen.getByTestId('forgot-sent').props.children).toBe(en.reset_sent);
   expect(mockAnnounce).toHaveBeenCalledTimes(1);
   expect(mockAnnounce).toHaveBeenCalledWith(en.reset_sent);
-  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 60 s.');
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 60\u00A0s.');
   expect(disabled()).toBe(true);
   await press(submit());
   expect(mockRequest).toHaveBeenCalledTimes(1);
@@ -66,9 +66,9 @@ test('R02: the cooldown counts down as feedback and ends after 60 s, when anothe
   await press(submit());
   await act(async () => { await Promise.resolve(); });
   await act(async () => { jest.advanceTimersByTime(10000); });
-  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 50 s.');
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 50\u00A0s.');
   await act(async () => { jest.advanceTimersByTime(49000); });
-  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 1 s.');
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 1\u00A0s.');
   expect(disabled()).toBe(true);
   await act(async () => { jest.advanceTimersByTime(1000); });
   expect(screen.queryByTestId('forgot-wait')).toBeNull();

@@ -27,9 +27,10 @@ export default function RegisterScreen() {
   const { t } = useTranslation();
   const { signUp } = useAuth();
   const router = useRouter();
-  // Edge-to-edge Android does not resize for the keyboard, so the ScrollView pads
-  // by the measured overlap. iOS keeps KeyboardAvoidingView padding and needs none.
-  const screenRef = useRef<React.ComponentRef<typeof SafeAreaView>>(null);
+  // Edge-to-edge Android does not resize for the keyboard, so the ScrollView frame ends
+  // above the keyboard by the measured overlap (Android's focus scroll then sees a field
+  // behind the keyboard as hidden). iOS keeps KeyboardAvoidingView padding and needs none.
+  const screenRef = useRef<React.ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
 
@@ -89,13 +90,15 @@ export default function RegisterScreen() {
   </SafeAreaView>;
 
   return (
-    <SafeAreaView ref={screenRef} style={styles.safe} edges={['top', 'bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <View ref={screenRef} style={{ flex: 1 }}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
         <ScrollView
-          contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]}
+          style={{ marginBottom: overlap }}
+          contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
           <BrandHeader />
@@ -159,13 +162,14 @@ export default function RegisterScreen() {
           <View style={styles.switchRow}>
             <Text style={styles.switchText}>{t('auth_have_account')} </Text>
             <Link href="/(auth)/login" asChild>
-              <Pressable testID="go-login">
+              <Pressable testID="go-login" accessibilityRole="link" style={styles.switchTarget}>
                 <Text style={styles.switchLink}>{t('auth_go_to_login')}</Text>
               </Pressable>
             </Link>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -194,10 +198,14 @@ const styles = StyleSheet.create({
   message: { ...typography.body, color: colors.textMuted },
   switchRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     justifyContent: 'center',
     marginTop: spacing.xl,
   },
   hint: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm, textAlign: 'center' },
   switchText: { ...typography.body, color: colors.textMuted },
+  // Prompt and link wrap onto two lines at large font sizes; the link keeps a 48 dp target.
+  switchTarget: { minHeight: 48, justifyContent: 'center' },
   switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
 });

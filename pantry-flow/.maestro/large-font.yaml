@@ -1,0 +1,113 @@
+appId: com.pantryflow.test
+name: Large-font regression flow (font scale 2.0)
+---
+# TEST-08 (KAN-192). Seed: seed:large-font. Starting state: Alice (pf.test.alice@example.com) has Milk (dairy, Out) and
+# Rice (other, In stock), so the pantry has two categories and shows the Filters button. No shopping entries.
+# The runner sets the device font to 2.0 before this flow and restores 1.0 afterwards (FLOWS fontScale); size 1080x1920.
+# Signs in with its own steps: the shared login helper calls hideKeyboard first, which hides what this flow proves.
+# The flow opens Delete's confirmation but cancels, so verify:large-font finds the data unchanged.
+# KAN-184 is proven on the register screen: after typing in register-email, that focused field is asserted visible with
+# its text. On the pre-fix app (H1 APK) it sat entirely under the keyboard at 1080x1920, and this assertion fails there.
+# The one hideKeyboard comes after that proof, only to leave registration.
+# Sign-in then asserts login-email with its text right after typing, and reaches the password and Sign In by
+# scrollUntilVisible with the keyboard open.
+# visibilityPercentage: 100 sits at the scrollUntilVisible level; Maestro 2.12 rejects it nested under element.
+# "Create one" (KAN-187) is only reachability here: Maestro taps the clipped link on the pre-fix app too, so its proof is
+# the screenshot.
+- runScript: helpers/restore.js
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: login-email
+    timeout: 30000
+
+# KAN-187: "Create one" is reachable and opens registration, then back to sign-in.
+- scrollUntilVisible:
+    element:
+      id: go-register
+- tapOn:
+    id: go-register
+- extendedWaitUntil:
+    visible:
+      id: register-email
+    timeout: 15000
+# KAN-184: the focused register email stays above the keyboard (pre-fix at 1080x1920 it sat entirely under it).
+- tapOn:
+    id: register-email
+- inputText: large.font@example.com
+- assertVisible:
+    id: register-email
+    text: large.font@example.com
+# Leaving registration may close the keyboard: the KAN-184 proof above is done.
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: go-login
+- tapOn:
+    id: go-login
+- extendedWaitUntil:
+    visible:
+      id: login-email
+    timeout: 15000
+
+# KAN-184: with the keyboard open, password and Sign In stay reachable by scrolling (no hideKeyboard in this section).
+- tapOn:
+    id: login-email
+    point: "95%,50%"
+- inputText: pf.test.alice@example.com
+# The focused field itself sits above the keyboard (pre-fix it was entirely under it).
+- assertVisible:
+    id: login-email
+    text: pf.test.alice@example.com
+- scrollUntilVisible:
+    element:
+      id: login-password
+    direction: DOWN
+    visibilityPercentage: 100
+- tapOn:
+    id: login-password
+    point: "75%,50%"
+- inputText: PF-local-test-only-9281!
+# A password typed into the email field would change its text.
+# The form is scrolled to the password, so scroll back up to the email field to check its text.
+- scrollUntilVisible:
+    element:
+      id: login-email
+      text: pf.test.alice@example.com
+    direction: UP
+# Reachability by scrolling with the keyboard open is the fix's promise.
+- scrollUntilVisible:
+    element:
+      id: login-submit
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 30000
+
+# KAN-191: the Filters button is visible at font 2.0.
+- assertVisible:
+    id: pantry-filter-open
+
+# UI-01 guard: Delete is reachable at the end of Edit Item and asks for confirmation; Cancel leaves the item.
+- tapOn: Milk
+- extendedWaitUntil:
+    visible:
+      id: edit-item-name
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: edit-item-delete
+    direction: DOWN
+    visibilityPercentage: 100
+- tapOn:
+    id: edit-item-delete
+- extendedWaitUntil:
+    visible: Delete this item?
+    timeout: 10000
+- tapOn:
+    id: android:id/button2
+- assertVisible:
+    id: edit-item-delete

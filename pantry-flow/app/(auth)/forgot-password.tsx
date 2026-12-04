@@ -20,7 +20,7 @@ export default function ForgotPasswordScreen() {
   const { t } = useTranslation();
   const params = useLocalSearchParams<{ email?: string | string[] }>();
   const prefill = Array.isArray(params.email) ? params.email[0] : params.email;
-  const screenRef = useRef<React.ComponentRef<typeof SafeAreaView>>(null);
+  const screenRef = useRef<React.ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
 
@@ -74,9 +74,10 @@ export default function ForgotPasswordScreen() {
 
   useEffect(() => { if (failure.error) announceError(failure.error); }, [failure.error, failure.failures]);
 
-  return <SafeAreaView ref={screenRef} style={styles.safe} edges={['top', 'bottom']}>
+  return <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+    <View ref={screenRef} style={{ flex: 1 }}>
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={[styles.container, { paddingBottom: formLayout.paddingBottom + overlap }]} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <BrandHeader />
         <Text style={styles.title}>{t('reset_request_title')}</Text>
         <Text style={styles.hint}>{t('reset_request_hint')}</Text>
@@ -114,6 +115,7 @@ export default function ForgotPasswordScreen() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    </View>
   </SafeAreaView>;
 }
 
@@ -125,7 +127,7 @@ const styles = StyleSheet.create({
   failure: { ...typography.body, color: colors.danger, marginTop: spacing.md },
   sent: { ...typography.body, color: colors.text, marginTop: spacing.md },
   wait: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm },
-  switchRow: { flexDirection: 'row', justifyContent: 'center', marginTop: spacing.xl },
+  switchRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginTop: spacing.xl },
   target: { minHeight: 48, justifyContent: 'center' },
   link: { ...typography.body, color: colors.primary, fontWeight: '600' },
 });

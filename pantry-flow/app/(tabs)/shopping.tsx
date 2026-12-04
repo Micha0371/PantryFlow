@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Keyboard, TextInput, RefreshControl, ScrollView, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Keyboard, TextInput, RefreshControl, ScrollView, SectionList, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
@@ -24,6 +24,8 @@ import { shoppingCategoryOf } from '@/lib/shopping-category';
 
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
 
+const ADD_FIELD_MIN_WIDTH = 160;
+
 export default function ShoppingScreen() {
   const { householdId } = useShoppingItems();
   // Local drafts, locks and feedback belong to one household visit. Remounting
@@ -34,6 +36,8 @@ export default function ShoppingScreen() {
 
 function HouseholdShoppingScreen() {
   const { t } = useTranslation();
+  // The field's minimum width grows with the font, so the button wraps under it before the placeholder is cut.
+  const { fontScale } = useWindowDimensions();
   const openEditor = useSingleOpen();
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus, refresh: refreshPantry, retry: retryPantry } = usePantryItems();
@@ -364,7 +368,7 @@ function HouseholdShoppingScreen() {
 
   const addBar = (
     <View style={styles.addBar}>
-      <View style={styles.addField}>
+      <View style={[styles.addField, { minWidth: ADD_FIELD_MIN_WIDTH * fontScale }]}>
         <Input
           ref={addInput}
           testID="shopping-add-input"
@@ -518,7 +522,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     padding: spacing.xl,
   },
-  addBar: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.lg, paddingBottom: 0 },
+  addBar: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'flex-start', gap: spacing.sm, padding: spacing.lg, paddingBottom: 0 },
+  // The button wraps under the field once the field's minimum width no longer fits.
   addField: { flex: 1 },
   addHint: { paddingHorizontal: spacing.lg },
   addButton: { minWidth: 72 },

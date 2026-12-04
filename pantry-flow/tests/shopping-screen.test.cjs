@@ -8,7 +8,7 @@ const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
 const makeShared = (announced, pushes, alerts = []) => {
 const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
-  Pressable: 'Pressable', Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles },
+  Pressable: 'Pressable', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles },
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } },
   AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // The real single-open hook runs with the same router stub; the list stays focused.
@@ -124,7 +124,7 @@ test('open items come before completed items, each under its heading', () => {
 // ---- Inline add ----
 // Node string stubs: these pin the screen's wiring and contract props. They do not
 // establish real Android keyboard behaviour (Maestro covers that).
-function renderAdd(state) {
+function renderAdd(state, fontScale = 1) {
   const pushes = [];
   const focusCalls = [];
   const appListeners = [];
@@ -136,7 +136,7 @@ function renderAdd(state) {
   });
   const shared = makeShared([], pushes);
   const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared,
-    'react-native': { ...shared['react-native'], AppState: { addEventListener: (type, cb) => {
+    'react-native': { ...shared['react-native'], useWindowDimensions: () => ({ fontScale }), AppState: { addEventListener: (type, cb) => {
       appListeners.push({ type, cb }); return { remove: () => removed.push(type) }; } } },
     '@/components/Input': { Input: focusStub },
     '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null, refresh: () => {}, retry: () => {} }) },
@@ -320,6 +320,46 @@ test('keyboard submit without a household does not add', async () => {
     act(() => input().props.onChangeText('Milk'));
     await act(async () => { input().props.onSubmitEditing(); });
     assert.deepEqual(calls, []);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the add field minimum width scales with the font so the button wraps at large sizes (UX-50, KAN-189)', () => {
+  for (const [scale, expected] of [[1, 160], [2, 320]]) {
+    const { renderer } = renderAdd({}, scale);
+    try {
+      let field = renderer.root.findByType('Input');
+      while (field.type !== 'View') field = field.parent;
+      const style = [].concat(field.props.style).flat().reduce((a, b) => ({ ...a, ...b }), {});
+      assert.equal(style.minWidth, expected);
+      assert.equal(style.flex, 1);
+    } finally { act(() => renderer.unmount()); }
+  }
+});
+
+test('the add bar wraps so the field keeps a usable width at large fonts (UX-50, KAN-189)', async () => {
+  const calls = [];
+  const { renderer, input, submit } = renderAdd({ addItem: async arg => { calls.push(arg); return row('m'); } });
+  try {
+    const bar = renderer.root.findAll(n => n.type === 'View' && n.props.style && n.props.style.flexDirection === 'row' && n.props.style.flexWrap === 'wrap'
+      && n.findAllByProps({ testID: 'shopping-add-submit' }).length > 0)[0];
+    assert.ok(bar, 'the add bar wraps');
+    assert.equal(bar.props.style.flexDirection, 'row');
+    assert.equal(bar.props.style.flexWrap, 'wrap');
+    const field = bar.children.find(c => c.type === 'View');
+    // Style values only; the wrap itself is checked in the controller's device screenshots.
+    const fieldStyle = Object.assign({}, ...[].concat(field.props.style).flat());
+    assert.equal(fieldStyle.flex, 1);
+    assert.equal(fieldStyle.minWidth, 160);
+    assert.equal(fieldStyle.flexBasis, undefined);
+    // The add error and the field stay in one container.
+    assert.equal(field.findAllByType('Input').length, 1);
+    // Style values only; alignSelf would push the button down beside an error.
+    assert.equal(bar.props.style.justifyContent, 'flex-end');
+    assert.equal(bar.props.style.alignItems, 'flex-start');
+    assert.equal(submit().props.style.alignSelf, undefined);
+    act(() => input().props.onChangeText('Eggs'));
+    await act(async () => { input().props.onSubmitEditing(); });
+    assert.deepEqual(calls, [{ name: 'Eggs' }]);
   } finally { act(() => renderer.unmount()); }
 });
 

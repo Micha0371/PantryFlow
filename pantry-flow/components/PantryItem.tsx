@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import { StatusBadge } from './StatusBadge';
@@ -23,6 +23,10 @@ interface Props {
   onCartPress?: () => void;
 }
 
+// Below this width in font-scaled units (dp / fontScale) the row stacks (KAN-185): the name
+// gets the full width and the controls move to a second row.
+const STACK_BELOW = 300;
+
 // Two sibling controls inside one card: the content opens the editor, the status
 // control opens the anchored selector. Neither is nested in the other.
 export function PantryItem({
@@ -31,32 +35,17 @@ export function PantryItem({
 }: Props) {
   const { t } = useTranslation();
   const statusRef = useRef<ViewRef>(null);
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width / fontScale < STACK_BELOW;
 
   const openStatus = () => {
-    statusRef.current?.measureInWindow((x, y, width, height) => {
-      onStatusPress({ x, y, width, height }, statusRef);
+    statusRef.current?.measureInWindow((frameX, frameY, frameWidth, frameHeight) => {
+      onStatusPress({ x: frameX, y: frameY, width: frameWidth, height: frameHeight }, statusRef);
     });
   };
 
-  return (
-    <View style={styles.row}>
-      <Pressable
-        onPress={onPress}
-        disabled={editDisabled}
-        accessibilityRole="button"
-        accessibilityLabel={`${item.name}, ${t(`cat_${categoryKey(item.category)}`)}, ${t(`loc_${locationKey(item.location)}`)}`}
-        accessibilityHint={t('item_edit_hint')}
-        accessibilityState={{ disabled: !!editDisabled }}
-        style={({ pressed }) => [styles.content, pressed && styles.pressed]}
-        testID={`pantry-item-${item.id}`}
-      >
-        <Text style={styles.name} numberOfLines={1}>
-          {item.name}
-        </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {t(`cat_${categoryKey(item.category)}`)} · {t(`loc_${locationKey(item.location)}`)}
-        </Text>
-      </Pressable>
+  const controls = (
+    <>
       <Pressable
         ref={statusRef}
         onPress={openStatus}
@@ -65,7 +54,7 @@ export function PantryItem({
         accessibilityLabel={`${item.name}, ${t(`status_${item.status}`)}`}
         accessibilityHint={t('status_change_hint')}
         accessibilityState={{ disabled: !!statusDisabled, busy: !!statusBusy, expanded: !!statusExpanded }}
-        style={({ pressed }) => [styles.status, pressed && styles.pressed]}
+        style={({ pressed }) => [styles.status, stacked && styles.statusStacked, pressed && styles.pressed]}
         testID={`pantry-item-status-${item.id}`}
       >
         <StatusBadge status={item.status} outlined />
@@ -88,6 +77,33 @@ export function PantryItem({
             color={cartState === 'on' ? colors.primary : colors.textMuted} />
         </Pressable>
       ) : null}
+    </>
+  );
+
+  return (
+    <View style={[styles.row, stacked && styles.rowStacked]}>
+      <Pressable
+        onPress={onPress}
+        disabled={editDisabled}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name}, ${t(`cat_${categoryKey(item.category)}`)}, ${t(`loc_${locationKey(item.location)}`)}`}
+        accessibilityHint={t('item_edit_hint')}
+        accessibilityState={{ disabled: !!editDisabled }}
+        style={({ pressed }) => [styles.content, stacked && styles.contentStacked, pressed && styles.pressed]}
+        testID={`pantry-item-${item.id}`}
+      >
+        <Text style={styles.name} numberOfLines={stacked ? 2 : 1}>
+          {item.name}
+        </Text>
+        <Text style={styles.meta} numberOfLines={1}>
+          {t(`cat_${categoryKey(item.category)}`)} · {t(`loc_${locationKey(item.location)}`)}
+        </Text>
+      </Pressable>
+      {stacked ? (
+        <View style={styles.actions} testID={`pantry-item-actions-${item.id}`}>
+          {controls}
+        </View>
+      ) : controls}
     </View>
   );
 }
@@ -102,6 +118,10 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     marginBottom: spacing.sm,
   },
+  rowStacked: { flexDirection: 'column' },
+  actions: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', paddingHorizontal: spacing.xs, paddingBottom: spacing.xs },
+  statusStacked: { paddingHorizontal: 0, marginHorizontal: 0, alignSelf: 'auto' },
+  contentStacked: { flex: 0 },
   pressed: { opacity: 0.75 },
   content: { flex: 1, justifyContent: 'center', padding: spacing.lg, minHeight: 48 },
   status: {
