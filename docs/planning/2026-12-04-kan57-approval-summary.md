@@ -1,4 +1,4 @@
-# KAN-57 approval summary — account deletion design v0.12.1 (2026-12-04)
+# KAN-57 approval summary — account deletion design v0.12.2 (2026-12-04)
 
 For the owner. Closing KAN-57 (account-deletion design) approves the items below and nothing else. Details: [deletion spec v0.12](2026-11-19-account-deletion-spec.md), [overview v0.12](2026-11-19-account-lifecycle-overview.md). Every status says where it was shown: **local** (disposable stack), **hosted catalog** (read-only SQL), **owner dashboard read** (read by the owner in the Supabase dashboard), **documentation claim** (provider docs, not tested) or **I-c** (a check on hosted after deploy).
 
@@ -13,17 +13,19 @@ For the owner. Closing KAN-57 (account-deletion design) approves the items below
 ## Decisions taken
 - **OD-B1, option B:** the app signs in again, the function verifies the fresh token (conditions folded into spec §3).
 - **OD-B2:** guard active only for self-service requests.
-- **OD-B3, accepted today:** 5 deletion requests per user per 24 h and a **5-minute** in-flight window. **The spec said 2 minutes; v0.12 changes it to 5** (§5.1, §5.3, D09). Tell us if you meant to keep 2 minutes. Local test: 4 min 50 s is refused as in progress, 5 min 10 s is superseded, the 6th request in 24 h is refused.
+- **OD-B3, accepted today:** 5 deletion requests per user per 24 h and a **5-minute** in-flight window. **The spec said 2 minutes; v0.12 changes it to 5** (§5.1, §5.3, D09); **you confirmed 5 minutes on 2026-12-04.** Local test: 4 min 50 s is refused as in progress, 5 min 10 s is superseded, the 6th request in 24 h is refused.
 - **OD-B4 (2026-11-26):** 90 days after case closure for **support records** (the support thread and the minimal log), then deletion; subject to legal review and any legal hold. It sets no period for the Auth audit log (R-2), which is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim).
 - **OD-B6:** maintenance pause with drain. **OD-B8:** restore blocked per unresolved ledger intent. **OD-B9, option X:** deletion runs in one service-only database function, not the Auth Admin API.
 
-## Open owner decisions
-1. **OD-B7, reopened.** Your 2026-11-26 decision needed hosted cleanup of `auth.flow_state` to be confirmed. The hosted read shows 9 rows, all older than 24 h (oldest about 24 days 19 h), so the 24-hour cleanup is **not confirmed** (disabled cleanup is one explanation; failing cleanup or changed provider behaviour are others; the hosted Auth version was not re-read since 2026-11-21). The condition of your decision is therefore not met. Such rows hold a user id and sign-in flow data; after a deletion, rows left behind would keep the deleted user's id. The read cannot show whether any of the 9 belongs to a deleted user. Options:
+## Owner decisions taken 2026-12-04 (were open)
+Both taken as recommended: **OD-B7 option (a), conditional on its tests**, and **OD-B5a daily during the beta, always before a restore.**
+
+1. **OD-B7, reopened, then decided (a).** Your 2026-11-26 decision needed hosted cleanup of `auth.flow_state` to be confirmed. The hosted read shows 9 rows, all older than 24 h (oldest about 24 days 19 h), so the 24-hour cleanup is **not confirmed** (disabled cleanup is one explanation; failing cleanup or changed provider behaviour are others; the hosted Auth version was not re-read since 2026-11-21). The condition of your decision is therefore not met. Such rows hold a user id and sign-in flow data; after a deletion, rows left behind would keep the deleted user's id. The read cannot show whether any of the 9 belongs to a deleted user. Options:
    - **(a)** the deletion function deletes the user's rows after the confirmed delete, in the same transaction. It must be shown to: have the privileges (read before deploy on hosted), touch only that user's rows, roll back the whole deletion if it fails, and handle a sign-in flow row Auth might write for the user while the deletion runs (no FK stops that; KAN-58 tests whether it can happen);
    - **(b)** a periodic purge of rows older than N days (needs N, a scheduler and failure handling);
    - **(c)** accept and disclose (needs your explicit acceptance and a privacy-notice text).
    - **Recommendation: (a), conditional on those tests.** It needs no schedule. It changes your "no additional privileged deletion" decision of 2026-11-26.
-2. **OD-B5a:** how often the operator checks for deletions whose ledger outcome is missing (the `ledger_failed` case; spec §7 lists intents without an outcome older than one hour). **Recommendation: daily during the beta**, and always before any restore; unresolved intents block a restore anyway. Revisit when deletions become frequent.
+2. **OD-B5a, decided as recommended:** how often the operator checks for deletions whose ledger outcome is missing (the `ledger_failed` case; spec §7 lists intents without an outcome older than one hour). **Recommendation: daily during the beta**, and always before any restore; unresolved intents block a restore anyway. Revisit when deletions become frequent.
 
 ## New design items for KAN-58 (from the evidence)
 - **Pool protection (open, recommendation only):** ten blocked calls reached the local PostgREST pool's apparent ceiling of 10, and an unrelated user's call waited 3.8 s once; "5 to 8 s" is round 4b's estimate, not a measurement, and the lock holder was a direct pg session (whether an API-only user can hold the lock long enough is not shown). The spec has always said the status request shares the request rate limit, but the only specified counter sits in admission, so fence and status calls are not counted. KAN-58 must bound them per user, across all running copies of the function (a flag inside one copy is not enough), without blocking the fences that reconciliation needs. Its review and test D27 must pass before deploy.
@@ -37,12 +39,12 @@ For the owner. Closing KAN-57 (account-deletion design) approves the items below
 - A fresh token stolen within its 300 s window, while its session is alive, can trigger deletion; this is equivalent to a just-stolen password.
 - **Rate-limit advantage of mechanism B is a provider assumption.** Locally no limiter runs as the CLI configures the stack, and with a configured header a client that controls the header can evade it. The demonstrated bound is 5 requests per 24 h per user.
 - Until KAN-58 bounds fence and status calls per user, one user could tie up the connection pool with blocked calls.
-- `auth.flow_state` rows of deleted users remain until OD-B7 is decided and implemented.
+- `auth.flow_state` rows of deleted users remain until OD-B7 (a) is implemented (KAN-58). If KAN-58 shows Auth can still write a row for U during the deletion, that residual comes back to you (purge or disclosure).
 - Hosted behaviour (trigger, function run, gateway, keying, pool, invocation limits) is not shown yet; documentation claims (Edge limits 150 s Free / 400 s paid) are untested.
 - Offline devices keep local data until they reconnect; backups, Resend retention and legal periods remain unverified or under legal review (spec §7).
 
 ## Deploy is not activation
-- **Before deploy:** KAN-58's local tests pass (including D26 and D27), the OD-B7 option is decided and tested, the pool protection is reviewed, the hosted Auth version is re-read, and OD-B5a is decided or recorded as a gate before activation.
+- **Before deploy:** KAN-58's local tests pass (including D26 and D27), OD-B7 (a) is implemented and tested, the pool protection is reviewed, the hosted Auth version is re-read, and the daily OD-B5a check is in the operator runbook.
 - **Deploy** leaves deletion **paused** (the migration seeds the pause), so nobody can delete yet.
 - **After deploy:** the checks below run on test accounts, with the pause lifted only for that window.
 - **Activation:** only after every check passes and you approve; the app build with the in-app flow ships after that.
@@ -60,5 +62,5 @@ For the owner. Closing KAN-57 (account-deletion design) approves the items below
 - Plan: [package I-a](2026-12-04-package-i-a-plan.md).
 
 ## Pending
-- **Codex review of v0.12:** done, verdict "close with fixes"; the fixes are in v0.12.1 ([review record](../reviews/2026-12-04/README.md)). Codex asks that OD-B7 and OD-B5a be decided, or recorded as explicit gates, before KAN-57 counts as fully settled.
+- **Codex review of v0.12:** done, verdict "close with fixes"; the fixes are in v0.12.1 ([review record](../reviews/2026-12-04/README.md)). Codex asked that OD-B7 and OD-B5a be decided before KAN-57 counts as fully settled; both were decided on 2026-12-04.
 - KAN-57 moves to Done only after you approve this summary.

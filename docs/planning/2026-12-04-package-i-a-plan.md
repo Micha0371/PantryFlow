@@ -143,7 +143,7 @@
   - what is approved by closing KAN-57;
   - what is not (implementation KAN-58, deploy KAN-59, hosted changes);
   - the decisions taken;
-  - the open owner decisions (OD-B5a; the OD-B3 2 → 5 min change to confirm);
+  - the open owner decisions (OD-B5a; the OD-B3 2 → 5 min change to confirm). **Outcome 2026-12-04:** OD-B5a daily during the beta and before any restore; 5 minutes confirmed; OD-B7 (reopened) decided as option (a), conditional;
   - the residual risks;
   - the I-c check list.
 - [ ] Commit `docs(spec): account deletion v0.12, OD-B3, round 4 and hosted read evidence, approval summary (KAN-57)`.

@@ -1,5 +1,7 @@
 # Account lifecycle — overview, threat model and decisions
 
+**Version 0.12.2, 2026-12-04.** **Owner decisions 2026-12-04 (v0.12.2):** OD-B7 option (a), conditional on its four acceptance criteria (deletion spec §7, R-2b); OD-B5a daily during the beta and always before a restore (deletion spec §7); OD-B3's 5-minute in-flight window confirmed.
+
 **Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 ([record](../reviews/2026-12-04/README.md)): stale statuses updated (V12-6), the I-c list split into a pre-deploy gate, post-deploy checks and an activation gate (V12-4), OD-B7 wording (V12-3). Details in [spec v0.12.1](2026-11-19-account-deletion-spec.md).
 
 **Version 0.12, 2026-12-04.** Package I-a (KAN-57 close-out) folds in [round 4a](../testing/2026-12-04-account-lifecycle-feasibility-round4a.md) (local), [round 4b](../testing/2026-12-04-account-lifecycle-feasibility-round4b.md) (local; documentation claims labelled), the [hosted catalog read](../testing/2026-12-04-hosted-deletion-read.md) (hosted, read-only) and the [FV-A1 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md). See [deletion spec v0.12](2026-11-19-account-deletion-spec.md) and the [approval summary](2026-12-04-kan57-approval-summary.md). This is not an implementation authorization.
@@ -13,7 +15,7 @@
 - **Local:** done, except the A3 language note: that `PF_DELETION_ACCOUNT_GONE` classification is independent of the message language holds by construction but was **not demonstrated** (no non-English message catalog in the image).
 - **Hosted catalog:** done (FV-B1, B3, B9, B10 permission parts, FV-B8 settings). **FV-A1:** done (2026-11-21 owner dashboard read; the access-token lifetime 3600 s read by the owner in the dashboard on 2026-12-04).
 - **Hosted post-deploy checks:** moved to **I-c** (owner decisions 4 and 5): the list is in §5.
-- **Owner decisions open:** **OD-B7 (reopened)** and **OD-B5a** (how often the operator checks for `ledger_failed`).
+- **Owner decisions:** none open for KAN-57. OD-B7 decided 2026-12-04 (option (a), conditional) and OD-B5a decided 2026-12-04 (daily during the beta, always before a restore).
 - **Review:** the Codex review of v0.12 is done (verdict "close with fixes"); v0.12.1 applies the fixes ([record](../reviews/2026-12-04/README.md)).
 - **Toolchain:** full CLI-3.x compatibility and a fresh Android regression (unchanged).
 - **Phone:** FV-A3, TalkBack and native lifecycle checks (unchanged).
@@ -248,13 +250,13 @@ Status after package I-a (2026-12-04):
 | OD-B2 | Guard scope | Active only for self-service requests (keeps the existing author-deletion semantics and tests); alternative: unconditional guard and rewritten tests | **Conditionally approved**: trusted activation (deletion spec §2.1), concurrency tests |
 | OD-B3 | Request limits | 5 per user per 24 h; 5-minute in-flight window | **Accepted, owner 2026-12-04:** 5 per user per 24 h; 5-minute in-flight window (spec changed from 2 min) |
 | OD-B4 | Auth audit-log and support-record retention | Owner and legal to set periods; until then "retained, period undecided" in the privacy notice | **Decided for support records (R-8), owner 2026-11-26:** 90 days after case closure for the support thread and the minimal log, then deletion; subject to legal review and any legal hold. The Auth audit log (R-2) is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim) |
-| OD-B5 | Restore ledger | UUID-plus-time notification per deletion to the owner mailbox, kept longer than backups | **Requirement approved**; ledger design in deletion spec §7 for review; OD-B5a: how often to check for `ledger_failed` |
+| OD-B5 | Restore ledger | UUID-plus-time notification per deletion to the owner mailbox, kept longer than backups | **Requirement approved**; ledger design in deletion spec §7 for review; **OD-B5a decided 2026-12-04:** check for `ledger_failed` daily during the beta and always before any restore |
 | OD-A9 | Signup enumeration (FV-A7: the API reveals existing confirmed accounts) | Accept for Slice 3 and document; keep it explicit and separate from neutral UI wording; revisit with OD-A7 | **Accepted, owner 2026-12-03:** accept and document that sign-up reveals existing accounts |
 | OD-A10 | Session after a password reset or an uncertain outcome | **Close the session:** a proven global logout, then sign-in with the new password; a confirmed in-app change keeps this device signed in | **Accepted 2026-11-19** (decision record Amendment 1) |
 | OD-B8 | Unresolved ledger intents at restore | Restoration blocked per unresolved intent. Default completion only with explicit owner approval per UUID, after a request-validity check, with an auditable resolution record | **Accepted 2026-11-19** (Codex conditions included) |
 | OD-B9 | Deletion execution path (Codex V5-1) | **Option X:** one service-only database function bound to the request id, instead of the Auth Admin API | **Accepted 2026-11-19** (decision record Amendment 1) |
 | OD-A11 | Current session gone before global logout is proven (Codex V6-1, A1 disposition) | A **same-account** sign-in, then `logout?scope=others` from the new session must return 204; stay signed in on that fresh password session; if the replacement is lost, sign in again; no tabs until it's done | **Accepted 2026-11-19, as specified** (decision record Amendment 1, A1) |
-| OD-B7 | Orphaned `auth.flow_state` rows after deletion (FV-B3) | Accept until provider expiry is verified; otherwise delete them in the function after a confirmed deletion | **Reopened 2026-12-04:** the 2026-11-26 decision required hosted cleanup to be confirmed; the hosted aggregate (9 rows, all older than 24 h, oldest about 24 days 19 h) shows overdue rows, so the 24-hour cleanup is not confirmed (v0.12.1, V12-3). Owner decision needed (options and option (a)'s acceptance criteria in deletion spec R-2b) |
+| OD-B7 | Orphaned `auth.flow_state` rows after deletion (FV-B3) | Accept until provider expiry is verified; otherwise delete them in the function after a confirmed deletion | **Decided 2026-12-04: option (a)**, the function deletes U's rows in the same transaction, conditional on the acceptance criteria in deletion spec R-2b (the 2026-11-26 decision required hosted cleanup to be confirmed; the hosted aggregate showed overdue rows, so it is not confirmed) |
 | OD-B6 | Maintenance pause for self-service deletion | Pause plus drain through the admission barrier (deletion §4.3) | **Accepted 2026-11-19** (the requirement; the mechanism is part of v0.6 review) |
 
 **Update 2026-11-26 (appended; the table above is unchanged):**
@@ -268,7 +270,7 @@ Status after package I-a (2026-12-04):
 - **OD-B3** accepted by the owner: 5 per user per 24 h, 5-minute in-flight window. The deletion spec's 2 minutes (§5.1, §5.3, D09) became 5.
 - **OD-B4** row now shows the 2026-11-26 decision for **support records (R-8)**; it was still "Open" in the table. The decision does not set a period for the Auth audit log (R-2), which is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim).
 - **OD-B7 reopened.** The hosted read (catalog and an aggregate, [record](../testing/2026-12-04-hosted-deletion-read.md)) shows `auth.flow_state` with 9 rows, all older than 24 h, the oldest about 24 days 19 h. Overdue rows were observed, so the 24-hour cleanup is not confirmed (disabled or failing cleanup or changed provider behaviour; v0.12.1, V12-3), and the 2026-11-26 condition (hosted cleanup confirmed) is not met. Options in deletion spec §7, R-2b: (a) the function deletes U's rows after the confirmed delete (acceptance criteria there: privileges and RLS, exact targeting, rollback on failure, concurrent flow creation); (b) a periodic purge (needs N, a scheduler, failure handling); (c) accept and disclose (explicit owner acceptance and a privacy-notice text). Recommendation (a), conditional on those criteria.
-- **OD-B5a** (how often the operator checks for `ledger_failed`) stays open.
+- **OD-B5a decided (owner, 2026-12-04):** the operator checks for `ledger_failed` daily during the beta and always before any restore. **OD-B7 decided (owner, 2026-12-04):** option (a), conditional on its acceptance criteria.
 
 ## 5. Implementation sequence
 
@@ -290,10 +292,10 @@ No step starts without owner approval of this package, the Codex follow-up revie
 **Pre-deploy gate** (all before KAN-59's deploy, each under its own authorization):
 - KAN-58's local implementation verification passes, including D01 to D27 and D26 with the real function locally;
 - D26's mapping is reviewed against spec §5.1;
-- the OD-B7 option is decided by the owner and, for (a), implemented and tested locally against its acceptance criteria (spec §7);
+- OD-B7 option (a) (owner, 2026-12-04) is implemented and tested locally against its acceptance criteria (spec §7);
 - the pool-protection mechanism is reviewed and D27 passes (spec §5.1);
 - **the hosted Auth version is re-read** (hosted Auth's schema migration is newer than local's), and, for OD-B7 (a), the hosted privileges on `auth.flow_state` are read;
-- OD-B5a is decided, or recorded as an explicit gate before activation.
+- the OD-B5a check (daily during the beta, owner 2026-12-04) is set up in the operator runbook.
 
 **I-c post-deploy checks** (hosted; owner decisions 4 and 5, 2026-12-04). The catalog read cannot show that these run, so they are done after the KAN-58 migration and function are deployed, on **disposable fixtures** (test accounts created for the check), under their own authorization. The pause is lifted only for the check window:
 - **FV-B7 first:** ledger intents must be accepted before any deletion can be dispatched (spec §5.1 step 3, §7), so the Resend setup and FV-B7 come before the deletion runs.

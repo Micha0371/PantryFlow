@@ -1,5 +1,7 @@
 # Account deletion, retention and privileged boundary — technical specification
 
+**Version 0.12.2, 2026-12-04.** **Owner decisions 2026-12-04 (v0.12.2):** OD-B7 option (a), conditional on its four acceptance criteria (§7, R-2b); OD-B5a daily during the beta and always before a restore (§7); OD-B3's 5-minute in-flight window confirmed.
+
 **Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 (`3b42306`, verdict "close with fixes"; [review record](../reviews/2026-12-04/README.md)):
 - **V12-1:** a fence that does not complete gives account response 503 `unknown` and supplies **no new** generation proof; a definitive proof established before it (a `P0001` rejection of g's own RPC) stays valid. Only on the "anything else" path does an incomplete fence leave g without an outcome (header, §4.2 table and timeouts, D26).
 - **V12-2:** the Bearer-scheme requirement (§3 check 1) is new; round 4b's probe did not demonstrate it. D01 lists the header cases.
@@ -551,7 +553,7 @@ All of this happens in Auth's single deletion transaction, after the guard passe
 | `auth.users` (U) | Deleted | D05 |
 | `auth.identities`, `auth.sessions`, `auth.refresh_tokens`, `auth.mfa_factors`, `auth.mfa_amr_claims`, `auth.one_time_tokens`; also `auth.mfa_challenges` (via factors), `auth.mfa_recovery_code_sets`, `auth.oauth_authorizations`, `auth.oauth_consents`, `auth.webauthn_challenges`, `auth.webauthn_credentials` | Removed by Auth's FK cascades. [Feasibility FV-B3]: local confirmed; **hosted catalog (2026-12-04): the FK set and actions are identical**, including the newer tables (the app uses none of them). `refresh_tokens` and `mfa_amr_claims` go via sessions. | D05, D12 |
 | `auth.scim_users` | `user_id` set to NULL (**SET NULL**, not a cascade); the row stays. It holds no PantryFlow data (no SCIM is configured). Hosted catalog, 2026-12-04 | — |
-| `auth.flow_state` rows of U | **Not deleted** (no FK; FV-B3 observed the row surviving a hard delete). They hold U's id and PKCE flow data, not pantry content. Hosted: the aggregate (9 rows, all older than 24 h) shows overdue rows, so the 24-hour cleanup is **not confirmed** (disabled cleanup, failing cleanup or changed provider behaviour are possible explanations; V12-3). **OD-B7 reopened**, see retention R-2b. | D05 |
+| `auth.flow_state` rows of U | **Not deleted** (no FK; FV-B3 observed the row surviving a hard delete). They hold U's id and PKCE flow data, not pantry content. Hosted: the aggregate (9 rows, all older than 24 h) shows overdue rows, so the 24-hour cleanup is **not confirmed** (disabled cleanup, failing cleanup or changed provider behaviour are possible explanations; V12-3). **OD-B7 decided (owner, 2026-12-04): option (a)**, the function deletes U's rows in the same transaction, conditional on the acceptance criteria in retention R-2b. | D05 |
 | `auth.audit_log_entries` | **Retained:** earlier entries only. With option X no `user_deleted` entry is written, because Auth's handler is bypassed. The ledger and the function's minimal log are the deletion audit. There is no FK. | Retention R-2 |
 | `public.profiles` (U) | Cascade-deleted | D05 |
 | `public.pantry_households` (H) | Cascade-deleted | D05 |
@@ -574,7 +576,7 @@ No periods are invented. "Unverified" means it needs a plan or settings read (au
 |---|---|---|---|---|---|---|---|
 | R-1 | Live application data | Profile, household, pantry, shopping | PantryFlow (controller); Supabase (processor) | Until account deletion | Section 6 | Service | Specified |
 | R-2 | Auth audit log | User id, email, phone, IP, actions | Same | Not written to the database (FV-A1 record); Auth logs kept 24 hours on the Free plan (pricing page, documentation claim) | None today; provider-retained | Security investigation | Provider-retained per FV-A1; revisit on a plan change. The OD-B4 decision covers support records (R-8), not this log |
-| R-2b | Auth PKCE flow states | User id, flow type and timestamps of past confirmation and recovery flows | Same | No FK, so they survive deletion. **Hosted read 2026-12-04:** the aggregate (9 rows, all older than 24 h, oldest about 24 days 19 h) shows overdue rows; the 24-hour cleanup is not confirmed | **[Owner OD-B7, reopened 2026-12-04]**: options (a), (b), (c) in the update below; recommendation (a) | Flow integrity | **Reopened, owner decision needed** |
+| R-2b | Auth PKCE flow states | User id, flow type and timestamps of past confirmation and recovery flows | Same | No FK, so they survive deletion. **Hosted read 2026-12-04:** the aggregate (9 rows, all older than 24 h, oldest about 24 days 19 h) shows overdue rows; the 24-hour cleanup is not confirmed | **[Owner OD-B7, decided 2026-12-04]**: option (a), conditional on the acceptance criteria in the update below | Flow integrity | **Decided: (a), conditional** |
 | R-3 | Supabase platform logs (API, Auth, function) | Request metadata, IPs, no bodies | Supabase (processor) | Unverified (plan-dependent) | Expiry | Operations | Unverified |
 | R-4 | Database backups / PITR | Everything in R-1 and R-2 at backup time | Supabase (processor) | Unverified (plan-dependent) | Expiry; restore procedure below | Disaster recovery | Unverified |
 | R-5 | Resend delivery records | Recipient email, subject, delivery events | Resend (processor) | Unverified (Resend plan) | Expiry or Resend deletion request | Delivery troubleshooting | Unverified, legal review |
@@ -595,7 +597,7 @@ No periods are invented. "Unverified" means it needs a plan or settings read (au
 
 **Update 2026-12-04 (appended; the table and the 2026-11-26 update above stay as history):**
 - **R-2b, hosted read** ([record](../testing/2026-12-04-hosted-deletion-read.md), aggregate only): `auth.flow_state` has 9 rows, all older than 24 h, the oldest about 24 days 19 h. **The 24-hour cleanup is not confirmed; overdue rows were observed** (v0.12.1, V12-3). Possible explanations: cleanup disabled (Auth v2.198.0 runs it only with `DB.CleanupEnabled`), cleanup failing, or changed provider behaviour; the hosted Auth version was not re-read since 2026-11-21. The read shows ages only, not which rows belong to which user or whether that user was deleted.
-- **OD-B7 reopened:** the owner's 2026-11-26 condition (hosted cleanup confirmed, or observed under KAN-77) is not met: the cleanup is not confirmed. **Owner decision needed.** Options:
+- **OD-B7 reopened:** the owner's 2026-11-26 condition (hosted cleanup confirmed, or observed under KAN-77) is not met: the cleanup is not confirmed. **Owner decision 2026-12-04: option (a)**, conditional on its acceptance criteria (v0.12.2). Options as presented:
   - **(a)** the deletion function deletes U's `auth.flow_state` rows after the confirmed delete, in the same transaction. Acceptance criteria (V12-3), each a KAN-58 test, with the hosted parts in the pre-deploy catalog read or I-c:
     - the effective `SELECT` and `DELETE` privileges of the function's owner on `auth.flow_state`, and any RLS on it (local, and a hosted catalog read before deploy);
     - exact targeting by U's UUID: other users' rows, and rows without a user id, are unchanged;
@@ -636,7 +638,7 @@ Requirement: a restored backup never silently brings deleted accounts back into 
   | After the intent, before the RPC | The row stays `pending`; the next status call or request replaces the generation while the row exists, and records `not_committed` for it |
   | After the commit, before the outcome | The status call sees `user_not_found` and can't run, so the intent stays **unresolved** until the operator resolves it |
 
-- **Operator reconciliation** (V5-7; frequency per OD-B5a): list intents without an outcome, older than one hour. For each:
+- **Operator reconciliation** (V5-7; frequency per OD-B5a, **owner 2026-12-04: daily during the beta and always before any restore**; revisit when deletions become frequent): list intents without an outcome, older than one hour. For each:
   1. Look the UUID up with `getUserById`.
   2. Read its request row, if it still exists.
   3. If the account is gone: send `account_deleted` for the UUID. The generation outcome stays absent unless g's own `committed` evidence exists.
