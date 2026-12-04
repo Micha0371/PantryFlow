@@ -1,14 +1,28 @@
 # Account lifecycle — overview, threat model and decisions
 
-**Version 0.11.5, 2026-11-20.** Codex evidence review of round 3b (`b35392c`): **local round-3b feasibility closed**, with the open D25 extension (`PF_DELETION_ACCOUNT_GONE` through all three wrappers, unrelated-FK controls including same-named constraints). This is not an implementation authorization. One Low wording fix in D26 is applied. Payload equality and restore selection remain modelled evidence, not proof of Resend delivery, concurrent deduplication or an operational restore.
+**Version 0.12.2, 2026-12-04.** **Owner decisions 2026-12-04 (v0.12.2):** OD-B7 option (a), conditional on its four acceptance criteria (deletion spec §7, R-2b); OD-B5a daily during the beta and always before a restore (deletion spec §7); OD-B3's 5-minute in-flight window confirmed.
 
-**Remaining before implementation authorization:**
-- **Local:** the D25 extension above.
-- **Hosted:** FV-A1, B1, B3, B8, B9, B10, plus the hosted timeout and configuration assumptions.
-- **Toolchain:** full CLI-3.x compatibility and a fresh Android regression.
-- **Phone:** FV-A3, TalkBack and native lifecycle checks.
-- **Edge/provider:** verified claims, rate limiting, actual ledger idempotency, invocation time budgets, and D26.
-- **Operational:** retention and `flow_state` decisions, a restore and crash rehearsal, and external-request verification.
+**Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 ([record](../reviews/2026-12-04/README.md)): stale statuses updated (V12-6), the I-c list split into a pre-deploy gate, post-deploy checks and an activation gate (V12-4), OD-B7 wording (V12-3). Details in [spec v0.12.1](2026-11-19-account-deletion-spec.md).
+
+**Version 0.12, 2026-12-04.** Package I-a (KAN-57 close-out) folds in [round 4a](../testing/2026-12-04-account-lifecycle-feasibility-round4a.md) (local), [round 4b](../testing/2026-12-04-account-lifecycle-feasibility-round4b.md) (local; documentation claims labelled), the [hosted catalog read](../testing/2026-12-04-hosted-deletion-read.md) (hosted, read-only) and the [FV-A1 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md). See [deletion spec v0.12](2026-11-19-account-deletion-spec.md) and the [approval summary](2026-12-04-kan57-approval-summary.md). This is not an implementation authorization.
+- **OD-B3 accepted** (owner, 2026-12-04): 5 per user per 24 h, **5-minute** in-flight window. The spec used 2 minutes; it now says 5.
+- **OD-B4 and OD-B7 rows** now show the owner's 2026-11-26 decisions (they were still "Open" in the table). **OD-B7 is reopened:** the hosted aggregate (9 rows, all older than 24 h, oldest about 24 days 19 h) shows overdue rows, so the 24-hour cleanup is not confirmed (v0.12.1: disabled or failing cleanup or changed provider behaviour are possible explanations); the 2026-11-26 condition (cleanup confirmed) is not met. Owner decision needed.
+- **FV-A1 is done** (2026-11-21 record). The access-token lifetime, the one gap, was read by the owner on 2026-12-04: 3600 s, matching OD-A8.
+- **Local verification** (rounds 4a and 4b) and the **hosted catalog read** are done; the hosted "it runs" checks moved to I-c (§5). FV-B7 (Resend idempotency) moved to I-c.
+- **New open design item for KAN-58:** a per-user bound on fence and status calls (pool protection).
+
+**Remaining before implementation authorization (state at v0.12, 2026-12-04):**
+- **Local:** done, except the A3 language note: that `PF_DELETION_ACCOUNT_GONE` classification is independent of the message language holds by construction but was **not demonstrated** (no non-English message catalog in the image).
+- **Hosted catalog:** done (FV-B1, B3, B9, B10 permission parts, FV-B8 settings). **FV-A1:** done (2026-11-21 owner dashboard read; the access-token lifetime 3600 s read by the owner in the dashboard on 2026-12-04).
+- **Hosted post-deploy checks:** moved to **I-c** (owner decisions 4 and 5): the list is in §5.
+- **Owner decisions:** none open for KAN-57. OD-B7 decided 2026-12-04 (option (a), conditional) and OD-B5a decided 2026-12-04 (daily during the beta, always before a restore).
+- **Review:** the Codex review of v0.12 is done (verdict "close with fixes"); v0.12.1 applies the fixes ([record](../reviews/2026-12-04/README.md)).
+- **Toolchain:** full CLI-3.x compatibility and a fresh Android regression (unchanged).
+- **Phone:** FV-A3, TalkBack and native lifecycle checks (unchanged).
+- **Edge/provider:** local verification of claims, limiter keying and invocation times is done; hosted gateway and keying, ledger idempotency (FV-B7), hosted invocation limits and D26 are I-c or implementation-time.
+- **Operational:** the `flow_state` decision (OD-B7), a restore and crash rehearsal, and external-request verification (unchanged). OD-B4 is decided (2026-11-26), subject to legal review.
+
+**Version 0.11.5, 2026-11-20.** Codex evidence review of round 3b (`b35392c`): **local round-3b feasibility closed**, with the open D25 extension (`PF_DELETION_ACCOUNT_GONE` through all three wrappers, unrelated-FK controls including same-named constraints). This is not an implementation authorization. One Low wording fix in D26 is applied. Payload equality and restore selection remain modelled evidence, not proof of Resend delivery, concurrent deduplication or an operational restore.
 
 Codex indicates no further architecture redesign or broad local concurrency round.
 
@@ -182,9 +196,11 @@ Codex review: original findings H1–H5 and M1–M3; follow-up findings F1–F3.
 
 Each needs separate authorization, in an isolated disposable environment unless it is a hosted read.
 
-Status after the 2026-11-19 experiments: **done** A2 (Auth behavior), A4, A5 (local), A6, A7, B1 (local), B2, B3 (local), B4 (Auth), B5. **Open:** A1 (hosted read, awaiting authorization), A2 (project suites on CLI 3.x, including a fresh Android regression), A3 (phone), B1 and B3 on hosted (the hosted-read request excludes SQL, so this needs its own scope), B4 at the Edge gateway, B6, and new B7 (Resend idempotency) and B8 (fence lock-timeout inside a function).
+Status after package I-a (2026-12-04):
+- **Done:** A1 (hosted read, 2026-11-21 record; access-token lifetime 3600 s read by the owner on 2026-12-04, matching OD-A8), A2 (Auth behavior), A4, A5 (local), A6, A7, B2, B5; B1, B3, B4, B8, B9 and B10 as stated per row below (local, hosted catalog, or both).
+- **Open:** A2 (project suites on CLI 3.x, including a fresh Android regression), A3 (phone), and the **I-c post-deploy checks** (§5): the hosted runs of B1, B9 and B10, B4 at the hosted gateway, B6 (local attempt not demonstrable as the CLI configures the stack; hosted keying is a provider assumption, I-c), B7 (Resend idempotency), B8 hosted invocation and pool behaviour.
 
-**Experiments the Codex review asked for**, proposals only, not run:
+**Experiments the Codex review asked for** (historical list from v0.6; still not run as standalone experiments; they are D-tests and rehearsals in the KAN-58 implementation verification, not open feasibility items):
 - **Guard lifetime:** late delivery with an eligibility change (D21).
 - **Delayed-mutation reconciliation:** a held delete against the fence (D20).
 - **Password reconciliation:** a lost `same_password`, and a delayed update (R10b, R10c).
@@ -194,27 +210,29 @@ Status after the 2026-11-19 experiments: **done** A2 (Auth behavior), A4, A5 (lo
 
 **Scope of the existing evidence, per Codex:**
 - B2 proves direct-SQL lock behaviour for three patterns, not the full Auth/API/function protocol.
-- B4 proves Auth's timestamp behaviour, not Edge validation.
+- B4 (round 1) proved Auth's timestamp behaviour, not Edge validation. Round 4b (2026-12-04) added local Edge validation in a throwaway function; validation in the production function is D01 and D02, and the hosted gateway is I-c.
 
 | ID | Assumption | Why it matters |
 |---|---|---|
-| FV-A1 | Hosted Auth version and settings (minimum, requirements, HIBP entitlement, rate limits, `jwt_expiry`, current-password setting) | Policy enforcement and parity. **Hosted read.** |
+| FV-A1 | Hosted Auth version and settings (minimum, requirements, HIBP entitlement, rate limits, `jwt_expiry`, current-password setting) | Policy enforcement and parity. **Hosted read. Done:** [2026-11-21 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md); access-token lifetime 3600 s read by the owner on 2026-12-04 |
 | FV-A2 | CLI v3.2.0 bundles Auth v2.198.0 (confirmed from the CLI's Dockerfile); P01–P04 pass against it in a disposable stack; project compatibility with CLI 3.x recorded | Local and CI enforcement of code points |
 | FV-A3 | Overlapping recovery requests with auth-js 2.119.0 on React Native | Older-link outcome |
 | FV-A4 | `amr` `recovery` present after the exchange, after a refresh and after a password update | Cold-start gating |
 | FV-A5 | `update_password_require_current_password` configurable locally and on hosted | Stolen-session takeover |
 | FV-A6 | Other-session deletion on password update; outstanding-JWT window | Session contract |
 | FV-A7 | Signup enumeration behavior with confirmations enabled | Neutral copy |
-| FV-B1 | `BEFORE DELETE` trigger on `auth.users` permitted on hosted; its exception aborts the Admin delete | Guard placement |
+| FV-B1 | `BEFORE DELETE` trigger on `auth.users` permitted on hosted; its exception aborts the Admin delete | Guard placement. **Local: done. Hosted catalog (2026-12-04): confirmed** (`postgres` holds TRIGGER; owner `supabase_auth_admin`, `postgres` not a member). **Hosted run (trigger fires): I-c** |
 | FV-B2 | Lock semantics of the guard under the section 4.3 interleavings | Race safety |
-| FV-B3 | Auth-schema FK cascades (identities, sessions, refresh tokens, factors, flow state) | Table contract |
-| FV-B4 | Fresh isolated sign-in `amr` timestamp; Edge gateway exposes verified claims | Freshness proof |
+| FV-B3 | Auth-schema FK cascades (identities, sessions, refresh tokens, factors, flow state) | Table contract. **Local: done. Hosted catalog (2026-12-04): confirmed**, FK set equals local, plus newer Auth tables (`scim_users` SET NULL); hosted Auth schema is newer, re-read the version before deploy (pre-deploy gate, §5) |
+| FV-B4 | Fresh isolated sign-in `amr` timestamp; Edge gateway exposes verified claims | Freshness proof. **Local (round 4b): done**: the gateway is a pre-filter only (an `apikey`-only request reached the function; the function must refuse a missing or non-Bearer header itself; the probe refused it only through the empty token's failed verification, so the explicit scheme check is not demonstrated, D01). **Hosted gateway, JWKS and `iss`, a real `is_anonymous` token: I-c** |
 | FV-B5 | Admin API error shape for the guard exception | Done; superseded by option X (relevant only to the trigger backstop) |
 | FV-A9 | The provider's server-side request and statement lifetime (bounds the late-commit residual) | Password §3.3 |
-| FV-B9 | A `postgres`-owned function may delete from `auth.users` (local and hosted); `set_config` local scope reaches the trigger | Deletion §2 |
-| FV-B10 | PostgREST RPC returns `P0001` code and message to the service-role caller, through the exact `public.pf_*` boundary | Deletion §2, §4.2 |
+| FV-B9 | A `postgres`-owned function may delete from `auth.users` (local and hosted); `set_config` local scope reaches the trigger | Deletion §2. **Local: confirmed. Hosted catalog (2026-12-04): confirmed** (`postgres` holds DELETE; `private` absent, migration 00007 creates it). **Hosted run: I-c** |
+| FV-B10 | PostgREST RPC returns `P0001` code and message to the service-role caller, through the exact `public.pf_*` boundary | Deletion §2, §4.2. **Local: confirmed. Hosted catalog (2026-12-04):** `authenticator` timeouts 8 s / 8 s. **Hosted run through PostgREST: I-c** |
 | FV-B11 | Retired in 0.7 (ticket replaces the clock comparison) | — |
-| FV-B6 | Rate-limit keying, direct versus from a function | OD-B1 rate-limit claim |
+| FV-B6 | Rate-limit keying, direct versus from a function | OD-B1 rate-limit claim. **Local (round 4b): not demonstrable as the CLI configures the stack** (no limiter); with a configured header the client controls the key if the header is trusted. **Hosted keying: provider claim, I-c.** Demonstrated bound: 5 per 24 h per user |
+| FV-B7 | Resend idempotency-key behaviour and retention window for ledger messages | **Moved to I-c** (owner, 2026-12-04); no Resend setup now. Open |
+| FV-B8 | Fence lock-timeout behaviour inside an Edge Function invocation | **Local (round 4b): done** (single waiter `55P03` about 5 s, delete `57014` about 8 s; under contention fences end between about 5 and 8 s, up to the 8 s statement timeout; ten blocked RPCs reached the local pool's apparent ceiling of 10). **Hosted catalog:** `authenticator` 8 s / 8 s. **Hosted invocation limits and pool: I-c** |
 
 ## 4. Owner decisions
 
@@ -230,15 +248,15 @@ Status after the 2026-11-19 experiments: **done** A2 (Auth behavior), A4, A5 (lo
 | OD-A8 | Access-token lifetime | Keep 3600 s and document the window | **Accepted, owner 2026-12-03:** keep the 3600 s access-token lifetime and document the window |
 | OD-B1 | Freshness mechanism | B: fresh isolated sign-in plus a 300 s `amr` check | **Conditionally approved**: exact checks, temporary sessions, FV-B4 and FV-B6 |
 | OD-B2 | Guard scope | Active only for self-service requests (keeps the existing author-deletion semantics and tests); alternative: unconditional guard and rewritten tests | **Conditionally approved**: trusted activation (deletion spec §2.1), concurrency tests |
-| OD-B3 | Request limits | 5 per user per 24 h; 5-minute in-flight window | Open |
-| OD-B4 | Auth audit-log and support-record retention | Owner and legal to set periods; until then "retained, period undecided" in the privacy notice | Open |
-| OD-B5 | Restore ledger | UUID-plus-time notification per deletion to the owner mailbox, kept longer than backups | **Requirement approved**; ledger design in deletion spec §7 for review; OD-B5a: how often to check for `ledger_failed` |
+| OD-B3 | Request limits | 5 per user per 24 h; 5-minute in-flight window | **Accepted, owner 2026-12-04:** 5 per user per 24 h; 5-minute in-flight window (spec changed from 2 min) |
+| OD-B4 | Auth audit-log and support-record retention | Owner and legal to set periods; until then "retained, period undecided" in the privacy notice | **Decided for support records (R-8), owner 2026-11-26:** 90 days after case closure for the support thread and the minimal log, then deletion; subject to legal review and any legal hold. The Auth audit log (R-2) is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim) |
+| OD-B5 | Restore ledger | UUID-plus-time notification per deletion to the owner mailbox, kept longer than backups | **Requirement approved**; ledger design in deletion spec §7 for review; **OD-B5a decided 2026-12-04:** check for `ledger_failed` daily during the beta and always before any restore |
 | OD-A9 | Signup enumeration (FV-A7: the API reveals existing confirmed accounts) | Accept for Slice 3 and document; keep it explicit and separate from neutral UI wording; revisit with OD-A7 | **Accepted, owner 2026-12-03:** accept and document that sign-up reveals existing accounts |
 | OD-A10 | Session after a password reset or an uncertain outcome | **Close the session:** a proven global logout, then sign-in with the new password; a confirmed in-app change keeps this device signed in | **Accepted 2026-11-19** (decision record Amendment 1) |
 | OD-B8 | Unresolved ledger intents at restore | Restoration blocked per unresolved intent. Default completion only with explicit owner approval per UUID, after a request-validity check, with an auditable resolution record | **Accepted 2026-11-19** (Codex conditions included) |
 | OD-B9 | Deletion execution path (Codex V5-1) | **Option X:** one service-only database function bound to the request id, instead of the Auth Admin API | **Accepted 2026-11-19** (decision record Amendment 1) |
 | OD-A11 | Current session gone before global logout is proven (Codex V6-1, A1 disposition) | A **same-account** sign-in, then `logout?scope=others` from the new session must return 204; stay signed in on that fresh password session; if the replacement is lost, sign in again; no tabs until it's done | **Accepted 2026-11-19, as specified** (decision record Amendment 1, A1) |
-| OD-B7 | Orphaned `auth.flow_state` rows after deletion (FV-B3) | Accept until provider expiry is verified; otherwise delete them in the function after a confirmed deletion | Open |
+| OD-B7 | Orphaned `auth.flow_state` rows after deletion (FV-B3) | Accept until provider expiry is verified; otherwise delete them in the function after a confirmed deletion | **Decided 2026-12-04: option (a)**, the function deletes U's rows in the same transaction, conditional on the acceptance criteria in deletion spec R-2b (the 2026-11-26 decision required hosted cleanup to be confirmed; the hosted aggregate showed overdue rows, so it is not confirmed) |
 | OD-B6 | Maintenance pause for self-service deletion | Pause plus drain through the admission barrier (deletion §4.3) | **Accepted 2026-11-19** (the requirement; the mechanism is part of v0.6 review) |
 
 **Update 2026-11-26 (appended; the table above is unchanged):**
@@ -248,19 +266,46 @@ Status after the 2026-11-19 experiments: **done** A2 (Auth behavior), A4, A5 (lo
   - **OD-B7:** no additional privileged deletion. Unknown retention is not accepted as final; it needs the hosted cleanup behaviour confirmed, or an authorized observation with an app-created account (KAN-77).
   - **OD-B4:** 90 days after case closure for the support thread and the minimal log, then deletion; subject to legal review and any legal hold.
 
+**Update 2026-12-04 (appended; the table rows above carry the current status, the 2026-11-26 text stays as history):**
+- **OD-B3** accepted by the owner: 5 per user per 24 h, 5-minute in-flight window. The deletion spec's 2 minutes (§5.1, §5.3, D09) became 5.
+- **OD-B4** row now shows the 2026-11-26 decision for **support records (R-8)**; it was still "Open" in the table. The decision does not set a period for the Auth audit log (R-2), which is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim).
+- **OD-B7 reopened.** The hosted read (catalog and an aggregate, [record](../testing/2026-12-04-hosted-deletion-read.md)) shows `auth.flow_state` with 9 rows, all older than 24 h, the oldest about 24 days 19 h. Overdue rows were observed, so the 24-hour cleanup is not confirmed (disabled or failing cleanup or changed provider behaviour; v0.12.1, V12-3), and the 2026-11-26 condition (hosted cleanup confirmed) is not met. Options in deletion spec §7, R-2b: (a) the function deletes U's rows after the confirmed delete (acceptance criteria there: privileges and RLS, exact targeting, rollback on failure, concurrent flow creation); (b) a periodic purge (needs N, a scheduler, failure handling); (c) accept and disclose (explicit owner acceptance and a privacy-notice text). Recommendation (a), conditional on those criteria.
+- **OD-B5a decided (owner, 2026-12-04):** the operator checks for `ledger_failed` daily during the beta and always before any restore. **OD-B7 decided (owner, 2026-12-04):** option (a), conditional on its acceptance criteria.
+
 ## 5. Implementation sequence
 
 No step starts without owner approval of this package, the Codex follow-up review, and the authorization each step names.
 
 | Step | Work | Depends on | Tickets |
 |---|---|---|---|
-| 0 | Feasibility verification in a disposable stack (the open FV items, including A9, B7–B10, and the Codex-requested interleavings D20–D22, R10c, R18, R19), plus the hosted read-back | Separate authorizations (hosted read; disposable experiments) | KAN-80, KAN-57 |
+| 0 | Feasibility verification in a disposable stack, plus the hosted read-back. **Done for KAN-57** (package I-a, 2026-12-04): local rounds 1 to 4b and the hosted catalog read. Moved: the hosted runs of B1, B9, B10 and B4, and B6, B7, B8 hosted, to I-c; the interleavings D20 to D22, R10c, R18, R19 to the KAN-58 implementation verification | Separate authorizations (hosted read; disposable experiments) | KAN-80, KAN-57 |
 | 1 | Provider prerequisites: CLI pin with Auth ≥ v2.198.0; hosted version confirmed; settings plan (minimum 15, current-password setting, HIBP per OD-A6); new redirect URL `auth/reset` in local and hosted allow-lists | Step 0; OD-A1, A4, A6. Hosted changes need separate authorization. | KAN-81, KAN-80 |
 | 2 | Password policy in the app: shared rule matrix, form feedback, legacy handling, in-app Change password | Step 1 | KAN-80, KAN-81 |
 | 3 | Recovery: request screen, `auth/reset` route, state machine, cold-start gating, FinalSignOut with raw logout and the `pf.auth.signout_pending` marker | Step 2 | KAN-42, KAN-54, KAN-55 |
-| 4 | Deletion database migration: request table, admission barrier, `private.delete_own_account`, backstop trigger; pgTAP plus deterministic race tests through the function | Step 0 (FV-B1, B2, B9, B10); OD-B2, B3, B9 | KAN-58 |
+| 4 | Deletion database migration: request table, admission barrier (seeded paused), `private.delete_own_account`, backstop trigger; pgTAP plus deterministic race tests through the function | Step 0 (local and catalog parts of FV-B1, B2, B9, B10; their hosted runs are I-c); OD-B2, B3, B7, B9 | KAN-58 |
 | 5 | Deletion Edge Function and app flow, reconciliation, local cleanup; deployment under separate authorization | Step 4; OD-B1, B6 | KAN-58, KAN-59 |
 | 6 | Retention and public text: privacy notice, external request runbook, restore runbook and ledger | OD-B4, B5; legal review | KAN-59, KAN-72, KAN-78 |
 | 7 | Device acceptance (TalkBack, warm and cold recovery, deletion), then Codex and owner review of the implementation | Steps 2–6 | KAN-49 |
+
+**Deploy is not activation** (v0.12.1, V12-4). Deploying the migration and the function makes them available for controlled verification; it does not enable self-service deletion. Migration 00007 seeds the maintenance barrier **paused** (spec §2 item 2), so nothing is admitted until the owner lifts it.
+
+**Pre-deploy gate** (all before KAN-59's deploy, each under its own authorization):
+- KAN-58's local implementation verification passes, including D01 to D27 and D26 with the real function locally;
+- D26's mapping is reviewed against spec §5.1;
+- OD-B7 option (a) (owner, 2026-12-04) is implemented and tested locally against its acceptance criteria (spec §7);
+- the pool-protection mechanism is reviewed and D27 passes (spec §5.1);
+- **the hosted Auth version is re-read** (hosted Auth's schema migration is newer than local's), and, for OD-B7 (a), the hosted privileges on `auth.flow_state` are read;
+- the OD-B5a check (daily during the beta, owner 2026-12-04) is set up in the operator runbook.
+
+**I-c post-deploy checks** (hosted; owner decisions 4 and 5, 2026-12-04). The catalog read cannot show that these run, so they are done after the KAN-58 migration and function are deployed, on **disposable fixtures** (test accounts created for the check), under their own authorization. The pause is lifted only for the check window:
+- **FV-B7 first:** ledger intents must be accepted before any deletion can be dispatched (spec §5.1 step 3, §7), so the Resend setup and FV-B7 come before the deletion runs.
+- **Hosted FV-B1, B9 and B10 runs** (after FV-B7, with the pause lifted): the trigger fires for Auth's deletes and refuses a guarded user; the function deletes; `set_config` reaches the trigger; `P0001` code, message and `details` arrive through hosted PostgREST; `anon` and `authenticated` get 42501; `private` answers PGRST106.
+- **FV-B4 at the hosted gateway:** missing, tampered and other-project tokens, an `apikey`-only request, in-function JWKS verification and `iss` against the configured URL, and a real `is_anonymous` token if anonymous sign-ins are enabled.
+- **FV-B6 hosted keying:** the key Auth uses on hosted (client IP, `Sb-Forwarded-For` with a secret key), and whether a client-supplied `X-Forwarded-For` is trusted.
+- **FV-B7:** Resend idempotency (no Resend setup before this).
+- **FV-B8:** hosted invocation behaviour (wall clock, CPU, idle limits for an 18 to 24 s invocation) and PostgREST pool behaviour against a held lock.
+- **D26:** the Edge response mapping with the real function.
+
+**Activation gate:** the pause stays set, and the app build with the in-app flow is not released, until every post-deploy check above has passed and the owner approves activation. Until then, ISSUE_TICKET, admission and the delete can only answer `PF_DELETION_PAUSED` (503 `maintenance`); fences and status calls still run, because they skip the barrier (spec §4.3).
 
 The usability work (UX-02, UX-04) proceeds independently and touches different files.
