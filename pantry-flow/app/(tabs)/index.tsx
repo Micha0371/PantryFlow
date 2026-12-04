@@ -86,6 +86,9 @@ export default function PantryScreen() {
   const activeCategory = (categoryOptions as readonly string[]).includes(categoryFilter) ? categoryFilter : 'all';
   useEffect(() => { if (activeCategory !== categoryFilter) setCategoryFilter(activeCategory); }, [activeCategory, categoryFilter]);
   const filtersActive = restock || notOnListActive || activeCategory !== 'all';
+  // KAN-205: two or more filters active (the search text is not one) and no match: say that they combine.
+  const activeFilterCount = (restock ? 1 : 0) + (notOnListActive ? 1 : 0) + (activeCategory !== 'all' ? 1 : 0);
+  const filterNoMatchKey = activeFilterCount >= 2 ? 'pantry_filter_no_match_all' : 'pantry_search_no_match_title';
   const results = filterPantryItems(
     items,
     { query, restock, notOnList: notOnListActive, category: activeCategory },
@@ -146,12 +149,12 @@ export default function PantryScreen() {
     if (!searching) return;
     const timer = setTimeout(() => {
       const count = resultCount.current;
-      announce(count === 0 ? t('pantry_search_no_match_title')
+      announce(count === 0 ? t(filterNoMatchKey)
         : count === 1 ? t('pantry_search_results_one')
           : `${count} ${t('pantry_search_results_many')}`);
     }, 600);
     return () => clearTimeout(timer);
-  }, [trimmedQuery, restock, notOnListActive, activeCategory, searching, t]);
+  }, [trimmedQuery, restock, notOnListActive, activeCategory, searching, filterNoMatchKey, t]);
 
   // The selector never outlives its item (deleted elsewhere, filtered out, household change).
   useEffect(() => {
@@ -299,7 +302,7 @@ export default function PantryScreen() {
           />
           {filtersActive && results.length === 0 ? (
             <View style={styles.noMatch} testID="pantry-filter-no-match">
-              <Text style={styles.noMatchTitle}>{t('pantry_search_no_match_title')}</Text>
+              <Text style={styles.noMatchTitle}>{t(filterNoMatchKey)}</Text>
               {trimmedQuery ? <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text> : null}
               <Button
                 label={t('filter_show_all')}

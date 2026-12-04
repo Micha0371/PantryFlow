@@ -135,3 +135,12 @@ test('KAN-195: the shopping filter sheet title exists in both languages and the 
   assert.equal(de.shopping_filter_title, 'Einkaufsliste filtern');
   for (const c of [en, de]) assert.ok(!('shopping_filter_label' in c), 'shopping_filter_label');
 });
+
+test('KAN-205 (D-11): the combined-filters no-match title exists in both languages', () => {
+  const { en } = load('lib/i18n/en.ts');
+  const { de } = load('lib/i18n/de.ts');
+  const ae = String.fromCodePoint(0xe4);
+  assert.equal(en.pantry_filter_no_match_all, 'No items match all selected filters');
+  assert.equal(de.pantry_filter_no_match_all, 'Keine Artikel passen zu allen gew' + ae + 'hlten Filtern');
+  assert.equal(en.pantry_search_no_match_title, 'No matching items');
+});

@@ -110,6 +110,7 @@ export const de: Record<TranslationKey, string> = {
   pantry_search_placeholder: 'Artikel suchen',
   pantry_search_clear: 'Suche löschen',
   pantry_search_no_match_title: 'Keine passenden Artikel',
+  pantry_filter_no_match_all: 'Keine Artikel passen zu allen gewählten Filtern',
   pantry_search_results_one: '1 Artikel gefunden',
   pantry_search_results_many: 'Artikel gefunden',
   pantry_filter_label: 'Vorrat filtern',

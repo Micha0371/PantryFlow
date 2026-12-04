@@ -632,6 +632,72 @@ test('with only a query active the existing no-match state stays', () => {
   } finally { h.unmount(); }
 });
 
+const noMatchTexts = (h, id) => h.by(id).findAllByType('Text').map(n => n.props.children);
+
+test('KAN-205: two active filters and no match say that the filters combine', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-bakery');
+    closeSheet(h);
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_filter_no_match_all']);
+    assert.equal(h.by('pantry-filter-show-all').props.label, 'filter_show_all');
+    h.type('milk');
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_filter_no_match_all', '"milk"']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: Not on the list counts as a filter only while it is active', () => {
+  const h = render(mixed());
+  try {
+    h.set(() => { h.store.shopping = { items: [{ id: 's1', name: 'Milk', is_checked: false, pantry_item_id: '1' }, { id: 's3', name: 'Eggs', is_checked: false, pantry_item_id: '3' }], error: null }; });
+    pick(h, 'pantry-filter-not-on-list');
+    chip(h, 'pantry-filter-restock');
+    closeSheet(h);
+    assert.deepEqual(h.ids(), []);
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_filter_no_match_all']);
+    // The list fails to load: Not on the list stops counting, so Low or out alone remains.
+    h.set(() => { h.store.shopping = { items: [], error: 'err_load_shopping' }; });
+    h.set(() => { h.store.items = h.store.items.map(i => ({ ...i, status: 'in_stock' })); });
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_search_no_match_title']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: one filter and no match keep No matching items', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    h.set(() => { h.store.items = h.store.items.map(i => ({ ...i, status: 'in_stock' })); });
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_search_no_match_title']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: the search text does not count as a filter', () => {
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    h.type('zzz');
+    assert.deepEqual(noMatchTexts(h, 'pantry-filter-no-match'), ['pantry_search_no_match_title', '"zzz"']);
+  } finally { h.unmount(); }
+});
+
+test('KAN-205: the announcement says that the filters combine exactly when the title does', ctx => {
+  ctx.mock.timers.enable({ apis: ['setTimeout'] });
+  const h = render(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-bakery');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_filter_no_match_all');
+    h.type('zzz');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_filter_no_match_all');
+    pick(h, 'pantry-filter-all');
+    ctx.mock.timers.tick(600);
+    assert.equal(h.log.announced.at(-1), 'pantry_search_no_match_title', 'one filter plus a query keeps the old text');
+  } finally { h.unmount(); }
+});
+
 test('filters reset on a household change and when the pantry empties', () => {
   const h = render(mixed());
   try {
@@ -672,7 +738,7 @@ test('the count is announced once per filter change and nothing when everything 
     assert.equal(h.log.announced.length, 1);
     pick(h, 'pantry-filter-bakery');
     ctx.mock.timers.tick(600);
-    assert.equal(h.log.announced.at(-1), 'pantry_search_no_match_title');
+    assert.equal(h.log.announced.at(-1), 'pantry_filter_no_match_all');
     assert.equal(h.log.announced.length, 2);
     const n = h.log.announced.length;
     chip(h, 'pantry-filter-restock');
