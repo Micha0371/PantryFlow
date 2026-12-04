@@ -37,7 +37,7 @@ beforeEach(() => {
 });
 afterEach(() => { openURL.mockRestore(); });
 
-for (const [height, fontScale, shown] of [[731, 2, false], [731, 1.45, true], [914, 1, true], [914, 1.9, true], [914, 2, false], [960, 2, true]] as const) {
+for (const [height, fontScale, shown] of [[731, 2, false], [731, 1.45, true], [914, 1, true], [914, 1.9, true], [914, 2, false], [958, 2, false], [960, 2, true]] as const) {
   test(`the tagline is ${shown ? 'shown' : 'hidden'} at ${height} dp and font scale ${fontScale}`, async () => {
     mockDims.mockReturnValue({ width: 411, height, scale: 2.6, fontScale });
     await render(<BrandHeader />);
