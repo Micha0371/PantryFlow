@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
 
-**Status: DRAFT for owner approval. No code before approval.** Branch `pantryflow/package-ux-small`, worktree `C:/pf27`, from main `3e163d9` (PR #176 merged). No open PRs at 2026-12-04 19:00.
+**Status: APPROVED by the owner on 2026-12-04 (~19:1x): all recommendations D-1 to D-13 and both new texts as proposed; execution subagent-driven.** Branch `pantryflow/package-ux-small`, worktree `C:/pf27`, from main `3e163d9` (PR #176 merged). No open PRs at 2026-12-04 19:00.
 
 **Goal:** before the 0.1.3 AAB, the shopping list filters like the pantry, no edit is dropped without a question, quickly typed items never merge, the restock button no longer appears mid-shop, ticked rows hold still, and Android Back closes every dialog.
 
