@@ -114,24 +114,29 @@ function HouseholdShoppingScreen() {
   }, [activeFilter, showFilter, t]);
 
   // KAN-202: the field clears on submit and one add runs at a time. An Enter during an add is held (queued) and
-  // sent once that add succeeded; a failure drops it. The category is the filter active when each add is sent.
-  const queued = useRef(false);
+  // sent once that add succeeded; a failure drops it. The held name leaves the field at once (one slot), so the next
+  // typing never merges with it. The category is the filter active when each add is sent.
+  const queued = useRef<string | null>(null);
   const activeFilterRef = useRef(activeFilter);
   activeFilterRef.current = activeFilter;
-  const submitRef = useRef<() => Promise<void>>(async () => {});
-  const submit = useCallback(async () => {
+  const submitRef = useRef<(text?: string) => Promise<void>>(async () => {});
+  const submit = useCallback(async (held?: string) => {
     if (!householdId) return;
-    const submitted = fieldText.current;
+    const submitted = held ?? fieldText.current;
     if (lock.current) {
-      if (submitted.trim() !== '') queued.current = true;
+      // A second held Enter while the slot is taken leaves its text in the field.
+      if (held === undefined && submitted.trim() !== '' && queued.current === null) {
+        queued.current = submitted;
+        fieldText.current = '';
+        setName('');
+      }
       return;
     }
     lock.current = true;
-    queued.current = false;
+    queued.current = null;
     setBusy(true);
     setAddError(null);
-    fieldText.current = '';
-    setName('');
+    if (held === undefined) { fieldText.current = ''; setName(''); }
     let succeeded = false;
     try {
       // D-G-3: under a category filter a free add gets that category; unfiltered it stays plain.
@@ -142,7 +147,12 @@ function HouseholdShoppingScreen() {
     } catch (e) {
       const message = t(shoppingErrorKey(e));
       if (mounted.current) {
-        if (fieldText.current === '') {
+        const heldName = queued.current;
+        if (heldName !== null) {
+          // The held name is not sent. It goes back into an empty field; the error names the failed item either way.
+          if (fieldText.current === '') { fieldText.current = heldName; setName(heldName); }
+          setAddError(`${submitted.trim()}: ${message}`);
+        } else if (fieldText.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
           fieldText.current = submitted;
           setName(submitted);
@@ -157,8 +167,8 @@ function HouseholdShoppingScreen() {
       if (mounted.current) setBusy(false);
     }
     const next = queued.current;
-    queued.current = false;
-    if (succeeded && next && mounted.current && fieldText.current.trim() !== '') await submitRef.current();
+    queued.current = null;
+    if (succeeded && next !== null && mounted.current) await submitRef.current(next);
   }, [addItem, householdId, t]);
   submitRef.current = submit;
 

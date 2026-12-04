@@ -1883,3 +1883,50 @@ test('a queued Enter is not sent after the screen unmounted', async () => {
   await act(async () => { d.resolve(row('m')); await d.promise; });
   assert.equal(calls.length, 1);
 });
+
+// KAN-202 fix round 1: a held Enter moves its text out of the field, so typing on never merges with it.
+test('a held Enter clears the field; typing a third name never merges, and the held name is sent on success', async () => {
+  const first = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return calls.length === 1 ? first.promise : Promise.resolve(row('x')); } });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.value, '');
+    act(() => input().props.onChangeText('milk'));
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, [{ name: 'bread' }, { name: 'eggs' }]);
+    assert.equal(input().props.value, 'milk');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('when the first save fails the held name goes back into an empty field and the error names the failed item', async () => {
+  const d = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    assert.equal(input().props.value, 'eggs');
+    assert.equal(input().props.error, 'bread: err_duplicate_shopping_item');
+    assert.equal(calls.length, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('when the first save fails and a third name was typed, the field is left alone and the error names the failed item', async () => {
+  const d = deferred();
+  const { renderer, input } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText('bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('eggs'));
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('milk'));
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    assert.equal(input().props.value, 'milk');
+    assert.equal(input().props.error, 'bread: err_duplicate_shopping_item');
+  } finally { act(() => renderer.unmount()); }
+});

@@ -75,8 +75,8 @@ function AddItemModalContent() {
   useDiscardGuard(dirty);
   // KAN-202: one save at a time; an Enter during a save is held and sent once that save succeeded.
   const saving = useRef(false);
-  const queued = useRef(false);
-  const onSaveRef = useRef<() => Promise<void>>(async () => {});
+  const queued = useRef<string | null>(null); // the held name has left the field (one slot)
+  const onSaveRef = useRef<(held?: string) => Promise<void>>(async () => {});
 
   const onNameChange = (text: string) => {
     nameRef.current = text;
@@ -84,12 +84,16 @@ function AddItemModalContent() {
     setError(null);
   };
 
-  const onSave = async () => {
+  const onSave = async (held?: string) => {
     // The field is read from the ref: a queued submit runs from a later render than the one that started it.
-    const submitted = nameRef.current;
+    const submitted = held ?? nameRef.current;
     const trimmed = submitted.trim();
     if (saving.current) {
-      if (trimmed) queued.current = true;
+      // A second held Enter while the slot is taken leaves its text in the field.
+      if (held === undefined && trimmed && queued.current === null) {
+        queued.current = submitted;
+        onNameChange('');
+      }
       return;
     }
     if (!trimmed) {
@@ -107,8 +111,9 @@ function AddItemModalContent() {
       return;
     }
     saving.current = true;
-    queued.current = false;
-    onNameChange(''); // clears the field at once and any error
+    queued.current = null;
+    if (held === undefined) onNameChange(''); // clears the field at once and any error
+    else setError(null);
     let succeeded = false;
     await run(
       () => addItem({ name: trimmed, category, location }),
@@ -123,7 +128,12 @@ function AddItemModalContent() {
       (failure) => {
         setSavedName(null);
         const message = t(itemSaveErrorKey(failure));
-        if (nameRef.current === '') {
+        const heldName = queued.current;
+        if (heldName !== null) {
+          // The held name is not sent. It goes back into an empty field; the error names the failed item either way.
+          if (nameRef.current === '') { nameRef.current = heldName; setName(heldName); }
+          setError(`${trimmed}: ${message}`);
+        } else if (nameRef.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
           nameRef.current = submitted;
           setName(submitted);
@@ -135,9 +145,9 @@ function AddItemModalContent() {
     );
     saving.current = false;
     const next = queued.current;
-    queued.current = false;
-    // Only after a success (which also means the screen is still open and focused) and a non-blank field.
-    if (succeeded && next && nameRef.current.trim() !== '') await onSaveRef.current();
+    queued.current = null;
+    // Only after a success (which also means the screen is still open and focused).
+    if (succeeded && next !== null) await onSaveRef.current(next);
   };
   onSaveRef.current = onSave;
 

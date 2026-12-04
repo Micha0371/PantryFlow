@@ -642,3 +642,50 @@ test('Back during a pending save still asks', async () => {
     await act(async () => { pending.resolve({}); });
   } finally { h.cleanup(); }
 });
+
+// KAN-202 fix round 1: a held Enter moves its text out of the field, so typing on never merges with it.
+test('a held Enter clears the field; typing a third name never merges, and the held name is sent on success', async () => {
+  const first = deferred();
+  const h = setup({ addItem: input => input.name === 'bread' ? first.promise : Promise.resolve({}) });
+  try {
+    h.type('bread');
+    act(() => { h.submit(); });
+    h.type('eggs');
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    h.type('milk');
+    await act(async () => { first.resolve({}); });
+    assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs']);
+    assert.equal(h.input().props.value, 'milk');
+  } finally { h.cleanup(); }
+});
+
+test('when the first save fails the held name goes back into an empty field and the error names the failed item', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('bread');
+    act(() => { h.submit(); });
+    h.type('eggs');
+    act(() => { h.submit(); });
+    await act(async () => { pending.reject(new Error('offline')); });
+    assert.equal(h.input().props.value, 'eggs');
+    assert.equal(h.input().props.error, `bread: ${en.err_save_item}`);
+    assert.equal(h.state.added.length, 1);
+  } finally { h.cleanup(); }
+});
+
+test('when the first save fails and a third name was typed, the field is left alone and the error names the failed item', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('bread');
+    act(() => { h.submit(); });
+    h.type('eggs');
+    act(() => { h.submit(); });
+    h.type('milk');
+    await act(async () => { pending.reject(new Error('offline')); });
+    assert.equal(h.input().props.value, 'milk');
+    assert.equal(h.input().props.error, `bread: ${en.err_save_item}`);
+  } finally { h.cleanup(); }
+});
