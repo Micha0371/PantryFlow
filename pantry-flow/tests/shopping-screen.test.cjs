@@ -1841,21 +1841,6 @@ test('a failed save with an empty field puts the name back', async () => {
   } finally { act(() => renderer.unmount()); }
 });
 
-test('a failed save after the user typed on keeps the new text, names the failed item and drops the queue', async () => {
-  const d = deferred(); const calls = [];
-  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
-  try {
-    act(() => input().props.onChangeText('Milk'));
-    act(() => { input().props.onSubmitEditing(); });
-    act(() => input().props.onChangeText('Eggs'));
-    act(() => { input().props.onSubmitEditing(); });
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
-    assert.equal(input().props.value, 'Eggs');
-    assert.equal(input().props.error, 'Milk: err_duplicate_shopping_item');
-    assert.equal(calls.length, 1, 'the queued name is not sent after a failure');
-  } finally { act(() => renderer.unmount()); }
-});
-
 test('a blank Enter during a pending save shows no error and sends nothing', async () => {
   const d = deferred(); const calls = [];
   const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
@@ -1901,32 +1886,66 @@ test('a held Enter clears the field; typing a third name never merges, and the h
   } finally { act(() => renderer.unmount()); }
 });
 
-test('when the first save fails the held name goes back into an empty field and the error names the failed item', async () => {
-  const d = deferred(); const calls = [];
-  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg); return d.promise; } });
+
+// KAN-202 fix round 2: held names form a FIFO queue; a failure stops it and nothing typed is lost silently.
+test('three Enters during one pending save leave the field empty each time, and all three are sent in order on success', async () => {
+  const first = deferred(); const calls = [];
+  const { renderer, input } = renderAdd({ addItem: arg => { calls.push(arg.name); return calls.length === 1 ? first.promise : Promise.resolve(row('x')); } });
   try {
     act(() => input().props.onChangeText('bread'));
     act(() => { input().props.onSubmitEditing(); });
-    act(() => input().props.onChangeText('eggs'));
-    act(() => { input().props.onSubmitEditing(); });
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
-    assert.equal(input().props.value, 'eggs');
-    assert.equal(input().props.error, 'bread: err_duplicate_shopping_item');
-    assert.equal(calls.length, 1);
+    for (const n of ['eggs', 'milk', 'rice']) {
+      act(() => input().props.onChangeText(n));
+      act(() => { input().props.onSubmitEditing(); });
+      assert.equal(input().props.value, '');
+    }
+    act(() => input().props.onChangeText('tea'));
+    await act(async () => { first.resolve(row('b')); await first.promise; });
+    assert.deepEqual(calls, ['bread', 'eggs', 'milk', 'rice']);
+    assert.equal(input().props.value, 'tea');
   } finally { act(() => renderer.unmount()); }
 });
 
-test('when the first save fails and a third name was typed, the field is left alone and the error names the failed item', async () => {
-  const d = deferred();
-  const { renderer, input } = renderAdd({ addItem: () => d.promise });
+const failWithTwoQueued = async typed => {
+  const d = deferred(); const calls = [];
+  const h = renderAdd({ addItem: arg => { calls.push(arg.name); return d.promise; } });
+  for (const n of ['bread', 'eggs', 'milk']) {
+    act(() => h.input().props.onChangeText(n));
+    act(() => { h.input().props.onSubmitEditing(); });
+  }
+  if (typed) act(() => h.input().props.onChangeText(typed));
+  await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+  return { ...h, calls };
+};
+
+test('a failure with two queued names lists the failed and both unsent names, and an empty field gets the failed name back', async () => {
+  const { renderer, input, calls } = await failWithTwoQueued(null);
   try {
-    act(() => input().props.onChangeText('bread'));
-    act(() => { input().props.onSubmitEditing(); });
-    act(() => input().props.onChangeText('eggs'));
-    act(() => { input().props.onSubmitEditing(); });
-    act(() => input().props.onChangeText('milk'));
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
-    assert.equal(input().props.value, 'milk');
-    assert.equal(input().props.error, 'bread: err_duplicate_shopping_item');
+    assert.equal(input().props.error, 'bread, eggs, milk: err_duplicate_shopping_item');
+    assert.equal(input().props.value, 'bread');
+    assert.deepEqual(calls, ['bread']);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a failure with two queued names leaves a field the user is typing in unchanged', async () => {
+  const { renderer, input } = await failWithTwoQueued('rice');
+  try {
+    assert.equal(input().props.error, 'bread, eggs, milk: err_duplicate_shopping_item');
+    assert.equal(input().props.value, 'rice');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a queued save that fails after an earlier queued save succeeded stops there and names it and the rest', async () => {
+  const calls = []; const gate = deferred(); let n = 0;
+  const { renderer, input } = renderAdd({ addItem: async arg => { calls.push(arg.name); if (n++ === 0) await gate.promise; if (arg.name === 'eggs') throw duplicate(); return row('x'); } });
+  try {
+    for (const name of ['bread', 'eggs', 'milk', 'rice']) {
+      act(() => input().props.onChangeText(name));
+      act(() => { input().props.onSubmitEditing(); });
+    }
+    await act(async () => { gate.resolve(); await gate.promise; });
+    assert.deepEqual(calls, ['bread', 'eggs']);
+    assert.equal(input().props.error, 'eggs, milk, rice: err_duplicate_shopping_item');
+    assert.equal(input().props.value, 'eggs');
   } finally { act(() => renderer.unmount()); }
 });

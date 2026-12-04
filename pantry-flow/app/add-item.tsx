@@ -75,7 +75,7 @@ function AddItemModalContent() {
   useDiscardGuard(dirty);
   // KAN-202: one save at a time; an Enter during a save is held and sent once that save succeeded.
   const saving = useRef(false);
-  const queued = useRef<string | null>(null); // the held name has left the field (one slot)
+  const queued = useRef<string[]>([]); // held names, in order; they have left the field
   const onSaveRef = useRef<(held?: string) => Promise<void>>(async () => {});
 
   const onNameChange = (text: string) => {
@@ -89,9 +89,8 @@ function AddItemModalContent() {
     const submitted = held ?? nameRef.current;
     const trimmed = submitted.trim();
     if (saving.current) {
-      // A second held Enter while the slot is taken leaves its text in the field.
-      if (held === undefined && trimmed && queued.current === null) {
-        queued.current = submitted;
+      if (held === undefined && trimmed) {
+        queued.current.push(submitted);
         onNameChange('');
       }
       return;
@@ -111,7 +110,6 @@ function AddItemModalContent() {
       return;
     }
     saving.current = true;
-    queued.current = null;
     if (held === undefined) onNameChange(''); // clears the field at once and any error
     else setError(null);
     let succeeded = false;
@@ -128,11 +126,11 @@ function AddItemModalContent() {
       (failure) => {
         setSavedName(null);
         const message = t(itemSaveErrorKey(failure));
-        const heldName = queued.current;
-        if (heldName !== null) {
-          // The held name is not sent. It goes back into an empty field; the error names the failed item either way.
-          if (nameRef.current === '') { nameRef.current = heldName; setName(heldName); }
-          setError(`${trimmed}: ${message}`);
+        const unsent = queued.current.splice(0);
+        if (unsent.length > 0) {
+          // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
+          if (nameRef.current === '') { nameRef.current = submitted; setName(submitted); }
+          setError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (nameRef.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
           nameRef.current = submitted;
@@ -144,10 +142,9 @@ function AddItemModalContent() {
       },
     );
     saving.current = false;
-    const next = queued.current;
-    queued.current = null;
     // Only after a success (which also means the screen is still open and focused).
-    if (succeeded && next !== null) await onSaveRef.current(next);
+    if (succeeded && queued.current.length > 0) await onSaveRef.current(queued.current.shift());
+    else queued.current = [];
   };
   onSaveRef.current = onSave;
 
