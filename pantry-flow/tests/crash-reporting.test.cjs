@@ -271,18 +271,28 @@ test('TQ-2: secret fields are removed whole, escaped and multiword values includ
     ['{"password":"abc', '{"password":[redacted]'],
     [String.raw`{"password":"a\"b`, '{"password":[redacted]'],
     ['{"code":"123456"}', '{"code":"[redacted]"}'],
+    // Second re-review: a backslash before a quote in an unquoted value.
+    [String.raw`password: abc\"def ghi`, 'password: [redacted]'],
+    [String.raw`password: it\'s secret`, 'password: [redacted]'],
+    [String.raw`password=ab\\"cd ef&next=1`, 'password=[redacted]&next=1'],
+    ['{"password":"a","user":"b"}', '{"password":[redacted],"user":"b"}'],
   ];
   for (const [input, expected] of cases) assert.equal(scrub.scrubText(input), expected);
 });
 
 // Branch review S2: the e-mail pattern was quadratic on a long run of letters (about 10 s at 100 KB) and an error message can be long.
 // The re-review found the same shape in the URL scheme (`a.a.a.`) and in the field names (`passwordpassword...`).
-test('the scrubber stays fast on 100 KB runs of letters, dotted letters and repeated field names', () => {
-  for (const text of ['a'.repeat(100000), 'a.'.repeat(50000), 'password'.repeat(12500), 'secret_'.repeat(14000)]) {
+// Text over 8 KB is cut before any pattern runs, which bounds the slow shapes the second re-review found (`a://`, nested `Key (`).
+test('the scrubber stays fast on 100 KB runs of letters, dotted letters, URL schemes, nested keys and repeated field names', () => {
+  for (const text of ['a'.repeat(100000), 'a.'.repeat(50000), 'password'.repeat(12500), 'secret_'.repeat(14000),
+    'a://'.repeat(25000), 'http://a'.repeat(12500), `Key (${'('.repeat(50000)})=(`]) {
     const started = Date.now();
     scrub.scrubText(`${text} done`);
     assert.ok(Date.now() - started < 1000, `scrubText took more than 1 s on 100 KB of ${JSON.stringify(text.slice(0, 16))}`);
   }
+  const long = scrub.scrubText(`${'x'.repeat(10000)} password=secret`);
+  assert.equal(long.length, 8192 + ' [truncated]'.length);
+  assert.ok(!long.includes('secret'), 'text past the cut is not reported at all');
 });
 
 // Red-team RT-4 (2026-12-04): JSON-formatted codes and multiword passphrases must not survive either. A PKCE auth code is a UUID;

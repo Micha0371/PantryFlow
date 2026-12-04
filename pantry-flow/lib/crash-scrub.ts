@@ -22,12 +22,13 @@ const URL_WITH_DATA = /\b([a-z][a-z0-9+.-]{0,31}:\/\/[^\s?#"'<>]*)[?#][^\s"'<>]*
 // are auth-js's own PKCE exchange fields.
 // A quoted value runs to its closing quote, escaped quotes included (TQ-2): `"a\"b"`, `'it\'s'`, and JSON escaped inside a string,
 // `\"x y\"` (an escaped quote inside it, `\\\"`, does not end it). The separator may carry that escaping too (`\"password\":\"...\"`).
-// A quote that never closes (a message cut at a length limit) runs to the end of the line; an unquoted value may contain a backslash.
+// A quote that never closes (a message cut at a length limit) runs to the end of the line. An unquoted value runs to the end of its
+// field, quotes and backslashes included (re-review: `password: abc\"def` left `\"def`); over-redaction is the safe side.
 // Names are bounded (32 characters around the keyword) so a long run of letters is not scanned again from every position.
 const SEPARATOR = String.raw`(\\?["']?\s*[:=]\s*)`;
 const QUOTED_VALUE = String.raw`\\"(?:\\\\\\"|(?!\\").)*\\"|"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'|\\?["'][^\r\n]*`;
-const NAMED_PASSWORD = new RegExp(String.raw`\b([a-z_]{0,32}pass(?:word|phrase)[a-z_]{0,32})${SEPARATOR}(${QUOTED_VALUE}|(?:[^\r\n,&;}"'\\]|\\(?!"))+)`, 'gi');
-const NAMED_SECRET = new RegExp(String.raw`\b([a-z_]{0,32}(?:access_token|refresh_token|token_hash|token|secret|auth_code|code_verifier))${SEPARATOR}(${QUOTED_VALUE}|(?:[^\s,&;}"'\\]|\\(?!"))+)`, 'gi');
+const NAMED_PASSWORD = new RegExp(String.raw`\b([a-z_]{0,32}pass(?:word|phrase)[a-z_]{0,32})${SEPARATOR}(${QUOTED_VALUE}|[^\r\n,&;}]+)`, 'gi');
+const NAMED_SECRET = new RegExp(String.raw`\b([a-z_]{0,32}(?:access_token|refresh_token|token_hash|token|secret|auth_code|code_verifier))${SEPARATOR}(${QUOTED_VALUE}|[^\s,&;}]+)`, 'gi');
 const NAMED_CODE = /\b(code=)[^\s&;,}"']+/gi;
 // `"code":"..."` or `{ code: '...' }` (RT-4): a PKCE auth code is a UUID. An error code (a snake_case word, or a short code such as
 // `23505`, `42P01` or `PGRST116`) is kept,
@@ -37,8 +38,12 @@ const QUOTED_CODE = /(\bcode\\?["']?\s*:\s*)(\\?["'])((?:[^"'\\\r\n]|\\.)*?)\2/g
 const READABLE_CODE = /^(?:[a-z][a-z0-9_]{0,63}|\d{1,5}|(?=[0-9a-z]*[a-z])[0-9a-z]{1,8})$/i;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 
+// Text is cut before any pattern runs: it bounds every pattern's worst case on long input (the re-review measured seconds on 100 KB
+// for `a://` runs and nested `Key (((`), and a crash report needs no more than this.
+const MAX_TEXT = 8192;
+
 export function scrubText(text: string): string {
-  return text
+  return (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)} [truncated]` : text)
     .replace(DB_KEY_VALUES, 'Key ([redacted])')
     .replace(URL_WITH_DATA, '$1')
     .replace(NAMED_PASSWORD, '$1$2[redacted]')
