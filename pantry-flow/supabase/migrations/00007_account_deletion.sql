@@ -115,8 +115,11 @@ BEGIN
  SELECT * INTO r FROM public.account_deletion_requests WHERE user_id=p_user FOR UPDATE;
  RETURN r;
 END $$;
-CREATE FUNCTION private.deletion_issue_ticket(p_user uuid,p_call uuid) RETURNS uuid
+-- previous = the pending generation this takeover replaced while its row existed (spec 5.1: not_committed
+-- for it), else NULL. The OUT columns shadow the table columns, so conflicts resolve to the column.
+CREATE FUNCTION private.deletion_issue_ticket(p_user uuid,p_call uuid) RETURNS TABLE(ticket uuid,previous uuid)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+#variable_conflict use_column
 DECLARE r public.account_deletion_requests%ROWTYPE; result uuid;
 BEGIN
  PERFORM private.deletion_require_call(p_user,p_call);
@@ -127,8 +130,8 @@ BEGIN
  END IF;
  UPDATE public.account_deletion_requests SET state='fenced',
   request_id=CASE WHEN r.state='pending' THEN pg_catalog.gen_random_uuid() ELSE request_id END,
-  ticket=pg_catalog.gen_random_uuid() WHERE user_id=p_user RETURNING ticket INTO result;
- RETURN result;
+  ticket=pg_catalog.gen_random_uuid() WHERE user_id=p_user RETURNING account_deletion_requests.ticket INTO result;
+ RETURN QUERY SELECT result,CASE WHEN r.state='pending' THEN r.request_id END;
 END $$;
 CREATE FUNCTION private.deletion_admit(p_user uuid,p_ticket uuid,p_call uuid) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -266,8 +269,8 @@ CREATE FUNCTION public.pf_deletion_call_claim(p_user uuid) RETURNS TABLE(kind te
 LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT * FROM private.deletion_call_claim(p_user) $$;
 CREATE FUNCTION public.pf_deletion_call_release(p_user uuid,p_call uuid) RETURNS text
 LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT private.deletion_call_release(p_user,p_call) $$;
-CREATE FUNCTION public.pf_deletion_issue_ticket(p_user uuid,p_call uuid) RETURNS uuid
-LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT private.deletion_issue_ticket(p_user,p_call) $$;
+CREATE FUNCTION public.pf_deletion_issue_ticket(p_user uuid,p_call uuid) RETURNS TABLE(ticket uuid,previous uuid)
+LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT t.ticket,t.previous FROM private.deletion_issue_ticket(p_user,p_call) t $$;
 CREATE FUNCTION public.pf_deletion_admit(p_user uuid,p_ticket uuid,p_call uuid) RETURNS uuid
 LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT private.deletion_admit(p_user,p_ticket,p_call) $$;
 CREATE FUNCTION public.pf_delete_own_account(p_user uuid,p_request uuid,p_call uuid) RETURNS text

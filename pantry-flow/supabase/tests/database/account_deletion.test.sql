@@ -211,7 +211,7 @@ DECLARE f deletion_fixture%ROWTYPE; g uuid;
 BEGIN
  SELECT * INTO f FROM deletion_fixture WHERE label=who;
  IF f.call_id IS NULL THEN SELECT call_id INTO f.call_id FROM public.pf_deletion_call_claim(f.user_id); END IF;
- f.ticket:=public.pf_deletion_issue_ticket(f.user_id,f.call_id);
+ SELECT t.ticket INTO f.ticket FROM public.pf_deletion_issue_ticket(f.user_id,f.call_id) t;
  g:=public.pf_deletion_admit(f.user_id,f.ticket,f.call_id);
  UPDATE deletion_fixture SET call_id=f.call_id,ticket=f.ticket,request_id=g WHERE label=who;
  RETURN g;
@@ -232,7 +232,13 @@ SELECT is((SELECT public.pf_deletion_operator_fence(user_id) FROM deletion_fixtu
 SELECT throws_ok($$SELECT public.pf_deletion_admit(user_id,ticket,call_id) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_REAUTHENTICATE','fence invalidates old ticket');
 SELECT lives_ok($$SELECT pg_temp.deletion_start('own')$$,'a new post-fence ticket admits a new generation');
 UPDATE public.account_deletion_requests SET started_at=clock_timestamp()-interval '6 minutes' WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='own');
-SELECT lives_ok($$UPDATE deletion_fixture SET ticket=public.pf_deletion_issue_ticket(user_id,call_id) WHERE label='own'$$,'old pending generation can be superseded after five minutes');
+CREATE TEMP TABLE deletion_takeover AS SELECT t.ticket,t.previous,f.request_id AS replaced
+ FROM deletion_fixture f,LATERAL public.pf_deletion_issue_ticket(f.user_id,f.call_id) t WHERE f.label='own';
+UPDATE deletion_fixture SET ticket=(SELECT ticket FROM deletion_takeover) WHERE label='own';
+SELECT ok((SELECT ticket IS NOT NULL FROM deletion_takeover),'old pending generation can be superseded after five minutes');
+SELECT is((SELECT previous FROM deletion_takeover),(SELECT replaced FROM deletion_takeover),'takeover reports exactly the replaced pending generation');
+SELECT isnt((SELECT previous FROM deletion_takeover),(SELECT request_id FROM public.account_deletion_requests WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='own')),'reported generation is no longer the row generation');
+SELECT is((SELECT previous FROM public.pf_deletion_issue_ticket((SELECT user_id FROM deletion_fixture WHERE label='own'),(SELECT call_id FROM deletion_fixture WHERE label='own'))),NULL::uuid,'a fenced row reports no previous generation');
 SELECT throws_ok($$SELECT public.pf_delete_own_account(user_id,request_id,call_id) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_STALE','superseded older generation remains stale');
 SELECT lives_ok($$SELECT pg_temp.deletion_start('own')$$,'superseding ticket admits a fresh request');
 
@@ -368,7 +374,7 @@ END $$;
 SELECT throws_ok($$SELECT public.pf_deletion_admit(user_id,ticket,call_id) FROM deletion_fixture WHERE label='rate'$$,'P0001','PF_DELETION_RATE_LIMITED','limit precedes pending-generation rejection');
 SELECT is((SELECT attempts FROM public.account_deletion_requests WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='rate')),5,'refused admission is not counted');
 SELECT lives_ok($$SELECT public.pf_deletion_fence_own(user_id,request_id) FROM deletion_fixture WHERE label='rate'$$,'rate limit does not refuse internal fence');
-UPDATE deletion_fixture SET ticket=public.pf_deletion_issue_ticket(user_id,call_id) WHERE label='rate';
+UPDATE deletion_fixture f SET ticket=(SELECT t.ticket FROM public.pf_deletion_issue_ticket(f.user_id,f.call_id) t) WHERE label='rate';
 SELECT throws_ok($$SELECT public.pf_deletion_admit(user_id,ticket,call_id) FROM deletion_fixture WHERE label='rate'$$,'P0001','PF_DELETION_RATE_LIMITED','sixth fenced admission also rejects');
 SELECT is((SELECT ticket FROM public.account_deletion_requests WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='rate')),(SELECT ticket FROM deletion_fixture WHERE label='rate'),'rate refusal preserves ticket');
 UPDATE public.account_deletion_requests SET attempts_window_start=clock_timestamp()-interval '25 hours' WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='rate');

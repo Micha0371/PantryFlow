@@ -60,3 +60,74 @@ test('ledger: missing configuration is not accepted and never reaches the networ
   await make(fake, { url: '' }).send(MESSAGE);
   assert.equal(fake.requests[0].url, 'https://api.resend.com/emails');
 });
+
+test('ledger: every attempt carries an abort signal and manual redirects, and the response body is cancelled', async () => {
+  let cancelled = 0;
+  const seen = [];
+  const fetch = async (url, init) => { seen.push(init); return { status: seen.length < 2 ? 503 : 200, body: { cancel: async () => { cancelled++; } } }; };
+  assert.equal(await ledger().createLedger({ ...CONFIG, fetch, sleep: async () => {} }).send(MESSAGE), 'accepted');
+  assert.equal(seen.length, 2);
+  for (const init of seen) {
+    assert.ok(init.signal instanceof AbortSignal);
+    assert.equal(init.redirect, 'manual');
+  }
+  assert.equal(cancelled, 2);
+  // A body that cannot be cancelled never changes the verdict.
+  const stubborn = async () => ({ status: 200, body: { cancel: async () => { throw new Error('closed'); } } });
+  assert.equal(await ledger().createLedger({ ...CONFIG, fetch: stubborn }).send(MESSAGE), 'accepted');
+});
+
+test('ledger: a hung transport, even one that ignores the abort signal, stops at the per-attempt and total budgets', async () => {
+  let attempts = 0;
+  const hung = () => { attempts++; return new Promise(() => {}); };
+  const started = Date.now();
+  const result = await ledger().createLedger({ ...CONFIG, fetch: hung, attemptTimeoutMs: 20, totalBudgetMs: 70 }).send(MESSAGE);
+  assert.equal(result, 'failed');
+  assert.ok(Date.now() - started < 1500, 'bounded by the budget, not by the transport');
+  assert.ok(attempts >= 1 && attempts <= 3);
+});
+
+test('ledger: the total budget includes backoff and stops further attempts (injected clock)', async () => {
+  let clock = 0;
+  let attempts = 0;
+  const slept = [];
+  const fetch = async () => { attempts++; clock += 5000; return { status: 503 }; };
+  const result = await ledger().createLedger({ ...CONFIG, fetch, now: () => clock, sleep: async (ms) => { slept.push(ms); clock += ms; } }).send(MESSAGE);
+  assert.equal(result, 'failed');
+  assert.ok(clock <= 12_000 + 5000, 'never past the budget plus one attempt');
+  assert.ok(attempts <= 3);
+  // Default constants are the specified ones.
+  assert.equal(ledger().ATTEMPT_TIMEOUT_MS, 5000);
+  assert.equal(ledger().TOTAL_BUDGET_MS, 12000);
+  // Budget exhausted before the first attempt: nothing is sent.
+  let sent = 0;
+  const none = ledger().createLedger({ ...CONFIG, fetch: async () => { sent++; return { status: 200 }; }, now: (() => { let n = 0; return () => (n++ === 0 ? 0 : 99999); })() });
+  assert.equal(await none.send(MESSAGE), 'failed');
+  assert.equal(sent, 0);
+});
+
+test('ledger: the budget binds each attempt, the backoff and the attempt count (injected clock, recorded timeouts)', async () => {
+  const realTimeout = AbortSignal.timeout;
+  const limits = [];
+  AbortSignal.timeout = (ms) => { limits.push(ms); return realTimeout.call(AbortSignal, ms); };
+  try {
+    const run = async (advance) => {
+      let clock = 0, attempts = 0;
+      const slept = [];
+      limits.length = 0;
+      const fetch = async () => { attempts++; clock += advance; return { status: 503 }; };
+      const result = await ledger().createLedger({ ...CONFIG, fetch, now: () => clock, sleep: async (ms) => { slept.push(ms); clock += ms; } }).send(MESSAGE);
+      return { result, attempts, slept, limits: [...limits] };
+    };
+    // 6 s per attempt: the second ends at 12.25 s, so a third attempt is past the 12 s budget.
+    assert.deepEqual(await run(6000), { result: 'failed', attempts: 2, slept: [250], limits: [5000, 5000] });
+    // Less than the backoff is left (100 ms): no sleep and no second attempt.
+    const spent = await run(11900);
+    assert.deepEqual([spent.attempts, spent.slept, spent.limits], [1, [], [5000]]);
+    // The second attempt is clamped to what is left of the budget (12000 - 8000 - 250).
+    const clamped = await run(8000);
+    assert.deepEqual([clamped.attempts, clamped.slept, clamped.limits], [2, [250], [5000, 3750]]);
+    const tight = await run(7000);
+    assert.deepEqual([tight.attempts, tight.slept, tight.limits], [2, [250], [5000, 4750]]);
+  } finally { AbortSignal.timeout = realTimeout; }
+});

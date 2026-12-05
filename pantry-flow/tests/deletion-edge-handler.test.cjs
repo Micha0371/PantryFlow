@@ -24,11 +24,11 @@ const intentKey = `intent-${G}`, outcomeKey = `outcome-${G}`, accountKey = `acco
 
 // A scripted world: every dependency is recorded, nothing is shared between tests.
 function world({ script = {}, claimsOver, getUser, lookup = 'exists', ledger = () => 'accepted', now = () => NOW } = {}) {
-  const w = { calls: [], sent: [], logs: [], lookups: 0 };
+  const w = { calls: [], sent: [], logs: [], lookups: 0, events: [], bg: [] };
   const defaults = {
     pf_deletion_call_claim: () => ok([{ kind: 'acquired', call_id: CALL, expires_at: 'x' }]),
     pf_deletion_call_release: () => ok('released'),
-    pf_deletion_issue_ticket: () => ok(TICKET),
+    pf_deletion_issue_ticket: () => ok([{ ticket: TICKET, previous: null }]),
     pf_deletion_admit: () => ok(G),
     pf_deletion_eligibility: () => ok(null),
     pf_delete_own_account: () => ok('deleted'),
@@ -40,14 +40,15 @@ function world({ script = {}, claimsOver, getUser, lookup = 'exists', ledger = (
     verifyToken: async () => claims(claimsOver),
     getUser: getUser ?? (async () => ({ id: U })),
     rpc: async (name, args) => {
-      w.calls.push({ name, args });
+      w.calls.push({ name, args }); w.events.push(name);
       const v = Object.hasOwn(script, name) ? script[name] : defaults[name];
       const r = typeof v === 'function' ? v(args, w) : v;
       if (r instanceof Error) throw r;
       return r;
     },
     getUserById: async () => { w.lookups++; const r = typeof lookup === 'function' ? lookup(w) : lookup; if (r instanceof Error) throw r; return r; },
-    ledger: { send: async (m) => { w.sent.push(m); const r = ledger(m, w); if (r instanceof Error) throw r; return r; } },
+    background: (promise) => { w.events.push('background'); w.bg.push(promise); },
+    ledger: { send: async (m) => { w.sent.push(m); w.events.push('send:' + m.key); const r = ledger(m, w); if (r instanceof Error) throw r; return r; } },
     log: (fields) => w.logs.push(fields),
   };
   w.names = () => w.calls.map((c) => c.name);
@@ -60,6 +61,9 @@ const post = (path, { body, auth = `Bearer ${JWT}`, method = 'POST' } = {}) => n
 });
 const call = async (w, path, init) => {
   const response = await handler().handle(post(path, init), w.deps);
+  // The response is complete here; background work (post-decision ledger sends) settles afterwards.
+  w.atResponse = { sent: w.sent.length, events: [...w.events] };
+  await Promise.all(w.bg);
   return { status: response.status, body: await response.json() };
 };
 const expectReq = (w, status, code, init = { body: { ticket: TICKET } }) => call(w, '/delete-account/request', init).then((r) => {
@@ -455,4 +459,69 @@ test('responses never reflect provider text, headers or ids', async () => {
   const r = await call(w, '/request', { body: { ticket: TICKET } });
   assert.equal(JSON.stringify(r).includes('secret_table'), false);
   assert.equal(JSON.stringify(r).includes(SECRET_EMAIL), false);
+});
+
+test('F1: post-decision ledger sends run in background after the slot is released, off the response path', async () => {
+  // Outcome sends block on a gate that opens only after the response was returned: a handler that
+  // awaited them (instead of handing them to background) would never produce a response.
+  let open;
+  const gate = new Promise((resolve) => { open = resolve; });
+  const w = world({ ledger: (m) => (m.key === intentKey ? 'accepted' : gate.then(() => 'accepted')) });
+  const response = await handler().handle(post('/request', { body: { ticket: TICKET } }), w.deps);
+  assert.equal(response.status, 200);
+  assert.deepEqual(w.events.filter((e) => e.startsWith('send:')).slice(0, 1), [`send:${intentKey}`]);
+  assert.equal(w.bg.length, 1);
+  open();
+  await Promise.all(w.bg);
+  assert.deepEqual(w.keys(), [intentKey, outcomeKey, accountKey]);
+  const release = w.events.indexOf('pf_deletion_call_release');
+  assert.ok(release > w.events.indexOf('pf_delete_own_account'));
+  assert.ok(w.events.indexOf(`send:${outcomeKey}`) > release, 'outcome after release');
+  assert.ok(w.events.indexOf(`send:${accountKey}`) > release, 'account_deleted after release');
+  assert.ok(w.events.indexOf('background') > release);
+  // Every deferred path goes through background: status, refused intent, ineligible, takeover.
+  const status = world({ script: { pf_deletion_fence: ok(P) } });
+  await call(status, '/status');
+  assert.ok(status.events.indexOf(`send:outcome-${P}`) > status.events.indexOf('pf_deletion_call_release'));
+  const refused = world({ ledger: () => 'failed' });
+  await expectReq(refused, 503, 'try_later');
+  assert.ok(refused.events.indexOf(`send:${outcomeKey}`) > refused.events.indexOf('pf_deletion_call_release'));
+  // A failing hand-off or a rejecting ledger never changes the response.
+  const broken = world();
+  broken.deps.background = () => { throw new Error('no runtime'); };
+  await expectReq(broken, 200, 'deleted');
+});
+
+test('F2: a takeover sends exactly one not_committed for the replaced generation; null previous sends nothing', async () => {
+  const w = world({ script: { pf_deletion_issue_ticket: ok([{ ticket: TICKET, previous: P }]) } });
+  assert.deepEqual(await call(w, '/ticket', { body: {} }), { status: 200, body: { code: 'ticket', ticket: TICKET } });
+  assert.deepEqual(w.sent, [{ key: `outcome-${P}`, body: JSON.stringify({ user_id: U, request_id: P, kind: 'not_committed' }) }]);
+  assert.ok(w.events.indexOf('send:outcome-' + P) > w.events.indexOf('pf_deletion_call_release'));
+  for (const previous of [null, undefined, 'not-a-uuid', 7]) {
+    const x = world({ script: { pf_deletion_issue_ticket: ok([{ ticket: TICKET, previous }]) } });
+    assert.equal((await call(x, '/ticket', { body: {} })).status, 200);
+    assert.deepEqual(x.sent, []);
+  }
+  for (const bad of [ok([]), ok({ ticket: TICKET, previous: null }), ok(TICKET), ok([{ ticket: 'x', previous: P }])]) {
+    const x = world({ script: { pf_deletion_issue_ticket: bad } });
+    assert.deepEqual((await call(x, '/ticket', { body: {} })).body, { code: 'try_later' });
+    assert.deepEqual(x.sent, [], 'no ticket, no outcome');
+  }
+});
+
+test('F3: an unexpected error after the destructive RPC is 503 unknown, never a failure code; before it stays 500', async () => {
+  const hostile = { get data() { throw new TypeError('after dispatch'); }, error: null };
+  const w = world({ script: { pf_delete_own_account: hostile } });
+  const r = await expectReq(w, 503, 'unknown');
+  assert.equal(w.count('pf_delete_own_account'), 1);
+  assert.equal(w.count('pf_deletion_call_release'), 1);
+  assert.deepEqual(r.body, { code: 'unknown' });
+  // Same after a throwing resolver input from the fence.
+  const fence = world({ script: { pf_delete_own_account: fail('x', null, '57014'), pf_deletion_fence_own: { get data() { throw new TypeError('x'); }, error: null } } });
+  await expectReq(fence, 503, 'unknown');
+  assert.equal(fence.count('pf_delete_own_account'), 1);
+  // Before dispatch an unexpected error is a plain internal error and nothing was dispatched.
+  const early = world({ script: { pf_deletion_eligibility: { get data() { throw new TypeError('before dispatch'); }, error: null } } });
+  await expectReq(early, 500, 'internal');
+  assert.equal(early.count('pf_delete_own_account'), 0);
 });

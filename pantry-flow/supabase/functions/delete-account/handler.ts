@@ -11,6 +11,9 @@ export type Deps = AuthDeps & {
   rpc(name: string, args: Record<string, unknown>): Promise<RpcEnvelope>;
   getUserById(id: string): Promise<Lookup>;
   ledger: { send(message: LedgerMessage): Promise<'accepted' | 'failed'> };
+  // Post-decision ledger sends run here, after the call slot is released and off the response path
+  // (EdgeRuntime.waitUntil in production; otherwise the implementation awaits).
+  background(promise: Promise<unknown>): void | Promise<void>;
   // Only these three fields are ever logged: never headers, tokens, emails or bodies (spec section 3).
   log(fields: { request_id?: string; code: string; ms: number }): void;
 };
@@ -50,19 +53,39 @@ async function readBody(request: Request): Promise<Record<string, unknown> | nul
 
 export async function handle(request: Request, deps: Deps): Promise<Response> {
   const started = deps.now();
-  const state: { requestId?: string; code: string } = { code: 'internal' };
+  const state: { requestId?: string; dispatched?: boolean; code: string } = { code: 'internal' };
   let result: Reply;
   try {
     result = await route(request, deps, state);
   } catch {
-    result = reply(500, 'internal');
+    // After the destructive RPC was sent the account may be gone: the app must reconcile, never read a failure.
+    result = state.dispatched ? reply(503, 'unknown') : reply(500, 'internal');
   }
   state.code = String(result.body.code);
   deps.log({ ...(state.requestId ? { request_id: state.requestId } : {}), code: state.code, ms: deps.now() - started });
   return new Response(JSON.stringify(result.body), { status: result.status, headers: { 'Content-Type': 'application/json' } });
 }
 
-async function route(request: Request, deps: Deps, state: { requestId?: string }): Promise<Reply> {
+type State = { requestId?: string; dispatched?: boolean };
+// Outer wrapper: queued ledger messages are flushed only after work() (and so the slot release) finished.
+async function route(request: Request, deps: Deps, state: State): Promise<Reply> {
+  const deferred: LedgerMessage[] = [];
+  try {
+    return await work(request, deps, state, deferred);
+  } finally {
+    if (deferred.length > 0) {
+      try {
+        await deps.background((async () => {
+          for (const message of deferred) {
+            try { await deps.ledger.send(message); } catch { /* unresolved intent is the operator's */ }
+          }
+        })());
+      } catch { /* a failed hand-off never changes the response */ }
+    }
+  }
+}
+
+async function work(request: Request, deps: Deps, state: State, deferred: LedgerMessage[]): Promise<Reply> {
   const match = request.method === 'POST' ? ROUTE.exec(new URL(request.url).pathname) : null;
   if (match === null) return reply(404, 'not_found');
   const path = match[1] as 'ticket' | 'request' | 'status';
@@ -92,11 +115,7 @@ async function route(request: Request, deps: Deps, state: { requestId?: string }
   };
   // Ledger failures after the response decision never change the response; the intent stays unresolved (spec 7).
   const sendAll = async (build: () => LedgerMessage[]) => {
-    let messages: LedgerMessage[] = [];
-    try { messages = build(); } catch { return; }
-    for (const message of messages) {
-      try { await deps.ledger.send(message); } catch { /* unresolved intent is the operator's */ }
-    }
+    try { deferred.push(...build()); } catch { /* an unbuildable message is skipped */ }
   };
   const outcomes = (resolution: Resolution, generation: string | null): LedgerMessage[] => {
     const messages: LedgerMessage[] = [];
@@ -118,7 +137,7 @@ async function route(request: Request, deps: Deps, state: { requestId?: string }
   if (row.kind !== 'acquired' || typeof row.call_id !== 'string' || !UUID.test(row.call_id)) return TRY_LATER;
   const callId = row.call_id;
   try {
-    if (path === 'ticket') return await issueTicket(rpc, userId, callId);
+    if (path === 'ticket') return await issueTicket(rpc, sendAll, userId, callId);
     if (path === 'status') return await status(rpc, lookup, sendAll, outcomes, userId, callId);
     return await deleteRequest({ rpc, lookup, sendAll, outcomes, deps, state, userId, callId, ticket });
   } finally {
@@ -134,10 +153,18 @@ type Rpc = (name: string, args: Record<string, unknown>) => Promise<RpcEnvelope>
 type SendAll = (build: () => LedgerMessage[]) => Promise<void>;
 type Outcomes = (resolution: Resolution, generation: string | null) => LedgerMessage[];
 
-async function issueTicket(rpc: Rpc, userId: string, callId: string): Promise<Reply> {
+async function issueTicket(rpc: Rpc, sendAll: SendAll, userId: string, callId: string): Promise<Reply> {
   const envelope = await rpc('pf_deletion_issue_ticket', { p_user: userId, p_call: callId });
-  const ticket = uuidData(envelope);
-  if (ticket !== null) return reply(200, 'ticket', { ticket });
+  // RETURNS TABLE(ticket, previous): previous is the pending generation this takeover replaced (not_committed).
+  const row = envelope.error === null && Array.isArray(envelope.data) ? envelope.data[0] as { ticket?: unknown; previous?: unknown } | undefined : undefined;
+  const ticket = row && typeof row.ticket === 'string' && UUID.test(row.ticket) ? row.ticket.toLowerCase() : null;
+  if (ticket !== null) {
+    if (typeof row?.previous === 'string' && UUID.test(row.previous)) {
+      const previous = row.previous;
+      await sendAll(() => [ledgerMessage({ userId, requestId: previous, kind: 'not_committed' })]);
+    }
+    return reply(200, 'ticket', { ticket });
+  }
   return ADMISSION[errorMessage(envelope) ?? ''] ?? TRY_LATER;
 }
 
@@ -153,7 +180,7 @@ async function status(rpc: Rpc, lookup: () => Promise<Lookup>, sendAll: SendAll,
 
 async function deleteRequest(c: {
   rpc: Rpc; lookup: () => Promise<Lookup>; sendAll: SendAll; outcomes: Outcomes; deps: Deps;
-  state: { requestId?: string }; userId: string; callId: string; ticket: string;
+  state: State; userId: string; callId: string; ticket: string;
 }): Promise<Reply> {
   const { rpc, userId, callId, deps } = c;
   // 1. Atomic admission.
@@ -187,6 +214,7 @@ async function deleteRequest(c: {
   }
 
   // 4. Exactly one destructive RPC; no retry on any path.
+  c.state.dispatched = true; // from here on an unexpected error cannot claim "nothing happened"
   const sent = await rpc('pf_delete_own_account', { p_user: userId, p_request: g, p_call: callId });
   const delivered = classifyDeleteRpc(sent);
 
