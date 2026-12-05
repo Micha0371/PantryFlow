@@ -68,6 +68,15 @@ function HouseholdShoppingScreen() {
   // return from the background and the keyboard then covers the tab bar. Only `background` closes
   // it: `inactive` also covers system dialogs, where closing the keyboard would be wrong. The text stays.
   const addInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected once it has
+  // rendered, so the next keystroke replaces it instead of gluing on ("BreadJam").
+  const pendingSelection = useRef<number | null>(null);
+  useEffect(() => {
+    const end = pendingSelection.current;
+    if (end === null) return;
+    pendingSelection.current = null;
+    if (mounted.current) addInput.current?.setSelection(0, end);
+  }, [name]);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'background') return;
@@ -180,11 +189,12 @@ function HouseholdShoppingScreen() {
       if (mounted.current) {
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
-          if (fieldText.current === '') { fieldText.current = submitted; setName(submitted); }
+          if (fieldText.current === '') { fieldText.current = submitted; pendingSelection.current = submitted.length; setName(submitted); }
           setAddError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (fieldText.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
           fieldText.current = submitted;
+          pendingSelection.current = submitted.length;
           setName(submitted);
           setAddError(message);
         } else {
