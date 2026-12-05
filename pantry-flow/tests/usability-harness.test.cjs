@@ -130,3 +130,47 @@ test('remaining scenario outcomes reject missing additions and unrestored stock'
   const trip=structuredClone(before);trip.alice.pantry=['Coffee','Ice cream','Yogurt','Flour'].map((name,i)=>({id:String(i),name,status:'in_stock'}));assert.equal(evaluate('G',before,trip).dataChecksPassed,true);trip.alice.pantry[0].status='low';assert.equal(evaluate('G',before,trip).dataChecksPassed,false);
   assert.equal(evaluate('K',before,structuredClone(before)).dataChecksPassed,true);assert.throws(()=>evaluate('L',before,before),/Unsupported/);
 });
+
+test('existing run paths reject traversal, arbitrary absolute paths and junction escapes',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'pf-evidence-'));
+  const outside=fs.mkdtempSync(path.join(os.tmpdir(),'pf-outside-'));
+  const base=path.join(root,'.verification','usability');
+  fs.mkdirSync(path.join(base,'safe'),{recursive:true});
+  t.after(()=>{fs.rmSync(root,{recursive:true,force:true});fs.rmSync(outside,{recursive:true,force:true});});
+  assert.equal(core.existingRunPath('safe',root,'.verification/usability'),fs.realpathSync(path.join(base,'safe')));
+  for(const id of ['../other',outside,'safe/../../other'])assert.throws(()=>core.existingRunPath(id,root,'.verification/usability'));
+  fs.symlinkSync(outside,path.join(base,'escape'),'junction');
+  assert.throws(()=>core.existingRunPath('escape',root,'.verification/usability'),/Unsafe evidence/);
+});
+test('fixture child rejects an arbitrary directory before attempting local fixture access',()=>{
+  const {spawnSync}=require('node:child_process');
+  const script=path.join(__dirname,'../scripts/usability/fixtures.ts');
+  const result=spawnSync(process.execPath,['--import','tsx',script,'seed','../../outside'],{cwd:path.join(__dirname,'..'),encoding:'utf8',timeout:15000});
+  assert.equal(result.error,undefined);
+  assert.equal(result.status,1);
+  assert.match(result.stderr,/Local usability fixture operation failed/);
+  assert.ok(!result.stderr.includes('../../outside'));
+});
+test('cleanup attempts remaining settings, diagnostics and fixtures after an earlier restore failure',async t=>{
+  const {dir}=session(t),calls=[];
+  const ctx={dir,previous:{font_scale:'1.0',window_animation_scale:'0'},ready:true,seedStarted:true,
+    device:(...args)=>{calls.push(args);if(args.includes('font_scale'))throw new Error('device settings failure');return 'diagnostic output';},
+    fixture:mode=>{calls.push([mode]);throw new Error('fixture failure');}};
+  await require('../scripts/usability/run.cjs').cleanup(ctx);
+  assert.equal(ctx.failed,'Device settings restore failed');
+  assert.ok(calls.some(args=>args.includes('window_animation_scale')));
+  assert.ok(calls.some(args=>args[0]==='logcat'));
+  assert.ok(calls.some(args=>args[0]==='cleanup'));
+  assert.equal(fs.readFileSync(path.join(dir,'device-logcat.txt'),'utf8'),'diagnostic output');
+});
+test('a preflight failure never cleans fixtures that this run did not seed',async()=>{
+  let cleaned=false;
+  await require('../scripts/usability/run.cjs').cleanup({previous:{},fixture:()=>{cleaned=true;}});
+  assert.equal(cleaned,false);
+});
+test('viewport parsing uses the override and rejects malformed device output',()=>{
+  const {viewport}=require('../scripts/usability/ui.cjs');
+  assert.deepEqual(viewport('Physical size: 1080x2400\r\nOverride size: 1080x1920\r\n'),[1080,1920]);
+  assert.deepEqual(viewport('Physical size: 720x1280'),[720,1280]);
+  for(const raw of ['garbage','Physical size: 0x1920','Physical size: 1080xNaN'])assert.throws(()=>viewport(raw),/Unknown viewport/);
+});
