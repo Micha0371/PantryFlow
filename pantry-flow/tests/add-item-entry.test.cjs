@@ -18,7 +18,7 @@ const inlineError = load('components/InlineError.tsx', { 'react-native': { Text:
 
 function setup({ addItem, items } = {}) {
   let pantryItems = items; // mutable: the household's pantry grows while the form is open
-  const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [], selections: [] };
+  const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [] };
   const saved = [];
   const defaultAdd = async input => {
     if (saved.some(n => n.toLowerCase() === input.name.toLowerCase())) throw { code: '23505' };
@@ -50,7 +50,7 @@ function setup({ addItem, items } = {}) {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', ...(pantryItems ? { items: pantryItems } : {}), loading: false, error: null, retry: () => {}, addItem: add }) },
   });
   let renderer;
-  act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({ focus: () => { state.focused++; }, setSelection: (start, end) => { let value; try { value = renderer.root.findByProps({ testID: 'add-item-name' }).props.value; } catch { /* mid-render */ } state.selections.push({ start, end, value }); } }) }); });
+  act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({ focus: () => { state.focused++; } }) }); });
   const input = () => renderer.root.findByProps({ testID: 'add-item-name' });
   const button = id => renderer.root.findByProps({ testID: id });
   const chips = prefix => renderer.root.findAll(n => n.type === 'OptionChips' && n.props.testIDPrefix === prefix)[0];
@@ -754,16 +754,21 @@ test('a queued save that fails after an earlier queued save succeeded stops ther
 });
 
 // UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
-test('a failed save with nothing typed since restores the name and selects all of it after it rendered', async () => {
+test('a failed save with nothing typed since restores the name selected in the same render', async () => {
   const pending = deferred();
   const h = setup({ addItem: () => pending.promise });
   try {
     h.type('Bread');
     act(() => { h.submit(); });
-    assert.deepEqual(h.state.selections, []);
+    assert.equal(h.input().props.selection, undefined);
     await act(async () => { pending.reject({ code: '23505' }); });
+    // Text and selection reach the native field in one update; a later setSelection raced the text (CI "RiceSalt").
     assert.equal(h.input().props.value, 'Bread');
-    assert.deepEqual(h.state.selections, [{ start: 0, end: 5, value: 'Bread' }]);
+    assert.deepEqual(h.input().props.selection, { start: 0, end: 5 });
+    // The next keystroke (natively replacing the selection) hands the cursor back to the field.
+    h.type('Jam');
+    assert.equal(h.input().props.value, 'Jam');
+    assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
 });
 
@@ -771,7 +776,11 @@ test('a failure with unsent queued names and an empty field selects the restored
   const h = await failWithTwoQueued(null);
   try {
     assert.equal(h.input().props.value, 'bread');
-    assert.deepEqual(h.state.selections, [{ start: 0, end: 5, value: 'bread' }]);
+    assert.deepEqual(h.input().props.selection, { start: 0, end: 5 });
+    // The native report of the applied selection (or a cursor move) releases control without changing the text.
+    act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 5 } } }); });
+    assert.equal(h.input().props.value, 'bread');
+    assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
 });
 
@@ -779,7 +788,7 @@ test('a failure after typing on restores nothing and selects nothing', async () 
   const h = await failWithTwoQueued('rice');
   try {
     assert.equal(h.input().props.value, 'rice');
-    assert.deepEqual(h.state.selections, []);
+    assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
 });
 
@@ -792,7 +801,7 @@ test('a failure with the user typing on (no queue) restores nothing and selects 
     h.type('Jam');
     await act(async () => { pending.reject({ code: '23505' }); });
     assert.equal(h.input().props.value, 'Jam');
-    assert.deepEqual(h.state.selections, []);
+    assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
 });
 
@@ -803,7 +812,7 @@ test('validation errors keep the typed text and select nothing', async () => {
     h.type('x'.repeat(pantryData.ITEM_NAME_MAX + 1));
     await act(async () => { h.submit(); });
     assert.equal(h.input().props.error, en.err_item_name_length);
-    assert.deepEqual(h.state.selections, []);
+    assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
 });
 
@@ -813,6 +822,6 @@ test('a successful save selects nothing', async () => {
     h.type('Bread');
     await act(async () => { h.submit(); });
     assert.equal(h.input().props.value, '');
-    assert.deepEqual(h.state.selections, []);
+    assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
 });

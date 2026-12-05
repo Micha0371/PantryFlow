@@ -129,12 +129,10 @@ test('open items come before completed items, each under its heading', () => {
 function renderAdd(state, fontScale = 1) {
   const pushes = [];
   const focusCalls = [];
-  const selections = [];
   const appListeners = [];
   const removed = [];
   const focusStub = React.forwardRef((props, ref) => {
-    // setSelection records the value rendered at that moment: the restored name must be on screen first.
-    const handle = { focus: () => focusCalls.push('focus'), blur: () => focusCalls.push('blur'), setSelection: (start, end) => selections.push({ start, end, value: props.value }) };
+    const handle = { focus: () => focusCalls.push('focus'), blur: () => focusCalls.push('blur') };
     if (typeof ref === 'function') ref(handle); else if (ref) ref.current = handle;
     return React.createElement('Input', props);
   });
@@ -151,7 +149,7 @@ function renderAdd(state, fontScale = 1) {
   const input = () => renderer.root.findByType('Input');
   const submit = () => renderer.root.findByProps({ testID: 'shopping-add-submit' });
   const appState = state => act(() => { for (const l of appListeners) if (l.type === 'change') l.cb(state); });
-  return { renderer, input, submit, focusCalls, selections, pushes, appState, appListeners, removed };
+  return { renderer, input, submit, focusCalls, pushes, appState, appListeners, removed };
 }
 
 test('adding submits the typed name once, clears the field and keeps focus', async () => {
@@ -2353,22 +2351,26 @@ test('Put all back, Clear completed and Mark In Stock move settling rows at once
 });
 
 // UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
-test('a failed save with nothing typed since restores the name and selects all of it after it rendered', async () => {
+test('a failed save with nothing typed since restores the name selected in the same render', async () => {
   const d = deferred();
-  const { renderer, input, submit, selections } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
   try {
     act(() => input().props.onChangeText('Bread'));
     act(() => { submit().props.onPress(); });
-    assert.deepEqual(selections, []);
+    assert.equal(input().props.selection, undefined);
     await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    // Text and selection reach the native field in one update; a later setSelection raced the text (CI "RiceSalt").
     assert.equal(input().props.value, 'Bread');
-    assert.deepEqual(selections, [{ start: 0, end: 5, value: 'Bread' }]);
+    assert.deepEqual(input().props.selection, { start: 0, end: 5 });
+    act(() => input().props.onChangeText('Jam'));
+    assert.equal(input().props.value, 'Jam');
+    assert.equal(input().props.selection, undefined);
   } finally { act(() => renderer.unmount()); }
 });
 
 test('a failure with unsent queued names and an empty field selects the restored failed name', async () => {
   const gate = deferred();
-  const { renderer, input, selections } = renderAdd({ addItem: async () => { await gate.promise; throw duplicate(); } });
+  const { renderer, input } = renderAdd({ addItem: async () => { await gate.promise; throw duplicate(); } });
   try {
     for (const name of ['bread', 'eggs', 'milk']) {
       act(() => input().props.onChangeText(name));
@@ -2376,30 +2378,33 @@ test('a failure with unsent queued names and an empty field selects the restored
     }
     await act(async () => { gate.resolve(); await gate.promise; });
     assert.equal(input().props.value, 'bread');
-    assert.deepEqual(selections, [{ start: 0, end: 5, value: 'bread' }]);
+    assert.deepEqual(input().props.selection, { start: 0, end: 5 });
+    act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 5 } } }); });
+    assert.equal(input().props.value, 'bread');
+    assert.equal(input().props.selection, undefined);
   } finally { act(() => renderer.unmount()); }
 });
 
 test('a failure after typing on restores nothing and selects nothing', async () => {
   const d = deferred();
-  const { renderer, input, submit, selections } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
   try {
     act(() => input().props.onChangeText('Bread'));
     act(() => { submit().props.onPress(); });
     act(() => input().props.onChangeText('Jam'));
     await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
     assert.equal(input().props.value, 'Jam');
-    assert.deepEqual(selections, []);
+    assert.equal(input().props.selection, undefined);
   } finally { act(() => renderer.unmount()); }
 });
 
 // The shopping field has no validation error of its own: a blank submit goes to addItem like any name.
 test('a successful save selects nothing', async () => {
-  const { renderer, input, submit, selections } = renderAdd({ addItem: async () => row('b') });
+  const { renderer, input, submit } = renderAdd({ addItem: async () => row('b') });
   try {
     act(() => input().props.onChangeText('Bread'));
     await act(async () => { submit().props.onPress(); });
     assert.equal(input().props.value, '');
-    assert.deepEqual(selections, []);
+    assert.equal(input().props.selection, undefined);
   } finally { act(() => renderer.unmount()); }
 });

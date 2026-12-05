@@ -68,15 +68,11 @@ function HouseholdShoppingScreen() {
   // return from the background and the keyboard then covers the tab bar. Only `background` closes
   // it: `inactive` also covers system dialogs, where closing the keyboard would be wrong. The text stays.
   const addInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected once it has
-  // rendered, so the next keystroke replaces it instead of gluing on ("BreadJam").
-  const pendingSelection = useRef<number | null>(null);
-  useEffect(() => {
-    const end = pendingSelection.current;
-    if (end === null) return;
-    pendingSelection.current = null;
-    if (mounted.current) addInput.current?.setSelection(0, end);
-  }, [name]);
+  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
+  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is a prop of the same render as
+  // the text: a setSelection after render raced the native text update on a slow emulator ("RiceSalt").
+  // It is controlled only until the next keystroke or cursor move, then the field owns its cursor again.
+  const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'background') return;
@@ -190,12 +186,12 @@ function HouseholdShoppingScreen() {
       if (mounted.current) {
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
-          if (fieldText.current === '') { fieldText.current = submitted; pendingSelection.current = submitted.length; setName(submitted); }
+          if (fieldText.current === '') { fieldText.current = submitted; setRestoredSelection({ start: 0, end: submitted.length }); setName(submitted); }
           setAddError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (fieldText.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
           fieldText.current = submitted;
-          pendingSelection.current = submitted.length;
+          setRestoredSelection({ start: 0, end: submitted.length });
           setName(submitted);
           setAddError(message);
         } else {
@@ -465,8 +461,10 @@ function HouseholdShoppingScreen() {
           ref={addInput}
           testID="shopping-add-input"
           value={name}
+          selection={restoredSelection}
+          onSelectionChange={() => setRestoredSelection(undefined)}
           // The tab stays mounted, so an add error must not outlive the text it was about.
-          onChangeText={(text) => { fieldText.current = text; setName(text); setAddError(null); }}
+          onChangeText={(text) => { fieldText.current = text; setRestoredSelection(undefined); setName(text); setAddError(null); }}
           placeholder={t('shopping_add_placeholder')}
           accessibilityLabel={t('shopping_add_label')}
           maxLength={SHOPPING_NAME_MAX}

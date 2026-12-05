@@ -61,15 +61,11 @@ function AddItemModalContent() {
   // only when it still holds exactly the submitted text.
   const nameRef = useRef('');
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected once it has
-  // rendered, so the next keystroke replaces it instead of gluing on ("BreadJam").
-  const pendingSelection = useRef<number | null>(null);
-  useEffect(() => {
-    const end = pendingSelection.current;
-    if (end === null) return;
-    pendingSelection.current = null;
-    nameInput.current?.setSelection(0, end);
-  }, [name]);
+  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
+  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is a prop of the same render as
+  // the text: a setSelection after render raced the native text update on a slow emulator ("RiceSalt").
+  // It is controlled only until the next keystroke or cursor move, then the field owns its cursor again.
+  const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(false);
   // Category and location are compared with their values at the last successful save
@@ -90,6 +86,7 @@ function AddItemModalContent() {
 
   const onNameChange = (text: string) => {
     nameRef.current = text;
+    setRestoredSelection(undefined);
     setName(text);
     setError(null);
   };
@@ -138,12 +135,12 @@ function AddItemModalContent() {
         const unsent = queued.current.splice(0).map(q => q.text);
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
-          if (nameRef.current === '') { nameRef.current = submitted; pendingSelection.current = submitted.length; setName(submitted); }
+          if (nameRef.current === '') { nameRef.current = submitted; setRestoredSelection({ start: 0, end: submitted.length }); setName(submitted); }
           setError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (nameRef.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
           nameRef.current = submitted;
-          pendingSelection.current = submitted.length;
+          setRestoredSelection({ start: 0, end: submitted.length });
           setName(submitted);
           setError(message);
         } else {
@@ -181,6 +178,8 @@ function AddItemModalContent() {
             hintTestID="add-item-name-count"
             ref={nameInput}
             value={name}
+            selection={restoredSelection}
+            onSelectionChange={() => setRestoredSelection(undefined)}
             onChangeText={onNameChange}
             autoFocus
             returnKeyType="next"
