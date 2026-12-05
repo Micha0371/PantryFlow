@@ -27,8 +27,8 @@ import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
-import { cartRemoval, planCartToggle, restockFailure, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
-import { hasOpenShoppingEntry, isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
+import { cartIsActive, cartRemoval, planCartToggle, restockFailure, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
+import { isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterPantryItems } from '@/lib/pantry-search';
 import { CATEGORIES, categoryKey } from '@/lib/constants';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
@@ -53,7 +53,7 @@ const CART_ANNOUNCE_KEY = {
 } as const;
 
 function cartStateOf(shoppingItems: ShoppingItemData[], item: PantryItemData): 'on' | 'add' {
-  return hasOpenShoppingEntry(shoppingItems, { name: item.name, pantryItemId: item.id }) ? 'on' : 'add';
+  return cartIsActive(item, shoppingItems) ? 'on' : 'add';
 }
 
 export default function PantryScreen() {
@@ -224,7 +224,7 @@ export default function PantryScreen() {
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
     const plan = planCartToggle(item, shoppingItems);
-    // Unreachable for now (every open entry plans as remove); kept because planCartToggle's type still includes skip.
+    // KAN-213: an open entry with this name that belongs to another item (a renamed item's entry) plans as skip.
     if (plan.kind === 'skip') {
       announce(t('shopping_restock_skipped'));
       return;

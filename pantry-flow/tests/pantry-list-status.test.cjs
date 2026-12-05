@@ -540,6 +540,26 @@ test('an unlinked open entry with the same normalized name is removed (KAN-213 D
   try { pressCart(h); await h.flush(); assert.deepEqual(h.log.deletes, ['s1']); } finally { h.unmount(); }
 });
 
+test('rename regression: an entry linked to a renamed item is not B\'s cart; B\'s tap skips, A\'s tap deletes (KAN-213 owner fix)', async () => {
+  const h = render({
+    items: [mk('1', 'Oat milk', 'in_stock'), mk('2', 'Milk', 'in_stock')],
+    shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })],
+  });
+  try {
+    assert.equal(h.by(cartId('2')).props.accessibilityLabel, 'Milk, pantry_add_to_shopping');
+    assert.equal(h.by(cartId('2')).findAllByType('Icon')[0].props.name, 'cart-outline');
+    assert.equal(h.by(cartId('1')).props.accessibilityLabel, 'pantry_on_shopping_list_remove_a11y');
+    pressCart(h, '2');
+    await h.flush();
+    assert.deepEqual([h.log.deletes, h.log.adds, h.log.reopens], [[], [], []]);
+    assert.deepEqual(h.log.announced, ['shopping_restock_skipped']);
+    assert.equal(undoRows(h).length, 0);
+    pressCart(h, '1');
+    await h.flush();
+    assert.deepEqual(h.log.deletes, ['s1']);
+  } finally { h.unmount(); }
+});
+
 test('the cart stays active until the server confirmed the delete (KAN-213)', async () => {
   const write = deferred();
   const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: () => write.promise });

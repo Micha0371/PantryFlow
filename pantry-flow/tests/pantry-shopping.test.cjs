@@ -272,6 +272,20 @@ test('planCartToggle prefers the linked entry over a name match (KAN-213)', () =
   assert.equal(planCartToggle(pantry('p1', 'Milk'), [byName, linked]).entry.id, 's1');
 });
 
+test('planCartToggle ignores a same-name entry linked to another item and plans skip (KAN-213 owner fix)', () => {
+  const other = entry('s1', 'Milk', { pantry_item_id: 'p1' });
+  assert.deepEqual(planCartToggle(pantry('p2', 'Milk'), [other]), { kind: 'skip' });
+});
+
+test('planCartToggle rename regression: A renamed, B created with the original name (KAN-213 owner fix)', () => {
+  const aEntry = entry('s1', 'Milk', { pantry_item_id: 'pA' });
+  const a = pantry('pA', 'Oat milk');
+  const b = pantry('pB', 'Milk');
+  assert.deepEqual(planCartToggle(a, [aEntry]), { kind: 'remove', entry: aEntry });
+  assert.notEqual(planCartToggle(b, [aEntry]).kind, 'remove');
+  assert.deepEqual(planCartToggle(b, [aEntry]), { kind: 'skip' });
+});
+
 test('planCartToggle never removes a completed entry: it reopens it (KAN-213 D-2a)', () => {
   const done = completed('c1', 'Milk', { pantry_item_id: 'p1' });
   assert.deepEqual(planCartToggle(pantry('p1', 'Milk'), [done]), { kind: 'reactivate', entry: done });

@@ -70,8 +70,13 @@ export type CartToggle = { kind: 'remove'; entry: ShoppingItem } | SingleRestock
 export function planCartToggle(item: PantryItem, shopping: ShoppingItem[]): CartToggle {
   const open = shopping.filter(e => !e.is_checked);
   const name = normalizedName(item.name);
-  const entry = open.find(e => e.pantry_item_id === item.id) ?? open.find(e => normalizedName(e.name) === name);
+  const entry = open.find(e => e.pantry_item_id === item.id) ?? open.find(e => e.pantry_item_id === null && normalizedName(e.name) === name);
   return entry ? { kind: 'remove', entry } : planSingleRestock(item, shopping);
+}
+
+// The displayed cart is active exactly when a tap would remove, so display and toggle cannot drift (KAN-213).
+export function cartIsActive(item: PantryItem, shopping: ShoppingItem[]): boolean {
+  return planCartToggle(item, shopping).kind === 'remove';
 }
 
 // What the Undo row needs to re-create a removed entry (KAN-213 D-3 a).
