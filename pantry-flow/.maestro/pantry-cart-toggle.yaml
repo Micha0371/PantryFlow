@@ -33,7 +33,7 @@ name: Pantry cart toggle with Undo
 - assertVisible: Low
 
 # 2. Second tap removes the open entry and shows the Undo row, which expires after a few seconds: wait for the row with its text,
-# then take the screenshot and tap Undo straight away, and assert everything else after the tap.
+# check the cart is back to add (one quick assertion), then take the screenshot and tap Undo straight away; the rest is asserted after the tap.
 - tapOn:
     id: pantry-item-cart-.*
 - extendedWaitUntil:
@@ -41,6 +41,8 @@ name: Pantry cart toggle with Undo
       id: cart-undo-text
       text: "Milk removed from the shopping list"
     timeout: 15000
+- assertVisible:
+    text: "Milk, Add to shopping list"
 - takeScreenshot: .verification/maestro/cart-toggle-undo-row
 - tapOn:
     id: cart-undo-button
