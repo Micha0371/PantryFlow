@@ -99,6 +99,8 @@ jobs:
         if: always() && steps.stack.outcome == 'failure'
         run: node scripts/redact-startup-log.cjs
       - run: npm run test:local 2>&1 | tee database-tests.log
+      - name: Prove internal deletion fence waits and rolls back on timeout
+        run: npm run test:deletion-fence
       - name: Prove bare-write RLS assertions detect permissive policies
         run: npm run test:rls-mutations -- --allow-reset
       - run: npm run e2e:cleanup

@@ -170,7 +170,7 @@ These were verified by reading the source. Execution is not verified.
      - `attempts int`.
    - Row level security on, with no policies; grants only to `service_role`.
    - Rows are never deleted by application code. They disappear only through the committed deletion's cascade.
-2. **`public.account_deletion_admission`**: a single row `(id = 1, paused boolean NOT NULL DEFAULT false)`, with RLS on and `service_role` only. Migration 00007 inserts the row with `paused = true`, so a deploy does not activate self-service deletion; the owner lifts the pause per the activation gate ([overview §5](2026-11-19-account-lifecycle-overview.md); v0.12.1, V12-4). It is the **maintenance barrier**: admission and execution read it `FOR SHARE`, and pausing updates it.
+2. **`public.account_deletion_admission`**: a single row `(id = 1, paused boolean NOT NULL DEFAULT true)`, with RLS on and `service_role` only. Migration 00007 inserts the row with `paused = true`, so a deploy does not activate self-service deletion; the owner lifts the pause per the activation gate ([overview §5](2026-11-19-account-lifecycle-overview.md); v0.12.1, V12-4). It is the **maintenance barrier**: admission and execution read it `FOR SHARE`, and pausing updates it.
 3. **`private.delete_own_account(p_user uuid, p_request uuid) RETURNS text`:**
    - `SECURITY DEFINER`, `SET search_path = ''`, owned by `postgres`;
    - `EXECUTE` granted **only** to `service_role`, revoked from `PUBLIC`, `anon` and `authenticated`;
@@ -189,11 +189,13 @@ These were verified by reading the source. Execution is not verified.
 4. **Callable boundary (V6-5).**
    - PostgREST exposes only `public` and `graphql_public` (`supabase/config.toml`), and `private` stays unexposed.
    - Each protocol step is a thin `public` wrapper, `SECURITY INVOKER`, around its `private` implementation:
-     - `public.pf_deletion_issue_ticket(p_user)`;
-     - `public.pf_deletion_admit(p_user, p_ticket)`;
-     - `public.pf_deletion_fence(p_user)`;
+     - `public.pf_deletion_call_claim(p_user)` and `public.pf_deletion_call_release(p_user, p_call)`;
+     - `public.pf_deletion_issue_ticket(p_user, p_call)`;
+     - `public.pf_deletion_admit(p_user, p_ticket, p_call)`;
+     - `public.pf_deletion_fence(p_user, p_call)` and trusted `public.pf_deletion_operator_fence(p_user)`;
      - `public.pf_deletion_fence_own(p_user, p_request)`;
-     - `public.pf_delete_own_account(p_user, p_request)`.
+     - `public.pf_delete_own_account(p_user, p_request, p_call)`.
+   - These are the I-b candidate interfaces below. The private operator deletion retains its two arguments. `p_call` is server-owned coordination state, never an accepted client-body field. Earlier round-2 evidence used the older wrapper signatures; the new wrappers need their own real RPC/Edge qualification.
    - **Privileges** (confirmed in round 2):
      - `service_role` needs `USAGE` on schema `private`, and `EXECUTE` on both the wrapper and the private function.
      - It needs **no** table grants for the RPC path, because the `postgres`-owned `SECURITY DEFINER` functions access the tables.
@@ -205,7 +207,7 @@ These were verified by reading the source. Execution is not verified.
 
    | Request row for OLD.id | Behaviour |
    |---|---|
-   | None | Unguarded, existing semantics: the administrative and test path, §2.1 |
+   | None | Existing administrative/test semantics when the same-user transaction gate is free; contention raises `PF_DELETION_CALL_BUSY`, with the whole Admin transaction rolled back (I-b candidate below) |
    | Exists, and `current_setting('pf.deletion_request', true)` equals its `request_id` with `state = 'pending'` | Allowed. This is the function's own delete, already checked |
    | Exists, otherwise | Raise `PF_DELETION_USE_FUNCTION`. A user who ever requested deletion can only be deleted through the function |
 
@@ -380,7 +382,7 @@ Errors are raised with SQLSTATE `P0001` and a stable message prefix. PostgREST's
 | **Maintenance pause during admission or a call** | The pause's `UPDATE` on the barrier vs `FOR SHARE` in admission and in the function | The pause waits for in-flight admissions and calls. After it, none can start (V5-6) |
 
 **Further rules:**
-- **Isolation:** READ COMMITTED. Serialization or deadlock aborts are confirmed rejections.
+- **Isolation:** READ COMMITTED. The I-b candidate rejects other isolation levels with `P0001 / PF_DELETION_UNSUPPORTED_ISOLATION` before reading request/slot state, including in the Auth delete trigger. Serialization or deadlock aborts are confirmed rejections.
 - **Lock order:** barrier → request row → user row → households (by id) → memberships (by id). Privileged writers follow it, or run only after pause-and-drain.
 - **Pause and drain [OD-B6, accepted]:**
   1. `UPDATE account_deletion_admission SET paused = true`. This waits for in-flight admissions and calls, and no new admission or call can start afterwards.
@@ -462,7 +464,7 @@ A positive lookup *without* a prior fence is never terminal.
    - on success: `state = 'pending'`, a new `request_id` g, `started_at = now()`, `ticket = NULL`.
 3. **Ledger intent** for g (§7). If it isn't accepted: FENCE_OWN(U, g), 503 `try_later`, with outcome per the mapping. Nothing is dispatched without an intent.
 4. Eligibility pre-check (§4.1). If ineligible: FENCE_OWN(U, g), 409 with the code, and outcome per the mapping.
-5. Call `rpc('pf_delete_own_account', { p_user: U, p_request: g })` **exactly once**, with no client retry.
+5. Call `rpc('pf_delete_own_account', { p_user: U, p_request: g, p_call: serverCallId })` **exactly once**, with no client retry.
 6. **Map the result.** There are two separate layers.
    - **Generation layer:** what provably happened to request g. One authoritative rule, which every resolver applies identically:
      - **`committed`:** only when g's own (single) RPC returned `'deleted'`.
@@ -505,6 +507,14 @@ A ticket whose fresh sign-in isn't completed within the 300 s freshness window i
   - its state, keying and failure behaviour (what happens when the bound's own store is unavailable) are part of the design.
 - **Gate:** the mechanism is KAN-58 work and does not block KAN-57; its review and a passing D27 are required before deploy (overview §5).
 - **Recommended direction (not a full mechanism):** reject a fence or status call for a user while one of that user's calls is already in flight, or apply a short per-user cooldown, in the Edge Function before it calls PostgREST. The mechanism, its state and its tests are KAN-58's to design and to bring to review (test D27).
+
+**I-b implementation candidate, 2026-12-05 (local only; D27 remains open).** Migration 00007 adds `private.account_deletion_call_slots`, with no Auth FK and no direct service/client table grants. Claim takes a nonblocking transaction advisory lock derived from the full immutable user UUID and a fixed namespace. It checks user existence and atomically issues an opaque 60-second lease. Every user-triggered protocol RPC checks that lease under the same advisory transaction lock before taking potentially blocking row locks. A live transaction keeps exclusion even after its lease expires; an old call or release cannot use or remove a replacement lease. Expired slots are reclaimed on the next claim; no cleanup scheduler is assumed. Gate/store failure never permits dispatch. Hash collisions may delay unrelated users; they cannot authorize another user's operation.
+
+The Edge adapter must claim before ticket, status and request work, release only its own call ID in `finally`, and treat busy/stale/unavailable gates as unavailable, never as deletion proof. A definitive `P0001` from the single destructive RPC retains the generation rejection proof; its account response still requires reconciliation. Claim expiry does not interrupt an already running transaction. Refreshing or replacing a lease cannot authorize a second destructive dispatch.
+
+Internal FENCE_OWN needs no lease. It waits for the same advisory transaction lock and then the request row, under the existing five-second lock timeout; timeout is fence-not-completed and supplies no new proof. Operator FENCE_ALL bypasses the user gate and retains its bounded row wait, including while paused. The bound is one potentially blocking **user protocol transaction per user**, plus the already specified bounded internal cleanup fences; it is not a global request-flood limit. Separate-connection rollback probes observed the actual advisory wait, successful fencing after release, and unchanged generation after timeout. Weakening the wait was detected. Real multi-isolate Edge and pool-load D27 remain required.
+
+The Auth backstop uses the same nonblocking key to serialize no-FK slot cleanup with claim. A permitted Admin delete can therefore receive transient `PF_DELETION_CALL_BUSY`; retry only after contention clears, without deleting request rows or disabling the trigger. User deletion and slot removal commit or roll back together. READ COMMITTED is enforced before the trigger's request check, so unsupported isolation is rejected before `USE_FUNCTION`. SQL tests cover the candidate; previous real-Auth Admin prototype evidence is not qualification of this final trigger.
 
 ### 5.2 App state machine
 
