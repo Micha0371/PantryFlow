@@ -50,12 +50,12 @@ export function CartUndoRow({ name, busy, onUndo, onExpire }: Readonly<Props>) {
     return () => { live = false; reader.remove(); };
   }, []);
 
-  // Started only once both answers are known; a screen reader on (now or later) cancels it, off starts a fresh one.
+  // Paused while an Undo runs, so a failed Undo gets the full window again for a retry. Started only once both answers are known; a screen reader on (now or later) cancels it, off starts a fresh one.
   useEffect(() => {
-    if (screenReader !== false || timeout === null) return;
+    if (screenReader !== false || timeout === null || busy) return;
     const timer = setTimeout(() => expire.current(), timeout);
     return () => clearTimeout(timer);
-  }, [screenReader, timeout]);
+  }, [screenReader, timeout, busy]);
 
   return (
     <View style={styles.row} testID="cart-undo-row">

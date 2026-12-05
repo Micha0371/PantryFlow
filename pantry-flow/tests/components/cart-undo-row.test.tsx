@@ -129,3 +129,18 @@ describe('useUndoAnimation', () => {
     expect(configureNext).not.toHaveBeenCalled();
   });
 });
+
+// Fix round 1: the timer pauses while an Undo runs and starts a full fresh window after it fails.
+test('the timer does not run while Undo is busy, and a failed Undo gets a full fresh window', async () => {
+  const { onExpire, view } = await mount();
+  await tick(5000);
+  const props = { name: 'Milk', onUndo: jest.fn(), onExpire };
+  await view.rerender(<CartUndoRow {...props} busy />);
+  await tick(60000);
+  expect(onExpire).not.toHaveBeenCalled();
+  await view.rerender(<CartUndoRow {...props} busy={false} />);
+  await tick(7999);
+  expect(onExpire).not.toHaveBeenCalled();
+  await tick(1);
+  expect(onExpire).toHaveBeenCalledTimes(1);
+});

@@ -415,7 +415,7 @@ export default function PantryScreen() {
                   onCartPress={() => { void addToShopping(item); }}
                 />
                 {undo && undo.rowId === item.id && undo.household === householdId ? (
-                  <CartUndoRow key={undo.key} name={undo.snapshot.name} busy={undoBusy} onUndo={() => { void undoRemoval(); }} onExpire={dropUndo} />
+                  <CartUndoRow key={undo.key} name={undo.snapshot.name} busy={undoBusy} onUndo={() => { void undoRemoval(); }} onExpire={() => { if (!undoRunning.current) dropUndo(); }} />
                 ) : null}
                 </>
               )}

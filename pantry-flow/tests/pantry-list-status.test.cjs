@@ -876,3 +876,25 @@ test('leaving the tab drops the row (KAN-213)', async () => {
     assert.equal(undoRows(h).length, 0);
   } finally { h.unmount(); }
 });
+
+test('an expiry while Undo is in flight does not drop the row, so a failed Undo can be retried (KAN-213)', async () => {
+  const write = deferred();
+  let first = true;
+  const h = render(removable({ addItem: () => { if (first) { first = false; return write.promise; } return Promise.resolve({}); } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    act(() => { undoRow(h).props.onExpire(); });
+    assert.equal(undoRows(h).length, 1);
+    write.reject({ code: '42501' });
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.busy, false);
+    pressUndo(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 2);
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
