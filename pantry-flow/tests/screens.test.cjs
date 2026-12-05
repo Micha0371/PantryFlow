@@ -405,13 +405,13 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
     let renderer;
     act(() => { renderer = create(React.createElement(Screen)); });
     try {
-      act(() => renderer.root.findByType('TextInput').props.onChangeText('   '));
+      act(() => renderer.root.findByType('TextInput').props.onChangeText('x'.repeat(121)));
       const save = () => renderer.root.findAllByType('Button').find(button => button.props.label === en[label]).props.onPress();
       await act(async () => save());
-      assert.equal(renderer.root.findByType(input.Input).props.error, en.err_required_name);
+      assert.equal(renderer.root.findByType(input.Input).props.error, en.err_item_name_length);
       assert.deepEqual(announced, [], 'the first error is spoken by the live region');
       await act(async () => save());
-      assert.deepEqual(announced, [en.err_required_name]);
+      assert.deepEqual(announced, [en.err_item_name_length]);
     } finally { act(() => renderer.unmount()); }
   });
 }

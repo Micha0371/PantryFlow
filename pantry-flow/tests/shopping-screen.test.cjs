@@ -315,6 +315,51 @@ test('Add is disabled without a household', () => {
   try { assert.equal(submit().props.disabled, true); } finally { act(() => renderer.unmount()); }
 });
 
+test('Add is disabled while the field is empty (KAN-208)', async () => {
+  const calls = [];
+  const { renderer, input, submit } = renderAdd({ addItem: async arg => { calls.push(arg); return row('m'); } });
+  try {
+    assert.equal(submit().props.disabled, true);
+    await act(async () => { submit().props.onPress(); input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('   '));
+    assert.equal(submit().props.disabled, true);
+    await act(async () => { submit().props.onPress(); });
+    assert.deepEqual(calls, []);
+    assert.equal(input().props.error, null);
+    act(() => input().props.onChangeText('Milk'));
+    assert.equal(submit().props.disabled, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('after a successful add the button is disabled and an extra tap sends nothing and shows no error (KAN-208)', async () => {
+  const calls = [];
+  const { renderer, input, submit } = renderAdd({ addItem: async arg => { calls.push(arg); return row('m'); } });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    await act(async () => { submit().props.onPress(); });
+    assert.equal(calls.length, 1);
+    assert.equal(submit().props.disabled, true);
+    await act(async () => { submit().props.onPress(); });
+    assert.equal(calls.length, 1);
+    assert.equal(input().props.error, null);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the counter appears at 100 and shows 120/120 at the limit (KAN-208)', () => {
+  const { renderer, input } = renderAdd({});
+  try {
+    assert.equal(input().props.hintTestID, 'shopping-add-count');
+    act(() => input().props.onChangeText('x'.repeat(99)));
+    assert.equal(input().props.hint, undefined);
+    act(() => input().props.onChangeText('x'.repeat(100)));
+    assert.equal(input().props.hint, '100/120');
+    act(() => input().props.onChangeText('x'.repeat(120)));
+    assert.equal(input().props.hint, '120/120');
+    act(() => input().props.onChangeText('x'.repeat(121)));
+    assert.equal(input().props.hint, '120/120', 'the display is capped');
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('keyboard submit without a household does not add', async () => {
   const calls = [];
   const { renderer, input } = renderAdd({ householdId: null, addItem: async arg => { calls.push(arg); return row('m'); } });

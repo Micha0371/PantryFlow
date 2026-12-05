@@ -155,6 +155,7 @@ function HouseholdShoppingScreen() {
   const submit = useCallback(async (held?: Held) => {
     if (!householdId) return;
     const submitted = held?.text ?? fieldText.current;
+    if (!submitted.trim()) return; // KAN-208: an empty add is a no-op; a held name is never empty
     if (lock.current) {
       if (held === undefined && submitted.trim() !== '') {
         queued.current.push({ text: submitted, filter: activeFilter });
@@ -459,6 +460,9 @@ function HouseholdShoppingScreen() {
           placeholder={t('shopping_add_placeholder')}
           accessibilityLabel={t('shopping_add_label')}
           maxLength={SHOPPING_NAME_MAX}
+          // Same unit as maxLength (UTF-16 units), shown from 100 characters (KAN-208).
+          hint={name.length >= 100 ? `${Math.min(name.length, SHOPPING_NAME_MAX)}/${SHOPPING_NAME_MAX}` : undefined}
+          hintTestID="shopping-add-count"
           error={addError}
           announceKey={addFailures}
           returnKeyType="done"
@@ -470,7 +474,7 @@ function HouseholdShoppingScreen() {
         label={t('shopping_add_button')}
         onPress={() => { void submit(); }}
         loading={busy}
-        disabled={!householdId}
+        disabled={!householdId || name.trim() === ''}
         compact
         testID="shopping-add-submit"
         style={styles.addButton}
