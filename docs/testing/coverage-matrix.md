@@ -32,7 +32,7 @@ Specification and evidence: [independent write-isolation regressions](2026-11-24
 | RLS-INSERT-01 | `items_insert_member`: own minimal insert persists; foreign insert with actor attribution is rejected and absent | SQL and `write-isolation.integration.ts`; household-only check removal must fail foreign-state assertions | No RETURNING, representation or invalid attribution to mask the policy |
 | RLS-INSERT-02 | `shopping_insert_member`: same household boundary for manual shopping insert | Same SQL/API suites and household-only mutant | Valid columns/name, no pantry-link FK to cause an unrelated rejection |
 
-`npm run test:rls-mutations` runs intact baselines before/after all seven mutations, checks actual foreign-state diagnostics and retains commands/diffs. The supported local database/integration commands and Android runner serialize via a shared machine-wide lock. These checks do not modify hosted policies or verify hosted behavior.
+`npm run test:rls-mutations -- --allow-reset` runs intact baselines before/after all seven mutations, checks actual foreign-state diagnostics and retains commands/diffs. The supported local database/integration commands and Android runner serialize via a shared machine-wide lock. These checks do not modify hosted policies or verify hosted behavior.
 
 ## Slice 2 coverage — KAN-6 (Shopping List MVP)
 

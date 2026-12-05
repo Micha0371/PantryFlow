@@ -55,13 +55,24 @@ test('pressing status measures itself and reports the frame with its ref', async
   const probe = React.createRef<any>();
   await render(<View ref={probe} />);
   const proto = Object.getPrototypeOf(probe.current);
-  const spy = jest.spyOn(proto, 'measureInWindow').mockImplementation((cb: any) => cb(10, 20, 90, 56));
-  const { onStatusPress } = await setup();
-  await fireEvent.press(screen.getByTestId('pantry-item-status-i1'));
-  spy.mockRestore();
-  expect(onStatusPress).toHaveBeenCalledTimes(1);
-  expect(onStatusPress.mock.calls[0][0]).toEqual({ x: 10, y: 20, width: 90, height: 56 });
-  expect(onStatusPress.mock.calls[0][1]).toHaveProperty('current');
+  const originalMeasure = proto.measureInWindow;
+  const originalImplementation = jest.isMockFunction(originalMeasure)
+    ? originalMeasure.getMockImplementation() : undefined;
+  let spy: jest.SpyInstance | undefined;
+  try {
+    spy = jest.spyOn(proto, 'measureInWindow').mockImplementation((cb: any) => cb(10, 20, 90, 56));
+    const { onStatusPress } = await setup();
+    await fireEvent.press(screen.getByTestId('pantry-item-status-i1'));
+    expect(onStatusPress).toHaveBeenCalledTimes(1);
+    expect(onStatusPress.mock.calls[0][0]).toEqual({ x: 10, y: 20, width: 90, height: 56 });
+    expect(onStatusPress.mock.calls[0][1]).toHaveProperty('current');
+  } finally {
+    spy?.mockRestore();
+    // React Native supplies an existing jest.fn; spy restoration alone cannot restore its implementation.
+    if (jest.isMockFunction(originalMeasure)) {
+      originalMeasure.mockImplementation(originalImplementation);
+    }
+  }
 });
 
 test('labels carry name, details and the current status', async () => {

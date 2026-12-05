@@ -24,7 +24,9 @@ test('a hanging test fails within the limit and names itself', t => {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const started = Date.now();
-  const run = spawnSync(process.execPath, ['--test', '--test-timeout=500', file], { encoding: 'utf8', env });
+  const run = spawnSync(process.execPath, ['--test', '--test-timeout=500', file], { encoding: 'utf8', env, timeout: 10000 });
+  assert.equal(run.error, undefined, 'outer watchdog did not expire or fail to launch');
+  assert.equal(run.signal, null, 'the child exited through the test runner');
   assert.notEqual(run.status, 0);
   assert.match(run.stdout, /hangs forever/);
   assert.match(run.stdout, /timed out|cancelled/i);

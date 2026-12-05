@@ -12,8 +12,8 @@ const accessToken = `${b64url({ alg: 'none' })}.${b64url({ sub: 'u1', session_id
 const STORAGE_KEY = 'sb-late-auth-token';
 
 // `streamBodyMs`: the PUT answers its headers at once and its body that much later (expo/fetch streams the body).
-// `slowReadFrom`: that storage read (the SDK's own read at the start of updateUser) takes `slowReadMs`; a read of the session takes `slowReadMs` (the SDK waits before it sends the PUT).
-function harness({ streamBodyMs = null, slowReadFrom = null, slowReadMs = 0, updateMs = 50 } = {}) {
+// `blockUpdateRead`: an explicit barrier on the session read initiated by updateUser.
+function harness({ streamBodyMs = null, blockUpdateRead = false, updateMs = 50 } = {}) {
   const timeouts = load('lib/auth-timeout.ts');
   const { withRequestTimeouts } = timeouts;
   const store = new Map();
@@ -21,11 +21,16 @@ function harness({ streamBodyMs = null, slowReadFrom = null, slowReadMs = 0, upd
     token_type: 'bearer', user: { id: 'u1', email: 'a@example.test', aud: 'authenticated' } }));
   const answer = deferred();
   const calls = [];
-  let reads = 0;
+  let updateReading = false;
+  const readEntered = deferred(), releaseRead = deferred(), putEntered = deferred(), updateDone = deferred();
+  let putSignal = null;
   // Like the platform's fetch, an aborted request rejects; an unaborted one answers whenever the test releases it.
   const network = async (url, init = {}) => {
     const u = String(url);
     calls.push(`${init.method ?? 'GET'} ${new URL(u).pathname}`);
+    if (u.includes('/auth/v1/user') && init.method === 'PUT') {
+      putSignal = init.signal; putEntered.resolve();
+    }
     if (u.includes('/auth/v1/user') && init.method === 'PUT' && streamBodyMs !== null) {
       const payload = JSON.stringify({ id: 'u1', email: 'a@example.test', aud: 'authenticated' });
       const body = new ReadableStream({ start(controller) {
@@ -45,9 +50,16 @@ function harness({ streamBodyMs = null, slowReadFrom = null, slowReadMs = 0, upd
   };
   const client = createClient('http://late.invalid', 'anon', {
     auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce', storageKey: STORAGE_KEY,
-      storage: { getItem: async k => { if (slowReadFrom !== null && ++reads === slowReadFrom) await new Promise(resolve => setTimeout(resolve, slowReadMs)); return store.get(k) ?? null; }, setItem: (k, v) => { store.set(k, v); }, removeItem: k => { store.delete(k); } } },
+      storage: { getItem: async k => { if (blockUpdateRead && updateReading) { updateReading = false; readEntered.resolve(); await releaseRead.promise; } return store.get(k) ?? null; }, setItem: (k, v) => { store.set(k, v); }, removeItem: k => { store.delete(k); } } },
     global: { fetch: withRequestTimeouts(network, { updateMs }) },
   });
+  const updateUser = client.auth.updateUser.bind(client.auth);
+  client.auth.updateUser = (...args) => {
+    updateReading = true;
+    const pending = updateUser(...args);
+    pending.then(updateDone.resolve, updateDone.reject);
+    return pending;
+  };
   const markers = new Map();
   const lifecycle = load('lib/auth-lifecycle.ts', {
     '@react-native-async-storage/async-storage': {
@@ -63,7 +75,7 @@ function harness({ streamBodyMs = null, slowReadFrom = null, slowReadMs = 0, upd
     './auth-timeout': timeouts,
     './auth-lifecycle': { ...lifecycle, rawLogout: async () => 'proven' },
   });
-  return { client, service, answer, calls, markers, reads: () => reads };
+  return { client, service, answer, calls, markers, readEntered, releaseRead, putEntered, updateDone, putSignal: () => putSignal };
 }
 
 test('a PUT /user answer that arrives after the timeout does not bring the revoked recovery session back', async () => {
@@ -107,14 +119,25 @@ test('a PUT /user whose headers arrive in time but whose body arrives after the 
 // Re-review finding 2(b): the PUT starts late (the SDK reads the session first), so its own abort deadline lies behind the screen's wait.
 // There is no SDK lock in this auth-js (the lockless path), so nothing else orders the removal after the update's save: boundedUpdate
 // itself aborts the pending PUT when its wait ends. The answer arrives after the wait ended and before the PUT's own deadline.
-test('a PUT /user that starts late and is answered after boundedUpdate gave up is not saved', async () => {
-  const h = harness({ slowReadFrom: 4, slowReadMs: 150, updateMs: 100 });
+test('a PUT /user that starts late and is answered after boundedUpdate gave up is not saved', async t => {
+  const h = harness({ blockUpdateRead: true, updateMs: 100 });
+  // Complete SDK initialization before controlling operation timers. No SDK read-count assumptions.
+  assert.ok((await h.client.auth.getSession()).data.session);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => { h.releaseRead.resolve(); h.answer.resolve(); });
   const run = h.service.updateRecoveredPassword('Fake-Password-For-Tests-1!', { backoffMs: [1], updateTimeoutMs: 100 });
-  setTimeout(() => h.answer.resolve(), 230); // wait ends at 200, the PUT started at about 155 and its own deadline lies at about 255
+  await h.readEntered.promise;
+  t.mock.timers.tick(150);
+  h.releaseRead.resolve();
+  await h.putEntered.promise;
+  assert.equal(h.putSignal().aborted, false, 'PUT is actually in flight at t=150');
+  // Screen backstop at t=200; this PUT's own deadline is t=250.
+  t.mock.timers.tick(50);
   const result = await run;
   assert.equal(result, 'signed_out_unknown');
+  assert.equal(h.putSignal().aborted, true, 'boundedUpdate must abort before the request deadline');
   assert.equal((await h.client.auth.getSession()).data.session, null);
-  await new Promise(resolve => setTimeout(resolve, 300));
-  assert.equal((await h.client.auth.getSession()).data.session, null, 'the answer after the wait must not save the session');
-  assert.ok(h.calls.some(c => c.startsWith('PUT')), 'the PUT was sent');
+  h.answer.resolve(); // deliberately before the independent request deadline
+  await h.updateDone.promise;
+  assert.equal((await h.client.auth.getSession()).data.session, null, 'the late answer must not save the session');
 });

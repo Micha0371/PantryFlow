@@ -100,7 +100,7 @@ jobs:
         run: node scripts/redact-startup-log.cjs
       - run: npm run test:local 2>&1 | tee database-tests.log
       - name: Prove bare-write RLS assertions detect permissive policies
-        run: npm run test:rls-mutations
+        run: npm run test:rls-mutations -- --allow-reset
       - run: npm run e2e:cleanup
         if: always() && steps.stack.outcome == 'success'
       - run: npx --no-install supabase stop --no-backup

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { outputName, validateTarget, validateDockerEnvironment, requireDetector, sanitize } = require('../scripts/check-rls-mutations.cjs');
+const { outputName, mutationArgs, validateTarget, validateDockerEnvironment, requireDetector, sanitize } = require('../scripts/check-rls-mutations.cjs');
 const { assertLocalRunAllowed, withLocalRunLock } = require('../scripts/run-local-db.cjs');
 const { acquireRunLock, releaseRunLock } = require('../scripts/e2e-lock.cjs');
 const fs = require('node:fs');
@@ -86,4 +86,33 @@ test('published mutation diagnostics omit synthetic fixture identifiers and cred
   assert.ok(!text.includes('example-value'));
   assert.ok(!text.includes('@example.com'));
   assert.ok(!text.includes('00000000-0000-0000-0000-000000000001'));
+});
+
+
+test('reset-based mutation campaign requires exact explicit consent before any target access', t => {
+  assert.equal(mutationArgs(['--allow-reset']), 'rls-write-mutations');
+  assert.equal(mutationArgs(['--allow-reset', '--out', 'new-run']), 'new-run');
+  for (const args of [[], ['--out', 'new-run'], ['--allow-reset=true'], ['--allow-reset', '--allow-reset']]) {
+    assert.throws(() => mutationArgs(args));
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-no-reset-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...process.env };
+  delete env.NODE_TEST_CONTEXT;
+  // The script resolves its own source root. A live sentinel lock and missing Docker
+  // executable make premature lock/command access fail before the expected refusal.
+  // Refusal must happen before any of those external boundaries are touched.
+  env.PATH = '';
+  const sentinel = path.join(dir, 'must-not-touch.lock');
+  const lockContents = JSON.stringify({ pid: process.pid, root: 'guard-test-sentinel' });
+  fs.writeFileSync(sentinel, lockContents);
+  env.PANTRY_E2E_LOCK_FILE = sentinel;
+  const run = require('node:child_process').spawnSync(process.execPath,
+    [path.resolve(__dirname, '../scripts/check-rls-mutations.cjs')],
+    { cwd: dir, env, encoding: 'utf8', timeout: 10000 });
+  assert.equal(run.error, undefined);
+  assert.equal(run.status, 1);
+  assert.match(run.stderr, /explicit --allow-reset required/);
+  assert.equal(fs.readFileSync(sentinel, 'utf8'), lockContents);
+  assert.deepEqual(fs.readdirSync(dir), ['must-not-touch.lock']);
 });
