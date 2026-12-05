@@ -18,7 +18,7 @@ const inlineError = load('components/InlineError.tsx', { 'react-native': { Text:
 
 function setup({ addItem, items } = {}) {
   let pantryItems = items; // mutable: the household's pantry grows while the form is open
-  const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [] };
+  const state = { added: [], back: 0, announced: [], focused: 0, alerts: [], dispatched: 0, guard: [], selections: [] };
   const saved = [];
   const defaultAdd = async input => {
     if (saved.some(n => n.toLowerCase() === input.name.toLowerCase())) throw { code: '23505' };
@@ -50,7 +50,7 @@ function setup({ addItem, items } = {}) {
     '@/hooks/usePantryItems': { usePantryItems: () => ({ householdId: 'h', ...(pantryItems ? { items: pantryItems } : {}), loading: false, error: null, retry: () => {}, addItem: add }) },
   });
   let renderer;
-  act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({ focus: () => { state.focused++; } }) }); });
+  act(() => { renderer = create(React.createElement(Screen), { createNodeMock: () => ({ focus: () => { state.focused++; }, setSelection: (start, end) => { let value; try { value = renderer.root.findByProps({ testID: 'add-item-name' }).props.value; } catch { /* mid-render */ } state.selections.push({ start, end, value }); } }) }); });
   const input = () => renderer.root.findByProps({ testID: 'add-item-name' });
   const button = id => renderer.root.findByProps({ testID: id });
   const chips = prefix => renderer.root.findAll(n => n.type === 'OptionChips' && n.props.testIDPrefix === prefix)[0];
@@ -750,5 +750,69 @@ test('a queued save that fails after an earlier queued save succeeded stops ther
     assert.deepEqual(h.state.added.map(a => a.name), ['bread', 'eggs']);
     assert.equal(h.input().props.error, `eggs, milk, rice: ${en.err_save_item}`);
     assert.equal(h.input().props.value, 'eggs');
+  } finally { h.cleanup(); }
+});
+
+// UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
+test('a failed save with nothing typed since restores the name and selects all of it after it rendered', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Bread');
+    act(() => { h.submit(); });
+    assert.deepEqual(h.state.selections, []);
+    await act(async () => { pending.reject({ code: '23505' }); });
+    assert.equal(h.input().props.value, 'Bread');
+    assert.deepEqual(h.state.selections, [{ start: 0, end: 5, value: 'Bread' }]);
+  } finally { h.cleanup(); }
+});
+
+test('a failure with unsent queued names and an empty field selects the restored failed name', async () => {
+  const h = await failWithTwoQueued(null);
+  try {
+    assert.equal(h.input().props.value, 'bread');
+    assert.deepEqual(h.state.selections, [{ start: 0, end: 5, value: 'bread' }]);
+  } finally { h.cleanup(); }
+});
+
+test('a failure after typing on restores nothing and selects nothing', async () => {
+  const h = await failWithTwoQueued('rice');
+  try {
+    assert.equal(h.input().props.value, 'rice');
+    assert.deepEqual(h.state.selections, []);
+  } finally { h.cleanup(); }
+});
+
+test('a failure with the user typing on (no queue) restores nothing and selects nothing', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Bread');
+    act(() => { h.submit(); });
+    h.type('Jam');
+    await act(async () => { pending.reject({ code: '23505' }); });
+    assert.equal(h.input().props.value, 'Jam');
+    assert.deepEqual(h.state.selections, []);
+  } finally { h.cleanup(); }
+});
+
+test('validation errors keep the typed text and select nothing', async () => {
+  const h = setup();
+  try {
+    await act(async () => { h.submit(); });
+    h.type('x'.repeat(pantryData.ITEM_NAME_MAX + 1));
+    await act(async () => { h.submit(); });
+    assert.equal(h.input().props.error, en.err_item_name_length);
+    assert.deepEqual(h.state.selections, []);
+  } finally { h.cleanup(); }
+});
+
+test('a successful save selects nothing', async () => {
+  const h = setup();
+  try {
+    h.type('Bread');
+    await act(async () => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    assert.deepEqual(h.state.selections, []);
   } finally { h.cleanup(); }
 });

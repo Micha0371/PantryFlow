@@ -53,6 +53,16 @@ name: Slice 3 faster item entry journey
     id: add-item-name
     text: Rice
 
+# 3b. UX-55 (usability 2026-12-05): the restored failed name is selected, so typing on replaces it.
+# Step 3 just put the existing name Rice back into the field; typing Salt right away, without a tap,
+# must leave only Salt. Without the fix the field would read "RiceSalt" (the real defect was "BreadJam").
+# Salt is never sent (no Enter) and is erased, so step 4 and the saved items stay as they were.
+- inputText: Salt
+- assertVisible:
+    id: add-item-name
+    text: Salt
+- eraseText
+
 # 4. Done closes without a prompt; the list shows both new items. The unsaved Rice
 # would ask before closing (KAN-147), so the field is focused and emptied first.
 - tapOn:

@@ -1,6 +1,9 @@
 import React from 'react';
-import { Alert } from 'react-native';
+import { Alert, TextInput } from 'react-native';
 import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
+
+// UX-55 (usability 2026-12-05): the jest TextInput stand-in has no setSelection, which a restored failed name calls.
+(TextInput as unknown as { prototype: { setSelection?: () => void } }).prototype.setSelection = () => {};
 
 const mockAddItem = jest.fn();
 const mockClearCompleted = jest.fn();
