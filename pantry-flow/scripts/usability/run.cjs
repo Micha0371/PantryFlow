@@ -143,7 +143,7 @@ function waitForFinish(ctx) {
   });
 }
 async function stopChild(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  if (child?.exitCode !== null || child?.signalCode !== null) return;
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => { child.kill('SIGKILL'); reject(new Error('Child cleanup timed out')); }, 5000);
     child.once('exit', () => { clearTimeout(timer); resolve(); });

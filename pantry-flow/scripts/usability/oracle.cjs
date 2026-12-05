@@ -7,9 +7,12 @@ function checkWeekly(check, p, present, shopping) {
     check('Week two stock states', p('Milk')?.status === 'out' && p('Eggs')?.status === 'out' && p('Bread')?.status === 'low');
     check('Only next-trip items remain open', present(['Milk', 'Eggs', 'Bread']) && shopping.filter(r => !r.is_checked).every(r => ['milk', 'eggs', 'bread'].includes(normalize(r.name))));
 }
-function evaluate(id, before, after) {
+function assertScenario(id) {
     if (typeof id !== 'string' || id.length !== 1 || !'ABCDEFGHIJK'.includes(id))
         throw new Error('Unsupported scenario oracle');
+}
+function evaluate(id, before, after) {
+    assertScenario(id);
     const checks = [];
     const check = (name, passed) => checks.push({ name, passed: Boolean(passed) });
     const pantry = after.alice.pantry, shopping = after.alice.shopping;

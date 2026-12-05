@@ -13,7 +13,7 @@ function runPath(id, root = appRoot, output = process.env.PF_USABILITY_OUT || '.
         throw new Error('Run output must stay under this checkout\'s .verification directory');
     return path.join(base, id);
 }
-function existingRunPath(id, root = appRoot, output) {
+function existingRunPath(id, root = appRoot, output = process.env.PF_USABILITY_OUT || '.verification/usability') {
     const dir = runPath(id, root, output);
     const resolved = fs.realpathSync(dir);
     assertEvidencePath(resolved, root);
