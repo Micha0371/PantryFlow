@@ -561,7 +561,7 @@ name: Slice 2 shopping journey
     id: pantry-item-cart-.*
 - extendedWaitUntil:
     visible:
-      text: "Milk, On the shopping list"
+      text: "Milk, on the shopping list, tap to remove"
     timeout: 15000
 - assertVisible: In Stock
 - tapOn: Shopping
