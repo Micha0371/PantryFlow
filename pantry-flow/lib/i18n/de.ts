@@ -165,6 +165,7 @@ export const de: Record<TranslationKey, string> = {
   err_password_characters: 'Dieses Passwort erfüllt die Anforderungen nicht.',
   err_password_unusable: 'Dieses Passwort kann nicht verwendet werden. Prüfe die Anforderungen oben.',
   err_load_items: 'Artikel konnten nicht geladen werden.',
+  refresh_error_hint: 'Zum Aktualisieren nach unten ziehen.',
   err_save_item: 'Artikel konnte nicht gespeichert werden.',
   err_status_unconfirmed: 'Prüfe deine Verbindung. Die Liste zeigt den gespeicherten Status, sobald sie neu geladen ist.',
   err_change_unconfirmed: 'Die Änderung konnte nicht bestätigt werden. Prüfe die Liste, sobald sie geladen ist, bevor du es erneut versuchst.',

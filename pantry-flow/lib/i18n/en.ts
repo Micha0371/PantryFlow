@@ -161,6 +161,7 @@ export const en = {
   err_password_characters: "This password doesn't meet the requirements.",
   err_password_unusable: "This password can't be used. Check the requirements above.",
   err_load_items: 'Could not load items.',
+  refresh_error_hint: 'Pull down to try again.',
   err_save_item: 'Could not save item.',
   err_status_unconfirmed: 'Check your connection. The list shows the saved status once it reloads.',
   err_change_unconfirmed: 'The change could not be confirmed. Check the list once it loads before trying again.',

@@ -500,6 +500,7 @@ function HouseholdShoppingScreen() {
       />
       <InlineError message={bulkError && completed.length > 0 ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
+      {refreshError ? <Text style={styles.refreshHint} testID="shopping-refresh-hint">{t('refresh_error_hint')}</Text> : null}
       <InlineError message={pantryError || pantryRefreshError ? t('shopping_pantry_unavailable') : null} style={styles.actionError} testID="shopping-pantry-unavailable" />
       {showRestock ? (
         <Button
@@ -634,6 +635,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     textTransform: 'uppercase',
   },
+  refreshHint: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg },
   actionError: {
     ...typography.small,
     color: colors.danger,

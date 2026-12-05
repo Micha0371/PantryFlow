@@ -254,6 +254,7 @@ export default function PantryScreen() {
     <View ref={screenRef} style={styles.container} testID="pantry-screen">
       <ReauthDoneNotice />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.refreshError} testID="pantry-refresh-error" />
+      {refreshError ? <Text style={styles.refreshHint} testID="pantry-refresh-hint">{t('refresh_error_hint')}</Text> : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="pantry-list" style={{ marginBottom: keyboardOverlap }} contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
@@ -410,6 +411,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl * 2.5,
   },
   refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  refreshHint: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg },
   emptyScroll: { flexGrow: 1 },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },
   noMatchTitle: { ...typography.heading, color: colors.text, textAlign: 'center' },

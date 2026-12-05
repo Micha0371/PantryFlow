@@ -847,6 +847,14 @@ test('a failed refresh shows the load message above the rows and the rows stay',
   } finally { act(() => r.unmount()); }
 });
 
+test('KAN-206: the failed-refresh message says how to retry, and the hint goes with the message', () => {
+  const hint = renderer => renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'shopping-refresh-hint');
+  const quiet = render({ items: [row('a')] });
+  try { assert.equal(hint(quiet).length, 0); } finally { act(() => quiet.unmount()); }
+  const r = render({ items: [row('a')], refreshError: 'err_load_shopping' });
+  try { assert.equal(hint(r)[0].props.children, 'refresh_error_hint'); } finally { act(() => r.unmount()); }
+});
+
 test('an empty shopping list is pullable: its scroll container carries the same RefreshControl', () => {
   const refreshes = [];
   const r = render({ items: [], refreshes, refreshing: true });
