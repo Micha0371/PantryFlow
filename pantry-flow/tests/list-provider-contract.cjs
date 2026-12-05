@@ -191,6 +191,39 @@ exports.readContract = ({ fixture, row, loadError }) => {
     f.dispose();
   });
 
+  // Review Focus 1: a foreground during the household lookup must not restart (and discard) it.
+  test('a foreground event during the household lookup, or signed out, starts nothing (KAN-206)', async () => {
+    const f = fixture();
+    await act(async () => f.reads[0].resolve([row('1', 'h')]));
+    const reads = f.reads.length;
+    f.change({ id: 'u' }, null, { loading: true, error: null });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'the lookup in flight is not restarted');
+    f.change({ id: 'u' }, null, { loading: true, error: 'household_unavailable' });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'a retried lookup in flight is not restarted either');
+    f.change({ id: 'u' }, null, { loading: false, error: null });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'an unloaded scope without an error is not retried');
+    assert.equal(f.reads.length, reads);
+    f.change(null, null, { loading: false, error: 'household_unavailable' });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'signed out');
+    assert.equal(f.reads.length, reads);
+    f.dispose();
+  });
+
+  test('a foreground event after a household error re-runs the lookup once (KAN-206)', async () => {
+    const f = fixture();
+    await act(async () => f.reads[0].resolve([row('1', 'h')]));
+    const reads = f.reads.length;
+    f.change({ id: 'u' }, null, { loading: false, error: 'household_unavailable' });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 1);
+    assert.equal(f.reads.length, reads);
+    f.dispose();
+  });
+
   test('a refresh that started under another household is dropped', async () => {
     const f = fixture();
     await loaded(f);
