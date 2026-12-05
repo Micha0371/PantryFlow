@@ -1,0 +1,82 @@
+appId: com.pantryflow.test
+name: Pantry cart toggle with Undo
+---
+# Seed: seed:pantry-cart-toggle. Starting state: Alice's pantry has Milk
+# (Dairy, Low) and her shopping list is empty. The cart adds, a second tap removes
+# the open entry and shows the inline Undo row, Undo puts an equivalent entry
+# back, and the pantry status stays Low throughout (KAN-213).
+# verify:pantry-cart-toggle reads the final rows back afterwards.
+- runScript: helpers/restore.js
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/login.yaml
+    env:
+      EMAIL: pf.test.alice@example.com
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000
+- assertVisible:
+    text: "Milk, Add to shopping list"
+- assertNotVisible:
+    id: cart-undo-row
+
+# 1. First tap adds the entry: the cart shows the on-list state and there is no Undo row.
+- tapOn:
+    id: pantry-item-cart-.*
+- extendedWaitUntil:
+    visible:
+      text: "Milk, on the shopping list, tap to remove"
+    timeout: 15000
+- assertNotVisible:
+    id: cart-undo-row
+- assertVisible: Low
+
+# 2. Second tap removes the open entry: the cart is back to add, the Undo row names the item.
+- tapOn:
+    id: pantry-item-cart-.*
+- extendedWaitUntil:
+    visible:
+      id: cart-undo-row
+    timeout: 15000
+- assertVisible:
+    id: cart-undo-text
+    text: "Milk removed from the shopping list"
+- assertVisible:
+    id: cart-undo-button
+    text: Undo
+- assertVisible:
+    text: "Milk, Add to shopping list"
+- assertVisible: Low
+- takeScreenshot: .verification/maestro/cart-toggle-undo-row
+
+# 3. Undo re-creates the entry: the row goes away and the cart shows the on-list state again.
+- tapOn:
+    id: cart-undo-button
+- extendedWaitUntil:
+    notVisible:
+      id: cart-undo-row
+    timeout: 15000
+- extendedWaitUntil:
+    visible:
+      text: "Milk, on the shopping list, tap to remove"
+    timeout: 15000
+- assertVisible: Low
+
+# 4. The Shopping tab shows the entry as open; back on Pantry the status is unchanged.
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      text: Milk
+      below:
+        id: shopping-section-open
+    timeout: 15000
+- takeScreenshot: .verification/maestro/cart-toggle-shopping
+- tapOn: Pantry
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- assertVisible: Low
+- assertNotVisible: Out
+- assertNotVisible: In Stock
