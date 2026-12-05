@@ -62,6 +62,9 @@ export async function fixtures(stack: ReturnType<typeof localStack>) {
   return users;
 }
 
+// Users that own a deletion request row need the protocol, not auth.admin.deleteUser.
+export { removeTestUsersDeletionAware } from './deletion-teardown';
+
 export type TestUser = { client: SupabaseClient; id: string; email: string; household: string };
 
 // Per-test accounts: unique emails, removed by exact id (never by pattern).

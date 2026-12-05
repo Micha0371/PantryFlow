@@ -3,7 +3,7 @@ BEGIN;
 -- G2/OD-B7(a): exact transactional cleanup below is not proof against concurrent
 -- provider flow creation. Local real-Auth v2.198.0 probe demonstrated a late
 -- orphan flow row after exact cleanup (G2). Owner retention disposition and full
--- D27 remain deploy gates; no purge/prevention trigger is introduced here.
+-- D27 remain deploy gates; OD-1 adds an hourly orphan purge below (no prevention trigger).
 CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 GRANT USAGE ON SCHEMA private TO service_role;
@@ -149,6 +149,41 @@ BEGIN
  WHERE user_id=p_user RETURNING request_id INTO result;
  RETURN result;
 END $$;
+-- Eligibility graph G1-G4 as one read-only function. It takes NO locks: delete_own_account
+-- calls it after taking its own, the public wrapper is advisory (a preview, never a gate).
+CREATE FUNCTION private.deletion_eligibility(p_user uuid) RETURNS text
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE h uuid; n bigint;
+BEGIN
+ SELECT count(*) INTO n FROM public.pantry_households WHERE owner_id=p_user;
+ IF n=0 THEN RETURN 'no_household'; END IF;
+ IF n<>1 THEN RETURN 'multiple_households'; END IF;
+ SELECT id INTO h FROM public.pantry_households WHERE owner_id=p_user;
+ SELECT count(*) INTO n FROM public.pantry_household_members WHERE household_id=h;
+ IF n>1 THEN RETURN 'extra_members'; END IF;
+ IF n<>1 OR NOT EXISTS(SELECT 1 FROM public.pantry_household_members WHERE household_id=h AND user_id=p_user AND role='owner')
+  OR NOT EXISTS(SELECT 1 FROM public.pantry_household_members WHERE user_id=p_user AND household_id=h) THEN
+  RETURN 'membership_mismatch';
+ END IF;
+ IF EXISTS(SELECT 1 FROM public.pantry_items WHERE created_by=p_user AND household_id<>h)
+  OR EXISTS(SELECT 1 FROM public.pantry_shopping_items WHERE created_by=p_user AND household_id<>h) THEN
+  RETURN 'foreign_attribution';
+ END IF;
+ RETURN NULL;
+END $$;
+
+-- OD-1: auth.flow_state has no FK to auth.users, so a provider flow created after the exact
+-- cleanup in delete_own_account can orphan a row. Purge those hourly; never touches null-user rows.
+CREATE FUNCTION private.purge_orphan_flow_states() RETURNS integer
+LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE n integer;
+BEGIN
+ DELETE FROM auth.flow_state f WHERE f.user_id IS NOT NULL
+  AND NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=f.user_id);
+ GET DIAGNOSTICS n=ROW_COUNT;
+ RETURN n;
+END $$;
+
 -- Shared FENCE_ALL body: deliberately no barrier, lease or user gate for operator drain.
 CREATE FUNCTION private.deletion_fence_all(p_user uuid) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
@@ -186,7 +221,7 @@ BEGIN
 END $$;
 CREATE FUNCTION private.delete_own_account(p_user uuid,p_request uuid) RETURNS text
 LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE r public.account_deletion_requests%ROWTYPE; h uuid; n bigint;
+DECLARE r public.account_deletion_requests%ROWTYPE; e text;
 BEGIN
  -- Operator core has no lease requirement, but shares transaction exclusion.
  PERFORM private.deletion_require_read_committed();
@@ -201,20 +236,8 @@ BEGIN
  PERFORM id FROM public.pantry_household_members WHERE user_id=p_user OR household_id IN
   (SELECT id FROM public.pantry_households WHERE owner_id=p_user) ORDER BY id FOR UPDATE;
  -- Fresh statements AFTER the locks, never counts from a pre-lock snapshot.
- SELECT count(*) INTO n FROM public.pantry_households WHERE owner_id=p_user;
- IF n=0 THEN RAISE EXCEPTION 'PF_DELETION_INELIGIBLE' USING DETAIL='no_household'; END IF;
- IF n<>1 THEN RAISE EXCEPTION 'PF_DELETION_INELIGIBLE' USING DETAIL='multiple_households'; END IF;
- SELECT id INTO h FROM public.pantry_households WHERE owner_id=p_user;
- SELECT count(*) INTO n FROM public.pantry_household_members WHERE household_id=h;
- IF n>1 THEN RAISE EXCEPTION 'PF_DELETION_INELIGIBLE' USING DETAIL='extra_members'; END IF;
- IF n<>1 OR NOT EXISTS(SELECT 1 FROM public.pantry_household_members WHERE household_id=h AND user_id=p_user AND role='owner')
-  OR NOT EXISTS(SELECT 1 FROM public.pantry_household_members WHERE user_id=p_user AND household_id=h) THEN
-  RAISE EXCEPTION 'PF_DELETION_INELIGIBLE' USING DETAIL='membership_mismatch';
- END IF;
- IF EXISTS(SELECT 1 FROM public.pantry_items WHERE created_by=p_user AND household_id<>h)
-  OR EXISTS(SELECT 1 FROM public.pantry_shopping_items WHERE created_by=p_user AND household_id<>h) THEN
-  RAISE EXCEPTION 'PF_DELETION_INELIGIBLE' USING DETAIL='foreign_attribution';
- END IF;
+ e:=private.deletion_eligibility(p_user);
+ IF e IS NOT NULL THEN RAISE EXCEPTION 'PF_DELETION_INELIGIBLE' USING DETAIL=e; END IF;
  PERFORM pg_catalog.set_config('pf.deletion_request',p_request::text,true);
  DELETE FROM auth.users WHERE id=p_user;
  -- OD-B7(a), CONDITIONAL: all effects roll back if exact cleanup fails.
@@ -255,6 +278,8 @@ CREATE FUNCTION public.pf_deletion_fence_own(p_user uuid,p_request uuid) RETURNS
 LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT private.deletion_fence_own(p_user,p_request) $$;
 CREATE FUNCTION public.pf_deletion_operator_fence(p_user uuid) RETURNS uuid
 LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT private.deletion_fence_all(p_user) $$;
+CREATE FUNCTION public.pf_deletion_eligibility(p_user uuid,p_call uuid) RETURNS text
+LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT private.deletion_require_call(p_user,p_call); SELECT private.deletion_eligibility(p_user) $$;
 
 -- Explicit per-object privileges: never inherit Supabase public default grants.
 REVOKE ALL ON FUNCTION
@@ -262,18 +287,18 @@ REVOKE ALL ON FUNCTION
  private.deletion_require_call(uuid,uuid),private.deletion_barrier(),private.deletion_ensure_row(uuid),
  private.deletion_issue_ticket(uuid,uuid),private.deletion_admit(uuid,uuid,uuid),
  private.deletion_fence_all(uuid),private.deletion_fence(uuid,uuid),private.deletion_fence_own(uuid,uuid),
- private.delete_own_account(uuid,uuid),private.guard_account_deletion()
+ private.delete_own_account(uuid,uuid),private.guard_account_deletion(),private.deletion_eligibility(uuid),private.purge_orphan_flow_states()
  FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION private.deletion_require_call(uuid,uuid),private.deletion_call_claim(uuid),private.deletion_call_release(uuid,uuid),
  private.deletion_issue_ticket(uuid,uuid),private.deletion_admit(uuid,uuid,uuid),private.deletion_fence_all(uuid),
- private.deletion_fence(uuid,uuid),private.deletion_fence_own(uuid,uuid),private.delete_own_account(uuid,uuid) TO service_role;
+ private.deletion_fence(uuid,uuid),private.deletion_fence_own(uuid,uuid),private.delete_own_account(uuid,uuid),private.deletion_eligibility(uuid) TO service_role;
 REVOKE ALL ON FUNCTION public.pf_deletion_call_claim(uuid),public.pf_deletion_call_release(uuid,uuid),
  public.pf_deletion_issue_ticket(uuid,uuid),public.pf_deletion_admit(uuid,uuid,uuid),public.pf_delete_own_account(uuid,uuid,uuid),
- public.pf_deletion_fence(uuid,uuid),public.pf_deletion_fence_own(uuid,uuid),public.pf_deletion_operator_fence(uuid)
+ public.pf_deletion_fence(uuid,uuid),public.pf_deletion_fence_own(uuid,uuid),public.pf_deletion_operator_fence(uuid),public.pf_deletion_eligibility(uuid,uuid)
  FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION public.pf_deletion_call_claim(uuid),public.pf_deletion_call_release(uuid,uuid),
  public.pf_deletion_issue_ticket(uuid,uuid),public.pf_deletion_admit(uuid,uuid,uuid),public.pf_delete_own_account(uuid,uuid,uuid),
- public.pf_deletion_fence(uuid,uuid),public.pf_deletion_fence_own(uuid,uuid),public.pf_deletion_operator_fence(uuid) TO service_role;
+ public.pf_deletion_fence(uuid,uuid),public.pf_deletion_fence_own(uuid,uuid),public.pf_deletion_operator_fence(uuid),public.pf_deletion_eligibility(uuid,uuid) TO service_role;
 
 ALTER FUNCTION private.deletion_require_read_committed() OWNER TO postgres;
 ALTER FUNCTION private.deletion_call_key(uuid) OWNER TO postgres;
@@ -289,6 +314,8 @@ ALTER FUNCTION private.deletion_fence(uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION private.deletion_fence_own(uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION private.delete_own_account(uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION private.guard_account_deletion() OWNER TO postgres;
+ALTER FUNCTION private.deletion_eligibility(uuid) OWNER TO postgres;
+ALTER FUNCTION private.purge_orphan_flow_states() OWNER TO postgres;
 ALTER FUNCTION public.pf_deletion_call_claim(uuid) OWNER TO postgres;
 ALTER FUNCTION public.pf_deletion_call_release(uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION public.pf_deletion_issue_ticket(uuid,uuid) OWNER TO postgres;
@@ -297,4 +324,18 @@ ALTER FUNCTION public.pf_delete_own_account(uuid,uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION public.pf_deletion_fence(uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION public.pf_deletion_fence_own(uuid,uuid) OWNER TO postgres;
 ALTER FUNCTION public.pf_deletion_operator_fence(uuid) OWNER TO postgres;
+ALTER FUNCTION public.pf_deletion_eligibility(uuid,uuid) OWNER TO postgres;
+
+-- OD-1 schedule: hourly, only where pg_cron exists (the migration must apply without it).
+-- Unschedule first so re-running never leaves two jobs. Failure degrades to a warning.
+DO $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM pg_catalog.pg_available_extensions WHERE name='pg_cron') THEN
+  CREATE EXTENSION IF NOT EXISTS pg_cron;
+  EXECUTE 'SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname=''pf_purge_orphan_flow_states''';
+  EXECUTE 'SELECT cron.schedule(''pf_purge_orphan_flow_states'',''0 * * * *'',''SELECT private.purge_orphan_flow_states()'')';
+ END IF;
+EXCEPTION WHEN OTHERS THEN
+ RAISE WARNING 'pf_purge_orphan_flow_states not scheduled: %',SQLERRM;
+END $$;
 COMMIT;

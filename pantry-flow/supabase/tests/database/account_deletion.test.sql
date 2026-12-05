@@ -3,7 +3,7 @@ CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT no_plan();
 -- Generated fixtures, exact snapshots, one transaction; safe on populated databases.
 CREATE TEMP TABLE deletion_fixture(label text PRIMARY KEY,user_id uuid NOT NULL DEFAULT gen_random_uuid(),household_id uuid,call_id uuid,ticket uuid,request_id uuid);
-INSERT INTO deletion_fixture(label) VALUES('own'),('foreign'),('admin'),('rate');
+INSERT INTO deletion_fixture(label) VALUES('own'),('foreign'),('admin'),('rate'),('teardown');
 INSERT INTO auth.users(id,email) SELECT user_id,'pf.test.deletion.'||user_id::text||'@example.com' FROM deletion_fixture;
 UPDATE deletion_fixture f SET household_id=h.id FROM public.pantry_households h WHERE h.owner_id=f.user_id;
 UPDATE public.profiles SET is_premium=true WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='foreign');
@@ -39,7 +39,7 @@ SELECT is((SELECT count(*) FROM public.account_deletion_requests WHERE user_id I
 SELECT throws_ok($$SELECT public.pf_deletion_admit(user_id,gen_random_uuid(),call_id) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_PAUSED','paused admission creates no row');
 SELECT throws_ok($$SELECT public.pf_delete_own_account(user_id,gen_random_uuid(),call_id) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_PAUSED','paused deletion fails closed');
 SELECT ok(NOT EXISTS(SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
- WHERE (n.nspname='public' AND p.proname LIKE 'pf_deletion_%' OR n.nspname='public' AND p.proname='pf_delete_own_account' OR n.nspname='private' AND p.proname IN ('delete_own_account','guard_account_deletion') OR n.nspname='private' AND p.proname LIKE 'deletion_%')
+ WHERE (n.nspname='public' AND p.proname LIKE 'pf_deletion_%' OR n.nspname='public' AND p.proname='pf_delete_own_account' OR n.nspname='private' AND p.proname IN ('delete_own_account','guard_account_deletion','purge_orphan_flow_states') OR n.nspname='private' AND p.proname LIKE 'deletion_%')
  AND (has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('authenticated',p.oid,'EXECUTE'))),'all deletion helpers and wrappers deny client execution');
 SELECT ok(NOT has_table_privilege('authenticated','public.account_deletion_requests','SELECT') AND NOT has_table_privilege('anon','public.account_deletion_admission','SELECT'),'clients cannot inspect request/barrier tables');
 SELECT ok(NOT has_table_privilege('service_role','private.account_deletion_call_slots','UPDATE'),'service cannot directly rewrite slots');
@@ -70,8 +70,11 @@ INSERT INTO deletion_function_matrix VALUES
 ('public.pf_delete_own_account(uuid,uuid,uuid)',false,true),
 ('public.pf_deletion_fence(uuid,uuid)',false,true),
 ('public.pf_deletion_fence_own(uuid,uuid)',false,true),
-('public.pf_deletion_operator_fence(uuid)',false,true);
-SELECT is((SELECT count(*) FROM deletion_function_matrix m JOIN pg_proc p ON p.oid=to_regprocedure(m.signature)),22::bigint,'all exact deletion signatures exist');
+('public.pf_deletion_operator_fence(uuid)',false,true),
+('private.deletion_eligibility(uuid)',true,true),
+('private.purge_orphan_flow_states()',true,false),
+('public.pf_deletion_eligibility(uuid,uuid)',false,true);
+SELECT is((SELECT count(*) FROM deletion_function_matrix m JOIN pg_proc p ON p.oid=to_regprocedure(m.signature)),25::bigint,'all exact deletion signatures exist');
 SELECT is((SELECT count(*) FROM deletion_function_matrix m JOIN pg_proc p ON p.oid=to_regprocedure(m.signature) WHERE p.proowner<>'postgres'::regrole),0::bigint,'every function is owned by postgres');
 SELECT is((SELECT count(*) FROM deletion_function_matrix m JOIN pg_proc p ON p.oid=to_regprocedure(m.signature) WHERE p.prosecdef IS DISTINCT FROM m.definer),0::bigint,'complete private-definer/public-invoker matrix matches');
 SELECT is((SELECT count(*) FROM deletion_function_matrix m JOIN pg_proc p ON p.oid=to_regprocedure(m.signature) WHERE NOT COALESCE('search_path=""'=ANY(p.proconfig),false)),0::bigint,'all functions pin empty search_path');
@@ -103,7 +106,7 @@ SELECT is((SELECT count(*) FROM pg_namespace n,LATERAL aclexplode(coalesce(n.nsp
  WHERE n.nspname='private' AND x.grantee=0),0::bigint,'PUBLIC has no private schema ACL');
 SELECT is(ARRAY(SELECT p.oid::regprocedure::text FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
  WHERE (n.nspname='public' AND (p.proname LIKE 'pf_deletion_%' OR p.proname='pf_delete_own_account'))
- OR (n.nspname='private' AND (p.proname LIKE 'deletion_%' OR p.proname IN ('delete_own_account','guard_account_deletion')))
+ OR (n.nspname='private' AND (p.proname LIKE 'deletion_%' OR p.proname IN ('delete_own_account','guard_account_deletion','purge_orphan_flow_states')))
  ORDER BY p.oid::regprocedure::text),
  ARRAY(SELECT signature::regprocedure::text FROM deletion_function_matrix ORDER BY signature::regprocedure::text),
  'exact deletion function inventory contains no extra overload or obsolete service interface');
@@ -139,6 +142,9 @@ SELECT throws_ok($$SELECT public.pf_delete_own_account(NULL::uuid,NULL::uuid,NUL
 SELECT throws_ok($$SELECT public.pf_deletion_fence(NULL::uuid,NULL::uuid)$$,'42501',NULL,'anon denied public.pf_deletion_fence(uuid,uuid)');
 SELECT throws_ok($$SELECT public.pf_deletion_fence_own(NULL::uuid,NULL::uuid)$$,'42501',NULL,'anon denied public.pf_deletion_fence_own(uuid,uuid)');
 SELECT throws_ok($$SELECT public.pf_deletion_operator_fence(NULL::uuid)$$,'42501',NULL,'anon denied public.pf_deletion_operator_fence(uuid)');
+SELECT throws_ok($$SELECT private.deletion_eligibility(NULL::uuid)$$,'42501',NULL,'anon denied private.deletion_eligibility(uuid)');
+SELECT throws_ok($$SELECT public.pf_deletion_eligibility(NULL::uuid,NULL::uuid)$$,'42501',NULL,'anon denied public.pf_deletion_eligibility(uuid,uuid)');
+SELECT throws_ok($$SELECT private.purge_orphan_flow_states()$$,'42501',NULL,'anon denied private.purge_orphan_flow_states()');
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT throws_ok(format('TRUNCATE TABLE %s CASCADE',signature),'42501',NULL,'authenticated deletion TRUNCATE denied: '||signature) FROM deletion_table_matrix;
@@ -170,12 +176,16 @@ SELECT throws_ok($$SELECT public.pf_delete_own_account(NULL::uuid,NULL::uuid,NUL
 SELECT throws_ok($$SELECT public.pf_deletion_fence(NULL::uuid,NULL::uuid)$$,'42501',NULL,'authenticated denied public.pf_deletion_fence(uuid,uuid)');
 SELECT throws_ok($$SELECT public.pf_deletion_fence_own(NULL::uuid,NULL::uuid)$$,'42501',NULL,'authenticated denied public.pf_deletion_fence_own(uuid,uuid)');
 SELECT throws_ok($$SELECT public.pf_deletion_operator_fence(NULL::uuid)$$,'42501',NULL,'authenticated denied public.pf_deletion_operator_fence(uuid)');
+SELECT throws_ok($$SELECT private.deletion_eligibility(NULL::uuid)$$,'42501',NULL,'authenticated denied private.deletion_eligibility(uuid)');
+SELECT throws_ok($$SELECT public.pf_deletion_eligibility(NULL::uuid,NULL::uuid)$$,'42501',NULL,'authenticated denied public.pf_deletion_eligibility(uuid,uuid)');
+SELECT throws_ok($$SELECT private.purge_orphan_flow_states()$$,'42501',NULL,'authenticated denied private.purge_orphan_flow_states()');
 RESET ROLE;
 GRANT SELECT ON deletion_fixture TO service_role;
 SET LOCAL ROLE service_role;
 SELECT is((SELECT kind FROM public.pf_deletion_call_claim((SELECT user_id FROM deletion_fixture WHERE label='foreign'))),'busy','service-role public wrapper executes private definer through revoked table grants');
 SELECT throws_ok($$SELECT public.pf_deletion_issue_ticket(user_id,call_id) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_PAUSED','service role reaches paused protocol rather than ACL denial');
 SELECT throws_ok($$SELECT private.delete_own_account(NULL::uuid,NULL::uuid)$$,'P0001','PF_DELETION_STALE','service operator core executes and rejects missing identity');
+SELECT throws_ok($$SELECT private.purge_orphan_flow_states()$$,'42501',NULL,'service_role cannot run the orphan purge');
 RESET ROLE;
 
 -- Expiry and release are deterministic SQL transitions, not wall-clock sleeps.
@@ -226,19 +236,25 @@ SELECT lives_ok($$UPDATE deletion_fixture SET ticket=public.pf_deletion_issue_ti
 SELECT throws_ok($$SELECT public.pf_delete_own_account(user_id,request_id,call_id) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_STALE','superseded older generation remains stale');
 SELECT lives_ok($$SELECT pg_temp.deletion_start('own')$$,'superseding ticket admits a fresh request');
 
+CREATE FUNCTION pg_temp.deletion_mutate(mode text) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE f deletion_fixture%ROWTYPE; v deletion_fixture%ROWTYPE;
+BEGIN
+ SELECT * INTO f FROM deletion_fixture WHERE label='own'; SELECT * INTO v FROM deletion_fixture WHERE label='foreign';
+ IF mode='no_household' THEN DELETE FROM public.pantry_households WHERE id=f.household_id;
+ ELSIF mode='multiple_households' THEN INSERT INTO public.pantry_households(owner_id) VALUES(f.user_id);
+ ELSIF mode='extra_members' THEN UPDATE public.pantry_household_members SET household_id=f.household_id WHERE user_id=v.user_id;
+ ELSIF mode='membership_wrong_home' THEN UPDATE public.pantry_household_members SET household_id=v.household_id WHERE user_id=f.user_id;
+ ELSIF mode='membership_mismatch' THEN UPDATE public.pantry_household_members SET role='viewer' WHERE user_id=f.user_id;
+ ELSIF mode='foreign_pantry' THEN INSERT INTO public.pantry_items(household_id,name,created_by) VALUES(v.household_id,'Foreign author control',f.user_id);
+ ELSIF mode='foreign_shopping' THEN INSERT INTO public.pantry_shopping_items(household_id,name,created_by) VALUES(v.household_id,'Foreign author control',f.user_id);
+ END IF;
+END $$;
 CREATE FUNCTION pg_temp.deletion_graph_case(mode text) RETURNS text LANGUAGE plpgsql AS $$
 DECLARE f deletion_fixture%ROWTYPE; v deletion_fixture%ROWTYPE; detail text;
 BEGIN
  SELECT * INTO f FROM deletion_fixture WHERE label='own'; SELECT * INTO v FROM deletion_fixture WHERE label='foreign';
  BEGIN
-  IF mode='no_household' THEN DELETE FROM public.pantry_households WHERE id=f.household_id;
-  ELSIF mode='multiple_households' THEN INSERT INTO public.pantry_households(owner_id) VALUES(f.user_id);
-  ELSIF mode='extra_members' THEN UPDATE public.pantry_household_members SET household_id=f.household_id WHERE user_id=v.user_id;
-  ELSIF mode='membership_wrong_home' THEN UPDATE public.pantry_household_members SET household_id=v.household_id WHERE user_id=f.user_id;
-  ELSIF mode='membership_mismatch' THEN UPDATE public.pantry_household_members SET role='viewer' WHERE user_id=f.user_id;
-  ELSIF mode='foreign_pantry' THEN INSERT INTO public.pantry_items(household_id,name,created_by) VALUES(v.household_id,'Foreign author control',f.user_id);
-  ELSIF mode='foreign_shopping' THEN INSERT INTO public.pantry_shopping_items(household_id,name,created_by) VALUES(v.household_id,'Foreign author control',f.user_id);
-  END IF;
+  PERFORM pg_temp.deletion_mutate(mode);
   PERFORM public.pf_delete_own_account(f.user_id,f.request_id,f.call_id);
   RAISE EXCEPTION 'UNEXPECTED_DELETION';
  EXCEPTION WHEN raise_exception THEN
@@ -254,6 +270,91 @@ SELECT is(pg_temp.deletion_graph_case('membership_wrong_home'),'membership_misma
 SELECT is(pg_temp.deletion_graph_case('membership_mismatch'),'membership_mismatch','G2 rejects incorrect owner role');
 SELECT is(pg_temp.deletion_graph_case('foreign_pantry'),'foreign_attribution','G4 rejects foreign pantry attribution');
 SELECT is(pg_temp.deletion_graph_case('foreign_shopping'),'foreign_attribution','G4 rejects foreign shopping attribution');
+
+-- KAN-58 completion: the eligibility function returns the same codes without raising.
+CREATE FUNCTION pg_temp.deletion_eligibility_case(mode text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE f deletion_fixture%ROWTYPE; e text;
+BEGIN
+ SELECT * INTO f FROM deletion_fixture WHERE label='own';
+ BEGIN
+  PERFORM pg_temp.deletion_mutate(mode);
+  e:=private.deletion_eligibility(f.user_id);
+  RAISE EXCEPTION 'PF_TEST_ROLLBACK'; -- subtransaction rolls the graph back
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'PF_TEST_ROLLBACK' THEN RAISE; END IF;
+ END;
+ RETURN e;
+END $$;
+SELECT is(pg_temp.deletion_eligibility_case('none'),NULL::text,'eligibility is NULL for an eligible graph');
+SELECT is(pg_temp.deletion_eligibility_case('no_household'),'no_household','eligibility reports no_household');
+SELECT is(pg_temp.deletion_eligibility_case('multiple_households'),'multiple_households','eligibility reports multiple_households');
+SELECT is(pg_temp.deletion_eligibility_case('extra_members'),'extra_members','eligibility reports extra_members');
+SELECT is(pg_temp.deletion_eligibility_case('membership_wrong_home'),'membership_mismatch','eligibility reports membership in another household');
+SELECT is(pg_temp.deletion_eligibility_case('membership_mismatch'),'membership_mismatch','eligibility reports a wrong owner role');
+SELECT is(pg_temp.deletion_eligibility_case('foreign_pantry'),'foreign_attribution','eligibility reports foreign pantry attribution');
+SELECT is(pg_temp.deletion_eligibility_case('foreign_shopping'),'foreign_attribution','eligibility reports foreign shopping attribution');
+SELECT is(private.deletion_eligibility(gen_random_uuid()),'no_household','eligibility of an unknown user is no_household');
+SELECT ok((SELECT prosecdef AND prosrc !~* 'for\s+(update|share|no\s+key|key\s+share)' FROM pg_proc WHERE oid='private.deletion_eligibility(uuid)'::regprocedure),'eligibility is a definer function that takes no row locks');
+
+-- Public wrapper: lease gate first, then read-only answer.
+CREATE TEMP TABLE deletion_eligibility_before AS SELECT
+ (SELECT jsonb_agg(to_jsonb(r) ORDER BY user_id) FROM public.account_deletion_requests r) AS requests,
+ (SELECT jsonb_agg(to_jsonb(s) ORDER BY user_id) FROM private.account_deletion_call_slots s) AS slots,
+ (SELECT to_jsonb(a) FROM public.account_deletion_admission a WHERE id=1) AS admission;
+SELECT is((SELECT public.pf_deletion_eligibility(user_id,call_id) FROM deletion_fixture WHERE label='own'),NULL::text,'wrapper returns NULL for an eligible user with a valid call slot');
+SELECT throws_ok($$SELECT public.pf_deletion_eligibility(user_id,gen_random_uuid()) FROM deletion_fixture WHERE label='own'$$,'P0001','PF_DELETION_CALL_STALE','wrapper refuses a call id that is not the current lease');
+SELECT throws_ok($$SELECT public.pf_deletion_eligibility(o.user_id,f.call_id) FROM deletion_fixture o,deletion_fixture f WHERE o.label='own' AND f.label='foreign'$$,'P0001','PF_DELETION_CALL_STALE','wrapper refuses another user''s call slot');
+SELECT throws_ok($$SELECT public.pf_deletion_eligibility(NULL::uuid,NULL::uuid)$$,'P0001','PF_DELETION_CALL_STALE','wrapper refuses missing identity');
+SELECT is((SELECT jsonb_agg(to_jsonb(r) ORDER BY user_id) FROM public.account_deletion_requests r),(SELECT requests FROM deletion_eligibility_before),'wrapper leaves request rows untouched');
+SELECT is((SELECT jsonb_agg(to_jsonb(s) ORDER BY user_id) FROM private.account_deletion_call_slots s),(SELECT slots FROM deletion_eligibility_before),'wrapper leaves call slots untouched');
+SELECT is((SELECT to_jsonb(a) FROM public.account_deletion_admission a WHERE id=1),(SELECT admission FROM deletion_eligibility_before),'wrapper leaves admission untouched');
+SET LOCAL ROLE service_role;
+SELECT is((SELECT public.pf_deletion_eligibility(user_id,call_id) FROM deletion_fixture WHERE label='own'),NULL::text,'service role executes the eligibility wrapper');
+RESET ROLE;
+
+-- OD-1 orphan purge: only non-null user ids with no Auth user are removed.
+CREATE TEMP TABLE deletion_purge(orphan uuid NOT NULL DEFAULT gen_random_uuid());
+INSERT INTO deletion_purge DEFAULT VALUES;
+INSERT INTO auth.flow_state(id,user_id,auth_code,provider_type,authentication_method)
+ SELECT orphan,gen_random_uuid(),'pf-test-'||orphan::text,'email','recovery' FROM deletion_purge;
+CREATE FUNCTION pg_temp.deletion_purge_unfiltered() RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE n integer;
+BEGIN
+ DELETE FROM auth.flow_state WHERE user_id IS NOT NULL; GET DIAGNOSTICS n=ROW_COUNT; RETURN n;
+END $$;
+-- Runs a purge candidate on the fixture rows, reports whether it kept exactly the right ones, rolls back.
+CREATE FUNCTION pg_temp.deletion_purge_probe(candidate text) RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE good boolean;
+BEGIN
+ BEGIN
+  EXECUTE 'SELECT '||candidate;
+  good:=NOT EXISTS(SELECT 1 FROM auth.flow_state WHERE id=(SELECT orphan FROM deletion_purge))
+   AND (SELECT count(*) FROM auth.flow_state WHERE id IN (SELECT id FROM deletion_flow WHERE user_id IS NOT NULL))=2
+   AND EXISTS(SELECT 1 FROM auth.flow_state WHERE id IN (SELECT id FROM deletion_flow WHERE user_id IS NULL));
+  RAISE EXCEPTION 'PF_TEST_ROLLBACK';
+ EXCEPTION WHEN raise_exception THEN
+  IF SQLERRM<>'PF_TEST_ROLLBACK' THEN RAISE; END IF;
+ END;
+ RETURN good;
+END $$;
+SELECT ok(pg_temp.deletion_purge_probe('private.purge_orphan_flow_states()'),'purge removes the orphan and keeps living-user and null-user rows');
+SELECT ok(NOT pg_temp.deletion_purge_probe('pg_temp.deletion_purge_unfiltered()'),'sensitivity: a purge without the NOT EXISTS filter fails the probe');
+CREATE TEMP TABLE deletion_purge_expected AS SELECT count(*) AS n FROM auth.flow_state f
+ WHERE f.user_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM auth.users u WHERE u.id=f.user_id);
+SELECT is(private.purge_orphan_flow_states(),(SELECT n FROM deletion_purge_expected)::integer,'purge returns the number of orphan rows it deleted');
+SELECT is((SELECT count(*) FROM auth.flow_state WHERE id=(SELECT orphan FROM deletion_purge)),0::bigint,'orphan flow row is gone');
+SELECT is((SELECT count(*) FROM auth.flow_state WHERE id IN (SELECT id FROM deletion_flow WHERE user_id IS NOT NULL)),2::bigint,'living-user flow rows survive the purge');
+SELECT is((SELECT count(*) FROM auth.flow_state WHERE id IN (SELECT id FROM deletion_flow WHERE user_id IS NULL)),1::bigint,'null-user flow row survives the purge');
+SELECT is(private.purge_orphan_flow_states(),0::integer,'a second purge finds nothing');
+CREATE FUNCTION pg_temp.deletion_purge_scheduled() RETURNS boolean LANGUAGE plpgsql AS $$
+DECLARE n bigint;
+BEGIN
+ IF to_regclass('cron.job') IS NULL THEN RETURN true; END IF; -- pg_cron unavailable: the function is what is checked
+ EXECUTE $q$SELECT count(*) FROM cron.job WHERE jobname='pf_purge_orphan_flow_states' AND schedule='0 * * * *'
+  AND command='SELECT private.purge_orphan_flow_states()'$q$ INTO n;
+ RETURN n=1;
+END $$;
+SELECT ok(pg_temp.deletion_purge_scheduled(),'orphan purge is scheduled exactly once hourly when pg_cron is installed');
 
 -- The sixth admission is rate-limited BEFORE pending/ticket checks; no refusal counts.
 SELECT lives_ok($$SELECT pg_temp.deletion_start('rate')$$,'rate fixture starts independently');
@@ -352,6 +453,35 @@ SELECT is((SELECT jsonb_agg(to_jsonb(m) ORDER BY id) FROM public.pantry_househol
 SELECT is((SELECT jsonb_agg(to_jsonb(p) ORDER BY id) FROM public.pantry_items p WHERE household_id=(SELECT household_id FROM deletion_fixture WHERE label='foreign')),(SELECT pantry FROM deletion_foreign_before),'foreign pantry unchanged');
 SELECT is((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM public.pantry_shopping_items s WHERE household_id=(SELECT household_id FROM deletion_fixture WHERE label='foreign')),(SELECT shopping FROM deletion_foreign_before),'foreign shopping unchanged');
 SELECT is((SELECT jsonb_agg(to_jsonb(s) ORDER BY id) FROM auth.flow_state s WHERE id IN (SELECT id FROM deletion_flow WHERE user_id IS DISTINCT FROM (SELECT user_id FROM deletion_fixture WHERE label='own'))),(SELECT flows FROM deletion_foreign_before),'foreign and null-user flow rows unchanged');
+
+-- Deletion-aware teardown (tests/integration/deletion-teardown.ts): a leftover request row is removed
+-- through the protocol, never by deleting rows or disabling the trigger. The DO body below must equal
+-- deletionTeardownBody() verbatim (a node test enforces this).
+SELECT lives_ok($$SELECT pg_temp.deletion_start('teardown')$$,'teardown fixture holds a pending request row');
+SELECT lives_ok($$SELECT public.pf_deletion_fence_own(user_id,request_id) FROM deletion_fixture WHERE label='teardown'$$,'teardown fixture row is left fenced like a failed attempt');
+UPDATE public.account_deletion_admission SET paused=true WHERE id=1;
+SELECT throws_ok($$DELETE FROM auth.users WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='teardown')$$,'P0001','PF_DELETION_USE_FUNCTION','plain deletion of a user with a request row stays refused');
+SELECT lives_ok($teardown$DO $$
+DECLARE
+ v_user uuid := (SELECT user_id FROM deletion_fixture WHERE label='teardown');
+ v_request uuid := pg_catalog.gen_random_uuid();
+ v_paused boolean;
+BEGIN
+ -- Admission is flipped only inside this transaction and restored before it commits.
+ SELECT paused INTO v_paused FROM public.account_deletion_admission WHERE id=1 FOR UPDATE;
+ UPDATE public.account_deletion_admission SET paused=false WHERE id=1;
+ UPDATE public.account_deletion_requests SET state='pending',request_id=v_request,
+  started_at=pg_catalog.clock_timestamp(),ticket=NULL WHERE user_id=v_user;
+ IF NOT FOUND THEN RAISE EXCEPTION 'teardown: no request row for user'; END IF;
+ PERFORM private.delete_own_account(v_user,v_request);
+ UPDATE public.account_deletion_admission SET paused=v_paused WHERE id=1;
+END $$;$teardown$,'teardown protocol deletes the user while deletion stays paused');
+SELECT is((SELECT count(*) FROM auth.users WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='teardown')),0::bigint,'teardown removed the Auth user');
+SELECT is((SELECT count(*) FROM public.account_deletion_requests WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='teardown')),0::bigint,'teardown request row went by FK cascade');
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true,'teardown leaves admission paused');
+SELECT is((SELECT count(*) FROM public.pantry_households WHERE id=(SELECT household_id FROM deletion_fixture WHERE label='teardown')),0::bigint,'teardown removed the household');
+SELECT is((SELECT count(*) FROM pg_trigger WHERE tgrelid='auth.users'::regclass AND tgname='pf_guard_account_deletion' AND tgenabled='O'),1::bigint,'guard trigger is still enabled');
+SELECT throws_ok($$SELECT private.delete_own_account(user_id,gen_random_uuid()) FROM deletion_fixture WHERE label='foreign'$$,'P0001','PF_DELETION_PAUSED','paused admission still blocks ordinary deletion after teardown');
 SELECT * FROM finish();
 ROLLBACK;
 -- Real unsupported-isolation acceptance requires separate connections/transactions:
