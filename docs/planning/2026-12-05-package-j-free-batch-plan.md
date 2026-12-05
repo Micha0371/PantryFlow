@@ -1,14 +1,14 @@
-# Package J free batch (KAN-206, KAN-208) Implementation Plan
+# Package J free batch (KAN-206, KAN-208, KAN-213) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers/subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
 
-**Status: DRAFT — the owner decisions D-1 to D-9 are open (2026-12-05 18:05). No Jira or GitHub write has been made.**
+**Status: APPROVED (owner, 2026-12-05 evening): all recommendations D-1 to D-9, including the `refresh_error_hint` text. KAN-213 (UX-64, pantry cart toggle with inline Undo) was added to this package by the owner; its decisions D-1(b), D-2(a), D-3(a) and the D-4 texts are recorded on [KAN-213](https://michaelwuerthner.atlassian.net/browse/KAN-213?focusedCommentId=10136).**
 
-**Scope change (owner, 2026-12-05):** KAN-198 and KAN-201 left this package. Package I-b (`pantryflow/package-i-b`, [I-b plan](2026-12-05-package-i-b-plan.md) tasks 1 and 2) already implements both, so this plan keeps only KAN-206 and KAN-208. Decisions D-9 to D-14 and tasks 1 to 6 of the first draft were removed with them.
+**Scope change (owner, 2026-12-05):** KAN-198 and KAN-201 left this package. Package I-b (`pantryflow/package-i-b`, [I-b plan](2026-12-05-package-i-b-plan.md) tasks 1 and 2) already implements both, so this plan keeps only KAN-206 and KAN-208. KAN-213 was added later the same day (tasks 3 to 5). Decisions D-9 to D-14 and tasks 1 to 6 of the first draft were removed with them.
 
-**Branch:** `pantryflow/package-j-free-batch`, cut from `origin/main` `9d3158c` on 2026-12-05. This plan is its first commit. One PR back to `main`; never push `main` directly. Do not push this branch until the owner asks.
+**Branch:** `pantryflow/package-j-free-batch`, cut from `origin/main` `9d3158c` on 2026-12-05 and rebased onto `21862ed` (worktree `C:/pfj`). This plan is its first commit. One PR back to `main`; never push `main` directly. Do not push this branch until the owner asks.
 
-**Goal:** close two independent Backlog tickets in one small, reviewable batch: make a failed list load recover when the app returns to the foreground and say how to retry (KAN-206), and make the 120-character limit visible while an empty add after a successful one does nothing (KAN-208).
+**Goal:** close two independent Backlog tickets in one small, reviewable batch: make a failed list load recover when the app returns to the foreground and say how to retry (KAN-206), make the 120-character limit visible while an empty add after a successful one does nothing (KAN-208), and let the pantry cart remove an open entry again, with a short inline Undo (KAN-213).
 
 **Architecture:** KAN-206 changes the shared read hook `hooks/household-list.ts` (both pantry and shopping use it), adds one i18n key and a visible hint on both tabs. KAN-208 changes the two add forms and the reusable `Input` hint. No migration, no hosted change, no new dependency.
 
@@ -119,15 +119,17 @@ Each row has a recommendation. Approving the plan as a whole means "all recommen
 ## Global constraints
 
 - **No Jira or GitHub mutation** without an explicit per-ticket go. This plan, its commit and the branch are local only. Jira transitions, labels, comments and worklogs stay out of scope until the owner approves each.
-- **Texts:** only `refresh_error_hint` (after approval), EN and DE together, with an i18n pin. No other new text under D-6.
+- **Texts:** `refresh_error_hint` (approved), plus the KAN-213 texts approved on the ticket (EN/DE): "<name> removed from the shopping list" / "<name> von der Einkaufsliste entfernt"; "Undo" / "Rückgängig"; announcement "<name> removed from the shopping list. Undo available." / "<name> von der Einkaufsliste entfernt. Rückgängig möglich."; active cart label "<name>, on the shopping list, tap to remove" / "<name>, auf der Einkaufsliste, zum Entfernen tippen". EN and DE together, with i18n pins. No other new text.
 - **No migration**, no hosted change, no new dependency, no change to the database schema or RLS policies.
 - **Gate:** `npm run test:fast` exit 0 before every commit and push. Check the pass and cancelled counts, not only the exit code. Report un-run gates as **skipped**, never passed.
 - **Single writer:** do not run two local Supabase or integration commands at once; the shared run lock in `scripts/e2e-lock.cjs` still applies. No hosted target and no `--remote`.
-- **One PR, one branch.** Commit per task; stage explicit paths only; review the full diff before each commit. No emulator, Maestro or AAB build in this package.
-- **Models:** implementers `deepseek-v4.1-flash-free` (max) for the code/test tasks; `flint-40b-free` for docs-only work (including this plan and the PR body); `big-pickle` as the general agentic fallback. Task reviews on `sonnet`; final whole-branch review on `opus` per D-15.
+- **One PR, one branch.** Commit per task; stage explicit paths only; review the full diff before each commit. No AAB build. Workers never run the emulator or Maestro; the controller runs **one** local Maestro regression at the end of the package (owner rule), including the new KAN-213 flow.
+- **Models (Claude execution, global rule):** implementers and task reviewers on `sonnet`; the final whole-branch review on `opus` (D-9: shared data-layer hook). The earlier OpenCode model line no longer applies.
 - **Test isolation:** every new test must pass alone and under `--randomize`; do not rely on file order, shared module state or a prior test's side effects.
 
 ## Review Focus
+
+0. **KAN-213: removal is shown only after the server confirms it.** An ambiguous delete re-reads the list first. Undo never claims success on a failure, and a concurrent re-add (23505) is announced as "Already on the list", never as a duplicate.
 
 1. **KAN-206 does not start duplicate reads:** a foreground event during an in-flight read or a pending write must do nothing; a successful recent read must still be throttled. Only the failed-load and `refreshError` states bypass the guards.
 2. **KAN-208 keeps the overlong error:** the empty submit becomes a no-op, but a 121-character name must still show `err_item_name_length`, and the KAN-84 double-save announcement must still be covered. The counter must use the same unit as `maxLength`.
@@ -141,8 +143,11 @@ Each row has a recommendation. Approving the plan as a whole means "all recommen
 |---|---|---|
 | 1 | KAN-206: foreground retry, hint, tests, i18n | ~40 min |
 | 2 | KAN-208: counter and empty submit in both forms | ~35 min |
-| package | final review, fix wave, gates, PR | ~45 min |
-| **total** | | **~2 h** (range 1.5–2.5 h; first draft with KAN-198/201: ~4 h 05) |
+| 3 | KAN-213: cart planner, remove path, label, i18n | ~40 min |
+| 4 | KAN-213: Undo row, timer and accessibility policy | ~50 min |
+| 5 | KAN-213: integration case and Maestro flow | ~35 min |
+| package | final review, fix wave, gates, one Maestro run, PR | ~60 min |
+| **total** | | **~4 h** (range 3–5 h; KAN-213 added 2026-12-05 evening, re-estimated before its work) |
 
 **Measurement:** times come from `date`, git and file mtimes, never typed by hand. Subagent runtimes come from their notifications. After the merge: one CSV row per ticket and one for `package-j-free-batch` in `docs/metrics/ticket-effort.csv`, with the owner's minutes.
 
@@ -187,11 +192,64 @@ Tasks run in this order. KAN-206 and KAN-208 touch different screens and are ind
 - [ ] **Step 5: Check the KAN-84 path.** A 121-character name still shows `err_item_name_length` and the second save still announces it; an empty save shows nothing. This is Review Focus 5.
 - [ ] **Step 6: Commit** `fix(entry): show the 120-character limit and ignore an empty add (KAN-208)`.
 
-### Task 3: Package close (controller)
+### Task 3: The cart removes an open entry (KAN-213, part 1)
+
+**Files:**
+- Modify: `pantry-flow/lib/pantry-shopping.ts` (new planner), `pantry-flow/app/(tabs)/index.tsx` (cart press), `pantry-flow/components/PantryItem.tsx` (active label), `pantry-flow/lib/i18n/en.ts`, `pantry-flow/lib/i18n/de.ts`
+- Test: `pantry-flow/tests/pantry-shopping.test.cjs`, the pantry screen tests that cover the cart, the i18n pins
+
+**Interfaces:**
+- `planCartToggle(item: PantryItem, shopping: ShoppingItem[]): { kind: 'remove'; entry: ShoppingItem } | SingleRestock`. An open entry for the item gives `remove`: the linked entry first, then the normalized-name match (D-1 b). Otherwise it returns exactly `planSingleRestock(item, shopping)`, so a completed-only entry is still reopened (D-2 a). `planRestock` (bulk) is unchanged.
+- The pantry screen keeps the per-row busy guard. `remove` calls the shopping hook's `deleteItem(entry.id)` and shows the inactive cart only after the server confirmed. An ambiguous outcome re-reads the list before saying anything. A failure keeps the cart active and shows the existing named notice (KAN-173 style).
+- On success the screen hands `{ itemId, name, pantryItemId, category, note }` to Task 4's Undo row.
+
+- [ ] **Step 1: Failing tests.** Planner: linked open entry gives remove; name-only open entry gives remove (D-1 b); completed-only gives reactivate (D-2 a); none gives add; bulk `planRestock` results unchanged. Screen: remove deletes exactly that entry and never writes pantry status; a failure keeps the active cart and shows the notice; an ambiguous result refreshes; a second tap while busy does nothing; the active label is the new text.
+- [ ] **Step 2: Run them** and see them fail for the expected reason.
+- [ ] **Step 3: Implement** the planner, the press handler and the label, plus the EN/DE keys with pins.
+- [ ] **Step 4: Pass the tests, then `npm run test:fast` exit 0, then commit** `feat(pantry): the cart removes an open shopping entry (KAN-213)`.
+
+### Task 4: Inline Undo row (KAN-213, part 2)
+
+**Files:**
+- Create: `pantry-flow/components/CartUndoRow.tsx`
+- Modify: `pantry-flow/app/(tabs)/index.tsx`, `pantry-flow/lib/i18n/en.ts`, `pantry-flow/lib/i18n/de.ts`
+- Test: a component test under `pantry-flow/tests/components/`, plus the pantry screen tests
+
+**Interfaces:**
+- One Undo row at a time, rendered directly beneath the pantry row it belongs to. It shows "<name> removed from the shopping list" and an **Undo** button at least 48 dp high, and announces "<name> removed from the shopping list. Undo available."
+- Undo calls the shopping hook's `addItem({ name, pantryItemId, category, note })` with the captured values (D-3 a). On success the row collapses and the cart is active again. On 23505 it announces "Already on the list" and collapses. On any other failure it shows the named error notice, never claims restoration, and the row stays so the user can retry.
+- Dismissal: after the timeout, after any other cart tap or list action, and on unmount, household switch or scope change (existing scope guards drop late answers). Timeout = max(8000 ms, `AccessibilityInfo.getRecommendedTimeoutMillis(8000)`). **No auto-dismiss while a screen reader is enabled**: subscribe to `screenReaderChanged`.
+- Motion: a gentle expand and collapse (`LayoutAnimation`), skipped when `AccessibilityInfo.isReduceMotionEnabled()` is true. Undo-row state is memory-only.
+
+- [ ] **Step 1: Failing tests.** The row appears only after a confirmed removal, under the right row. The timer dismisses it and is cleaned up on unmount. It does not auto-dismiss with a screen reader on. Undo success re-adds with the captured fields. 23505 gives "Already on the list". A failure gives the notice with the row kept. A household switch drops it. The labels and the 48 dp size hold.
+- [ ] **Step 2: Run them** and see them fail.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Pass the tests, then `npm run test:fast` exit 0, then commit** `feat(pantry): inline Undo after removing from the shopping list (KAN-213)`.
+
+### Task 5: Integration and native flow (KAN-213, part 3)
+
+**Files:**
+- Modify: the existing shopping integration test under `pantry-flow/tests/integration/` (explicitly listed in `test:integration`)
+- Create: `pantry-flow/.maestro/pantry-cart-toggle.yaml`, registered in the existing Maestro runner list
+
+- [ ] **Integration (real local stack, under the shared run lock):**
+  - delete then re-insert as a member works under RLS;
+  - another household cannot delete or re-insert;
+  - a concurrent re-add followed by Undo's insert gives 23505, with exactly one open entry;
+  - pantry status is unchanged throughout.
+- [ ] **Maestro (edit only; the controller runs it):**
+  1. Seed one pantry item.
+  2. Tap the cart (added), then tap it again (removed).
+  3. The Undo row is visible; tap Undo.
+  4. The Shopping tab shows the entry, and the pantry status is unchanged.
+  5. Screenshots in EN. A DE run and a font 2.0 run follow if the runner supports the existing language/font switches; otherwise the controller covers them in the final run.
+- [ ] **Gate, then commit** `test(pantry): cart toggle integration and Maestro flow (KAN-213)`.
+
+### Task 6: Package close (controller)
 
 - [ ] Final whole-branch review on `opus` per D-9; fix wave; scoped `sonnet` re-review of the fix diff.
-- [ ] Run the final gates on the final head: `npm run test:fast`, `npm run test:independence`, `npm run test:isolated`. Record the counts; mark any un-run gate as skipped.
-- [ ] Push once with the explicit branch name: `git push -u origin pantryflow/package-j-free-batch`. Open **one** PR to `main` (body: tickets with subjects, decisions D-1…D-9, test counts, un-run gates marked skipped).
+- [ ] Run the final gates on the final head: `npm run test:fast`, `npm run test:independence`, `npm run test:isolated`, `npm run test:integration` (shared stack, run lock), and **one** local Maestro regression including `pantry-cart-toggle`. Record the counts; mark any un-run gate as skipped.
+- [ ] Push once with the explicit branch name: `git push -u origin pantryflow/package-j-free-batch`. Open **one** PR to `main` (body: tickets with subjects, decisions D-1…D-9 and KAN-213's D-1 to D-4, test counts, the Maestro run result, un-run gates marked skipped).
 - [ ] Jira, only with a separate per-ticket go: preview, then `--apply` one completion comment per ticket after the PR is green. No transitions, labels or worklogs in this package.
 - [ ] After the merge: CSV rows; remove any worktree with plain `git worktree remove` (no `--force`).
 
@@ -200,5 +258,7 @@ Tasks run in this order. KAN-206 and KAN-208 touch different screens and are ind
 - **KAN-207 (email carried), KAN-209 (keyboard over the tab bar), KAN-210 ("Produce" label):** later text/UX batch; no code here.
 - **Connectivity listener / NetInfo:** optional in KAN-206, declined in D-3.
 - **New text for KAN-208:** only if D-6 chooses the hint-text alternative; otherwise the counter is digits.
-- **Migrations, RLS policy changes, hosted Supabase, Maestro/emulator runs, AAB builds, store uploads:** none in this package.
+- **Migrations, RLS policy changes, hosted Supabase, AAB builds, store uploads:** none in this package. Maestro: one controller run at the end only.
+- **KAN-213 exact row restoration (same id):** declined (D-3 a); no soft delete and no restore RPC.
+- **Multiple shopping lists:** out of scope (KAN-162/166-169, Deferred). The cart acts on the single current list.
 - **Jira transitions, labels, comments, worklogs:** none without an explicit per-ticket go.
