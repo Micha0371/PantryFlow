@@ -85,12 +85,12 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }, { name: 'Rice' }, { name: 'Rye flour' }]);
     await assertSeeded(stack, alice, { pantry: [milkOut, ...stocked], shopping: [] });
   },
-  // The pantry list is newest first, so the rows go in one by one (the batch insert shares one timestamp):
-  // Cheese 01 is the oldest and sits at the bottom, Milk the newest and first. 15 rows make the list scroll.
   'pantry-cart-toggle': async (stack, alice) => {
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
     await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
   },
+  // The pantry list is newest first, so the rows go in one by one (the batch insert shares one timestamp):
+  // Cheese 01 is the oldest and sits at the bottom, Milk the newest and first. 15 rows make the list scroll.
   'slice-3-categories': async (stack, alice) => {
     const cheeses = Array.from({ length: 14 }, (_, i) => `Cheese ${String(i + 1).padStart(2, '0')}`);
     for (const name of cheeses) await addPantry(alice, [{ name, category: 'dairy', status: 'in_stock' }]);

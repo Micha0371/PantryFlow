@@ -97,6 +97,11 @@ test('another household can neither delete the open entry nor insert an equivale
   // Undo's insert into A's household, and linked to A's pantry item from B's own household, is refused.
   const intoA = await rejection(() => insertShoppingItem(b.client, a.household, b.id, { name: 'Rice' }));
   const linkedToA = await rejection(() => insertShoppingItem(b.client, b.household, b.id, { name: 'Milk', pantryItemId: milk.id }));
+  // The exact outcome of each, so an unrelated failure (session, network) cannot pass for a refusal.
+  const codes = { asA: 'PF_SHOPPING_MISSING', asB: 'PF_SHOPPING_MISSING', intoA: '42501', linkedToA: '23503' };
+  for (const [what, code] of Object.entries(codes)) {
+    assert.equal((({ asA, asB, intoA, linkedToA }) as Record<string, { code?: string } | undefined>)[what]?.code, code, `${what} outcome`);
+  }
   for (const [what, error] of Object.entries({ asA, asB, intoA, linkedToA })) {
     assert.notEqual(error, undefined, `${what} must be refused`);
     assert.equal(restockOutcome('added', error), 'failed', `${what} is a failure, not "already on the list"`);
