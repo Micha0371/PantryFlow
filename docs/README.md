@@ -19,11 +19,11 @@ Approved decisions and specifications define required behavior; code shows what 
 
 ## Release position
 
-Reconciled on **2026-12-04**.
+Reconciled on **2026-12-05**.
 
-The configured version is **0.1.3 (5)**. Its version change is merged; the [H3 plan](planning/2026-12-04-package-h3-plan.md) still requires build and hosted/device recovery evidence. The latest committed build ledger entry and owner-reported Play installation are **0.1.2 (4)**: [release record](release-readiness/2026-12-03-release-0.1.2-4.md). A version bump is not a built or deployed artifact.
+The configured version is **0.1.3 (5)**, and its [signed AAB build and inspection](release-readiness/2026-12-05-release-0.1.3-5.md) are recorded. The latest owner-reported Play installation remains **0.1.2 (4)**: [installation record](release-readiness/2026-12-03-release-0.1.2-4.md). The [H3 plan](planning/2026-12-04-package-h3-plan.md) still requires upload/release and hosted/device recovery evidence. A built artifact is not installed-behavior qualification.
 
-Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device qualification remains KAN-56. Deletion design is approved (KAN-57 Fertig); implementation and qualification remain KAN-58/59. iOS qualification is deferred (KAN-47/68–70/101). The [beta entry checklist](release-readiness/2026-11-21-beta-entry-checklist.md) records the original invited-beta sign-off; it does not approve each later artifact or public launch. These distinctions were checked against code, release records and Jira on 2026-12-04.
+Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device qualification remains KAN-56. Deletion design is approved (KAN-57 Fertig); implementation and qualification remain KAN-58/59. iOS qualification is deferred (KAN-47/68–70/101). The [beta entry checklist](release-readiness/2026-11-21-beta-entry-checklist.md) records the original invited-beta sign-off; it does not approve each later artifact or public launch. The task-state distinctions above were checked against Jira on 2026-12-04; the artifact evidence was added on December 5.
 
 ## Keep maintenance proportionate
 

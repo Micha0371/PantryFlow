@@ -2,9 +2,9 @@
 
 **Status: GO for the supervised, invited Android beta** (owner sign-off 2026-12-01, [below](#sign-off)). Met lines: B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12, B13. Conditionally accepted lines: none. Open lines: none. Testers invited by the owner on 2026-12-01 (step 12). Drafted 2026-11-21 from KAN-106 and the owner's decisions; B4 was reopened on 2026-11-26 ([reassessment](#reassessment-2026-11-26-b4)) and conditionally accepted on 2026-11-29. The three lists are checked against the table's status cells by `pantry-flow/tests/beta-checklist-status.test.cjs` (quality assessment 2026-11-30, L-02: the header had said "Two lines are met (B1, B12)" long after more were).
 
-## Subsequent beta updates (reconciled 2026-12-04)
+## Subsequent beta updates (reconciled 2026-12-05)
 
-The sign-off below remains the original **0.1.0 (2)** artifact decision. Later owner-reported Play uploads and install checks are recorded for [0.1.1 (3)](2026-12-01-release-0.1.1-3.md) and [0.1.2 (4)](2026-12-03-release-0.1.2-4.md). These short install checks are not full smoke tests or fresh checklist sign-offs. Source is configured for 0.1.3 (5); its artifact and recovery qualification remain in the [H3 plan](../planning/2026-12-04-package-h3-plan.md).
+The sign-off below remains the original **0.1.0 (2)** artifact decision. Later owner-reported Play uploads and install checks are recorded for [0.1.1 (3)](2026-12-01-release-0.1.1-3.md) and [0.1.2 (4)](2026-12-03-release-0.1.2-4.md). These short install checks are not full smoke tests or fresh checklist sign-offs. The [0.1.3 (5) signed build](2026-12-05-release-0.1.3-5.md) is now recorded; upload/release and recovery qualification remain in the [H3 plan](../planning/2026-12-04-package-h3-plan.md).
 
 Hosted migrations 00005 and 00006 have separate dated execution/read-back evidence in [SEC-07](../testing/coverage-matrix.md) and the [00006 record](../testing/2026-12-03-hosted-00006.md). The November 21 B1 snapshot and original sign-off checks below remain historical. This reconciliation performed no hosted operation or release action.
 
