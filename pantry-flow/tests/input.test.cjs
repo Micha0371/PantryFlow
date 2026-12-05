@@ -108,3 +108,18 @@ test('a field\'s visible label is its accessible name; an explicit accessibility
     assert.equal(renderer.root.findByType('TextInput').props.accessibilityLabel, undefined, 'no label, no name');
   } finally { act(() => renderer.unmount()); }
 });
+
+test('hintTestID goes on the Text that shows the hint (KAN-208)', () => {
+  const { Input } = loadInput();
+  let renderer;
+  act(() => { renderer = create(React.createElement(Input, { hint: '100/120', hintTestID: 'count', testID: 'field' })); });
+  try {
+    const hint = renderer.root.findByProps({ testID: 'count' });
+    assert.equal(hint.type, 'Text');
+    assert.equal(hint.props.children, '100/120');
+  } finally { act(() => renderer.unmount()); }
+  act(() => { renderer = create(React.createElement(Input, { hint: 'Help', testID: 'field' })); });
+  try {
+    assert.equal(renderer.root.findAllByType('Text').find(n => n.props.children === 'Help').props.testID, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
