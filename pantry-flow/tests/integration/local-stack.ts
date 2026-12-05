@@ -32,6 +32,15 @@ export function localStack() {
     key: status.ANON_KEY,
     admin: createClient(localUrl, status.SERVICE_ROLE_KEY, options),
     client: () => createClient(localUrl, status.ANON_KEY, options),
+    // Raw Admin API delete: supabase-js hides the body, and the deletion guard's reason is in it (D24).
+    // The service key stays inside this closure.
+    rawAdminDelete: async (id: string) => {
+      const response = await fetch(`${localUrl}/auth/v1/admin/users/${encodeURIComponent(id)}`, {
+        method: 'DELETE', headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}` },
+        signal: AbortSignal.timeout(20000),
+      });
+      return { status: response.status, text: await response.text() };
+    },
   };
 }
 

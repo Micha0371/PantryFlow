@@ -44,8 +44,12 @@ function runDatabase(command, env) {
   return runChild([path.join(root, 'node_modules/supabase/dist/supabase.js'), ...args], env);
 }
 
+// The deletion Edge test needs the function served (KAN-58): started before and stopped after the run.
+const edgeTest = 'tests/integration/deletion-edge.integration.ts';
+
 function runIntegration(files, env) {
-  return runChild(['node_modules/tsx/dist/cli.mjs', '--test', '--test-randomize', `--test-timeout=${INTEGRATION_TEST_TIMEOUT_MS}`, '--test-concurrency=1', ...integrationFiles(files)], env);
+  const run = () => runChild(['node_modules/tsx/dist/cli.mjs', '--test', '--test-randomize', `--test-timeout=${INTEGRATION_TEST_TIMEOUT_MS}`, '--test-concurrency=1', ...integrationFiles(files)], env);
+  return files.includes(edgeTest) ? require('./run-edge-local.cjs').withEdgeFunction(run) : run();
 }
 
 function main() {
