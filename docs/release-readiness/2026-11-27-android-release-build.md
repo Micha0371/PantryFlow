@@ -6,7 +6,7 @@ Building an artifact does not authorize uploading or distributing it. The Play u
 
 ## Prerequisites
 
-- **A clean checkout of the commit to release**, normally `main` after merge. The builder refuses uncommitted changes, so the artifact maps to one commit.
+- **A clean checkout of the commit to release**, normally `main` after merge. The builder refuses uncommitted changes, so the artifact maps to one commit. On Windows use a short checkout path (for example `C:/pfr5`) with its own `node_modules`: deeply nested worktrees can exceed native Ninja path limits even with the CMake staging adjustments.
 - **`pantry-flow/.env`** with the hosted project's `EXPO_PUBLIC_SUPABASE_URL` and its publishable or anon key. The builder refuses another URL, a missing key, a secret key or a non-anon token, without printing the key.
 - **The upload key**, created by the owner on 2026-11-27:
   - keystore `%USERPROFILE%\.pantryflow-keys\pantryflow-upload.p12` (PKCS12, alias `upload`), outside the repository, with an offline backup;
