@@ -6,7 +6,7 @@ import { useTranslation } from '@/lib/i18n';
 // KAN-213: the Undo row stays at least this long, longer when the system recommends more (users who need more time).
 const MIN_TIMEOUT_MS = 8000;
 
-async function timeoutMs(): Promise<number> {
+async function readTimeoutMs(): Promise<number> {
   const recommend = (AccessibilityInfo as { getRecommendedTimeoutMillis?: (ms: number) => Promise<number> }).getRecommendedTimeoutMillis;
   if (typeof recommend !== 'function') return MIN_TIMEOUT_MS;
   try { return Math.max(MIN_TIMEOUT_MS, await recommend.call(AccessibilityInfo, MIN_TIMEOUT_MS)); } catch { return MIN_TIMEOUT_MS; }
@@ -38,24 +38,24 @@ interface Props {
 export function CartUndoRow({ name, busy, onUndo, onExpire }: Readonly<Props>) {
   const { t } = useTranslation();
   const [screenReader, setScreenReader] = useState<boolean | null>(null);
-  const [timeout, setTimeoutMs] = useState<number | null>(null);
+  const [timeoutMs, setTimeoutMs] = useState<number | null>(null);
   const expire = useRef(onExpire);
   expire.current = onExpire;
 
   useEffect(() => {
     let live = true;
     void AccessibilityInfo.isScreenReaderEnabled().then((on) => { if (live) setScreenReader(on); }, () => { if (live) setScreenReader(false); });
-    void timeoutMs().then((ms) => { if (live) setTimeoutMs(ms); });
+    void readTimeoutMs().then((ms) => { if (live) setTimeoutMs(ms); });
     const reader = AccessibilityInfo.addEventListener('screenReaderChanged', setScreenReader);
     return () => { live = false; reader.remove(); };
   }, []);
 
   // Paused while an Undo runs, so a failed Undo gets the full window again for a retry. Started only once both answers are known; a screen reader on (now or later) cancels it, off starts a fresh one.
   useEffect(() => {
-    if (screenReader !== false || timeout === null || busy) return;
-    const timer = setTimeout(() => expire.current(), timeout);
+    if (screenReader !== false || timeoutMs === null || busy) return;
+    const timer = setTimeout(() => expire.current(), timeoutMs);
     return () => clearTimeout(timer);
-  }, [screenReader, timeout, busy]);
+  }, [screenReader, timeoutMs, busy]);
 
   return (
     <View style={styles.row} testID="cart-undo-row">

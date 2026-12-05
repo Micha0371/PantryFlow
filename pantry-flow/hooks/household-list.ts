@@ -102,7 +102,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     if (loadedScope !== scope) return;
     const last = lastRead.current;
     // A failed refresh (KAN-206) retries on the next foreground even inside the window.
-    if (!refreshError && reason !== 'pull' && last && last.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
+    if (!refreshError && reason !== 'pull' && last?.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
     await readRefreshing();
   }, [householdId, user?.id, loadedScope, scope, readRefreshing, refreshError]);
 
@@ -129,7 +129,12 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
   foreground.current = () => {
     // A household lookup in flight or a signed-out app starts nothing: a retry would restart the lookup.
     if (!user || householdLoading || readsRunning.current > 0 || pendingItems.current.size > 0) return;
-    if (loadedScopeRef.current !== scope) { if (error || householdError) void retry(); return; }
+    if (loadedScopeRef.current !== scope) {
+      if (error || householdError) {
+        void retry();
+      }
+      return;
+    }
     void refresh('foreground');
   };
   useEffect(() => {

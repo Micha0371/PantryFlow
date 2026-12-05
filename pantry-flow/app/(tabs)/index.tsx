@@ -210,17 +210,32 @@ export default function PantryScreen() {
   householdRef.current = householdId;
   const undoShown = useRef(false);
   undoShown.current = undo !== null;
-  const dropUndo = useCallback(() => { if (undoShown.current) animateUndo(); setUndo(null); }, [animateUndo]);
+  const dropUndo = useCallback(() => {
+    if (undoShown.current) {
+      animateUndo();
+    }
+    setUndo(null);
+  }, [animateUndo]);
   // The row belongs to one household's list: a switch drops it, even if the household later changes back.
   useEffect(() => { dropUndo(); }, [householdId, dropUndo]);
   // Typing in the search or changing a filter is another list action.
   useEffect(() => { dropUndo(); }, [trimmedQuery, restock, notOnListActive, activeCategory, dropUndo]);
   // KAN-213: a failed removal names itself a removal; Undo is an add and keeps the add titles.
-  const failureNotice = (name: string, failure: unknown, removal = false) => notice(
-    t(isUnconfirmedWrite(failure)
-      ? (removal ? 'cart_remove_unconfirmed_title' : 'shopping_add_unconfirmed_title')
-      : (removal ? 'cart_remove_failed_title' : 'shopping_prompt_failed_title')),
-    `${name}\n${t(shoppingErrorKey(failure))}`, t('common_ok'));
+  const failureNotice = (name: string, failure: unknown, removal = false) => {
+    let titleKey: 'cart_remove_unconfirmed_title' | 'shopping_add_unconfirmed_title' | 'cart_remove_failed_title' | 'shopping_prompt_failed_title';
+    if (isUnconfirmedWrite(failure)) {
+      titleKey = removal ? 'cart_remove_unconfirmed_title' : 'shopping_add_unconfirmed_title';
+    } else {
+      titleKey = removal ? 'cart_remove_failed_title' : 'shopping_prompt_failed_title';
+    }
+    return notice(t(titleKey), `${name}\n${t(shoppingErrorKey(failure))}`, t('common_ok'));
+  };
+  // The hook's deleteItem re-reads the list itself after an unconfirmed outcome (KAN-127), so the cart follows the re-read.
+  const writeCartPlan = async (plan: Exclude<ReturnType<typeof planCartToggle>, { kind: 'skip' }>, item: PantryItemData) => {
+    if (plan.kind === 'remove') await deleteItem(plan.entry.id);
+    else if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id, category: item.category });
+    else await reopenItem(plan.entry.id);
+  };
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
     const plan = planCartToggle(item, shoppingItems);
@@ -239,10 +254,7 @@ export default function PantryScreen() {
     const removed = plan.kind === 'remove' ? plan.entry : null;
     let failure: unknown;
     try {
-      // The hook's deleteItem re-reads the list itself after an unconfirmed outcome (KAN-127), so the cart follows the re-read.
-      if (plan.kind === 'remove') await deleteItem(plan.entry.id);
-      else if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id, category: item.category });
-      else await reopenItem(plan.entry.id);
+      await writeCartPlan(plan, item);
     } catch (e) {
       failure = e ?? new Error('unknown');
     } finally {
