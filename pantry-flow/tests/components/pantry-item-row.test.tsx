@@ -138,7 +138,7 @@ test('the cart is a separate, labelled button after the status control', async (
 test('with an open entry the cart is the filled primary-colour icon and says so', async () => {
   await setup(cartProps({ cartState: 'on' }));
   const cart = screen.getByTestId('pantry-item-cart-i1');
-  expect(cart.props['aria-label'] ?? cart.props.accessibilityLabel).toBe('Milk, On the shopping list');
+  expect(cart.props['aria-label'] ?? cart.props.accessibilityLabel).toBe('Milk, on the shopping list, tap to remove');
   const icon = iconName();
   expect(icon.name).toBe('cart');
   expect(icon.color).toBe(require('../../lib/theme').colors.primary);

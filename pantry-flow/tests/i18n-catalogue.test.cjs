@@ -69,7 +69,7 @@ test('the restock texts are the owner-approved wording in English and German', (
     shopping_restock_skipped: ['Already on the list', 'Schon auf der Liste'],
     shopping_pantry_unavailable: ["Your pantry couldn't be loaded, so adding from it is unavailable. Pull down to try again.", 'Dein Vorrat konnte nicht geladen werden, deshalb ist Hinzufügen daraus gerade nicht möglich. Zum erneuten Versuch nach unten ziehen.'],
     pantry_add_to_shopping: ['Add to shopping list', 'Auf die Einkaufsliste'],
-    pantry_on_shopping_list: ['On the shopping list', 'Auf der Einkaufsliste'],
+    pantry_on_shopping_list_remove_a11y: ['{name}, on the shopping list, tap to remove', '{name}, auf der Einkaufsliste, zum Entfernen tippen'],
     pantry_added_to_shopping: ['Added to the shopping list', 'Zur Einkaufsliste hinzugefügt'],
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);

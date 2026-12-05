@@ -26,7 +26,7 @@ import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
-import { planSingleRestock, restockOutcome } from '@/lib/pantry-shopping';
+import { cartRemoval, planCartToggle, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
 import { hasOpenShoppingEntry, isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterPantryItems } from '@/lib/pantry-search';
 import { CATEGORIES, categoryKey } from '@/lib/constants';
@@ -194,10 +194,12 @@ export default function PantryScreen() {
   // state has rendered. The pantry status is never written here.
   const cartRunning = useRef(new Set<string>());
   const [cartPending, setCartPending] = useState<ReadonlySet<string>>(new Set());
-  const { addItem, reopenItem } = shopping;
+  const { addItem, reopenItem, deleteItem } = shopping;
+  // KAN-213: the entry a confirmed removal took off the list; the Undo row (next task) re-creates it from this.
+  const [cartRemovalSnapshot, setCartRemovalSnapshot] = useState<CartRemoval | null>(null);
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
-    const plan = planSingleRestock(item, shoppingItems);
+    const plan = planCartToggle(item, shoppingItems);
     if (plan.kind === 'skip') {
       announce(t('shopping_restock_skipped'));
       return;
@@ -205,15 +207,22 @@ export default function PantryScreen() {
     cartRunning.current.add(item.id);
     setCartPending(new Set(cartRunning.current));
     const done = plan.kind === 'add' ? 'added' : 'reactivated';
+    const removed = plan.kind === 'remove' ? plan.entry : null;
     let failure: unknown;
     try {
-      if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id, category: item.category });
+      // The hook's deleteItem re-reads the list itself after an unconfirmed outcome (KAN-127), so the cart follows the re-read.
+      if (plan.kind === 'remove') await deleteItem(plan.entry.id);
+      else if (plan.kind === 'add') await addItem({ name: item.name, pantryItemId: item.id, category: item.category });
       else await reopenItem(plan.entry.id);
     } catch (e) {
       failure = e ?? new Error('unknown');
     } finally {
       cartRunning.current.delete(item.id);
       setCartPending(new Set(cartRunning.current));
+    }
+    if (removed && failure === undefined) {
+      setCartRemovalSnapshot(cartRemoval(removed));
+      return;
     }
     const outcome = restockOutcome(done, failure);
     if (outcome === 'failed') {

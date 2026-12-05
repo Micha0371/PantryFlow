@@ -216,7 +216,7 @@ export const en = {
   shopping_restock_skipped: 'Already on the list',
   shopping_pantry_unavailable: "Your pantry couldn't be loaded, so adding from it is unavailable. Pull down to try again.",
   pantry_add_to_shopping: 'Add to shopping list',
-  pantry_on_shopping_list: 'On the shopping list',
+  pantry_on_shopping_list_remove_a11y: '{name}, on the shopping list, tap to remove',
   pantry_added_to_shopping: 'Added to the shopping list',
   shopping_mark_in_stock: 'Mark bought items as In Stock',
   shopping_mark_in_stock_title: 'Mark as In Stock?',

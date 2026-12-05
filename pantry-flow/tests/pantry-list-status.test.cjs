@@ -15,8 +15,8 @@ const t = key => key;
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status) => ({ id, household_id: 'h', name, category: 'dairy', location: 'fridge', status });
 
-function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
-  const log = { alerts: [], writes: [], adds: [], reopens: [], announced: [], nav: [], onAlert: null };
+function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, deleteItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
+  const log = { alerts: [], writes: [], adds: [], reopens: [], deletes: [], announced: [], nav: [], onAlert: null };
   const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', scopeLive: true, force: () => {}, impl: null, pantryRefreshError: null, shoppingRefreshError: null };
   const cleanups = [];
   const set = fn => act(() => { fn(); store.force(); });
@@ -43,7 +43,8 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping, scopeCheck: () => () => store.scopeLive !== false,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
-    reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); } }) };
+    reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); },
+    deleteItem: async id => { log.deletes.push(id); return (deleteItem ?? (async () => { store.shopping = store.shopping.filter(e => e.id !== id); store.force(); }))(id); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
     '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: store.household }) } });
@@ -452,7 +453,7 @@ test('the cart shows the add state, or the on-list state when an open entry exis
   }
   const h = render({ shopping: [openEntry('s1', ' milk ')] });
   try {
-    assert.equal(cartLabel(h), 'Milk, pantry_on_shopping_list');
+    assert.equal(cartLabel(h), 'pantry_on_shopping_list_remove_a11y');
     assert.equal(iconOf(h), 'cart');
   } finally { h.unmount(); }
 });
@@ -517,13 +518,74 @@ test('a tap reactivates the completed entry instead of adding, and writes no sta
   } finally { h.unmount(); }
 });
 
-test('a tap on an item that is already open writes nothing and announces that it is on the list', async () => {
-  const h = render({ shopping: [openEntry('s1', 'Milk')] });
+test('a tap on an active cart deletes exactly that entry, writes no status and shows the inactive cart (KAN-213)', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' }), openEntry('s2', 'Eggs')] });
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual([h.log.adds, h.log.reopens], [[], []]);
-    assert.deepEqual(h.log.announced, ['shopping_restock_skipped']);
+    assert.deepEqual(h.log.deletes, ['s1']);
+    assert.deepEqual([h.log.adds, h.log.reopens, h.log.writes, h.log.alerts], [[], [], [], []]);
+    assert.equal(iconOf(h), 'cart-outline');
+    assert.equal(cartLabel(h), 'Milk, pantry_add_to_shopping');
+  } finally { h.unmount(); }
+});
+
+test('the linked entry is removed before a same-name unlinked one (KAN-213 D-1b)', async () => {
+  const h = render({ shopping: [openEntry('s0', 'milk'), openEntry('s1', 'Milk drink', { pantry_item_id: '1' })] });
+  try { pressCart(h); await h.flush(); assert.deepEqual(h.log.deletes, ['s1']); } finally { h.unmount(); }
+});
+
+test('an unlinked open entry with the same normalized name is removed (KAN-213 D-1b)', async () => {
+  const h = render({ shopping: [openEntry('s1', ' MILK ')] });
+  try { pressCart(h); await h.flush(); assert.deepEqual(h.log.deletes, ['s1']); } finally { h.unmount(); }
+});
+
+test('the cart stays active until the server confirmed the delete (KAN-213)', async () => {
+  const write = deferred();
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: () => write.promise });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.equal(iconOf(h), 'cart');
+    assert.equal(h.by(cartId('1')).props.accessibilityState.busy, true);
+    await act(async () => { h.store.shopping = []; write.resolve(); await h.flush(); });
+    assert.equal(iconOf(h), 'cart-outline');
+  } finally { h.unmount(); }
+});
+
+test('a second tap while the delete runs does nothing (KAN-213)', async () => {
+  const write = deferred();
+  const h = render({ shopping: [openEntry('s1', 'Milk')], deleteItem: () => write.promise });
+  try {
+    pressCart(h);
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.deletes, ['s1']);
+    write.resolve();
+    await h.flush();
+  } finally { h.unmount(); }
+});
+
+test('a rejected delete keeps the cart active and shows the named failure notice (KAN-213, KAN-173)', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: async () => { throw { code: '42501' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_permission']]);
+    assert.equal(iconOf(h), 'cart');
+    assert.deepEqual(h.log.announced, []);
+    assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, false);
+  } finally { h.unmount(); }
+});
+
+test('an ambiguous delete shows the unconfirmed notice, announces nothing and leaves the cart as the re-read shows it (KAN-213)', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_add_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
+    assert.deepEqual(h.log.announced, []);
+    assert.equal(iconOf(h), 'cart');
   } finally { h.unmount(); }
 });
 

@@ -220,7 +220,7 @@ export const de: Record<TranslationKey, string> = {
   shopping_restock_skipped: 'Schon auf der Liste',
   shopping_pantry_unavailable: "Dein Vorrat konnte nicht geladen werden, deshalb ist Hinzufügen daraus gerade nicht möglich. Zum erneuten Versuch nach unten ziehen.",
   pantry_add_to_shopping: 'Auf die Einkaufsliste',
-  pantry_on_shopping_list: 'Auf der Einkaufsliste',
+  pantry_on_shopping_list_remove_a11y: '{name}, auf der Einkaufsliste, zum Entfernen tippen',
   pantry_added_to_shopping: 'Zur Einkaufsliste hinzugefügt',
   shopping_mark_in_stock: 'Gekaufte Artikel als vorrätig markieren',
   shopping_mark_in_stock_title: 'Als vorrätig markieren?',

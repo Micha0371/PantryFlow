@@ -68,7 +68,7 @@ export function PantryItem({
           onPress={onCartPress}
           disabled={cartBusy}
           accessibilityRole="button"
-          accessibilityLabel={`${item.name}, ${t(cartState === 'on' ? 'pantry_on_shopping_list' : 'pantry_add_to_shopping')}`}
+          accessibilityLabel={cartState === 'on' ? t('pantry_on_shopping_list_remove_a11y').replace('{name}', item.name) : `${item.name}, ${t('pantry_add_to_shopping')}`}
           accessibilityState={{ disabled: !!cartBusy, busy: !!cartBusy }}
           style={({ pressed }) => [styles.cart, pressed && styles.pressed]}
           testID={`pantry-item-cart-${item.id}`}
