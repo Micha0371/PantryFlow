@@ -1,21 +1,21 @@
-# Package J free batch (KAN-198, KAN-201, KAN-206, KAN-208) Implementation Plan
+# Package J free batch (KAN-206, KAN-208) Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers/subagent-driven-development. Steps use checkbox (`- [ ]`) syntax.
 
-**Status: DRAFT — the owner decisions D-1 to D-15 are open (2026-12-05 18:05). No Jira or GitHub write has been made.**
+**Status: DRAFT — the owner decisions D-1 to D-9 are open (2026-12-05 18:05). No Jira or GitHub write has been made.**
+
+**Scope change (owner, 2026-12-05):** KAN-198 and KAN-201 left this package. Package I-b (`pantryflow/package-i-b`, [I-b plan](2026-12-05-package-i-b-plan.md) tasks 1 and 2) already implements both, so this plan keeps only KAN-206 and KAN-208. Decisions D-9 to D-14 and tasks 1 to 6 of the first draft were removed with them.
 
 **Branch:** `pantryflow/package-j-free-batch`, cut from `origin/main` `9d3158c` on 2026-12-05. This plan is its first commit. One PR back to `main`; never push `main` directly. Do not push this branch until the owner asks.
 
-**Goal:** close four independent Backlog tickets in one small, reviewable batch: make four test-quality guards deterministic (KAN-198), make the database suite survive a populated database (KAN-201), make a failed list load recover when the app returns to the foreground and say how to retry (KAN-206), and make the 120-character limit visible while an empty add after a successful one does nothing (KAN-208).
+**Goal:** close two independent Backlog tickets in one small, reviewable batch: make a failed list load recover when the app returns to the foreground and say how to retry (KAN-206), and make the 120-character limit visible while an empty add after a successful one does nothing (KAN-208).
 
-**Architecture:** KAN-198 changes test code and two test runners only. KAN-201 changes pgTAP SQL, adds a seed fixture, one local-database command and one CI step. KAN-206 changes the shared read hook `hooks/household-list.ts` (both pantry and shopping use it), adds one i18n key and a visible hint on both tabs. KAN-208 changes the two add forms and the reusable `Input` hint. No migration, no hosted change, no new dependency.
+**Architecture:** KAN-206 changes the shared read hook `hooks/household-list.ts` (both pantry and shopping use it), adds one i18n key and a visible hint on both tabs. KAN-208 changes the two add forms and the reusable `Input` hint. No migration, no hosted change, no new dependency.
 
 **Tech stack:** React Native 0.88 / Expo 58, `node:test` + React test renderer (`tests/*.test.cjs`), Jest + React Native Testing Library (`tests/components/*.test.tsx`), pgTAP against local Supabase, GitHub Actions.
 
 **Sources (all read at the source on 2026-12-05, at `origin/main` `9d3158c`):**
-- **Tickets:** KAN-198 (TEST-QUAL-01, subtask of KAN-49), KAN-201 (DB-TEST-01, subtask of KAN-46), KAN-206 (UX-59, subtask of KAN-87), KAN-208 (UX-61, subtask of KAN-87). All four are Backlog with no comments; descriptions re-fetched with `python tools/jira/jira.py get` and `comments`.
-- **KAN-198 evidence:** `tests/password-recovery-late-commit.test.cjs`, `tests/components/pantry-item-row.test.tsx`, `scripts/run-tests-alone.cjs`, `tests/run-tests-alone.test.cjs`, `tests/test-timeouts.test.cjs`, `scripts/test-timeouts.cjs`.
-- **KAN-201 evidence:** all five files under `supabase/tests/database/`, `supabase/migrations/00001_first_slice.sql` (triggers create profile, household and membership), `scripts/run-local-db.cjs`, `.github/workflows/pantryflow-tests.yml`.
+- **Tickets:** KAN-206 (UX-59, subtask of KAN-87), KAN-208 (UX-61, subtask of KAN-87). Both are Backlog with no comments; descriptions re-fetched with `python tools/jira/jira.py get` and `comments`.
 - **KAN-206 evidence:** `hooks/household-list.ts`, `app/(tabs)/index.tsx`, `app/(tabs)/shopping.tsx`, `tests/list-provider-contract.cjs`, `lib/i18n/en.ts`, `lib/i18n/de.ts`.
 - **KAN-208 evidence:** `app/add-item.tsx`, `app/(tabs)/shopping.tsx`, `components/Input.tsx`, `tests/add-item-entry.test.cjs`, `tests/shopping-screen.test.cjs`, `tests/screens.test.cjs`, `lib/pantry-data.ts`, `lib/shopping-data.ts`.
 - **Style reference:** `docs/planning/2026-12-04-package-ux-small-plan.md`.
@@ -36,13 +36,7 @@ Each row has a recommendation. Approving the plan as a whole means "all recommen
 | D-6 | KAN-208 | Visible length feedback | **A counter `n/120`, shown from 100 characters, using `name.length`; no new text.** 120 is the native `maxLength`, which counts UTF-16 code units, so the counter uses the same unit | Always show the counter; or a new hint text "Maximum 120 characters." / "Höchstens 120 Zeichen." (needs approval) |
 | D-7 | KAN-208 | An extra tap after a successful add | **Disable Add while the trimmed name is empty and make an empty Enter/Add a no-op.** Update the KAN-84 announcement test to use a 121-character name, which still exercises a repeated validation error | Keep "Name is required." for an explicit empty submit and only suppress it for a short window (more state, still a red error on an empty field) |
 | D-8 | KAN-208 | The shopping add bar | **Same rule as D-7:** disable while empty, empty submit is a no-op, counter from 100 | Pantry only (the ticket reports the extra tap on Add Item, but the shopping bar has the same empty submit and the same silent 120 cut) |
-| D-9 | KAN-201 | How to run the suite against a populated database | **Seed `supabase/fixtures/populated.sql` with `supabase db query --file`, then run `supabase test db` as `npm run test:db:populated`; CI runs it after `test:local`.** The fixture stays outside `supabase/tests`, which `supabase test db` mounts and runs as pgTAP files | Reuse the rows left by the integration suite (not deterministic, and the rows differ per run) |
-| D-10 | KAN-201 | Scope of the audit | **All five files under `supabase/tests/database/`.** Keep the deliberately bare writes in `write_isolation.test.sql` and document why they stay bare | Only `shopping.test.sql` (the ticket asks for every database test file) |
-| D-11 | KAN-198 | TQ-3 deterministic late-commit test | **Use ordering barriers, not a 230 ms sleep:** set the request deadline to 60 s, let `boundedUpdate` give up after 1.5 s, release the answer only after `updateRecoveredPassword` resolved, and assert that the wait-end abort ended the request | A controlled fake clock (Node's mock timers do not cleanly cover auth-js promise internals) |
-| D-12 | KAN-198 | TQ-4 spy cleanup | **`try/finally` at the measurement test plus `restoreMocks: true` in `jest.config.cjs`**, and audit the other component tests | `try/finally` only (a future spy can leak) |
-| D-13 | KAN-198 | TQ-5 duplicate titles | **Reject a file with duplicate top-level titles before selecting any test; prove it with a same-title dependent pair; expose `runDirectory` so the fixture runs through the real runner** | Rename the tests (does not guard the runner against the next duplicate) |
-| D-14 | KAN-198 | TQ-6 child-process deadline | **`spawnSync(..., { timeout: 10_000 })` plus assertions that there is no spawn error and no signal**, so a process kill is distinguishable from the child's own test timeout | Rely on the child's timeout (the mutation hangs the suite) |
-| D-15 | package | Final whole-branch review model | **Opus.** The branch changes `hooks/household-list.ts` (the shared data layer) and the database test suite, so the global data-layer rule applies | Sonnet (not enough for a data-layer branch) |
+| D-9 | package | Final whole-branch review model | **Opus.** The branch changes `hooks/household-list.ts` (the shared data layer), so the global data-layer rule applies | Sonnet (not enough for a data-layer branch) |
 
 ## 2. Texts (EN/DE)
 
@@ -56,109 +50,7 @@ Each row has a recommendation. Approving the plan as a whole means "all recommen
 
 **Reused unchanged:** `err_load_items`, `err_load_shopping`, `common_retry`, `err_item_name_length`, `err_shopping_invalid`, `err_required_name`, `item_name`, `shopping_add_label`, `shopping_add_placeholder`, `item_add_button`, `shopping_add_button`.
 
-## 3. KAN-201 in detail
-
-**Today:** `shopping.test.sql` reads `name='Alice noted'` and `name='Milk'` and counts the whole `pantry_shopping_items` table after `RESET ROLE` at `:146` (as the database owner, so RLS does not scope the rows). On a database that already contains unrelated rows, the first failure is expected at assertion 71 (`Alice noted`, `:147`, a two-row subquery), then the `Milk` assertion 72 (`:152`), the `3` count assertion 73 (`:153`) and the post-delete `0` count assertion 74 (`:155`). Whether the run stops at 71 or reports all four depends on pg_prove's error handling; record the exact output. CI passes only because `test:local` resets the database first.
-
-**Audit (fill in the exact edits; the acceptance requires every file):**
-
-| File | Unscoped reads/counts/writes today | Change |
-|---|---|---|
-| `supabase/tests/database/shopping.test.sql` | `:147` `Alice noted` read; `:148` delete; `:152` `Milk` read; `:153`/`:155` global counts (all after `RESET ROLE`, so RLS is bypassed) | Scope the post-`RESET ROLE` reads, delete and counts at `:147-155` to the fixture ids in the `shopping_homes`/`shopping_keys` temp tables (they survive the deletes). Keep `:25`, `:126`, `:137` and the bare `UPDATE`/`DELETE` at `:138-143`: those run as `authenticated`, so RLS scopes them and they are the subject of the test, not unscoped reads |
-| `supabase/tests/database/slice_1_1.test.sql` | `:20` `LIMIT 1`; `:25`, `:28`, `:31-35`, `:38` bare updates; `:43-46` counts under Bob | **Hardening, not a populated-DB failure:** every statement runs under `authenticated`, so RLS scopes it. Scope the reads and updates to `fixture` and the counts to the fixture household anyway (acceptance requires it); the foreign delete/update at `:51-56` already uses `fixture` |
-| `supabase/tests/database/trigger_functions.test.sql` | `:15` count by fixed profile id | Already scoped; no change. Record this in the PR audit |
-| `supabase/tests/database/write_isolation.test.sql` | Bare `UPDATE`/`DELETE` under RLS; reads by fixture id/`created_by` | Intentionally bare; no change. Add a one-line comment that the bare writes are the subject of the test, not an unscoped read |
-| `supabase/tests/database/environment.test.sql` | None | No change |
-
-**Populated check (D-9):**
-- Create `supabase/fixtures/populated.sql` **outside `supabase/tests`**: `supabase test db` mounts the whole `supabase/tests` directory and runs every file in it as a pgTAP file, so a fixture there would be executed as a test. It starts with `BEGIN`, deletes its own previous user by email prefix, inserts one unrelated `auth.users` row (the triggers create the profile, household and membership), then inserts:
-  - one unrelated pantry item (`Una related pantry item`);
-  - one unrelated shopping item named `Milk` (exposes `shopping.test.sql:152` returning more than one row and `:153` counting the extra row);
-  - one unrelated shopping item named `Alice noted` (exposes `:147` returning more than one row);
-  - one unrelated shopping item named `Cat unrelated` (counts toward `:153`/`:155`; `:126` runs as `authenticated` and does not delete it).
-  It ends with `COMMIT`. Use fixed ids in the `00000000-0000-0000-0000-0000000000d1` range and the `pgtap.populated.%@example.com` prefix; do not use `gen_random_uuid()` because the delete must be idempotent.
-- Add `runSqlFile(file, env)` to `scripts/run-local-db.cjs`: `supabase db query --file <absolute path>`. Add `'test-populated'` to the allowed commands; it runs the seed, then `runDatabase('test', env)` (which runs `supabase test db` without reset). A failure in the seed stops before the tests.
-- Add `"test:db:populated": "node scripts/run-local-db.cjs test-populated"` to `package.json`.
-- CI in `.github/workflows/pantryflow-tests.yml`, after `npm run test:local` and before `test:rls-mutations`: `npm run test:db:populated 2>&1 | tee -a database-tests.log`. The stack is already up; the step must not reset.
-- **Mutation check before the SQL fixes:** run `npm run test:db:populated` on the unmodified test SQL and record the failing assertions (expected: first failure at `shopping.test.sql` assertion 71, the two-row `Alice noted` subquery; then 72-74, the `Milk` read and the two global counts). After the fixes it must pass. Record both in the PR.
-- Local gate: `npm run db:start`, then `npm run test:db:populated`. If the local stack cannot start, report the gate as **skipped**, never passed.
-
-## 4. KAN-198 in detail
-
-### TQ-3 — deterministic late-commit test
-
-**Today:** `tests/password-recovery-late-commit.test.cjs:110-120` delays the SDK's fourth storage read by 150 ms and releases the answer at 230 ms. With the screen-deadline abort removed, another 50 ms made the broken code pass. The test depends on a wall-clock margin and on a storage-read count.
-
-**Change:** in `harness()`:
-- add `putStarted = deferred()` and `aborted = 0`, `abortedAfterMs = null`; in the PUT branch of `network`, call `putStarted.resolve()` before waiting, and in the abort listener increment `aborted` and record `Date.now() - putStartedAt`;
-- keep `answer` as today.
-
-Rewrite the test:
-```js
-test('a PUT /user still pending when boundedUpdate gives up is aborted and not saved', async () => {
-  const h = harness({ updateMs: 60_000 });
-  const run = h.service.updateRecoveredPassword('Fake-Password-For-Tests-1!', { backoffMs: [1], updateTimeoutMs: 1_000 });
-  await h.putStarted.promise;                 // the request is in flight before the wait ends (1.5 s)
-  const result = await run;                   // the wait ends; boundedUpdate calls abortPendingUserUpdates()
-  h.answer.resolve();                         // the answer arrives after the wait, far before the 60 s request deadline
-  await new Promise(resolve => setTimeout(resolve, 100));
-  assert.equal(result, 'signed_out_unknown');
-  assert.equal(h.aborted, 1, 'the wait-end abort ended the request');
-  assert.ok(h.abortedAfterMs < 10_000, 'the request deadline (60 s) did not fire');
-  assert.equal((await h.client.auth.getSession()).data.session, null);
-});
-```
-The request deadline is 60 s while the wait is 1.5 s, so only `abortPendingUserUpdates()` can explain the result. Remove that call and the released 200 saves the session again.
-
-**Mutation check:** delete `abortPendingUserUpdates()` from `boundedUpdate`'s `finally`; the new test must fail. Restore it and the test passes. Record the failure text in the PR.
-
-### TQ-4 — restore the measurement spy
-
-**Today:** `tests/components/pantry-item-row.test.tsx:58-61` creates `jest.spyOn(proto, 'measureInWindow')` and calls `mockRestore()` only after the awaited fire event and the assertions. An injected failure leaves the View prototype mocked for a later test.
-
-**Change:**
-- Wrap the test body in `try { ... } finally { spy.mockRestore(); }`, keeping the existing assertions inside the `try`.
-- Add `restoreMocks: true` next to `clearMocks: true` in `jest.config.cjs` as the systematic backstop (it restores every spy before the next test).
-- Audit the other component tests for the same rule: `tests/components/auth-header-privacy.test.tsx:36-38`, `forgot-password.test.tsx:35`, and `shopping-still-saving.test.tsx:39,77` already restore in `afterEach`; record that in the commit body. Manually disposed renderers in the CJS tests already use `try/finally`; no other change found.
-
-**Mutation check:** inject a throw after the spy is installed, remove the `finally`, and run the file with `--randomize`; the following test must fail on the still-mocked prototype. Restore the `finally` and rerun. Record the result in the PR.
-
-### TQ-5 — reject duplicate top-level titles
-
-**Today:** `scripts/run-tests-alone.cjs:24-39` collects top-level names into a `Set`, so two same-title tests collapse to one entry; `:76` selects by title, which runs both tests together and reports a false green. `tests/run-tests-alone.test.cjs:28-31` pins the dedupe.
-
-**Change:**
-- `topLevelNames` returns every top-level name in order (remove `new Set`).
-- Add `duplicateNames(names)`: return each name that occurs more than once, using a `Set` for the first occurrence.
-- Add `runDirectory(dir = path.join(__dirname, '..', 'tests'))` that does what `main` does today, returns `{ failures, runs, files }`, and accepts an absolute file path for each child run. Use `path.join(dir, file)` for `runNode`, not `tests/<file>`, and filter the file-only JUnit entry by the file name and the absolute path.
-- In `runDirectory`, before the per-name loop: if `duplicateNames(names).length > 0`, push `<file> :: duplicate top-level test titles: <names>` and `continue`; do not run any title from that file.
-- Keep `main()` behavior and output unchanged; it calls `runDirectory()` and prints `test:isolated ran <runs> top-level tests alone across <files> files`.
-
-**Tests:**
-- Update the dedupe test to expect both names.
-- Add `duplicateNames` unit cases (none, one pair, three occurrences).
-- Add a fixture under `os.tmpdir()` with a deliberately dependent pair: both tests are named `shared title`; the first sets module state, the second asserts it. The file passes as a whole, so the old dedupe + pattern would report green. `runDirectory(tempDir)` must return `runs === 0` and one failure matching `duplicate top-level test titles: shared title`. Clean up with `t.after`.
-
-**Mutation check:** remove the duplicate rejection; the fixture test must fail (it reports one run and no failure). Restore it.
-
-### TQ-6 — bound the child process and distinguish a kill
-
-**Today:** `tests/test-timeouts.test.cjs:27` spawns the hanging probe without a `timeout`. Remove the child's `--test-timeout=500` and the probe hangs the suite.
-
-**Change:** pass `timeout: 10_000` to `spawnSync`, then assert:
-```js
-assert.equal(run.error, undefined, `the probe was killed after 10 s: ${run.error?.code ?? ''}`);
-assert.equal(run.signal, null, 'the child ended on its own, not by a signal');
-assert.notEqual(run.status, 0);
-assert.match(run.stdout, /hangs forever/);
-assert.match(run.stdout, /timed out|cancelled/i);
-assert.ok(Date.now() - started < 10_000);
-```
-The child's own test timeout exits with a non-zero status and no signal; a kill sets `run.error`/`run.signal`, so the two outcomes are distinguishable.
-
-**Mutation check:** remove `--test-timeout=500` from the probe; the test must fail within ~10 s with the "probe was killed" message, not hang. Restore it.
-
-## 5. KAN-206 in detail
+## 3. KAN-206 in detail
 
 **Today:** `hooks/household-list.ts:100-106` refuses `refresh()` while `loadedScope !== scope` (the failed-full-load state), and the 30 s throttle at `:104` also skips a foreground retry after a failed refresh. The AppState listener at `:118-123` always calls `refresh('foreground')`. The inline error at `app/(tabs)/index.tsx:256` and `app/(tabs)/shopping.tsx:502` says only "Could not load …".
 
@@ -197,7 +89,7 @@ The child's own test timeout exits with a non-zero status and no signal; a kill 
 - In `tests/i18n.test.cjs`: pin the EN and DE `refresh_error_hint` strings and assert the key exists in both catalogues.
 - Existing tests at `list-provider-contract.cjs:34-137` already pin the throttle, newest-read-wins and error clearing; keep them green.
 
-## 6. KAN-208 in detail
+## 4. KAN-208 in detail
 
 **Today:** both name inputs have `maxLength={120}` and no visible feedback. `app/add-item.tsx:99-102` shows `err_required_name` on an empty save; the Add button at `:225` is disabled only for loading/household/load error. `app/(tabs)/shopping.tsx:473` disables Add only without a household, and `submit` at `:155` sends a blank name to the provider, which rejects it. After a successful add the field clears and a second tap shows a red error on an empty field.
 
@@ -229,7 +121,7 @@ The child's own test timeout exits with a non-zero status and no signal; a kill 
 - **No Jira or GitHub mutation** without an explicit per-ticket go. This plan, its commit and the branch are local only. Jira transitions, labels, comments and worklogs stay out of scope until the owner approves each.
 - **Texts:** only `refresh_error_hint` (after approval), EN and DE together, with an i18n pin. No other new text under D-6.
 - **No migration**, no hosted change, no new dependency, no change to the database schema or RLS policies.
-- **Gate:** `npm run test:fast` exit 0 before every commit and push. KAN-198 also runs `npm run test:independence` and `npm run test:isolated`; KAN-201 runs `npm run test:db` and `npm run test:db:populated` with the local stack up. Check the pass and cancelled counts, not only the exit code. Report un-run gates as **skipped**, never passed.
+- **Gate:** `npm run test:fast` exit 0 before every commit and push. Check the pass and cancelled counts, not only the exit code. Report un-run gates as **skipped**, never passed.
 - **Single writer:** do not run two local Supabase or integration commands at once; the shared run lock in `scripts/e2e-lock.cjs` still applies. No hosted target and no `--remote`.
 - **One PR, one branch.** Commit per task; stage explicit paths only; review the full diff before each commit. No emulator, Maestro or AAB build in this package.
 - **Models:** implementers `deepseek-v4.1-flash-free` (max) for the code/test tasks; `flint-40b-free` for docs-only work (including this plan and the PR body); `big-pickle` as the general agentic fallback. Task reviews on `sonnet`; final whole-branch review on `opus` per D-15.
@@ -237,12 +129,9 @@ The child's own test timeout exits with a non-zero status and no signal; a kill 
 
 ## Review Focus
 
-1. **TQ-3 still fails when the guard is removed:** with the request deadline at 60 s and the answer released after `updateRecoveredPassword` resolves, only `abortPendingUserUpdates()` can keep the session gone. If the test passes with that call deleted, it is still a timing test in disguise.
-2. **TQ-5 does not report a false green for the fixture pair:** the two same-title tests pass as a file and fail when selected alone. The runner must reject the file before `--test-name-pattern` runs both together.
-3. **The populated check fails on the old SQL:** the seed's unrelated `Milk`, `Alice noted` and `Cat unrelated` rows must make `test:db:populated` fail before the scoping fixes and pass after them. A check that passes on both is not a guard.
-4. **KAN-206 does not start duplicate reads:** a foreground event during an in-flight read or a pending write must do nothing; a successful recent read must still be throttled. Only the failed-load and `refreshError` states bypass the guards.
-5. **KAN-208 keeps the overlong error:** the empty submit becomes a no-op, but a 121-character name must still show `err_item_name_length`, and the KAN-84 double-save announcement must still be covered. The counter must use the same unit as `maxLength`.
-6. **No accidental external writes:** no Jira/GitHub call, no hosted Supabase target, no migration and no new dependency. Check the diff for unrelated lockfile or config changes.
+1. **KAN-206 does not start duplicate reads:** a foreground event during an in-flight read or a pending write must do nothing; a successful recent read must still be throttled. Only the failed-load and `refreshError` states bypass the guards.
+2. **KAN-208 keeps the overlong error:** the empty submit becomes a no-op, but a 121-character name must still show `err_item_name_length`, and the KAN-84 double-save announcement must still be covered. The counter must use the same unit as `maxLength`.
+3. **No accidental external writes:** no Jira/GitHub call, no hosted Supabase target, no migration and no new dependency. Check the diff for unrelated lockfile or config changes.
 
 ---
 
@@ -250,118 +139,18 @@ The child's own test timeout exits with a non-zero status and no signal; a kill 
 
 | Task | Scope | Estimate |
 |---|---|---|
-| 1 | KAN-198 TQ-3: deterministic late-commit test | ~20 min |
-| 2 | KAN-198 TQ-4: spy cleanup and audit | ~10 min |
-| 3 | KAN-198 TQ-5: duplicate-title rejection and fixture | ~20 min |
-| 4 | KAN-198 TQ-6: child-process deadline | ~10 min |
-| 5 | KAN-201: scope five database test files | ~40 min |
-| 6 | KAN-201: populated seed, runner command, CI step | ~25 min |
-| 7 | KAN-206: foreground retry, hint, tests, i18n | ~40 min |
-| 8 | KAN-208: counter and empty submit in both forms | ~35 min |
+| 1 | KAN-206: foreground retry, hint, tests, i18n | ~40 min |
+| 2 | KAN-208: counter and empty submit in both forms | ~35 min |
 | package | final review, fix wave, gates, PR | ~45 min |
-| **total** | | **~4 h 05** (range 3–5 h) |
+| **total** | | **~2 h** (range 1.5–2.5 h; first draft with KAN-198/201: ~4 h 05) |
 
 **Measurement:** times come from `date`, git and file mtimes, never typed by hand. Subagent runtimes come from their notifications. After the merge: one CSV row per ticket and one for `package-j-free-batch` in `docs/metrics/ticket-effort.csv`, with the owner's minutes.
 
 ## Tasks
 
-Tasks run in this order. KAN-198 tasks 1-4 are independent test/tooling changes; KAN-201 tasks 5-6 are sequential (the scoping fix first, then the populated check); KAN-206 and KAN-208 touch different screens, but both run after the test-tooling changes so the new guards cover them. Commit after each task.
+Tasks run in this order. KAN-206 and KAN-208 touch different screens and are independent; commit after each task.
 
-### Task 1: Make the late-commit test order-deterministic (KAN-198 TQ-3)
-
-**Files:**
-- Modify: `pantry-flow/tests/password-recovery-late-commit.test.cjs`
-- Read: `pantry-flow/lib/password-recovery.ts` (`boundedUpdate`, `UPDATE_ABORT_GRACE_MS`)
-
-**Interfaces:** `harness()` gains `putStarted` (a `deferred()`), `aborted` (count) and `abortedAfterMs`; no production change.
-
-- [ ] **Step 1: Write the failing test.** Rewrite the test at `:110-120` as in §4. Keep the other tests unchanged. Start the harness with `updateMs: 60_000`; call `updateRecoveredPassword(..., { backoffMs: [1], updateTimeoutMs: 1_000 })`.
-- [ ] **Step 2: Run it:** `node --test tests/password-recovery-late-commit.test.cjs` → the new test should fail against the current test shape only after the mutation; confirm the unmodified production code passes it (the abort is present).
-- [ ] **Step 3: Add the harness signals.** `putStarted.resolve()` before the answer wait; abort listener increments `aborted` and sets `abortedAfterMs`.
-- [ ] **Step 4: Run again** → PASS.
-- [ ] **Step 5: Mutation check.** Comment out `abortPendingUserUpdates()` in `lib/password-recovery.ts`; run the test → FAIL (the session returns after `answer.resolve()`). Restore the call; run → PASS. Record both outputs in the PR.
-- [ ] **Step 6: Commit** `test(recovery): make the late-commit test order-deterministic (KAN-198)`.
-
-### Task 2: Restore the measurement spy (KAN-198 TQ-4)
-
-**Files:**
-- Modify: `pantry-flow/tests/components/pantry-item-row.test.tsx`
-- Modify: `pantry-flow/jest.config.cjs`
-- Audit: `pantry-flow/tests/components/*.test.tsx`
-
-**Interfaces:** none.
-
-- [ ] **Step 1: Write the failing guard.** Wrap the body of `pressing status measures itself and reports the frame with its ref` in `try/finally` and restore the spy in `finally`. Add `restoreMocks: true` to `jest.config.cjs`.
-- [ ] **Step 2: Run:** `npm run test:components -- pantry-item-row` → PASS on the fixed file.
-- [ ] **Step 3: Mutation check.** Inject `throw new Error('injected')` after the spy is installed, remove the `finally`, and run the file with `--randomize`; a later test that measures the same prototype must fail. Restore the `finally`; run → PASS. Record the failure in the PR.
-- [ ] **Step 4: Audit the other component tests.** Confirm `auth-header-privacy.test.tsx`, `forgot-password.test.tsx` and `shopping-still-saving.test.tsx` restore their spies in `afterEach`; record the list in the commit body. No other manual spy was found.
-- [ ] **Step 5: Commit** `test(components): restore the measurement spy after the test (KAN-198)`.
-
-### Task 3: Reject duplicate top-level test titles (KAN-198 TQ-5)
-
-**Files:**
-- Modify: `pantry-flow/scripts/run-tests-alone.cjs`
-- Modify: `pantry-flow/tests/run-tests-alone.test.cjs`
-
-**Interfaces:**
-- `topLevelNames(xml): string[]` returns every top-level name, including repeats.
-- `duplicateNames(names: string[]): string[]` returns each repeated name once.
-- `runDirectory(dir?: string): { failures: string[]; runs: number; files: number }`; `main()` calls it with the project `tests` directory.
-
-- [ ] **Step 1: Write the failing tests.** Update the dedupe test to expect both names; add `duplicateNames` cases; add the temp-directory dependent pair as in §4. The fixture file must pass as a whole and fail when either title is selected alone.
-- [ ] **Step 2: Run:** `node --test tests/run-tests-alone.test.cjs` → FAIL on the duplicate fixture (the current runner returns one run and no failure).
-- [ ] **Step 3: Implement** `topLevelNames` without the `Set`, `duplicateNames`, `runDirectory` with absolute paths, and the duplicate rejection before the per-name loop. Keep the file-only JUnit filter working for both the project path and the temp path.
-- [ ] **Step 4: Run** → PASS; then `npm run test:isolated` → PASS (the full suite must still report every existing test alone).
-- [ ] **Step 5: Mutation check.** Remove the duplicate rejection; the fixture test must fail. Restore it.
-- [ ] **Step 6: Commit** `test(tooling): reject duplicate top-level test titles (KAN-198)`.
-
-### Task 4: Bound the timeout probe (KAN-198 TQ-6)
-
-**Files:**
-- Modify: `pantry-flow/tests/test-timeouts.test.cjs`
-
-**Interfaces:** none.
-
-- [ ] **Step 1: Write the failing assertion.** Add `timeout: 10_000` to the `spawnSync` options and the no-error/no-signal assertions from §4. Before the production change, the test still passes because the child times out itself.
-- [ ] **Step 2: Mutation check.** Remove `--test-timeout=500` from the child args; run `node --test tests/test-timeouts.test.cjs` → the probe is killed at 10 s and the test fails with "the probe was killed", not a hang. Restore the args; run → PASS.
-- [ ] **Step 3: Commit** `test(tooling): bound the timeout probe and tell a kill from a timeout (KAN-198)`.
-
-### Task 5: Scope database-test reads and counts to fixture households (KAN-201)
-
-**Files:**
-- Modify: `pantry-flow/supabase/tests/database/shopping.test.sql`
-- Modify: `pantry-flow/supabase/tests/database/slice_1_1.test.sql`
-- Review (no change expected): `trigger_functions.test.sql`, `write_isolation.test.sql`, `environment.test.sql`
-
-**Interfaces:** none; the pgTAP plans stay unchanged (74 and 25 assertions).
-
-- [ ] **Step 1: Write the failing populated check first** (Task 6's seed and command can be added before this fix, or use a one-off `supabase db query --file` with the seed). Run `npm run test:db:populated` against the current SQL → FAIL at the post-`RESET ROLE` assertions, first at `shopping.test.sql` assertion 71 (the two-row `Alice noted` subquery), then 72-74. Record the exact failure.
-- [ ] **Step 2: Scope `shopping.test.sql`.** Add the `shopping_homes`/`shopping_keys` filter to `:147`, `:148`, `:152`, `:153` and `:155` as in §3. Keep `:25`, `:126`, `:137` and the bare RLS writes at `:138-143`: they run as `authenticated`, and the bare writes are the subject of the test. Add the one-line comment there.
-- [ ] **Step 3: Scope `slice_1_1.test.sql` as hardening.** Add the `fixture` filter to `:20`, `:25`, `:28`, `:31-35`, `:38`, and to the counts at `:43-46` (`household_id`, `id`/`owner_id`, `user_id` as appropriate). These statements are RLS-scoped today, so this does not change the populated-DB result; it is required by the acceptance. Keep the foreign-write assertions at `:51-56`.
-- [ ] **Step 4: Audit the other three files.** Record in the commit body: `trigger_functions.test.sql` counts by the created profile id; `write_isolation.test.sql` reads by fixture ids and uses bare writes deliberately; `environment.test.sql` has no data. Add the one-line comment to `write_isolation.test.sql` if it is not already clear.
-- [ ] **Step 5: Run** `npm run test:db` → PASS; then `npm run test:db:populated` → PASS. If the local stack cannot start, mark both as skipped and do not claim the ticket green.
-- [ ] **Step 6: Commit** `test(db): scope database-test reads and counts to fixture households (KAN-201)`.
-
-### Task 6: Run the database suite against a populated database (KAN-201)
-
-**Files:**
-- Create: `pantry-flow/supabase/fixtures/populated.sql`
-- Modify: `pantry-flow/scripts/run-local-db.cjs`
-- Modify: `pantry-flow/package.json`
-- Modify: `.github/workflows/pantryflow-tests.yml`
-
-**Interfaces:**
-- `npm run test:db:populated` = seed `supabase/fixtures/populated.sql`, then `supabase test db`, no reset.
-- `run-local-db.cjs` accepts `test-populated` and uses `supabase db query --file <absolute path>`.
-
-- [ ] **Step 1: Write the seed** as in §3. It is not a pgTAP file and must stay outside `supabase/tests` (the CLI mounts that directory and runs every file in it). Include `BEGIN`/`COMMIT`, the idempotent delete by email prefix, and the unrelated pantry/shopping rows named `Una related pantry item`, `Milk`, `Alice noted` and `Cat unrelated`.
-- [ ] **Step 2: Add the command.** `runSqlFile`, the `test-populated` branch, and the package script. Do not change the existing `reset`, `test`, `integration` or `local` behavior.
-- [ ] **Step 3: Run it** with the stack up: `npm run test:db:populated` → PASS after Task 5; on the pre-Task-5 SQL it must fail at assertion 71.
-- [ ] **Step 4: Add the CI step** after `npm run test:local` in the database job, before `test:rls-mutations`, with `2>&1 | tee -a database-tests.log`. Do not add it to the Android job.
-- [ ] **Step 5: Local full gate:** `npm run test:local` → PASS, then `npm run test:db:populated` → PASS. Check the pgTAP assertion counts and the cancelled count, not only the exit code.
-- [ ] **Step 6: Commit** `test(db): run the database suite against pre-seeded rows (KAN-201)`.
-
-### Task 7: Retry a failed load on foreground and say how to retry (KAN-206)
+### Task 1: Retry a failed load on foreground and say how to retry (KAN-206)
 
 **Files:**
 - Modify: `pantry-flow/hooks/household-list.ts`
@@ -379,7 +168,7 @@ Tasks run in this order. KAN-198 tasks 1-4 are independent test/tooling changes;
 - [ ] **Step 5: Check the guards.** A foreground event while a read or write is pending starts nothing; a successful recent read still skips; a failed refresh followed by a foreground starts exactly one read; a success clears `refreshError`. These are the Review Focus 4 cases.
 - [ ] **Step 6: Commit** `fix(lists): retry a failed load on foreground and say how to retry (KAN-206)`.
 
-### Task 8: Show the 120-character limit and ignore an empty add (KAN-208)
+### Task 2: Show the 120-character limit and ignore an empty add (KAN-208)
 
 **Files:**
 - Modify: `pantry-flow/components/Input.tsx`
@@ -398,11 +187,11 @@ Tasks run in this order. KAN-198 tasks 1-4 are independent test/tooling changes;
 - [ ] **Step 5: Check the KAN-84 path.** A 121-character name still shows `err_item_name_length` and the second save still announces it; an empty save shows nothing. This is Review Focus 5.
 - [ ] **Step 6: Commit** `fix(entry): show the 120-character limit and ignore an empty add (KAN-208)`.
 
-### Task 9: Package close (controller)
+### Task 3: Package close (controller)
 
-- [ ] Final whole-branch review on `opus` per D-15; fix wave; scoped `sonnet` re-review of the fix diff.
-- [ ] Run the final gates on the final head: `npm run test:fast`, `npm run test:independence`, `npm run test:isolated`, `npm run test:local`, `npm run test:db:populated`. Record the counts; mark any un-run gate as skipped.
-- [ ] Push once with the explicit branch name: `git push -u origin pantryflow/package-j-free-batch`. Open **one** PR to `main` (body: tickets with subjects, decisions D-1…D-15, test counts, mutation results for TQ-3…TQ-6, populated-check before/after result, un-run gates marked skipped).
+- [ ] Final whole-branch review on `opus` per D-9; fix wave; scoped `sonnet` re-review of the fix diff.
+- [ ] Run the final gates on the final head: `npm run test:fast`, `npm run test:independence`, `npm run test:isolated`. Record the counts; mark any un-run gate as skipped.
+- [ ] Push once with the explicit branch name: `git push -u origin pantryflow/package-j-free-batch`. Open **one** PR to `main` (body: tickets with subjects, decisions D-1…D-9, test counts, un-run gates marked skipped).
 - [ ] Jira, only with a separate per-ticket go: preview, then `--apply` one completion comment per ticket after the PR is green. No transitions, labels or worklogs in this package.
 - [ ] After the merge: CSV rows; remove any worktree with plain `git worktree remove` (no `--force`).
 
