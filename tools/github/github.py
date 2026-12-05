@@ -1,0 +1,676 @@
+"""Local GitHub CLI. Credentials never cross the process boundary."""
+import argparse
+import ctypes
+from ctypes import wintypes
+import json
+from pathlib import Path
+import re
+import sys
+import time
+from urllib import error, parse, request
+
+HOME = Path(__file__).resolve().parent
+CONFIG = HOME / "config.local.json"
+# Agents write inputs as git-ignored tools/github/*.local.json files; nothing else is read.
+INPUT_DIR = HOME
+API = "https://api.github.com"
+# The only generic credential this tool may read. Its Password field holds the API token.
+CREDENTIAL_TARGET = "GitHub - https://api.github.com/Micha0371"
+NUMBER = r"[1-9][0-9]{0,9}"
+BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}", flags=re.ASCII)
+
+
+class Failure(Exception):
+    """Only fixed, safe messages belong in this exception."""
+
+
+class WriteOutcomeUnknown(Failure):
+    def __init__(self):
+        super().__init__("Write outcome is unknown; inspect GitHub before retrying. No automatic retry was made")
+
+
+class RateLimited(Failure):
+    def __init__(self, retry_after=None):
+        super().__init__("GitHub rate limit reached; retry later")
+        self.retry_after = retry_after
+
+
+class SafeParser(argparse.ArgumentParser):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **{**kwargs, "allow_abbrev": False})
+
+    def error(self, message):
+        # argparse's default errors echo user values before credentials/redaction exist.
+        raise Failure("Invalid command-line arguments; use --help")
+
+
+def credential_value(raw, target=CREDENTIAL_TARGET):
+    """Accept a token stored as cmdkey does (UTF-16LE) or as raw ASCII bytes.
+
+    GitHub token formats use only letters, digits, `_`, `.` and `-`. Keeping the
+    charset closed means a corrupt blob (for example a JSON credential) is
+    rejected before it can become an invalid HTTP header, without echoing it.
+    """
+    candidates = []
+    direct = raw.rstrip(b"\0").lstrip(b"\xef\xbb\xbf")
+    try:
+        candidates.append(direct.decode("ascii"))
+    except UnicodeDecodeError:
+        pass
+    try:
+        candidates.append(raw.decode("utf-16-le").lstrip("\ufeff").rstrip("\0"))
+    except UnicodeDecodeError:
+        pass
+    for value in candidates:
+        if re.fullmatch(r"[A-Za-z0-9_.-]{20,255}", value, flags=re.ASCII):
+            return value
+    raise Failure("Generic credential does not contain a supported GitHub token: " + target)
+
+
+def credential(target):
+    if target != CREDENTIAL_TARGET:
+        raise Failure("Credential target is not allowed")
+    if sys.platform != "win32":
+        raise Failure("Live credentials require Windows; fixture tests are cross-platform")
+
+    class Credential(ctypes.Structure):
+        _fields_ = [("Flags", wintypes.DWORD), ("Type", wintypes.DWORD),
+                    ("TargetName", wintypes.LPWSTR), ("Comment", wintypes.LPWSTR),
+                    ("LastWritten", wintypes.FILETIME), ("CredentialBlobSize", wintypes.DWORD),
+                    ("CredentialBlob", ctypes.POINTER(ctypes.c_ubyte)),
+                    ("Persist", wintypes.DWORD), ("AttributeCount", wintypes.DWORD),
+                    ("Attributes", ctypes.c_void_p), ("TargetAlias", wintypes.LPWSTR),
+                    ("UserName", wintypes.LPWSTR)]
+
+    api = ctypes.WinDLL("Advapi32.dll", use_last_error=True)
+    pointer = ctypes.POINTER(Credential)()
+    api.CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD,
+                             ctypes.POINTER(ctypes.POINTER(Credential))]
+    api.CredReadW.restype = wintypes.BOOL
+    api.CredFree.argtypes = [ctypes.c_void_p]
+    api.CredFree.restype = None
+    if not api.CredReadW(target, 1, 0, ctypes.byref(pointer)):
+        raise Failure("Required generic credential is unavailable: " + target)
+    try:
+        raw = ctypes.string_at(pointer.contents.CredentialBlob,
+                               pointer.contents.CredentialBlobSize)
+        return credential_value(raw, target)
+    finally:
+        api.CredFree(pointer)
+
+
+def repo_slug(value):
+    """OWNER/NAME only; no query, path escape or cross-repository reference."""
+    if not isinstance(value, str) or not re.fullmatch(
+            r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}", value):
+        raise Failure("Repository must be OWNER/NAME")
+    owner, name = value.split("/", 1)
+    if name in (".", "..") or ".." in name:
+        raise Failure("Repository must be OWNER/NAME")
+    return value
+
+
+def item_number(value):
+    value = str(value)
+    if not re.fullmatch(NUMBER, value, flags=re.ASCII):
+        raise Failure("Number must be a positive integer")
+    return value
+
+
+def branch_name(value, field):
+    if not isinstance(value, str) or not BRANCH.fullmatch(value) or ".." in value \
+            or value.startswith("/") or value.endswith("/") or "//" in value:
+        raise Failure(field + " must be a simple branch name in this repository")
+    return value
+
+
+def workflow_file(value):
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,200}", value, flags=re.ASCII):
+        raise Failure("Workflow must be a file name such as tests.yml")
+    return value
+
+
+class NoRedirect(request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class HTTP:
+    def __init__(self):
+        # Do not inherit proxies or forward credentials through redirects.
+        self.opener = request.build_opener(request.ProxyHandler({}), NoRedirect())
+
+    def call(self, method, url, auth=None, body=None):
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "PantryFlow-GitHub/1",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+        if auth:
+            headers["Authorization"] = auth
+        data = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            data = json.dumps(body).encode("utf-8")
+        try:
+            with self.opener.open(request.Request(url, data=data, headers=headers, method=method), timeout=25) as response:
+                payload = response.read(2_000_001)
+                if len(payload) > 2_000_000:
+                    raise Failure("GitHub response exceeded the size limit")
+                return response.status, response.headers, json.loads(payload) if payload else {}
+        except error.HTTPError as exc:
+            status = exc.code
+            retry = exc.headers.get("Retry-After", "") if exc.headers else ""
+            remaining = exc.headers.get("X-RateLimit-Remaining", "") if exc.headers else ""
+            reset = exc.headers.get("X-RateLimit-Reset", "") if exc.headers else ""
+            exc.close()
+            if status == 429 or (status == 403 and retry):
+                # Only emit a bounded integer, never the raw header or error body.
+                seconds = int(retry) if re.fullmatch(r"\d{1,5}", retry, flags=re.ASCII) else None
+                raise RateLimited(seconds) from None
+            if status == 403 and remaining == "0":
+                seconds = None
+                if re.fullmatch(r"\d{1,12}", reset, flags=re.ASCII):
+                    delta = int(reset) - int(time.time())
+                    seconds = max(0, min(delta, 3600))
+                raise RateLimited(seconds) from None
+            # Never echo a server error body, request headers or arbitrary exception.
+            return status, exc.headers, {}
+        except RecursionError:
+            raise Failure("GitHub response was nested too deeply to read") from None
+        except (error.URLError, TimeoutError, OSError, ValueError):
+            raise Failure("GitHub request failed; check network, TLS and configuration") from None
+
+
+def require_success(status):
+    if not 200 <= status < 300:
+        messages = {400: "GitHub rejected the request",
+                    401: "Authentication rejected; check the GitHub token",
+                    403: "Access denied; check GitHub permissions and token scopes",
+                    404: "GitHub resource unavailable or inaccessible",
+                    409: "GitHub reported a conflict; re-read before retrying",
+                    422: "GitHub rejected the field values; re-read before retrying"}
+        raise Failure(messages.get(status, "GitHub request rejected") + " (HTTP " + str(status) + ")")
+
+
+def next_page(headers):
+    # Only a Link relation matters; the next page number is read from the API's own URL.
+    link = headers.get("Link", "") if headers else ""
+    for part in link.split(","):
+        if re.search(r'rel="next"', part):
+            match = re.search(r'[?&]page=(\d{1,9})', part)
+            return match.group(1) if match else None
+    return None
+
+
+class GitHub:
+    def __init__(self, token, repo=None, http=None, allow_writes=False):
+        if not token or any(c in token for c in "\r\n\0"):
+            raise Failure("Invalid GitHub API credential")
+        self.repo = repo_slug(repo) if repo else None
+        self.auth = "Bearer " + token
+        self.sensitive = [token, self.auth, parse.quote(token, safe="")]
+        self.http = http or HTTP()
+        self.allow_writes = allow_writes is True
+
+    def call(self, method, route, body=None):
+        if not route.startswith("/") or "://" in route:
+            raise Failure("Invalid internal GitHub route")
+        mutation = method != "GET"
+        if mutation and not self.allow_writes:
+            raise Failure("Writes require explicit --apply authorization")
+        try:
+            status, headers, result = self.http.call(method, API + route, self.auth, body)
+        except RateLimited:
+            raise
+        except Exception:
+            if mutation:
+                raise WriteOutcomeUnknown() from None
+            raise
+        if mutation and status >= 500:
+            raise WriteOutcomeUnknown()
+        require_success(status)
+        return result, headers
+
+    def safe(self, result):
+        # ASCII-only JSON (non-ASCII as \u escapes) reads correctly in any console code page.
+        encoded = json.dumps(result)
+        for value in sorted(set(self.sensitive), key=len, reverse=True):
+            encoded = encoded.replace(json.dumps(value)[1:-1], "[REDACTED]")
+        return encoded
+
+
+def config():
+    if not CONFIG.exists():
+        return {}
+    try:
+        value = json.loads(CONFIG.read_text(encoding="utf-8"))
+        if not isinstance(value, dict) or set(value) - {"repo"}:
+            raise ValueError()
+        if "repo" in value:
+            repo_slug(value["repo"])
+        return value
+    except (ValueError, OSError):
+        raise Failure("Invalid config.local.json; use only repo") from None
+
+
+def read_input(filename):
+    # Resolve symlinks and ".." first, so the containment check sees the real target.
+    file = Path(filename).resolve()
+    if not file.is_relative_to(INPUT_DIR.resolve()) or not file.name.endswith(".local.json"):
+        raise Failure("Input must be a tools/github/*.local.json file")
+    try:
+        size = file.stat().st_size if file.is_file() else None
+    except OSError:
+        size = None
+    if size is None:
+        raise Failure("Input file not found or not readable")
+    if size > 100_000:
+        raise Failure("Input file exceeds 100 KB")
+    try:
+        # utf-8-sig also accepts the byte-order mark Windows PowerShell 5.1 writes.
+        return json.loads(file.read_text(encoding="utf-8-sig"))
+    except OSError:
+        raise Failure("Input file not found or not readable") from None
+    except (ValueError, RecursionError):
+        raise Failure("Input must be a UTF-8 JSON object") from None
+
+
+def title_field(title):
+    if not isinstance(title, str) or not title.strip() or len(title) > 256:
+        raise Failure("Title must contain 1-256 characters")
+    return title.strip()
+
+
+def body_field(body):
+    if not isinstance(body, str) or len(body) > 30000:
+        raise Failure("Body must be plain text of at most 30000 characters")
+    return body
+
+
+def comment_body(body):
+    value = body_field(body)
+    if not value.strip():
+        raise Failure("Comment body must be plain text of 1-30000 characters")
+    return value
+
+
+def labels_field(labels):
+    if not isinstance(labels, list) or len(labels) > 50 or any(
+            not isinstance(label, str) or not label.strip() or len(label) > 100
+            or any(c in label for c in "\r\n\0") for label in labels):
+        raise Failure("Labels must be up to 50 single-line names of at most 100 characters")
+    return [label.strip() for label in labels]
+
+
+def issue_author(item):
+    return (item.get("user") or {}).get("login") if isinstance(item.get("user"), dict) else None
+
+
+def labels_of(item):
+    values = item.get("labels")
+    if not isinstance(values, list):
+        return []
+    return [v["name"] for v in values if isinstance(v, dict) and isinstance(v.get("name"), str)]
+
+
+def issue_view(item, repository):
+    return {"number": item.get("number"), "title": item.get("title"), "state": item.get("state"),
+            "url": item.get("html_url"), "author": issue_author(item), "labels": labels_of(item),
+            "body": item.get("body") if isinstance(item.get("body"), str) else None,
+            "created": item.get("created_at"), "updated": item.get("updated_at"),
+            "repository": repository}
+
+
+def pull_view(item, repository):
+    head = item.get("head") if isinstance(item.get("head"), dict) else {}
+    base = item.get("base") if isinstance(item.get("base"), dict) else {}
+    return {**issue_view(item, repository), "kind": "pull_request", "draft": item.get("draft") is True,
+            "merged": item.get("merged_at") is not None,
+            "head": {"ref": head.get("ref"), "sha": head.get("sha")},
+            "base": {"ref": base.get("ref"), "sha": base.get("sha")}}
+
+
+def identity(gh):
+    info, _ = gh.call("GET", "/repos/" + gh.repo)
+    if not isinstance(info, dict) or not isinstance(info.get("full_name"), str) \
+            or info["full_name"].lower() != gh.repo.lower():
+        raise Failure("GitHub repository identity did not match configuration")
+    return info
+
+
+def check_connection(gh, repo):
+    user, _ = gh.call("GET", "/user")
+    login = user.get("login") if isinstance(user, dict) else None
+    if not isinstance(login, str) or not login:
+        raise Failure("Unexpected GitHub user response")
+    if repo:
+        info = identity(gh)
+        permissions = info.get("permissions") if isinstance(info.get("permissions"), dict) else {}
+        return {"connected": True, "login": login, "repoConfigured": True,
+                "repo": info.get("full_name"), "defaultBranch": info.get("default_branch"),
+                "private": info.get("private") is True, "archived": info.get("archived") is True,
+                "permissions": {name: permissions.get(name) is True
+                                for name in ("admin", "maintain", "push", "triage", "pull")}}
+    repos, _ = gh.call("GET", "/user/repos?per_page=50&sort=updated")
+    if not isinstance(repos, list):
+        raise Failure("Unexpected GitHub repository list response")
+    return {"connected": True, "login": login, "repoConfigured": False,
+            "repos": [r["full_name"] for r in repos if isinstance(r, dict) and isinstance(r.get("full_name"), str)],
+            "moreRepos": len(repos) == 50}
+
+
+def list_items(args, gh):
+    params = {"state": args.state, "per_page": str(args.limit), "sort": "updated", "direction": "desc"}
+    if args.page:
+        params["page"] = str(args.page)
+    if args.kind == "pr":
+        if args.label:
+            raise Failure("Label filtering is only available for issues; pull requests are not filtered here")
+        items, headers = gh.call("GET", "/repos/" + gh.repo + "/pulls?" + parse.urlencode(params))
+        if not isinstance(items, list):
+            raise Failure("Unexpected GitHub pull request list response")
+        selected = [pull_view(item, gh.repo) for item in items if isinstance(item, dict)]
+    else:
+        if args.label:
+            params["labels"] = args.label
+        items, headers = gh.call("GET", "/repos/" + gh.repo + "/issues?" + parse.urlencode(params))
+        if not isinstance(items, list):
+            raise Failure("Unexpected GitHub issue list response")
+        selected = [issue_view(item, gh.repo) for item in items
+                    if isinstance(item, dict) and "pull_request" not in item]
+    following = next_page(headers)
+    return {"kind": "pr" if args.kind == "pr" else "issue", "items": selected,
+            "nextPage": following, "isLast": following is None}
+
+
+def get_item(args, gh):
+    if args.kind == "pr":
+        item, _ = gh.call("GET", "/repos/" + gh.repo + "/pulls/" + args.number)
+        if not isinstance(item, dict) or str(item.get("number")) != args.number:
+            raise Failure("GitHub pull request identity did not match request")
+        return pull_view(item, gh.repo)
+    item, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number)
+    if not isinstance(item, dict) or str(item.get("number")) != args.number:
+        raise Failure("GitHub issue identity did not match request")
+    if "pull_request" in item:
+        raise Failure("That number is a pull request; use --kind pr")
+    return issue_view(item, gh.repo)
+
+
+def list_comments(args, gh):
+    # GitHub returns issue comments in creation order; the newest `limit` of the first 100 are shown.
+    items, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number + "/comments?per_page=100")
+    if not isinstance(items, list):
+        raise Failure("Unexpected GitHub comment list response")
+    selected = items[-args.limit:] if args.limit else items
+    return {"number": args.number, "count": len(items),
+            "comments": [{"id": c.get("id") if isinstance(c.get("id"), int) else None,
+                          "author": issue_author(c),
+                          "created": c.get("created_at") if isinstance(c.get("created_at"), str) else None,
+                          "body": c.get("body") if isinstance(c.get("body"), str) else ""}
+                         for c in selected if isinstance(c, dict)]}
+
+
+def comment_input(filename):
+    value = read_input(filename)
+    if not isinstance(value, dict) or set(value) != {"body"}:
+        raise Failure("Comment input must contain only a body; see tools/github/README.md")
+    return comment_body(value["body"])
+
+
+def add_comment(args, gh, body):
+    if not args.apply:
+        return {"preview": True, "operation": "comment", "number": args.number, "body": body}
+    result, _ = gh.call("POST", "/repos/" + gh.repo + "/issues/" + args.number + "/comments", {"body": body})
+    comment_id = result.get("id") if isinstance(result, dict) else None
+    if not isinstance(comment_id, int) or not 1 <= comment_id <= 10**18:
+        raise WriteOutcomeUnknown()
+    return {"commented": int(args.number), "commentId": comment_id,
+            "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
+
+
+def create_fields(kind, filename):
+    value = read_input(filename)
+    if not isinstance(value, dict):
+        raise Failure("Creation input must be a JSON object")
+    if kind == "pr":
+        allowed = {"title", "body", "head", "base", "draft"}
+        if not {"title", "head", "base"} <= set(value):
+            raise Failure("Pull request creation requires title, head and base")
+        result = {"title": title_field(value["title"]),
+                  "body": body_field(value.get("body", "")),
+                  "head": branch_name(value["head"], "head"),
+                  "base": branch_name(value["base"], "base")}
+        if "draft" in value:
+            if not isinstance(value["draft"], bool):
+                raise Failure("draft must be true or false")
+            result["draft"] = value["draft"]
+    else:
+        allowed = {"title", "body", "labels"}
+        if "title" not in value:
+            raise Failure("Issue creation requires title")
+        result = {"title": title_field(value["title"]),
+                  "body": body_field(value.get("body", ""))}
+        if "labels" in value:
+            result["labels"] = labels_field(value["labels"])
+    if set(value) - allowed:
+        raise Failure("Unsupported input fields; see tools/github/README.md")
+    return result
+
+
+def create_item(args, gh):
+    fields = create_fields(args.kind, args.input)
+    if args.kind == "pr":
+        # Both branches must already exist in this repository; forks are not supported.
+        for field in ("head", "base"):
+            branch, _ = gh.call("GET", "/repos/" + gh.repo + "/branches/" + parse.quote(fields[field], safe="/"))
+            if not isinstance(branch, dict) or branch.get("name") != fields[field]:
+                raise Failure(field + " branch does not exist in this repository")
+        route = "/repos/" + gh.repo + "/pulls"
+    else:
+        route = "/repos/" + gh.repo + "/issues"
+    if not args.apply:
+        return {"preview": True, "operation": "create", "kind": args.kind,
+                "repository": gh.repo, "fields": fields}
+    result, _ = gh.call("POST", route, fields)
+    number = result.get("number") if isinstance(result, dict) else None
+    if not isinstance(number, int) or not 1 <= number <= 10**9:
+        raise WriteOutcomeUnknown()
+    return {"created": number, "kind": args.kind,
+            "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
+
+
+def update_fields(kind, filename):
+    value = read_input(filename)
+    if not isinstance(value, dict) or not value:
+        raise Failure("Update input must be a non-empty JSON object")
+    allowed = {"title", "body"} | ({"labels"} if kind == "issue" else set())
+    if set(value) - allowed:
+        raise Failure("Unsupported input fields; see tools/github/README.md")
+    result = {}
+    if "title" in value:
+        result["title"] = title_field(value["title"])
+    if "body" in value:
+        result["body"] = body_field(value["body"])
+    if "labels" in value:
+        result["labels"] = labels_field(value["labels"])
+    return result
+
+
+def update_item(args, gh, fields):
+    route = "/repos/" + gh.repo + ("/pulls/" if args.kind == "pr" else "/issues/") + args.number
+    if not args.apply:
+        return {"preview": True, "operation": "update", "kind": args.kind,
+                "number": args.number, "fields": fields}
+    result, _ = gh.call("PATCH", route, fields)
+    if not isinstance(result, dict) or str(result.get("number")) != args.number:
+        raise WriteOutcomeUnknown()
+    return {"updated": int(args.number), "kind": args.kind,
+            "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
+
+
+def change_state(args, gh):
+    state = "closed" if args.command == "close" else "open"
+    route = "/repos/" + gh.repo + ("/pulls/" if args.kind == "pr" else "/issues/") + args.number
+    if not args.apply:
+        return {"preview": True, "operation": args.command, "kind": args.kind,
+                "number": args.number, "state": state}
+    result, _ = gh.call("PATCH", route, {"state": state})
+    if not isinstance(result, dict) or str(result.get("number")) != args.number or result.get("state") != state:
+        raise WriteOutcomeUnknown()
+    return {"changed": int(args.number), "kind": args.kind, "state": state,
+            "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
+
+
+def verify_kind(args, gh):
+    """A mutation must address the object kind the caller named, not the other kind."""
+    if args.kind == "pr":
+        item, _ = gh.call("GET", "/repos/" + gh.repo + "/pulls/" + args.number)
+        if not isinstance(item, dict) or str(item.get("number")) != args.number:
+            raise Failure("GitHub pull request identity did not match request")
+        return
+    item, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number)
+    if not isinstance(item, dict) or str(item.get("number")) != args.number:
+        raise Failure("GitHub issue identity did not match request")
+    if "pull_request" in item:
+        raise Failure("That number is a pull request; use --kind pr")
+
+
+def run_filters(args):
+    if args.workflow is not None:
+        workflow_file(args.workflow)
+    if args.branch is not None:
+        branch_name(args.branch, "branch")
+    if args.status is not None and not re.fullmatch(r"[a-z_]{1,30}", args.status, flags=re.ASCII):
+        raise Failure("Status must be a GitHub run status such as completed or failure")
+
+
+def list_runs(args, gh):
+    run_filters(args)
+    params = {"per_page": str(args.limit)}
+    if args.page:
+        params["page"] = str(args.page)
+    if args.branch:
+        params["branch"] = args.branch
+    if args.status:
+        params["status"] = args.status
+    if args.workflow:
+        route = "/repos/" + gh.repo + "/actions/workflows/" + args.workflow + "/runs"
+    else:
+        route = "/repos/" + gh.repo + "/actions/runs"
+    result, headers = gh.call("GET", route + "?" + parse.urlencode(params))
+    if not isinstance(result, dict) or not isinstance(result.get("workflow_runs"), list):
+        raise Failure("Unexpected GitHub workflow run response")
+    runs = [{"id": r.get("id"), "name": r.get("name"), "workflow": (r.get("workflow") or {}).get("name")
+             if isinstance(r.get("workflow"), dict) else None,
+             "workflowId": r.get("workflow_id"), "path": r.get("path"),
+             "status": r.get("status"), "conclusion": r.get("conclusion"),
+             "event": r.get("event"), "branch": r.get("head_branch"), "sha": r.get("head_sha"),
+             "created": r.get("created_at"), "updated": r.get("updated_at"), "url": r.get("html_url")}
+            for r in result["workflow_runs"] if isinstance(r, dict)]
+    return {"totalCount": result.get("total_count"), "runs": runs,
+            "nextPage": next_page(headers), "isLast": next_page(headers) is None}
+
+
+# Commands that read one item with no local payload after the kind check.
+READ_COMMANDS = {"get": get_item, "comments": list_comments,
+                 "close": change_state, "reopen": change_state}
+
+
+def execute(args, gh, repo):
+    if args.command == "check":
+        return check_connection(gh, repo)
+    if not repo:
+        raise Failure("Configure a repository first: github.py configure --repo OWNER/NAME")
+    gh.repo = repo_slug(repo)
+    if args.command == "runs":
+        # Filter syntax errors must fail before any network read.
+        run_filters(args)
+        identity(gh)
+        return list_runs(args, gh)
+    identity(gh)
+    if args.command == "list":
+        return list_items(args, gh)
+    if args.command == "create":
+        return create_item(args, gh)
+    item_number(args.number)
+    # Local input errors must not spend a request; parse the payload before the kind check.
+    payload = None
+    if args.command == "comment":
+        payload = comment_input(args.input)
+    elif args.command == "update":
+        payload = update_fields(args.kind, args.input)
+    if args.command in ("comment", "update", "close", "reopen"):
+        verify_kind(args, gh)
+    if args.command == "comment":
+        return add_comment(args, gh, payload)
+    if args.command == "update":
+        return update_item(args, gh, payload)
+    return READ_COMMANDS[args.command](args, gh)
+
+
+def parser():
+    p = SafeParser(description=__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("check")
+    cfg = sub.add_parser("configure")
+    cfg.add_argument("--repo", required=True, type=repo_slug)
+    listing = sub.add_parser("list")
+    listing.add_argument("--kind", choices=["pr", "issue"], default="pr")
+    listing.add_argument("--state", choices=["open", "closed", "all"], default="open")
+    listing.add_argument("--label")
+    listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
+    listing.add_argument("--page", type=int, choices=range(1, 1001))
+    for name in ["get", "comments", "comment", "update", "close", "reopen"]:
+        command = sub.add_parser(name)
+        command.add_argument("number", type=item_number)
+        command.add_argument("--kind", choices=["pr", "issue"], default="pr")
+        if name in ("comment", "update"):
+            command.add_argument("--input", required=True)
+        if name in ("comment", "update", "close", "reopen"):
+            command.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
+        if name == "comments":
+            command.add_argument("--limit", type=int, choices=range(1, 51), default=10)
+    creation = sub.add_parser("create")
+    creation.add_argument("--kind", choices=["pr", "issue"], required=True)
+    creation.add_argument("--input", required=True)
+    creation.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
+    runs = sub.add_parser("runs")
+    runs.add_argument("--workflow", type=workflow_file)
+    runs.add_argument("--branch")
+    runs.add_argument("--status")
+    runs.add_argument("--limit", type=int, choices=range(1, 51), default=20)
+    runs.add_argument("--page", type=int, choices=range(1, 1001))
+    return p
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
+    gh = None
+    try:
+        args = parser().parse_args()
+        if args.command == "configure":
+            CONFIG.write_text(json.dumps({"repo": args.repo}, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps({"configured": True, "repo": args.repo}))
+            return 0
+        settings = config()
+        repo = settings.get("repo")
+        gh = GitHub(credential(CREDENTIAL_TARGET), repo,
+                    allow_writes=getattr(args, "apply", False) is True)
+        print(gh.safe(execute(args, gh, repo)))
+        return 0
+    except RateLimited as exc:
+        result = {"error": str(exc), "code": "rate_limited", "retryAfterSeconds": exc.retry_after}
+    except WriteOutcomeUnknown as exc:
+        result = {"error": str(exc), "code": "write_outcome_unknown"}
+    except Failure as exc:
+        result = {"error": str(exc)}
+    except Exception:
+        # No tracebacks: third-party/network errors can contain headers or secrets.
+        result = {"error": "Unexpected GitHub integration failure; no diagnostic secrets were emitted"}
+    print(gh.safe(result) if gh else json.dumps(result), file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,314 @@
+import argparse
+from contextlib import redirect_stderr, redirect_stdout
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+from urllib import error, request
+
+import github
+
+# Inputs must live under github.INPUT_DIR (tools/github); fixtures write to the temp directory.
+_inputs = patch.object(github, "INPUT_DIR", Path(tempfile.gettempdir()).resolve())
+
+
+def setUpModule():
+    _inputs.start()
+
+
+def tearDownModule():
+    _inputs.stop()
+
+
+TOKEN = "fixture-secret-token-with-special+characters"
+REPO = "Micha0371/PantryFlow"
+SECRETS = {"token": TOKEN, "repo": REPO}
+
+IDENTITY = (200, {}, {"full_name": REPO, "default_branch": "main", "private": True,
+                      "archived": False, "secret": "hidden",
+                      "permissions": {"admin": False, "maintain": False, "push": True,
+                                      "triage": False, "pull": True}})
+
+LINK = '<https://api.github.com/repos/' + REPO + '/pulls?page=2>; rel="next"'
+
+
+class FakeHTTP:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = []
+
+    def call(self, method, url, auth=None, body=None):
+        self.calls.append((method, url, auth, body))
+        response = self.responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+def client(responses, allow_writes=True):
+    transport = FakeHTTP(responses)
+    api = github.GitHub(TOKEN, REPO, http=transport, allow_writes=allow_writes)
+    return api, transport
+
+
+def args(command, **kwargs):
+    return argparse.Namespace(command=command, **kwargs)
+
+
+def pull(number=1, title="A pull request"):
+    return {"number": number, "title": title, "state": "open", "html_url": "https://github.com/" + REPO + "/pull/" + str(number),
+            "user": {"login": "Micha0371"}, "labels": [{"name": "p2"}], "body": "Body",
+            "created_at": "2026-12-05T00:00:00Z", "updated_at": "2026-12-05T00:00:00Z",
+            "draft": False, "merged_at": None, "head": {"ref": "topic", "sha": "a" * 40},
+            "base": {"ref": "main", "sha": "b" * 40}}
+
+
+def issue(number=2, title="An issue", pull_request=False):
+    value = {"number": number, "title": title, "state": "open",
+             "html_url": "https://github.com/" + REPO + "/issues/" + str(number),
+             "user": {"login": "Micha0371"}, "labels": [], "body": None,
+             "created_at": "2026-12-05T00:00:00Z", "updated_at": "2026-12-05T00:00:00Z"}
+    if pull_request:
+        value["pull_request"] = {"url": "https://api.github.com/repos/" + REPO + "/pulls/" + str(number)}
+    return value
+
+
+class IntegrationTests(unittest.TestCase):
+    def test_credential_refuses_unapproved_target_before_access(self):
+        with self.assertRaises(github.Failure):
+            github.credential("OTHER/SECRET")
+
+    def test_credential_value_accepts_raw_and_utf16_tokens_and_rejects_junk(self):
+        token = "ghp_" + "a" * 36
+        for raw in (token.encode("ascii"), token.encode("utf-16-le") + b"\0\0",
+                    b"\xef\xbb\xbf" + token.encode("ascii")):
+            with self.subTest(raw_len=len(raw)):
+                self.assertEqual(github.credential_value(raw), token)
+        for raw in (b"", token.encode("utf-16-le")[:-1], ("ghp_" + "a" * 10).encode(),
+                    b'{"access_token":"' + token.encode() + b'"}',
+                    ("ghp_" + "a" * 36 + "\n").encode("ascii")):
+            with self.subTest(raw_len=len(raw)), self.assertRaises(github.Failure):
+                github.credential_value(raw)
+
+    def test_repo_slug_rejects_external_or_ambiguous_values(self):
+        for value in ["", "a", "a/b/c", "a/..", "a/.", "-a/b", "a b/c", "https://github.com/a/b",
+                      "a/b?x=1", "a/b#frag", "a/ b", "/b", "a/"]:
+            with self.subTest(value=value), self.assertRaises(github.Failure):
+                github.repo_slug(value)
+        self.assertEqual(github.repo_slug(REPO), REPO)
+
+    def test_config_is_repo_only_and_fail_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.local.json"
+            with patch.object(github, "CONFIG", config):
+                self.assertEqual(github.config(), {})
+                config.write_text(json.dumps({"repo": REPO}), encoding="utf-8")
+                self.assertEqual(github.config(), {"repo": REPO})
+                for invalid in ({"repo": REPO, "token": TOKEN}, {"repo": "a/b/c"}, []):
+                    config.write_text(json.dumps(invalid), encoding="utf-8")
+                    with self.subTest(invalid=invalid), self.assertRaises(github.Failure):
+                        github.config()
+
+    def test_redirects_never_forward_authentication(self):
+        self.assertIsNone(github.NoRedirect().redirect_request(
+            request.Request(github.API, headers={"Authorization": "secret"}),
+            None, 302, "Found", {}, "https://evil.test"))
+
+    def test_check_without_repo_lists_only_selected_fields(self):
+        api, http = client([(200, {}, {"login": "Micha0371", "secret": TOKEN}),
+                            (200, {}, [{"full_name": REPO, "secret": TOKEN}, {"full_name": "Micha0371/Other"}])])
+        result = github.execute(args("check"), api, None)
+        self.assertEqual(result["login"], "Micha0371")
+        self.assertFalse(result["repoConfigured"])
+        self.assertEqual(result["repos"], [REPO, "Micha0371/Other"])
+        self.assertNotIn("secret", result)
+        self.assertEqual(http.calls[0][:2], ("GET", github.API + "/user"))
+        self.assertEqual(http.calls[1][:2], ("GET", github.API + "/user/repos?per_page=50&sort=updated"))
+
+    def test_check_with_repo_verifies_identity_and_returns_permissions(self):
+        api, http = client([(200, {}, {"login": "Micha0371"}), IDENTITY])
+        result = github.execute(args("check"), api, REPO)
+        self.assertEqual(result["repo"], REPO)
+        self.assertEqual(result["defaultBranch"], "main")
+        self.assertTrue(result["permissions"]["push"])
+        self.assertFalse(result["permissions"]["admin"])
+        self.assertNotIn("secret", result)
+        self.assertEqual(http.calls[1][:2], ("GET", github.API + "/repos/" + REPO))
+
+    def test_identity_mismatch_stops_before_other_reads(self):
+        api, http = client([(200, {}, {"full_name": "Micha0371/Other"})])
+        with self.assertRaises(github.Failure):
+            github.execute(args("list", kind="pr", state="open", label=None, limit=5, page=None), api, REPO)
+        self.assertEqual(len(http.calls), 1)
+
+    def test_list_is_repo_scoped_and_paginates(self):
+        api, http = client([IDENTITY, (200, {"Link": LINK}, [pull()])])
+        result = github.execute(args("list", kind="pr", state="open", label=None, limit=5, page=None), api, REPO)
+        self.assertEqual(result["nextPage"], "2")
+        self.assertFalse(result["isLast"])
+        self.assertEqual(result["items"][0]["number"], 1)
+        self.assertEqual(http.calls[1][1], github.API + "/repos/" + REPO + "/pulls?state=open&per_page=5&sort=updated&direction=desc")
+
+    def test_issue_list_drops_pull_requests_and_quotes_labels(self):
+        api, http = client([IDENTITY, (200, {}, [issue(2), issue(3, pull_request=True)])])
+        result = github.execute(args("list", kind="issue", state="all", label='needs"review', limit=5, page="2"), api, REPO)
+        self.assertEqual([item["number"] for item in result["items"]], [2])
+        self.assertIn("labels=needs%22review", http.calls[1][1])
+        self.assertIn("page=2", http.calls[1][1])
+        api, _ = client([IDENTITY])
+        with self.assertRaises(github.Failure):
+            github.execute(args("list", kind="pr", state="open", label="x", limit=5, page=None), api, REPO)
+
+    def test_get_rejects_wrong_number_and_pull_request_for_issue_kind(self):
+        api, _ = client([IDENTITY, (200, {}, pull(number=9))])
+        with self.assertRaises(github.Failure):
+            github.execute(args("get", kind="pr", number="1"), api, REPO)
+        api, _ = client([IDENTITY, (200, {}, issue(2, pull_request=True))])
+        with self.assertRaises(github.Failure):
+            github.execute(args("get", kind="issue", number="2"), api, REPO)
+
+    def test_create_pr_preview_checks_both_branches_and_apply_payload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "pr.local.json"
+            file.write_text(json.dumps({"title": " Package J ", "body": "Plan", "head": "topic",
+                                        "base": "main", "draft": True}), encoding="utf-8")
+            api, http = client([IDENTITY, (200, {}, {"name": "topic"}), (200, {}, {"name": "main"})])
+            result = github.execute(args("create", kind="pr", input=str(file), apply=False), api, REPO)
+            self.assertTrue(result["preview"])
+            self.assertEqual(result["fields"]["title"], "Package J")
+            self.assertTrue(all(call[0] == "GET" for call in http.calls))
+            api, http = client([IDENTITY, (200, {}, {"name": "topic"}), (200, {}, {"name": "main"}),
+                                (201, {}, {"number": 7, "html_url": "https://github.com/" + REPO + "/pull/7"})])
+            result = github.execute(args("create", kind="pr", input=str(file), apply=True), api, REPO)
+            self.assertEqual(result["created"], 7)
+            self.assertEqual(http.calls[-1][3]["head"], "topic")
+            self.assertTrue(http.calls[-1][3]["draft"])
+
+    def test_create_issue_apply_and_malformed_success_is_unknown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "issue.local.json"
+            file.write_text(json.dumps({"title": "Bug", "labels": ["p1"]}), encoding="utf-8")
+            api, http = client([IDENTITY, (201, {}, {"number": 8, "html_url": "https://github.com/x"})])
+            self.assertEqual(github.execute(args("create", kind="issue", input=str(file), apply=True), api, REPO)["created"], 8)
+            self.assertEqual(http.calls[-1][3], {"title": "Bug", "body": "", "labels": ["p1"]})
+            api, _ = client([IDENTITY, (201, {}, {"unexpected": TOKEN})])
+            with self.assertRaises(github.WriteOutcomeUnknown):
+                github.execute(args("create", kind="issue", input=str(file), apply=True), api, REPO)
+
+    def test_update_issue_labels_and_pr_labels_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "change.local.json"
+            file.write_text(json.dumps({"labels": ["p2"]}), encoding="utf-8")
+            api, http = client([IDENTITY, (200, {}, issue(2)), (200, {}, issue(2))])
+            result = github.execute(args("update", kind="issue", number="2", input=str(file), apply=True), api, REPO)
+            self.assertEqual(result["updated"], 2)
+            self.assertEqual(http.calls[-1][3], {"labels": ["p2"]})
+            api, _ = client([IDENTITY])
+            with self.assertRaises(github.Failure):
+                github.execute(args("update", kind="pr", number="1", input=str(file), apply=True), api, REPO)
+
+    def test_comment_preview_apply_and_empty_body_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file = Path(directory) / "comment.local.json"
+            file.write_text(json.dumps({"body": "Review note"}), encoding="utf-8")
+            api, http = client([IDENTITY, (200, {}, pull())])
+            result = github.execute(args("comment", kind="pr", number="1", input=str(file), apply=False), api, REPO)
+            self.assertTrue(result["preview"])
+            self.assertTrue(all(call[0] == "GET" for call in http.calls))
+            api, http = client([IDENTITY, (200, {}, pull()), (201, {}, {"id": 99, "html_url": "https://github.com/c"})])
+            result = github.execute(args("comment", kind="pr", number="1", input=str(file), apply=True), api, REPO)
+            self.assertEqual(result["commentId"], 99)
+            self.assertEqual(http.calls[-1][3], {"body": "Review note"})
+            file.write_text(json.dumps({"body": "   "}), encoding="utf-8")
+            api, _ = client([IDENTITY, (200, {}, pull())])
+            with self.assertRaises(github.Failure):
+                github.execute(args("comment", kind="pr", number="1", input=str(file), apply=True), api, REPO)
+
+    def test_close_and_reopen_verify_kind_and_set_state(self):
+        api, http = client([IDENTITY, (200, {}, pull()), (200, {}, {**pull(), "state": "closed"})])
+        result = github.execute(args("close", kind="pr", number="1", apply=True), api, REPO)
+        self.assertEqual(result["state"], "closed")
+        self.assertEqual(http.calls[-1][3], {"state": "closed"})
+        api, _ = client([IDENTITY, (200, {}, issue(2, pull_request=True))])
+        with self.assertRaises(github.Failure):
+            github.execute(args("close", kind="issue", number="2", apply=True), api, REPO)
+
+    def test_runs_are_read_only_and_validate_filters(self):
+        run = {"id": 5, "name": "android", "workflow": {"name": "Android"}, "workflow_id": 12,
+               "path": ".github/workflows/android.yml",
+               "status": "completed", "conclusion": "failure", "event": "schedule", "head_branch": "main", "head_sha": "c" * 40,
+               "created_at": "2026-12-05T00:00:00Z", "updated_at": "2026-12-05T00:00:00Z",
+               "html_url": "https://github.com/run"}
+        api, http = client([IDENTITY, (200, {}, {"total_count": 1, "workflow_runs": [run]})])
+        result = github.execute(args("runs", workflow=None, branch="main", status="failure", limit=5, page=None), api, REPO)
+        self.assertEqual(result["totalCount"], 1)
+        self.assertEqual(result["runs"][0]["conclusion"], "failure")
+        self.assertEqual(result["runs"][0]["workflowId"], 12)
+        self.assertEqual(result["runs"][0]["path"], ".github/workflows/android.yml")
+        self.assertIn("branch=main", http.calls[1][1])
+        self.assertEqual(len([call for call in http.calls if call[0] != "GET"]), 0)
+        api, _ = client([IDENTITY])
+        for value in ("../evil", "a/b", ""):
+            with self.subTest(value=value), self.assertRaises(github.Failure):
+                github.execute(args("runs", workflow=value, branch=None, status=None, limit=5, page=None), api, REPO)
+        api, _ = client([IDENTITY])
+        with self.assertRaises(github.Failure):
+            github.execute(args("runs", workflow=None, branch="bad branch", status=None, limit=5, page=None), api, REPO)
+
+    def test_response_and_error_redaction(self):
+        api, _ = client([])
+        value = api.safe({"note": TOKEN, "auth": api.auth, "normal": "1"})
+        self.assertNotIn(TOKEN, value)
+        self.assertNotIn("Bearer", value)
+        self.assertEqual(json.loads(value)["normal"], "1")
+
+    def test_http_errors_discard_sensitive_bodies(self):
+        api = github.HTTP()
+        failure = error.HTTPError(github.API, 401, TOKEN, {}, io.BytesIO(TOKEN.encode()))
+        with patch.object(api.opener, "open", side_effect=failure):
+            self.assertEqual(api.call("GET", github.API, "secret")[:3], (401, failure.headers, {}))
+
+
+class CommandLineTests(unittest.TestCase):
+    def test_configure_writes_only_repo(self):
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.local.json"
+            output = io.StringIO()
+            with patch.object(github, "CONFIG", config), patch.object(github.sys, "argv",
+                                                                      ["github.py", "configure", "--repo", REPO]), \
+                    redirect_stdout(output):
+                self.assertEqual(github.main(), 0)
+            self.assertEqual(json.loads(config.read_text(encoding="utf-8")), {"repo": REPO})
+            self.assertEqual(json.loads(output.getvalue()), {"configured": True, "repo": REPO})
+
+    def test_invalid_arguments_do_not_echo_secrets_or_read_credentials(self):
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(github.sys, "argv", ["github.py", "check", "--token", TOKEN]), \
+                patch.object(github, "credential") as read, redirect_stdout(output), redirect_stderr(errors):
+            self.assertEqual(github.main(), 1)
+        read.assert_not_called()
+        self.assertNotIn(TOKEN, errors.getvalue())
+        self.assertNotIn("Traceback", errors.getvalue())
+
+    def test_main_failure_json_is_redacted_for_known_and_unknown_write_outcomes(self):
+        for failure, expected_code in [(github.RateLimited(45), "rate_limited"),
+                                       (github.WriteOutcomeUnknown(), "write_outcome_unknown"),
+                                       (github.Failure(TOKEN), None),
+                                       (RuntimeError(TOKEN), None)]:
+            output, errors = io.StringIO(), io.StringIO()
+            with patch.object(github.sys, "argv", ["github.py", "check"]), \
+                    patch.object(github, "config", return_value={"repo": REPO}), \
+                    patch.object(github, "credential", return_value=TOKEN), \
+                    patch.object(github, "execute", side_effect=failure), \
+                    redirect_stdout(output), redirect_stderr(errors):
+                self.assertEqual(github.main(), 1)
+            result = json.loads(errors.getvalue())
+            self.assertEqual(result.get("code"), expected_code)
+            self.assertNotIn(TOKEN, errors.getvalue())
+            self.assertNotIn("Traceback", errors.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
