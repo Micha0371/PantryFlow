@@ -208,7 +208,9 @@ export default function PantryScreen() {
   const animateUndo = useUndoAnimation();
   const householdRef = useRef(householdId);
   householdRef.current = householdId;
-  const dropUndo = useCallback(() => { setUndo((cur) => { if (cur) animateUndo(); return null; }); }, [animateUndo]);
+  const undoShown = useRef(false);
+  undoShown.current = undo !== null;
+  const dropUndo = useCallback(() => { if (undoShown.current) animateUndo(); setUndo(null); }, [animateUndo]);
   // The row belongs to one household's list: a switch drops it, even if the household later changes back.
   useEffect(() => { dropUndo(); }, [householdId, dropUndo]);
   // Typing in the search or changing a filter is another list action.
@@ -219,6 +221,7 @@ export default function PantryScreen() {
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
     const plan = planCartToggle(item, shoppingItems);
+    // Unreachable for now (every open entry plans as remove); kept because planCartToggle's type still includes skip.
     if (plan.kind === 'skip') {
       announce(t('shopping_restock_skipped'));
       return;
@@ -248,9 +251,11 @@ export default function PantryScreen() {
       if (!live() || householdRef.current !== household) return;
       animateUndo();
       setUndo({ rowId: item.id, snapshot: cartRemoval(removed), household, live, key: ++undoKey.current });
-      announce(t('cart_removed_announce').replace('{name}', removed.name));
+      announce(t('cart_removed_announce').replace('{name}', () => removed.name));
       return;
     }
+    // KAN-213: the entry is already gone (another phone removed it); the goal is met, so no notice and nothing to undo.
+    if (removed && (failure as { code?: unknown } | undefined)?.code === 'PF_SHOPPING_MISSING') return;
     const outcome = restockOutcome(done, failure);
     if (outcome === 'failed') {
       void failureNotice(item.name, failure);

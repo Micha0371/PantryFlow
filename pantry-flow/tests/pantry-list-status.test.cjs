@@ -578,7 +578,7 @@ test('a rejected delete keeps the cart active and shows the named failure notice
   } finally { h.unmount(); }
 });
 
-test('an ambiguous delete shows the unconfirmed notice, announces nothing and leaves the cart as the re-read shows it (KAN-213)', async () => {
+test('an ambiguous delete shows the unconfirmed notice and announces nothing (KAN-213)', async () => {
   const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
   try {
     pressCart(h);
@@ -586,6 +586,22 @@ test('an ambiguous delete shows the unconfirmed notice, announces nothing and le
     assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_add_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
     assert.deepEqual(h.log.announced, []);
     assert.equal(iconOf(h), 'cart');
+  } finally { h.unmount(); }
+});
+
+test('removing an entry another phone already removed is done: no notice, no Undo row, the cart shows the list as it is (KAN-213)', async () => {
+  const gone = async function () { throw { code: 'PF_SHOPPING_MISSING' }; };
+  let h;
+  h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })],
+    deleteItem: async id => { h.store.shopping = h.store.shopping.filter(e => e.id !== id); h.store.force(); await gone(); } });
+  try {
+    assert.equal(iconOf(h), 'cart');
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts, []);
+    assert.equal(undoRows(h).length, 0);
+    assert.deepEqual(h.log.announced, []);
+    assert.equal(iconOf(h), 'cart-outline');
   } finally { h.unmount(); }
 });
 

@@ -59,7 +59,7 @@ export function CartUndoRow({ name, busy, onUndo, onExpire }: Readonly<Props>) {
 
   return (
     <View style={styles.row} testID="cart-undo-row">
-      <Text style={styles.text} testID="cart-undo-text">{t('cart_removed_text').replace('{name}', name)}</Text>
+      <Text style={styles.text} testID="cart-undo-text">{t('cart_removed_text').replace('{name}', () => name)}</Text>
       <Pressable
         onPress={onUndo}
         disabled={busy}

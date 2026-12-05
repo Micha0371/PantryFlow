@@ -46,6 +46,13 @@ test('shows the approved English row text and the Undo button', async () => {
   expect(screen.getByTestId('cart-undo-row')).toBeTruthy();
 });
 
+test('a name with a dollar-ampersand pattern is shown literally, not expanded as a replacement pattern (KAN-213)', async () => {
+  arrange();
+  await render(<CartUndoRow name="Mix $& $' $1" busy={false} onUndo={jest.fn()} onExpire={jest.fn()} />);
+  await settle();
+  expect(screen.getByTestId('cart-undo-text').props.children).toBe("Mix $& $' $1 removed from the shopping list");
+});
+
 test('the Undo button is at least 48 dp high and wide', async () => {
   await mount();
   const style = StyleSheet.flatten(screen.getByTestId('cart-undo-button').props.style);
