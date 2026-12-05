@@ -62,6 +62,7 @@ before(async () => {
   sink = http.createServer((request, response) => { void onLedgerRequest(request, response); });
   await new Promise<void>((resolve, reject) => {
     sink!.once('error', reject);
+    // Not loopback: the edge container reaches the host through the Docker gateway address, not 127.0.0.1.
     sink!.listen(sinkPort, '0.0.0.0', resolve);
   });
 });
@@ -114,7 +115,8 @@ const mainToken = async (user: TestUser) => (await user.client.auth.getSession()
 async function withUsers(count: number, label: string, run: (users: TestUser[], stack: Stack) => Promise<void>) {
   const stack = localStack();
   const users = await createTestUsers(stack, count, label);
-  await runThenCleanup(() => run(users, stack), () => removeTestUsersDeletionAware(stack.admin, users));
+  // Tests that open admission always leave it paused, also when they fail midway.
+  try { await runThenCleanup(() => run(users, stack), () => removeTestUsersDeletionAware(stack.admin, users)); } finally { setAdmission(true); }
 }
 
 // Everything about one user that the deletion contract says stays or goes (spec section 6), read with the admin client.
