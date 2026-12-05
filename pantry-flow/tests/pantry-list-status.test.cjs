@@ -571,7 +571,7 @@ test('a rejected delete keeps the cart active and shows the named failure notice
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_permission']]);
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['cart_remove_failed_title', 'Milk\nerr_shopping_permission']]);
     assert.equal(iconOf(h), 'cart');
     assert.deepEqual(h.log.announced, []);
     assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, false);
@@ -583,7 +583,7 @@ test('an ambiguous delete shows the unconfirmed notice and announces nothing (KA
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_add_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['cart_remove_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
     assert.deepEqual(h.log.announced, []);
     assert.equal(iconOf(h), 'cart');
   } finally { h.unmount(); }

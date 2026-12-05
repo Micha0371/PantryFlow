@@ -220,6 +220,8 @@ export const en = {
   pantry_added_to_shopping: 'Added to the shopping list',
   cart_removed_text: '{name} removed from the shopping list',
   cart_removed_undo: 'Undo',
+  cart_remove_failed_title: 'Not removed from the shopping list',
+  cart_remove_unconfirmed_title: 'Removal not confirmed',
   cart_removed_announce: '{name} removed from the shopping list. Undo available.',
   shopping_mark_in_stock: 'Mark bought items as In Stock',
   shopping_mark_in_stock_title: 'Mark as In Stock?',

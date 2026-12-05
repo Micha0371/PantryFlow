@@ -215,8 +215,11 @@ export default function PantryScreen() {
   useEffect(() => { dropUndo(); }, [householdId, dropUndo]);
   // Typing in the search or changing a filter is another list action.
   useEffect(() => { dropUndo(); }, [trimmedQuery, restock, notOnListActive, activeCategory, dropUndo]);
-  const failureNotice = (name: string, failure: unknown) => notice(
-    t(isUnconfirmedWrite(failure) ? 'shopping_add_unconfirmed_title' : 'shopping_prompt_failed_title'),
+  // KAN-213: a failed removal names itself a removal; Undo is an add and keeps the add titles.
+  const failureNotice = (name: string, failure: unknown, removal = false) => notice(
+    t(isUnconfirmedWrite(failure)
+      ? (removal ? 'cart_remove_unconfirmed_title' : 'shopping_add_unconfirmed_title')
+      : (removal ? 'cart_remove_failed_title' : 'shopping_prompt_failed_title')),
     `${name}\n${t(shoppingErrorKey(failure))}`, t('common_ok'));
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
@@ -258,7 +261,7 @@ export default function PantryScreen() {
     if (removed && (failure as { code?: unknown } | undefined)?.code === 'PF_SHOPPING_MISSING') return;
     const outcome = restockOutcome(done, failure);
     if (outcome === 'failed') {
-      void failureNotice(item.name, failure);
+      void failureNotice(item.name, failure, removed !== null);
     } else {
       announce(t(CART_ANNOUNCE_KEY[outcome]));
     }

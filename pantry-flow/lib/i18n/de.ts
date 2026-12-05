@@ -224,6 +224,8 @@ export const de: Record<TranslationKey, string> = {
   pantry_added_to_shopping: 'Zur Einkaufsliste hinzugefügt',
   cart_removed_text: '{name} von der Einkaufsliste entfernt',
   cart_removed_undo: 'Rückgängig',
+  cart_remove_failed_title: 'Nicht von der Einkaufsliste entfernt',
+  cart_remove_unconfirmed_title: 'Entfernen nicht bestätigt',
   cart_removed_announce: '{name} von der Einkaufsliste entfernt. Rückgängig möglich.',
   shopping_mark_in_stock: 'Gekaufte Artikel als vorrätig markieren',
   shopping_mark_in_stock_title: 'Als vorrätig markieren?',

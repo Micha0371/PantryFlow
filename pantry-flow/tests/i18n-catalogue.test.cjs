@@ -74,6 +74,8 @@ test('the restock texts are the owner-approved wording in English and German', (
     cart_removed_text: ['{name} removed from the shopping list', '{name} von der Einkaufsliste entfernt'],
     cart_removed_undo: ['Undo', 'Rückgängig'],
     cart_removed_announce: ['{name} removed from the shopping list. Undo available.', '{name} von der Einkaufsliste entfernt. Rückgängig möglich.'],
+    cart_remove_failed_title: ['Not removed from the shopping list', 'Nicht von der Einkaufsliste entfernt'],
+    cart_remove_unconfirmed_title: ['Removal not confirmed', 'Entfernen nicht bestätigt'],
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
