@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { EmptyState } from '@/components/EmptyState';
 import { ReauthDoneNotice } from '@/components/ReauthDoneNotice';
 import { PantryItem } from '@/components/PantryItem';
+import { CartUndoRow, useUndoAnimation } from '@/components/CartUndoRow';
 import { Button } from '@/components/Button';
 import { InlineError } from '@/components/InlineError';
 import { FilterSheet } from '@/components/FilterSheet';
@@ -26,7 +27,7 @@ import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
-import { cartRemoval, planCartToggle, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
+import { cartRemoval, planCartToggle, restockFailure, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
 import { hasOpenShoppingEntry, isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterPantryItems } from '@/lib/pantry-search';
 import { CATEGORIES, categoryKey } from '@/lib/constants';
@@ -119,6 +120,7 @@ export default function PantryScreen() {
     return () => {
       focused.current = false;
       setOpen(null);
+      setUndo(null);
       invalidate();
     };
   }, [invalidate]));
@@ -163,6 +165,7 @@ export default function PantryScreen() {
 
   const changeStatus = (id: string, next: StatusKey) => {
     setOpen(null);
+    dropUndo();
     if (!focused.current) return;
     invalidate();
     // The offer is requested inside the locked operation (not awaited), so the
@@ -195,8 +198,24 @@ export default function PantryScreen() {
   const cartRunning = useRef(new Set<string>());
   const [cartPending, setCartPending] = useState<ReadonlySet<string>>(new Set());
   const { addItem, reopenItem, deleteItem } = shopping;
-  // KAN-213: the entry a confirmed removal took off the list; the Undo row (next task) re-creates it from this.
-  const [cartRemovalSnapshot, setCartRemovalSnapshot] = useState<CartRemoval | null>(null);
+  // KAN-213: the one Undo row. `rowId` is the pantry row it sits under, `snapshot` the entry a confirmed removal took off the list; `household` and `live`
+  // (the shopping scope check taken before the delete) tie it to the list it came from; `key` restarts the row's timer.
+  interface CartUndo { rowId: string; snapshot: CartRemoval; household: string | null; live: () => boolean; key: number }
+  const [undo, setUndo] = useState<CartUndo | null>(null);
+  const [undoBusy, setUndoBusy] = useState(false);
+  const undoRunning = useRef(false);
+  const undoKey = useRef(0);
+  const animateUndo = useUndoAnimation();
+  const householdRef = useRef(householdId);
+  householdRef.current = householdId;
+  const dropUndo = useCallback(() => { setUndo((cur) => { if (cur) animateUndo(); return null; }); }, [animateUndo]);
+  // The row belongs to one household's list: a switch drops it, even if the household later changes back.
+  useEffect(() => { dropUndo(); }, [householdId, dropUndo]);
+  // Typing in the search or changing a filter is another list action.
+  useEffect(() => { dropUndo(); }, [trimmedQuery, restock, notOnListActive, activeCategory, dropUndo]);
+  const failureNotice = (name: string, failure: unknown) => notice(
+    t(isUnconfirmedWrite(failure) ? 'shopping_add_unconfirmed_title' : 'shopping_prompt_failed_title'),
+    `${name}\n${t(shoppingErrorKey(failure))}`, t('common_ok'));
   const addToShopping = async (item: PantryItemData) => {
     if (cartRunning.current.has(item.id)) return;
     const plan = planCartToggle(item, shoppingItems);
@@ -204,6 +223,10 @@ export default function PantryScreen() {
       announce(t('shopping_restock_skipped'));
       return;
     }
+    // Any other cart tap ends the Undo row.
+    dropUndo();
+    const household = householdId;
+    const live = shopping.scopeCheck();
     cartRunning.current.add(item.id);
     setCartPending(new Set(cartRunning.current));
     const done = plan.kind === 'add' ? 'added' : 'reactivated';
@@ -221,15 +244,46 @@ export default function PantryScreen() {
       setCartPending(new Set(cartRunning.current));
     }
     if (removed && failure === undefined) {
-      setCartRemovalSnapshot(cartRemoval(removed));
+      // A removal that confirms after a household switch or scope change shows no Undo row.
+      if (!live() || householdRef.current !== household) return;
+      animateUndo();
+      setUndo({ rowId: item.id, snapshot: cartRemoval(removed), household, live, key: ++undoKey.current });
+      announce(t('cart_removed_announce').replace('{name}', removed.name));
       return;
     }
     const outcome = restockOutcome(done, failure);
     if (outcome === 'failed') {
-      void notice(t(isUnconfirmedWrite(failure) ? 'shopping_add_unconfirmed_title' : 'shopping_prompt_failed_title'),
-        `${item.name}\n${t(shoppingErrorKey(failure))}`, t('common_ok'));
+      void failureNotice(item.name, failure);
     } else {
       announce(t(CART_ANNOUNCE_KEY[outcome]));
+    }
+  };
+
+  // Undo re-creates the removed entry from its snapshot (D-3 a). A duplicate answer means it is already back; any other
+  // failure keeps the row so the user can retry, and nothing claims a restore. A late answer for another household or
+  // scope is dropped.
+  const undoRemoval = async () => {
+    const current = undo;
+    if (!current || undoRunning.current) return;
+    undoRunning.current = true;
+    setUndoBusy(true);
+    const { snapshot } = current;
+    let failure: unknown;
+    try {
+      await addItem({ name: snapshot.name, pantryItemId: snapshot.pantryItemId, category: snapshot.category, note: snapshot.note });
+    } catch (e) {
+      failure = e ?? new Error('unknown');
+    } finally {
+      undoRunning.current = false;
+      setUndoBusy(false);
+    }
+    if (!current.live() || householdRef.current !== current.household) return;
+    if (failure === undefined || restockFailure(failure) === 'skipped') {
+      announce(t(failure === undefined ? CART_ANNOUNCE_KEY.added : CART_ANNOUNCE_KEY.skipped));
+      animateUndo();
+      setUndo((cur) => (cur?.key === current.key ? null : cur));
+    } else {
+      void failureNotice(snapshot.name, failure);
     }
   };
 
@@ -337,10 +391,11 @@ export default function PantryScreen() {
               data={results}
               refreshControl={refreshControl}
               keyExtractor={(it) => it.id}
-              extraData={[pendingId, busy, open?.id, isUnconfirmed, cartVisible, cartPending, shoppingItems]}
+              extraData={[pendingId, busy, open?.id, isUnconfirmed, cartVisible, cartPending, shoppingItems, undo, undoBusy]}
               keyboardShouldPersistTaps="handled"
               keyboardDismissMode="on-drag"
               renderItem={({ item }) => (
+                <>
                 <PantryItem
                   item={item}
                   onPress={() => { Keyboard.dismiss(); openScreen(`/edit-item/${item.id}`); }}
@@ -359,6 +414,10 @@ export default function PantryScreen() {
                   cartBusy={cartPending.has(item.id)}
                   onCartPress={() => { void addToShopping(item); }}
                 />
+                {undo && undo.rowId === item.id && undo.household === householdId ? (
+                  <CartUndoRow key={undo.key} name={undo.snapshot.name} busy={undoBusy} onUndo={() => { void undoRemoval(); }} onExpire={dropUndo} />
+                ) : null}
+                </>
               )}
               onScroll={fab.onScroll}
               onLayout={fab.onLayout}

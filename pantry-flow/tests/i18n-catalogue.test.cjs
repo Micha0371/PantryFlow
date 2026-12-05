@@ -71,6 +71,9 @@ test('the restock texts are the owner-approved wording in English and German', (
     pantry_add_to_shopping: ['Add to shopping list', 'Auf die Einkaufsliste'],
     pantry_on_shopping_list_remove_a11y: ['{name}, on the shopping list, tap to remove', '{name}, auf der Einkaufsliste, zum Entfernen tippen'],
     pantry_added_to_shopping: ['Added to the shopping list', 'Zur Einkaufsliste hinzugefügt'],
+    cart_removed_text: ['{name} removed from the shopping list', '{name} von der Einkaufsliste entfernt'],
+    cart_removed_undo: ['Undo', 'Rückgängig'],
+    cart_removed_announce: ['{name} removed from the shopping list. Undo available.', '{name} von der Einkaufsliste entfernt. Rückgängig möglich.'],
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });

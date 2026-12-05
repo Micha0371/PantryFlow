@@ -74,7 +74,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     '@/hooks/usePantryItems': { usePantryItems: () => {
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
-      return { items: store.items, loading: pantryLoading, error: null, retry: () => {},
+      return { householdId: store.household, items: store.items, loading: pantryLoading, error: null, retry: () => {},
         refresh: () => {}, refreshing: false, refreshError: store.pantryRefreshError,
         setItemStatus: (id, next) => { log.writes.push([id, next]); return store.impl(id, next); },
         isUnconfirmed: id => store.unconfirmed.has(id) };
@@ -683,5 +683,196 @@ test('a failed reactivation shows the same notice', async () => {
     pressCart(h);
     await h.flush();
     assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_missing']]);
+  } finally { h.unmount(); }
+});
+
+// KAN-213 part 2: the inline Undo row. In this harness it is an inert host element; its props are the screen contract.
+const undoRows = h => h.renderer.root.findAllByType('CartUndoRow');
+const undoRow = h => undoRows(h)[0];
+const removable = (over = {}) => ({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1', category: 'dairy', note: '2 l' })], ...over });
+const pressUndo = h => act(() => { undoRow(h).props.onUndo(); });
+
+test('the Undo row appears only after a confirmed removal, announced, directly beneath its own row (KAN-213)', async () => {
+  const h = render(removable({ items: [mk('1', 'Milk', 'in_stock'), mk('2', 'Eggs', 'in_stock'), mk('3', 'Rice', 'in_stock')] }));
+  try {
+    assert.equal(undoRows(h).length, 0);
+    pressCart(h, '2'); // not linked to an entry: adds, no Undo
+    await h.flush();
+    assert.equal(undoRows(h).length, 0);
+    pressCart(h);
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.name, 'Milk');
+    assert.equal(undoRow(h).props.busy, false);
+    const order = h.renderer.root.findByType('FlatList').children.map(c => c.props.item?.id ?? 'undo');
+    assert.deepEqual(order, ['1', 'undo', '2', '3']);
+    assert.deepEqual(h.log.announced.slice(-1), ['cart_removed_announce']);
+  } finally { h.unmount(); }
+});
+
+test('no Undo row after a rejected or an ambiguous delete (KAN-213)', async () => {
+  for (const code of ['42501', 'PF_WRITE_UNCONFIRMED']) {
+    const h = render(removable({ deleteItem: async () => { throw { code }; } }));
+    try {
+      pressCart(h);
+      await h.flush();
+      assert.equal(undoRows(h).length, 0, code);
+      assert.equal(h.log.announced.includes('cart_removed_announce'), false);
+    } finally { h.unmount(); }
+  }
+});
+
+test('Undo re-creates the entry with the captured name, link, category and note, then collapses (KAN-213 D-3a)', async () => {
+  let h;
+  h = render(removable({ addItem: async input => { h.store.shopping = [openEntry('n1', input.name, { pantry_item_id: input.pantryItemId })]; h.store.force(); } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1', category: 'dairy', note: '2 l' }]);
+    assert.equal(undoRows(h).length, 0);
+    assert.equal(iconOf(h), 'cart');
+    assert.deepEqual(h.log.alerts, []);
+  } finally { h.unmount(); }
+});
+
+test('Undo answers "Already on the list" and collapses on a duplicate (23505) (KAN-213 D-3a)', async () => {
+  const h = render(removable({ addItem: async () => { throw { code: '23505' }; } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(h.log.announced.slice(-1), ['shopping_restock_skipped']);
+    assert.equal(undoRows(h).length, 0);
+    assert.deepEqual(h.log.alerts, []);
+  } finally { h.unmount(); }
+});
+
+test('a failed Undo shows the named failure notice, never claims a restore and keeps the row for a retry (KAN-213)', async () => {
+  let fail = true;
+  const h = render(removable({ addItem: async () => { if (fail) throw { code: '42501' }; } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    const before = h.log.announced.length;
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_permission']]);
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.busy, false);
+    assert.equal(h.log.announced.length, before);
+    fail = false;
+    pressUndo(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 2);
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('a second Undo press while the first runs does nothing and the row is busy (KAN-213)', async () => {
+  const write = deferred();
+  const h = render(removable({ addItem: () => write.promise }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    pressUndo(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 1);
+    assert.equal(undoRow(h).props.busy, true);
+    write.resolve();
+    await h.flush();
+  } finally { h.unmount(); }
+});
+
+test('the row goes away when its timer expires (KAN-213)', async () => {
+  const h = render(removable());
+  try {
+    pressCart(h);
+    await h.flush();
+    act(() => { undoRow(h).props.onExpire(); });
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('another cart tap or a status change dismisses the row (KAN-213)', async () => {
+  const h = render(removable({ items: [mk('1', 'Milk', 'in_stock'), mk('2', 'Eggs', 'in_stock')] }));
+  h.store.impl = async (id, next) => ({ kind: 'already', item: mk(id, 'Milk', next) });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    pressCart(h, '2');
+    await h.flush();
+    assert.equal(undoRows(h).length, 0);
+    h.set(() => { h.store.shopping = [openEntry('s1', 'Milk', { pantry_item_id: '1' })]; });
+    pressCart(h);
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    await change(h, '2', 'low');
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('only one Undo row exists: a second removal replaces the first (KAN-213)', async () => {
+  const h = render(removable({ items: [mk('1', 'Milk', 'in_stock'), mk('2', 'Eggs', 'in_stock')],
+    shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' }), openEntry('s2', 'Eggs', { pantry_item_id: '2' })] }));
+  try {
+    pressCart(h, '1');
+    await h.flush();
+    pressCart(h, '2');
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.name, 'Eggs');
+  } finally { h.unmount(); }
+});
+
+test('a household switch drops the Undo row, and it is not shown again when the household switches back (KAN-213)', async () => {
+  const h = render(removable());
+  try {
+    pressCart(h);
+    await h.flush();
+    h.set(() => { h.store.household = 'other'; });
+    assert.equal(undoRows(h).length, 0);
+    h.set(() => { h.store.household = 'h'; });
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('a removal that confirms after the scope changed shows no Undo row, and a late Undo answer is dropped silently (KAN-213)', async () => {
+  const write = deferred();
+  const h = render(removable({ deleteItem: () => write.promise }));
+  try {
+    pressCart(h);
+    await h.flush();
+    h.store.scopeLive = false;
+    write.resolve();
+    await h.flush();
+    assert.equal(undoRows(h).length, 0);
+    assert.equal(h.log.announced.includes('cart_removed_announce'), false);
+  } finally { h.unmount(); }
+  const late = deferred();
+  const g = render(removable({ addItem: () => late.promise }));
+  try {
+    pressCart(g);
+    await g.flush();
+    pressUndo(g);
+    g.set(() => { g.store.household = 'other'; });
+    late.reject({ code: '42501' });
+    await g.flush();
+    assert.deepEqual(g.log.alerts, []);
+    assert.equal(g.log.announced.includes('pantry_added_to_shopping'), false);
+  } finally { g.unmount(); }
+});
+
+test('leaving the tab drops the row (KAN-213)', async () => {
+  const h = render(removable());
+  try {
+    pressCart(h);
+    await h.flush();
+    h.blur();
+    assert.equal(undoRows(h).length, 0);
   } finally { h.unmount(); }
 });
