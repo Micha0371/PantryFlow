@@ -762,13 +762,45 @@ test('a failed save with nothing typed since restores the name selected in the s
     act(() => { h.submit(); });
     assert.equal(h.input().props.selection, undefined);
     await act(async () => { pending.reject({ code: '23505' }); });
-    // Text and selection reach the native field in one update; a later setSelection raced the text (CI "RiceSalt").
     assert.equal(h.input().props.value, 'Bread');
     assert.deepEqual(h.input().props.selection, { start: 0, end: 5 });
     // The next keystroke (natively replacing the selection) hands the cursor back to the field.
     h.type('Jam');
     assert.equal(h.input().props.value, 'Jam');
     assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
+
+// On Android the restored text reaches the field one native update before its selection (76 ms on a local
+// emulator, longer on CI): keystrokes in that gap arrive as "<restored><typed>" (CI "RiceSalt").
+test('keystrokes that land before the native selection still replace the restored name', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Bread');
+    act(() => { h.submit(); });
+    await act(async () => { pending.reject({ code: '23505' }); });
+    h.type('BreadJ');
+    assert.equal(h.input().props.value, 'J');
+    // A second keystroke can reach native before the correction does.
+    h.type('BreadJa');
+    assert.equal(h.input().props.value, 'Ja');
+    h.type('Jam');
+    assert.equal(h.input().props.value, 'Jam');
+    // Once the field no longer starts with the restored name, typing is plain typing again.
+    h.type('Bread');
+    h.type('Bread rolls');
+    assert.equal(h.input().props.value, 'Bread rolls');
+  } finally { h.cleanup(); }
+});
+
+test('a tap into the restored name lets the next keystrokes add to it', async () => {
+  const h = await failWithTwoQueued(null);
+  try {
+    assert.equal(h.input().props.value, 'bread');
+    act(() => { h.input().props.onPressIn(); });
+    h.type('bread rolls');
+    assert.equal(h.input().props.value, 'bread rolls');
   } finally { h.cleanup(); }
 });
 

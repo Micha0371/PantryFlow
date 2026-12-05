@@ -2359,12 +2359,45 @@ test('a failed save with nothing typed since restores the name selected in the s
     act(() => { submit().props.onPress(); });
     assert.equal(input().props.selection, undefined);
     await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
-    // Text and selection reach the native field in one update; a later setSelection raced the text (CI "RiceSalt").
     assert.equal(input().props.value, 'Bread');
     assert.deepEqual(input().props.selection, { start: 0, end: 5 });
     act(() => input().props.onChangeText('Jam'));
     assert.equal(input().props.value, 'Jam');
     assert.equal(input().props.selection, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// On Android the restored text reaches the field one native update before its selection: keystrokes in
+// that gap arrive as "<restored><typed>" (CI "RiceSalt").
+test('keystrokes that land before the native selection still replace the restored name', async () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText('Bread'));
+    act(() => { submit().props.onPress(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    act(() => input().props.onChangeText('BreadJ'));
+    assert.equal(input().props.value, 'J');
+    act(() => input().props.onChangeText('BreadJa'));
+    assert.equal(input().props.value, 'Ja');
+    act(() => input().props.onChangeText('Jam'));
+    assert.equal(input().props.value, 'Jam');
+    act(() => input().props.onChangeText('Bread'));
+    act(() => input().props.onChangeText('Bread rolls'));
+    assert.equal(input().props.value, 'Bread rolls');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a tap into the restored name lets the next keystrokes add to it', async () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText('Bread'));
+    act(() => { submit().props.onPress(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    act(() => { input().props.onPressIn(); });
+    act(() => input().props.onChangeText('Bread rolls'));
+    assert.equal(input().props.value, 'Bread rolls');
   } finally { act(() => renderer.unmount()); }
 });
 

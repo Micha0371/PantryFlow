@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
@@ -23,6 +23,7 @@ import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { announce } from '@/lib/accessibility';
 import { orderByUsage } from '@/lib/chip-order';
+import { typeOverRestoredName } from '@/lib/restored-name';
 import {
   CATEGORIES,
   DEFAULT_CATEGORY,
@@ -62,10 +63,11 @@ function AddItemModalContent() {
   const nameRef = useRef('');
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
   // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
-  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is a prop of the same render as
-  // the text: a setSelection after render raced the native text update on a slow emulator ("RiceSalt").
-  // It is controlled only until the next keystroke or cursor move, then the field owns its cursor again.
+  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is controlled only until the next
+  // keystroke or cursor move. Android applies it one update after the text, so the restored name also stays
+  // pending until a tap or an edit: keystrokes from that gap (CI "RiceSalt") replace it too.
   const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
+  const restoredName = useRef<string | null>(null);
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(false);
   // Category and location are compared with their values at the last successful save
@@ -84,11 +86,20 @@ function AddItemModalContent() {
   const queued = useRef<{ text: string; category: string; location: string }[]>([]);
   const onSaveRef = useRef<(held?: { text: string; category: string; location: string }) => Promise<void>>(async () => {});
 
-  const onNameChange = (text: string) => {
+  const onNameChange = (typed: string) => {
+    const { text, pending } = typeOverRestoredName(restoredName.current, typed);
+    restoredName.current = pending;
     nameRef.current = text;
     setRestoredSelection(undefined);
     setName(text);
     setError(null);
+  };
+
+  const restoreName = (submitted: string) => {
+    nameRef.current = submitted;
+    restoredName.current = submitted;
+    setRestoredSelection({ start: 0, end: submitted.length });
+    setName(submitted);
   };
 
   const onSave = async (held?: { text: string; category: string; location: string }) => {
@@ -135,13 +146,11 @@ function AddItemModalContent() {
         const unsent = queued.current.splice(0).map(q => q.text);
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
-          if (nameRef.current === '') { nameRef.current = submitted; setRestoredSelection({ start: 0, end: submitted.length }); setName(submitted); }
+          if (nameRef.current === '') restoreName(submitted);
           setError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (nameRef.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
-          nameRef.current = submitted;
-          setRestoredSelection({ start: 0, end: submitted.length });
-          setName(submitted);
+          restoreName(submitted);
           setError(message);
         } else {
           setError(`${trimmed}: ${message}`);
@@ -180,6 +189,7 @@ function AddItemModalContent() {
             value={name}
             selection={restoredSelection}
             onSelectionChange={() => setRestoredSelection(undefined)}
+            onPressIn={() => { restoredName.current = null; }}
             onChangeText={onNameChange}
             autoFocus
             returnKeyType="next"

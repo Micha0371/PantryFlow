@@ -33,6 +33,7 @@ exports.load = (file, stubs = {}) => {
     '@/lib/constants': () => exports.load('lib/constants.ts'),
     '@/lib/shopping-category': () => exports.load('lib/shopping-category.ts'),
     '@/lib/chip-order': () => exports.load('lib/chip-order.ts'),
+    '@/lib/restored-name': () => exports.load('lib/restored-name.ts'),
     // The still-saving hint (KAN-171) is on every save screen: the real timer hook runs, the hint renders as an inert host element.
     // tests/still-saving.test.cjs and the Shopping component tests check it for real; any test can stub either explicitly.
     '@/hooks/useStillSaving': () => exports.load('hooks/useStillSaving.ts'),
