@@ -1,0 +1,132 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const os=require('node:os');
+const path=require('node:path');
+const core=require('../scripts/usability/core.cjs');
+const {execute}=require('../scripts/usability/ui.cjs');
+const {evaluate}=require('../scripts/usability/oracle.cjs');
+const {comparison,renderPrompt}=require('../scripts/usability/run.cjs');
+const xml=(text='Save',x=0)=>`<hierarchy><node class="android.widget.Button" text="${text}" clickable="true" enabled="true" bounds="[${x},0][${x+100},80]"/></hierarchy>`;
+function session(t,scenario='A') {
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pf-usability-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  core.write(dir,'run.json',{scenario,status:'ready'});
+  const calls=[];
+  const device={tree:async()=>{calls.push('tree');return xml();},screen:async()=>{calls.push('screen');return Buffer.from('fake image');},size:async()=>[1080,2400],shell:async s=>calls.push(s)};
+  return {dir,device,calls};
+}
+const actions=dir=>fs.readFileSync(path.join(dir,'actions.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+test('a screenshot is bracketed by matching layouts, a tap consumes it, and replay dispatches nothing',async t=>{
+  const {dir,device,calls}=session(t);
+  await execute(dir,'screen',[],device);assert.deepEqual(calls,['tree','screen','tree']);
+  await execute(dir,'tap',['0'],device);assert.ok(calls.includes('input tap 50 40'));
+  await assert.rejects(execute(dir,'tap',['0'],device),/already used/);
+  assert.equal(calls.filter(s=>s.startsWith('input tap')).length,1);
+  assert.equal(core.read(dir,'state.json').step,3);
+});
+test('layout movement after capture rejects the target; failed fresh dumps cannot revive it',async t=>{
+  const {dir,device,calls}=session(t);await execute(dir,'screen',[],device);
+  device.tree=async()=>xml('Save',300);
+  await assert.rejects(execute(dir,'tap',['0'],device),/Screen changed/);
+  assert.ok(!calls.some(s=>s.startsWith('input tap')));
+  device.tree=async()=>{throw new Error('device unavailable');};
+  await assert.rejects(execute(dir,'screen',[],device),/Could not capture/);
+  assert.equal(core.read(dir,'state.json').observation,null);
+});
+test('continuous motion and empty dumps never produce a purported stable screenshot',async t=>{
+  const {dir,device}=session(t);let n=0;device.tree=async()=>xml('Save',++n);
+  await assert.rejects(execute(dir,'screen',[],device),/Could not capture/);
+  device.tree=async()=>'<hierarchy/>';
+  await assert.rejects(execute(dir,'screen',[],device),/Could not capture/);
+  assert.ok(!fs.readdirSync(dir).some(f=>f.endsWith('.png')));
+});
+test('off-screen coordinates are rejected and failed attempts consume the command budget',async t=>{
+  const {dir,device}=session(t);await execute(dir,'screen',[],device);
+  await assert.rejects(execute(dir,'tapxy',['1080','1'],device),/Invalid screen/);
+  core.write(dir,'state.json',{step:59});
+  await assert.rejects(execute(dir,'nonsense',[],device),/Unknown/);
+  await assert.rejects(execute(dir,'screen',[],device),/budget/);
+});
+test('typed values never enter action logs, including a failed transport',async t=>{
+  const {dir,device}=session(t);const secret="synthetic-'$; secret";
+  await execute(dir,'type',[secret],device);
+  device.shell=async()=>{throw new Error('transport failed');};
+  await assert.rejects(execute(dir,'type',[secret],device),/transport failed/);
+  const log=fs.readFileSync(path.join(dir,'actions.jsonl'),'utf8');assert.ok(!log.includes(secret));
+  const metrics=core.summarize(actions(dir));assert.equal(metrics.typedCharacters,secret.length);assert.equal(metrics.rejectedCommands,1);
+});
+test('rapid bursts are explicit K-only actions; one transport call contains exactly the requested taps',async t=>{
+  const {dir,device,calls}=session(t,'K');await execute(dir,'screen',[],device);
+  await execute(dir,'rapid-tap',['0','3','100'],device);
+  const script=calls.find(s=>s.startsWith('input tap'));assert.equal(script.split('input tap').length-1,3);assert.equal(script.split('sleep 0.1').length-1,2);
+  await assert.rejects(execute(dir,'rapid-tap',['0','3','100'],device),/already used/);
+  assert.equal(core.summarize(actions(dir)).taps,3);
+  const ordinary=session(t,'A');await execute(ordinary.dir,'screen',[],ordinary.device);
+  await assert.rejects(execute(ordinary.dir,'rapid-tap',['0','3','100'],ordinary.device),/only.*K/);
+  assert.throws(()=>core.burstScript(0,0,9,0),/Invalid/);
+});
+test('local recovery links reject hosted servers, misleading prefixes, user info and other apps',()=>{
+  assert.equal(core.localVerifyLink('http://127.0.0.1:54321/auth/v1/verify?token=synthetic'),'http://127.0.0.1:54321/auth/v1/verify?token=synthetic');
+  for(const s of ['https://project.supabase.co/auth/v1/verify','http://127.0.0.1:54321.evil.test/auth/v1/verify','http://user@127.0.0.1:54321/auth/v1/verify','http://127.0.0.1:54321/anything'])assert.throws(()=>core.localVerifyLink(s));
+  for(const s of ['https://evil.test','pantryflow://auth/reset','pantryflowtest://evil/reset','pantryflowtest://auth/delete'])assert.throws(()=>core.localAppTarget(s));
+  assert.equal(core.localAppTarget('pantryflowtest://auth/reset?code=synthetic'),'pantryflowtest://auth/reset?code=synthetic');
+});
+test('run IDs and output directories cannot escape ignored checkout evidence',()=>{
+  for(const id of ['../other','a/b','a\\b','','a'.repeat(65)])assert.throws(()=>core.runPath(id));
+  assert.throws(()=>core.runPath('A','/repo','../elsewhere'));
+  assert.ok(core.runPath('A-repeat-1','/repo','.verification/usability').endsWith(path.join('usability','A-repeat-1')));
+});
+function baseline() {
+  return {alice:{pantry:[{id:'p1',name:'Flour',status:'low'}],shopping:[],language:'en'},bob:{pantry:[{id:'bp',name:'Foreign sentinel',status:'low'}],shopping:[{id:'bs',name:'Foreign shopping',is_checked:false}]}};
+}
+const rows=names=>names.map((name,i)=>({id:String(i),name,is_checked:false}));
+test('independent oracle rejects missing task entries, duplicates, foreign changes and absent negative controls',()=>{
+  const before=baseline(),after=structuredClone(before);after.alice.shopping=rows(['Milk','Bread','Eggs','Butter']);
+  assert.equal(evaluate('A',before,after).dataChecksPassed,true);
+  for(const mutate of [s=>s.alice.shopping.pop(),s=>s.alice.shopping.push({id:'extra',name:' milk ',is_checked:false}),s=>s.bob.pantry[0].status='out']){
+    const bad=structuredClone(after);mutate(bad);assert.equal(evaluate('A',before,bad).dataChecksPassed,false);
+  }
+  const empty=structuredClone(before);empty.bob.shopping=[];assert.equal(evaluate('A',empty,after).dataChecksPassed,false);
+});
+test('a final list does not claim that earlier purchases or discoveries were observed',()=>{
+  const before=baseline(),after=structuredClone(before);after.alice.shopping=rows(['Milk','Bread','Eggs','Butter','Bananas','Coffee','Tomatoes','Yogurt']);
+  const result=evaluate('C',before,after);assert.equal(result.dataChecksPassed,true);assert.match(result.manualReviewRequired.join(' '),/not proven by final database state/);
+});
+test('stock, language, password retention and checked-item oracles distinguish plausible wrong outcomes',()=>{
+  const before=baseline(),after=structuredClone(before);
+  assert.equal(evaluate('D',before,after).dataChecksPassed,false);after.alice.language='de';after.alice.pantry[0].status='out';assert.equal(evaluate('D',before,after).dataChecksPassed,true);
+  const recovered=structuredClone(before);recovered.newPasswordAccepted=true;assert.equal(evaluate('I',before,recovered).dataChecksPassed,true);recovered.alice.pantry=[];assert.equal(evaluate('I',before,recovered).dataChecksPassed,false);
+  const filtered=structuredClone(before);filtered.alice.shopping=rows(['Milk','Cheese','Yogurt','Butter','Bananas','Tomatoes','Apples','Coffee','Bread','Pasta','Dish soap','Toilet paper']).map((r,i)=>({...r,is_checked:i<4}));
+  assert.equal(evaluate('J',before,filtered).dataChecksPassed,true);filtered.alice.shopping[4].is_checked=true;assert.equal(evaluate('J',before,filtered).dataChecksPassed,false);
+  const weekly=structuredClone(before);weekly.alice.pantry=['Coffee','Ice cream','Yogurt','Flour','Milk','Eggs','Bread'].map((name,i)=>({id:String(i),name,status:i<4?'in_stock':name==='Bread'?'low':'out'}));weekly.alice.shopping=rows(['Milk','Eggs','Bread']);
+  assert.equal(evaluate('F',before,weekly).dataChecksPassed,true);weekly.alice.pantry[0].status='low';assert.equal(evaluate('F',before,weekly).dataChecksPassed,false);
+});
+test('every participant task renders portably without revealing oracle or fault schedule',()=>{
+  assert.equal(Object.keys(core.scenarios).length,11);
+  for(const scenario of Object.keys(core.scenarios)){
+    const text=renderPrompt({scenario,id:'repeat-1',participant:'ai'});assert.match(text,/## Your task/);assert.match(text,/Budget: \d+ commands/);assert.ok(!text.includes('C:/pf26'));assert.ok(!text.includes('onAfterCommand'));assert.ok(!text.includes('dataChecksPassed'));
+    assert.ok(!renderPrompt({scenario,id:'human-1',participant:'human'}).includes('## Your profile'));
+  }
+});
+test('comparison rejects mismatched or invalid runs and retains failures alongside descriptive metrics',()=>{
+  const run={id:'one',status:'completed',protocolValid:true,comparisonKey:'same',verification:{dataChecksPassed:false},metrics:{commands:20,taps:4,typedCharacters:12,screenshots:6,elapsedSeconds:100}};
+  const other={...run,id:'two',metrics:{...run.metrics,commands:30}};
+  assert.equal(comparison([run,other]).summary.commands.median,25);assert.equal(comparison([run,other]).runs[0].dataChecksPassed,false);
+  for(const patch of [{comparisonKey:'different'},{status:'incomplete'},{protocolValid:false},{verification:null}])assert.throws(()=>comparison([run,{...other,...patch}]));
+});
+
+test('Android diagnostics redact reset codes that activity launches may log',()=>{
+  const raw='Activity START dat=pantryflowtest://auth/reset?code=synthetic-secret flg=0x10000000\nFATAL EXCEPTION: main';
+  const safe=core.sanitizeDiagnostics(raw);assert.ok(!safe.includes('synthetic-secret'));assert.match(safe,/FATAL EXCEPTION/);
+});
+
+test('remaining scenario outcomes reject missing additions and unrestored stock',()=>{
+  const before=baseline(),after=structuredClone(before);
+  after.alice.pantry=['Coffee','Rice','Ice cream','Yogurt','Flour','Honey','Oats','Ketchup','Lentils','Paper towels'].map((name,i)=>({id:String(i),name,status:name==='Ice cream'?'out':'low'}));
+  after.alice.shopping=rows(['Coffee','Rice','Ice cream','Yogurt','Flour']);assert.equal(evaluate('B',before,after).dataChecksPassed,true);
+  const wrong=structuredClone(after);wrong.alice.pantry=wrong.alice.pantry.filter(p=>p.name!=='Honey');assert.equal(evaluate('B',before,wrong).dataChecksPassed,false);
+  const interrupted=structuredClone(before);interrupted.alice.pantry.push({id:'sauce',name:'Pasta sauce',status:'in_stock'});interrupted.alice.shopping=rows(['Coffee filters']);assert.equal(evaluate('E',before,interrupted).dataChecksPassed,true);interrupted.alice.shopping=[];assert.equal(evaluate('E',before,interrupted).dataChecksPassed,false);
+  const trip=structuredClone(before);trip.alice.pantry=['Coffee','Ice cream','Yogurt','Flour'].map((name,i)=>({id:String(i),name,status:'in_stock'}));assert.equal(evaluate('G',before,trip).dataChecksPassed,true);trip.alice.pantry[0].status='low';assert.equal(evaluate('G',before,trip).dataChecksPassed,false);
+  assert.equal(evaluate('K',before,structuredClone(before)).dataChecksPassed,true);assert.throws(()=>evaluate('L',before,before),/Unsupported/);
+});

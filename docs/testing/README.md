@@ -125,6 +125,10 @@ Maestro favors existing testIDs. Approved English messages are asserted for visi
 
 Diagnostics: ignored `.verification/maestro/results.xml`, `debug/`, screenshots and `android-logcat.txt`. Do not upload .env, e2e-env.json, APK/build folders, or local Supabase status keys. Failed cleanup is a failed run. For multiple devices set `ANDROID_SERIAL`; set `ADB` or `MAESTRO` for executable paths if needed.
 
+## Exploratory usability scenarios A–K
+
+Use the [portable usability suite](../../pantry-flow/scripts/usability/README.md) for independent scenario seeds, blind UI observations and separate database checks. It shares the local fixture lock with regression runs. AI observations and harness timings are exploratory evidence, not human usability measurements.
+
 ## Manual checks on a phone
 
 - A manual check with a test build needs the local e2e proxy running: `node scripts/e2e-proxy.cjs` from `pantry-flow` (127.0.0.1:54329), plus `adb reverse tcp:54329 tcp:54329`. `npm run test:e2e` starts and stops it itself.

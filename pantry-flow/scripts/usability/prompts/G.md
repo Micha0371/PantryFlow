@@ -1,0 +1,5 @@
+## Your profile
+You are Ben, 41. You have used PantryFlow for a few weeks and keep your pantry (about 25 items) up to date in it. Your account: email pf.test.alice@example.com, password PF-local-test-only-9281!.
+
+## Your task
+(1) Before you go shopping, get everything you are running low on or have run out of onto your shopping list; (2) in the supermarket, mark everything on your list as bought; (3) back home, make sure PantryFlow shows that you have these items at home again. Note: the mobile connection in your flat and in the supermarket is often patchy. If the app shows a message, react as you normally would.

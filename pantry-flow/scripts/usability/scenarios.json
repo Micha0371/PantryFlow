@@ -1,0 +1,74 @@
+{
+  "A": {
+    "seed": "empty",
+    "fontScale": 1,
+    "budget": 60,
+    "prompt": "prompts/A.md"
+  },
+  "B": {
+    "seed": "pantry25",
+    "fontScale": 1,
+    "budget": 90,
+    "prompt": "prompts/B.md"
+  },
+  "C": {
+    "seed": "lastweek",
+    "fontScale": 1,
+    "budget": 70,
+    "prompt": "prompts/C.md"
+  },
+  "D": {
+    "seed": "pantry25",
+    "fontScale": 1,
+    "budget": 60,
+    "prompt": "prompts/D.md"
+  },
+  "E": {
+    "seed": "pantry25",
+    "fontScale": 1,
+    "budget": 70,
+    "prompt": "prompts/E.md"
+  },
+  "F": {
+    "seed": "weekly",
+    "fontScale": 1,
+    "budget": 130,
+    "prompt": "prompts/F.md"
+  },
+  "G": {
+    "seed": "weekly",
+    "fontScale": 1,
+    "budget": 110,
+    "prompt": "prompts/G.md",
+    "faultSchedule": {
+      "onAfterCommand": 20,
+      "offAfterCommand": 45
+    }
+  },
+  "H": {
+    "seed": "weekly-de",
+    "fontScale": 1.3,
+    "budget": 130,
+    "prompt": "prompts/H.md"
+  },
+  "I": {
+    "seed": "pantry25",
+    "fontScale": 1,
+    "budget": 70,
+    "prompt": "prompts/I.md",
+    "mailWatcher": true
+  },
+  "J": {
+    "seed": "filters",
+    "fontScale": 2,
+    "budget": 90,
+    "prompt": "prompts/J.md"
+  },
+  "K": {
+    "seed": "pantry25",
+    "fontScale": 1,
+    "budget": 100,
+    "prompt": "prompts/K.md",
+    "stress": true
+  }
+}
