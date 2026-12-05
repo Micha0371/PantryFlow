@@ -49,9 +49,11 @@ name: Slice 1.1 critical behavioral journey
     id: pantry-fab-add
 - inputText: '   '
 - hideKeyboard
-- tapOn:
+# KAN-208: a blank name disables Save and shows no error.
+- assertVisible:
     id: add-item-save
-- assertVisible: Name is required.
+    enabled: false
+- assertNotVisible: Name is required.
 - tapOn:
     id: add-item-cancel
 - tapOn:

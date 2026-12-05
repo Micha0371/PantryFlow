@@ -62,6 +62,29 @@ export function planSingleRestock(
   return { kind: 'reactivate', entry };
 }
 
+export type CartToggle = { kind: 'remove'; entry: ShoppingItem } | SingleRestock;
+
+// What a tap on the row's cart does (KAN-213): an open entry is removed, the linked one first, else an unlinked one
+// with the same normalized name (D-1 b). Anything else is planSingleRestock, so a completed-only entry is reopened
+// and never removed (D-2 a). Bulk planRestock is unchanged.
+export function planCartToggle(item: PantryItem, shopping: ShoppingItem[]): CartToggle {
+  const open = shopping.filter(e => !e.is_checked);
+  const name = normalizedName(item.name);
+  const entry = open.find(e => e.pantry_item_id === item.id) ?? open.find(e => e.pantry_item_id === null && normalizedName(e.name) === name);
+  return entry ? { kind: 'remove', entry } : planSingleRestock(item, shopping);
+}
+
+// The displayed cart is active exactly when a tap would remove, so display and toggle cannot drift (KAN-213).
+export function cartIsActive(item: PantryItem, shopping: ShoppingItem[]): boolean {
+  return planCartToggle(item, shopping).kind === 'remove';
+}
+
+// What the Undo row needs to re-create a removed entry (KAN-213 D-3 a).
+export interface CartRemoval { itemId: string; name: string; pantryItemId: string | null; category: string | null; note: string | null }
+export function cartRemoval(entry: ShoppingItem): CartRemoval {
+  return { itemId: entry.id, name: entry.name, pantryItemId: entry.pantry_item_id, category: entry.category, note: entry.note };
+}
+
 // What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item. An item whose
 // completed entry waits for In Stock is in no bucket (KAN-203); the cart (planSingleRestock) is an explicit request.
 export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): RestockPlan {

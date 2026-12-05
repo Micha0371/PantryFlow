@@ -88,16 +88,59 @@ test('Return with a valid name adds once, clears the name, keeps category and lo
   } finally { h.cleanup(); }
 });
 
-test('Return with an empty or overlong name shows the existing error and adds nothing', async () => {
+test('an empty name adds nothing, shows no error and leaves the button disabled (KAN-208)', async () => {
   const h = setup();
   try {
+    assert.equal(h.button('add-item-save').props.disabled, true);
     await act(async () => { h.submit(); });
-    assert.equal(h.input().props.error, en.err_required_name);
+    h.type('   ');
+    assert.equal(h.button('add-item-save').props.disabled, true);
+    await act(async () => { h.submit(); });
+    assert.equal(h.input().props.error, null);
+    assert.deepEqual(h.state.added, []);
+    assert.equal(h.state.back, 0);
+    h.type('Milk');
+    assert.equal(h.button('add-item-save').props.disabled, false);
+  } finally { h.cleanup(); }
+});
+
+test('an overlong name still shows the length error and adds nothing', async () => {
+  const h = setup();
+  try {
     h.type('x'.repeat(pantryData.ITEM_NAME_MAX + 1));
     await act(async () => { h.submit(); });
     assert.equal(h.input().props.error, en.err_item_name_length);
     assert.deepEqual(h.state.added, []);
     assert.equal(h.state.back, 0);
+  } finally { h.cleanup(); }
+});
+
+test('after a successful add the button is disabled and a second tap adds nothing and shows no error (KAN-208)', async () => {
+  const h = setup();
+  try {
+    h.type('Milk');
+    await act(async () => { h.submit(); });
+    assert.equal(h.state.added.length, 1);
+    assert.equal(h.button('add-item-save').props.disabled, true);
+    await act(async () => { h.button('add-item-save').props.onPress(); });
+    assert.equal(h.state.added.length, 1);
+    assert.equal(h.input().props.error, null);
+  } finally { h.cleanup(); }
+});
+
+test('the counter appears at 100 and shows 120/120 at the limit (KAN-208)', () => {
+  const h = setup();
+  try {
+    const count = () => h.input().props.hint;
+    assert.equal(h.input().props.hintTestID, 'add-item-name-count');
+    h.type('x'.repeat(99));
+    assert.equal(count(), undefined);
+    h.type('x'.repeat(100));
+    assert.equal(count(), '100/120');
+    h.type('x'.repeat(pantryData.ITEM_NAME_MAX));
+    assert.equal(count(), '120/120');
+    h.type('x'.repeat(pantryData.ITEM_NAME_MAX + 1));
+    assert.equal(count(), '120/120', 'the display is capped');
   } finally { h.cleanup(); }
 });
 

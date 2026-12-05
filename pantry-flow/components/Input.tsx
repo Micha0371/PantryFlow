@@ -16,6 +16,7 @@ interface Props extends TextInputProps {
   label?: string;
   // Helper text under the field, read once as its own element.
   hint?: string;
+  hintTestID?: string;
   error?: string | null;
   // Changes on every failed submit. A failed submit that leaves the same error
   // does not change the live region, so it is announced explicitly (KAN-84).
@@ -24,7 +25,7 @@ interface Props extends TextInputProps {
   trailing?: React.ReactNode;
 }
 
-export function Input({ label, hint, error, announceKey, style, trailing, ...rest }: Readonly<Props>) {
+export function Input({ label, hint, hintTestID, error, announceKey, style, trailing, ...rest }: Readonly<Props>) {
   const seen = useRef({ key: announceKey, error });
   useEffect(() => {
     const previous = seen.current;
@@ -45,7 +46,7 @@ export function Input({ label, hint, error, announceKey, style, trailing, ...res
         />
         {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
       </View>
-      {hint ? <Text style={styles.hint}>{hint}</Text> : null}
+      {hint ? <Text style={styles.hint} testID={hintTestID}>{hint}</Text> : null}
       <InlineError message={error ?? null} style={styles.error} />
     </View>
   );

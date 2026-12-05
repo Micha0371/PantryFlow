@@ -136,6 +136,94 @@ exports.readContract = ({ fixture, row, loadError }) => {
     });
   });
 
+  // KAN-206: a return to the app recovers a failed load without a manual tap.
+  test('a foreground event after a failed full read starts a full read, not a throttled refresh', async () => {
+    const f = fixture();
+    await act(async () => f.reads[0].reject(new Error('offline')));
+    assert.equal(f.first.error, loadError);
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.reads.length, 2);
+    await act(async () => f.reads[1].resolve([row('1', 'h')]));
+    assert.equal(f.first.error, null);
+    assert.equal(f.first.items.length, 1);
+    f.dispose();
+  });
+
+  test('a foreground event after a failed refresh retries inside the throttle window', async () => {
+    await withClock(async tick => {
+      const f = fixture();
+      await loaded(f);
+      let pulling;
+      act(() => { pulling = f.first.refresh('pull'); });
+      await act(async () => { f.reads[1].reject(new Error('offline')); await pulling; });
+      assert.equal(f.first.refreshError, loadError);
+      tick(1_000);
+      act(() => { f.appState.emit('active'); });
+      assert.equal(f.reads.length, 3);
+      await act(async () => f.reads[2].resolve([row('1', 'h')]));
+      assert.equal(f.first.refreshError, null);
+      f.dispose();
+    });
+  });
+
+  // Review Focus 1: only the failed states bypass the single-flight and write guards.
+  test('a foreground event within 30 s of a successful read starts nothing', async () => {
+    await withClock(async tick => {
+      const f = fixture();
+      await loaded(f);
+      tick(1_000);
+      act(() => { f.appState.emit('active'); });
+      assert.equal(f.reads.length, 1);
+      f.dispose();
+    });
+  });
+
+  test('a foreground event during a read or a pending write starts nothing', async () => {
+    const f = fixture();
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.reads.length, 1, 'the first load is still in flight');
+    await act(async () => f.reads[0].reject(new Error('offline')));
+    const release = f.pendWrite();
+    const reads = f.reads.length;
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.reads.length, reads, 'a pending write blocks the retry');
+    await act(async () => release());
+    f.dispose();
+  });
+
+  // Review Focus 1: a foreground during the household lookup must not restart (and discard) it.
+  test('a foreground event during the household lookup, or signed out, starts nothing (KAN-206)', async () => {
+    const f = fixture();
+    await act(async () => f.reads[0].resolve([row('1', 'h')]));
+    const reads = f.reads.length;
+    f.change({ id: 'u' }, null, { loading: true, error: null });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'the lookup in flight is not restarted');
+    f.change({ id: 'u' }, null, { loading: true, error: 'household_unavailable' });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'a retried lookup in flight is not restarted either');
+    f.change({ id: 'u' }, null, { loading: false, error: null });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'an unloaded scope without an error is not retried');
+    assert.equal(f.reads.length, reads);
+    f.change(null, null, { loading: false, error: 'household_unavailable' });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 0, 'signed out');
+    assert.equal(f.reads.length, reads);
+    f.dispose();
+  });
+
+  test('a foreground event after a household error re-runs the lookup once (KAN-206)', async () => {
+    const f = fixture();
+    await act(async () => f.reads[0].resolve([row('1', 'h')]));
+    const reads = f.reads.length;
+    f.change({ id: 'u' }, null, { loading: false, error: 'household_unavailable' });
+    act(() => { f.appState.emit('active'); });
+    assert.equal(f.refreshes.length, 1);
+    assert.equal(f.reads.length, reads);
+    f.dispose();
+  });
+
   test('a refresh that started under another household is dropped', async () => {
     const f = fixture();
     await loaded(f);

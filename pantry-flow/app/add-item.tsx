@@ -96,11 +96,8 @@ function AddItemModalContent() {
       }
       return;
     }
-    if (!trimmed) {
-      setSavedName(null);
-      setError(t('err_required_name'));
-      return;
-    }
+    // KAN-208: an empty add is a no-op (the button is disabled); err_required_name stays for Edit Item.
+    if (!trimmed) { setSavedName(null); return; }
     if (Array.from(trimmed).length > ITEM_NAME_MAX) {
       setSavedName(null);
       setError(t('err_item_name_length')); return;
@@ -169,6 +166,9 @@ function AddItemModalContent() {
             label={t('item_name')}
             placeholder={t('item_name_placeholder')}
             maxLength={ITEM_NAME_MAX}
+            // Same unit as maxLength (UTF-16 units), shown from 100 characters (KAN-208).
+            hint={name.length >= 100 ? `${Math.min(name.length, ITEM_NAME_MAX)}/${ITEM_NAME_MAX}` : undefined}
+            hintTestID="add-item-name-count"
             ref={nameInput}
             value={name}
             onChangeText={onNameChange}
@@ -222,7 +222,7 @@ function AddItemModalContent() {
             label={t('item_add_button')}
             onPress={() => onSave()}
             loading={busy}
-            disabled={loading || !householdId || !!loadError}
+            disabled={loading || !householdId || !!loadError || name.trim() === ''}
             testID="add-item-save"
           />
         </FormFooter>

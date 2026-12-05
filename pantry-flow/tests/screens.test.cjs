@@ -107,7 +107,7 @@ test('empty pantry offers add navigation and populated pantry opens the selected
     items = [{ id: 'selected-item', name: 'Milk' }];
     act(() => renderer.update(React.createElement(Screen)));
     assert.equal(renderer.root.findAllByType('EmptyState').length, 0);
-    const row = renderer.root.findByType('FlatList').props.renderItem({ item: items[0] });
+    const row = renderer.root.findByType('FlatList').props.renderItem({ item: items[0] }).props.children[0];
     act(() => row.props.onPress());
     assert.equal(navigation.at(-1), '/edit-item/selected-item');
   } finally { act(() => renderer.unmount()); }
@@ -147,7 +147,7 @@ test('fast repeated pantry row taps open one edit screen, even on different rows
   let renderer;
   act(() => { renderer = create(React.createElement(Screen)); });
   try {
-    const tap = item => renderer.root.findByType('FlatList').props.renderItem({ item }).props.onPress();
+    const tap = item => renderer.root.findByType('FlatList').props.renderItem({ item }).props.children[0].props.onPress();
     act(() => { tap(items[0]); tap(items[0]); tap(items[1]); });
     assert.deepEqual(navigation, ['/edit-item/a']);
   } finally { act(() => renderer.unmount()); }
@@ -175,7 +175,7 @@ test('fast repeated add taps open one add screen (KAN-38)', () => {
   act(() => { renderer = create(React.createElement(Screen)); });
   try {
     const fab = () => renderer.root.findByProps({ testID: 'pantry-fab-add' }).props.onPress();
-    const row = () => renderer.root.findByType('FlatList').props.renderItem({ item: items[0] }).props.onPress();
+    const row = () => renderer.root.findByType('FlatList').props.renderItem({ item: items[0] }).props.children[0].props.onPress();
     act(() => { fab(); fab(); row(); });
     assert.deepEqual(navigation, ['/add-item']);
   } finally { act(() => renderer.unmount()); }
@@ -405,13 +405,13 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
     let renderer;
     act(() => { renderer = create(React.createElement(Screen)); });
     try {
-      act(() => renderer.root.findByType('TextInput').props.onChangeText('   '));
+      act(() => renderer.root.findByType('TextInput').props.onChangeText('x'.repeat(121)));
       const save = () => renderer.root.findAllByType('Button').find(button => button.props.label === en[label]).props.onPress();
       await act(async () => save());
-      assert.equal(renderer.root.findByType(input.Input).props.error, en.err_required_name);
+      assert.equal(renderer.root.findByType(input.Input).props.error, en.err_item_name_length);
       assert.deepEqual(announced, [], 'the first error is spoken by the live region');
       await act(async () => save());
-      assert.deepEqual(announced, [en.err_required_name]);
+      assert.deepEqual(announced, [en.err_item_name_length]);
     } finally { act(() => renderer.unmount()); }
   });
 }

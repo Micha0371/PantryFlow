@@ -101,9 +101,10 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     if (!householdId || !user || readsRunning.current > 0 || pendingItems.current.size > 0) return;
     if (loadedScope !== scope) return;
     const last = lastRead.current;
-    if (reason !== 'pull' && last && last.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
+    // A failed refresh (KAN-206) retries on the next foreground even inside the window.
+    if (!refreshError && reason !== 'pull' && last?.scope === scope && Date.now() - last.at < REFRESH_THROTTLE_MS) return;
     await readRefreshing();
-  }, [householdId, user?.id, loadedScope, scope, readRefreshing]);
+  }, [householdId, user?.id, loadedScope, scope, readRefreshing, refreshError]);
 
   // The forced re-read after a write. One whose outcome could not be confirmed (KAN-132) keeps the
   // rows of a loaded list and shows as refreshing, a failure showing as `refreshError`; any other
@@ -113,15 +114,6 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     (unconfirmed: boolean) => unconfirmed && loadedScopeRef.current === scope ? readRefreshing() : fetchItems(),
     [scope, readRefreshing, fetchItems]);
 
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active') void refreshRef.current('foreground');
-    });
-    return () => subscription.remove();
-  }, []);
-
   useEffect(() => {
     setItems([]); setRefreshError(null);
     void fetchItems();
@@ -129,6 +121,28 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
   }, [fetchItems]);
 
   const retry = householdError || !householdId ? refreshHousehold : fetchItems;
+
+  // Returning to the app recovers a failed load (KAN-206): a failed full read retries in full (refresh
+  // refuses an unloaded scope), anything else is a foreground refresh. A read, write or household
+  // lookup in flight wins; an unloaded scope without an error is still loading and waits.
+  const foreground = useRef<() => void>(() => {});
+  foreground.current = () => {
+    // A household lookup in flight or a signed-out app starts nothing: a retry would restart the lookup.
+    if (!user || householdLoading || readsRunning.current > 0 || pendingItems.current.size > 0) return;
+    if (loadedScopeRef.current !== scope) {
+      if (error || householdError) {
+        void retry();
+      }
+      return;
+    }
+    void refresh('foreground');
+  };
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') foreground.current();
+    });
+    return () => subscription.remove();
+  }, []);
   // Hide the previous household synchronously, before effects run.
   const visibleItems = householdId ? items.filter(it => it.household_id === householdId) : [];
   return {

@@ -161,3 +161,10 @@ test('the filter texts are pinned in EN and DE', () => {
     assert.equal(de[key], d, `de ${key}`);
   }
 });
+
+test('KAN-206: the refresh error hint tells how to retry, in both languages', () => {
+  const { en } = load('lib/i18n/en.ts');
+  const { de } = load('lib/i18n/de.ts');
+  assert.equal(en.refresh_error_hint, 'Pull down to try again.');
+  assert.equal(de.refresh_error_hint, 'Zum Aktualisieren nach unten ziehen.');
+});
