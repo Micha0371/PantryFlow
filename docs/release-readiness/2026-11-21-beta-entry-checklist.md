@@ -4,7 +4,7 @@
 
 ## Subsequent beta updates (reconciled 2026-12-05)
 
-The sign-off below remains the original **0.1.0 (2)** artifact decision. Later owner-reported Play uploads and install checks are recorded for [0.1.1 (3)](2026-12-01-release-0.1.1-3.md) and [0.1.2 (4)](2026-12-03-release-0.1.2-4.md). These short install checks are not full smoke tests or fresh checklist sign-offs. The [0.1.3 (5) signed build](2026-12-05-release-0.1.3-5.md) is now recorded; upload/release and recovery qualification remain in the [H3 plan](../planning/2026-12-04-package-h3-plan.md).
+The sign-off below remains the original **0.1.0 (2)** artifact decision. Later owner-reported Play uploads and install checks are recorded for [0.1.1 (3)](2026-12-01-release-0.1.1-3.md) and [0.1.2 (4)](2026-12-03-release-0.1.2-4.md). These short install checks are not full smoke tests or fresh checklist sign-offs. The [0.1.3 (5) signed build](2026-12-05-release-0.1.3-5.md) and owner-reported Play publication are now recorded; installation and recovery qualification remain in the [H3 plan](../planning/2026-12-04-package-h3-plan.md).
 
 Hosted migrations 00005 and 00006 have separate dated execution/read-back evidence in [SEC-07](../testing/coverage-matrix.md) and the [00006 record](../testing/2026-12-03-hosted-00006.md). The November 21 B1 snapshot and original sign-off checks below remain historical. This reconciliation performed no hosted operation or release action.
 

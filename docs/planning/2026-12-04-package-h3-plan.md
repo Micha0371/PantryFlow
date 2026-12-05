@@ -1,6 +1,6 @@
 # Package H3 (KAN-56: real recovery email, deep links, regressions) Plan
 
-> Progress reconciliation (2026-12-05): version/plan PR #172 is merged. The [signed 0.1.3 (5) build](../release-readiness/2026-12-05-release-0.1.3-5.md) from main `7e42161` is complete and code 5 is recorded in the ledger. Remaining upload/release and hosted/device steps are not inferred complete from the build.
+> Progress reconciliation (2026-12-05): version/plan PR #172 is merged. The [signed 0.1.3 (5) build](../release-readiness/2026-12-05-release-0.1.3-5.md) from main `7e42161` is complete and code 5 is recorded in the ledger. The owner subsequently reported Play upload/publication (same release record); installation and hosted/device qualification remain separate.
 > Timing follow-up: KAN-196 tracks the reset-link lifetime correction. The historical 3600-second OTP setting below does not establish the PKCE exchange lifetime; reconcile D2/S9 against that ticket before the phone session.
 
 > **For agentic workers:** steps use checkbox (`- [ ]`) syntax. Hosted steps and the phone session are run by the controller with the owner, never by a subagent.
@@ -98,7 +98,8 @@ The owner shares cropped screenshots (no keys, no SMTP password, no user list) o
 
 ### Task 4: AAB 0.1.3 (5)
 - [x] **Go 1, build:** `node scripts/build-release.cjs` (JAVA_HOME = Android Studio's jbr) at the merged main commit from task 1. Record the ledger entry, the SHA-256, the signer, the manifest and permissions, Sentry uploads, and the 16 KB check (`llvm-readelf -lW`). Release record `docs/release-readiness/2026-12-0x-release-0.1.3-5.md`, as for 0.1.2 (4).
-- [ ] **Go 2, upload; go 3, release** to internal testing: the owner does both. The record gets the times and the owner's install check (version 0.1.3 shown, no Play Protect warning).
+- [x] **Go 2, upload; go 3, release:** the owner reported Play upload and publication in the [release record](../release-readiness/2026-12-05-release-0.1.3-5.md). The planned track was internal testing; the owner report did not specify the actual track or rollout.
+- [ ] Owner installation check: version 0.1.3 shown and Play Protect warning outcome recorded.
 
 ### Task 5: Phone session (Play build 0.1.3, hosted)
 Preparation: a checklist `docs/testing/2026-12-0x-kan-56-phone-checklist.md` with the steps below, the expected outcome per step, and the read-only SQL text (step 11's [`readback.sql`](../release-readiness/step-11/readback.sql), unchanged) for the owner's go.
