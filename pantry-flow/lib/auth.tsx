@@ -95,12 +95,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return createDeletionSession({ baseUrl: url, anonKey, userId, fetch: (input, init) => fetch(input, init),
           decodeClaims: token => JSON.parse(base64UrlToText(token.split('.')[1])) as { sub?: unknown; session_id?: unknown; exp?: unknown } });
       },
-      // The server already removed the sessions: a local sign-out that errors still ends the local session.
+      // The server already removed the sessions: a removal that stalls or keeps the session still ends the provider session.
       // The wait for it is bounded by the service, so this may resolve long after: a session that was established in the meantime
       // is not this one and stays.
+      lock: op => withAuthLock(op, { waitMs: DATA_REQUEST_TIMEOUT_MS }),
       localSignOut: async () => {
         const signingOut = sessionRef.current;
-        try { await supabase.auth.signOut({ scope: 'local' }); } finally {
+        // The result is ignored on purpose: 'stalled' or 'kept' still ends the provider session below.
+        try { await removeLocalSession(); } finally {
           const newer = sessionRef.current !== null && sessionRef.current !== signingOut;
           if (!newer) {
             generation.current++;

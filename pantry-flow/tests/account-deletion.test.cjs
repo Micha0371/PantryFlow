@@ -21,7 +21,7 @@ function install(initial = {}) {
     },
   };
 }
-function build({ disk = install(), user = A, calls: script = {}, sessionResult = { kind: 'ready', accessToken: 'temp-token' } } = {}) {
+function build({ disk = install(), user = A, calls: script = {}, sessionResult = { kind: 'ready', accessToken: 'temp-token' }, lock } = {}) {
   const log = [];
   const state = { user, signOutFails: false, resets: 0, sessions: [] };
   const deps = {
@@ -44,6 +44,7 @@ function build({ disk = install(), user = A, calls: script = {}, sessionResult =
     localSignOut: async () => { log.push({ path: 'signOut' }); if (state.signOutFails) throw new Error('offline'); },
     resetProviders: () => { state.resets++; },
     now: () => Date.UTC(2026, 11, 6, 12, 0, 0),
+    ...(lock ? { lock } : {}),
   };
   const service = createAccountDeletion(deps);
   return { service, log, state, disk, deps, paths: () => log.map(entry => entry.path), requests: () => log.filter(e => e.path === 'request') };
@@ -340,16 +341,18 @@ const { authProviderBoundary } = require('./helpers.cjs');
 const b64url = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const sessionFor = userId => ({ access_token: `${b64url({ alg: 'none' })}.${b64url({ session_id: 's', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`,
   refresh_token: 'fake-refresh', user: { id: userId } });
-async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1', readFails = false }) {
+async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1', readFails = false, realLifecycle = false, holdLock = null, extraKeys = {}, getSessionAfterRestore }) {
   const store = new Map();
   const storage = { store, getItem: async k => { if (readFails && k === DELETION_MARKER_KEY) throw new Error('storage down'); return store.has(k) ? store.get(k) : null; }, setItem: async (k, v) => { store.set(k, v); },
     removeItem: async k => { store.delete(k); }, getAllKeys: async () => [...store.keys()] };
   if (marker) storage.store.set(DELETION_MARKER_KEY, JSON.stringify(marker));
   storage.store.set('user_language', 'de');
+  for (const [k, v] of Object.entries(extraKeys)) storage.store.set(k, v);
   let stored = sessionFor(userId), authListener;
   const signOuts = [], fetched = [];
+  let reads = 0;
   const supabase = { auth: {
-    getSession: async () => ({ data: { session: stored }, error: null }),
+    getSession: () => (reads++ === 0 || !getSessionAfterRestore ? Promise.resolve({ data: { session: stored }, error: null }) : getSessionAfterRestore()),
     onAuthStateChange: cb => { authListener = cb; return { data: { subscription: { unsubscribe() {} } } }; },
     signOut: async options => {
       signOuts.push(options); stored = null; authListener?.('SIGNED_OUT', null);
@@ -360,7 +363,11 @@ async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1
   const boundary = authProviderBoundary();
   t.mock.method(globalThis, 'fetch', async (url, init) => { fetched.push({ url: String(url), headers: init.headers });
     const next = await status(); return { status: next.status, json: async () => next.body }; });
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary, './feature-flags': { accountDeletionEntryEnabled: () => flag === '1' }, './supabase': { supabase }, 'expo-linking': { createURL: p => p },
+  // A FRESH real auth-session per mount (its stall handle is module state), over this mount's fake client.
+  const lifecycle = realLifecycle ? load('lib/auth-lifecycle.ts', { '@react-native-async-storage/async-storage': storage, './supabase-config': { supabaseConfig: () => ({ url: 'http://x.invalid', anonKey: 'k' }) } }) : null;
+  // The test holds the auth lock from before the first render, so the cleanup that the mount triggers meets it.
+  const holding = lifecycle && holdLock ? lifecycle.withAuthLock(() => holdLock.promise) : null;
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary, './auth-session': load('lib/auth-session.ts', { './supabase': { supabase } }), ...(lifecycle ? { './auth-lifecycle': lifecycle } : {}), './feature-flags': { accountDeletionEntryEnabled: () => flag === '1' }, './supabase': { supabase }, 'expo-linking': { createURL: p => p },
     './native-auth-crypto': { assertSecurePkce() {} }, './i18n': { useTranslation: () => ({ locale: 'en' }) },
     './profile-language': { setPendingLanguage: async () => {} }, './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
     '@react-native-async-storage/async-storage': storage });
@@ -368,7 +375,7 @@ async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1
   const seen = [];
   function Consumer() { value = useAuth(); seen.push(value.session ? value.deletionGate : 'nosession'); return null; }
   await act(async () => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
-  return { get value() { return value; }, seen, storage, emit(event, next) { act(() => authListener(event, next)); }, signOuts, fetched, async settle() { await act(async () => { await flush(); }); },
+  return { get value() { return value; }, seen, storage, holding, emit(event, next) { act(() => authListener(event, next)); }, signOuts, fetched, async settle() { await act(async () => { await flush(); }); },
     done() { act(() => renderer.unmount()); } };
 }
 const markerFor = user_id => ({ user_id, request: 'dispatching', at: '2026-12-06T10:00:00.000Z' });
@@ -547,22 +554,76 @@ test('a local sign-out that never answers still ends in CleanedUp, with the keys
   assert.equal(h.service.snapshot().phase, 'signed_in', 'not stuck');
 });
 
-test('AuthProvider: a local sign-out that answers late does not clear a session established after it', async t => {
+test('cleanup runs under the auth lock: nothing is removed while it is held, everything after', async t => {
+  const gate = deferred();
+  const disk = install({ user_language: 'de', 'sb-auth': 'session', 'pf.auth.credential_op': '{}' });
+  const h = build({ disk, lock: op => gate.promise.then(op), calls: { ticket: answer(200, 'ticket', TICKET), request: answer(200, 'deleted') } });
+  await startConfirm(h);
+  const running = submit(h);
+  await flush();
+  assert.equal(h.service.snapshot().phase, 'deleted');
+  assert.equal(h.disk.store.has('pf.auth.credential_op'), true);
+  assert.equal(h.disk.store.has('sb-auth'), true);
+  assert.equal(h.paths().includes('signOut'), false, 'localSignOut waits for the lock too');
+  gate.resolve();
+  await running;
+  assert.equal(h.paths().filter(p => p === 'signOut').length, 1);
+  assert.deepEqual([...h.disk.store.keys()], ['user_language']);
+  assert.equal(h.service.snapshot().phase, 'cleaned_up');
+});
+
+test('cleanup guards: a lock that never runs the op, and one that runs it and then rejects', async t => {
+  const never = install({ user_language: 'de', 'sb-auth': 'session', 'pf.auth.credential_op': '{}' });
+  const a = build({ disk: never, lock: async () => { throw Object.assign(new Error('wait ended'), { code: 'PF_AUTH_LOCK_TIMEOUT' }); }, calls: { ticket: answer(200, 'ticket', TICKET), request: answer(200, 'deleted') } });
+  await startConfirm(a); await submit(a);
+  assert.equal(a.service.snapshot().phase, 'cleaned_up');
+  assert.deepEqual([...a.disk.store.keys()], ['user_language']);
+  assert.equal(a.paths().filter(p => p === 'signOut').length, 1);
+  const after = build({ lock: async op => { await op(); throw new Error('late failure'); }, calls: { ticket: answer(200, 'ticket', TICKET), request: answer(200, 'deleted') } });
+  await startConfirm(after); await submit(after);
+  assert.equal(after.service.snapshot().phase, 'cleaned_up');
+  assert.equal(after.paths().filter(p => p === 'signOut').length, 1, 'the op is not run twice');
+});
+
+test('AuthProvider: a local sign-out that ends late does not clear a session established after it', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const hang = deferred();
-  const p = await mountProvider(t, { marker: markerFor(A), status: async () => ({ status: 200, body: { code: 'deleted' } }), signOut: () => hang.promise });
+  const p = await mountProvider(t, { marker: markerFor(A), status: async () => ({ status: 200, body: { code: 'deleted' } }), getSessionAfterRestore: () => hang.promise });
   try {
     await p.settle();
-    t.mock.timers.tick(20000);
-    await p.settle();
-    assert.equal(p.value.deletion.snapshot().phase, 'cleaned_up', 'the hung sign-out did not hold the deletion');
     const newer = sessionFor(B);
     p.emit('SIGNED_IN', newer);
-    assert.equal(p.value.session, newer);
-    hang.resolve();
+    t.mock.timers.tick(20000);
     await p.settle();
-    assert.equal(p.value.session, newer, 'the late sign-out left the newer session alone');
+    assert.equal(p.value.deletion.snapshot().phase, 'cleaned_up', 'the stalled probe did not hold the deletion');
+    assert.deepEqual(p.signOuts, [], 'a stalled probe starts no sign-out');
+    assert.equal(p.value.session, newer, 'the provider finally left the newer session alone');
+    hang.resolve({ data: { session: null }, error: null });
+    await p.settle();
+    assert.deepEqual(p.signOuts, []);
+    assert.equal(p.value.session, newer, 'still there after the probe answered');
   } finally { p.done(); }
+});
+
+test('AuthProvider: cleanup waits for the auth lock and proceeds when the wait ends', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const held = deferred();
+  const p = await mountProvider(t, { marker: markerFor(A), status: async () => ({ status: 200, body: { code: 'deleted' } }), realLifecycle: true, holdLock: held,
+    extraKeys: { 'pf.auth.credential_op': '{}', 'sb-local-auth-token': 'session' } });
+  try {
+    await p.settle();
+    assert.equal(p.value.deletionGate, 'deleted');
+    assert.equal(p.value.deletion.snapshot().phase, 'deleted');
+    assert.deepEqual(p.signOuts, [], 'no sign-out while the lock is held');
+    assert.equal(p.storage.store.has('pf.auth.credential_op'), true);
+    assert.equal(p.storage.store.has('sb-local-auth-token'), true);
+    t.mock.timers.tick(20000);
+    await p.settle();
+    assert.equal(p.value.deletion.snapshot().phase, 'cleaned_up');
+    assert.deepEqual(p.signOuts, [{ scope: 'local' }]);
+    assert.equal(p.storage.store.has('pf.auth.credential_op'), false);
+    assert.equal(p.storage.store.has('sb-local-auth-token'), false);
+  } finally { held.resolve(); await p.holding; p.done(); }
 });
 
 // Final review, Minor 1: a build without in-app deletion never reads the marker, so a failing read cannot lock anybody.
