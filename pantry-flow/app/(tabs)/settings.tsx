@@ -14,7 +14,6 @@ import { InlineError } from '@/components/InlineError';
 import { LegalLinks } from '@/components/LegalLinks';
 import { SettingsSection } from '@/components/SettingsSection';
 import { appVersionLabel } from '@/lib/app-version';
-import { boundedWait } from '@/lib/auth-timeout';
 import { accountDeletionEntryEnabled } from '@/lib/feature-flags';
 
 const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
@@ -106,9 +105,9 @@ export default function SettingsScreen() {
     setError(false);
     setSubmitting(true);
     try {
-      // A sign-out on a connection that never answers ends with the message instead of a spinner (KAN-137).
-      await boundedWait(signOut());
-      router.replace('/(auth)/login');
+      // The provider bounds the whole sign-out (a connection that never answers ends signed out on this device only, KAN-197).
+      const outcome = await signOut();
+      router.replace(outcome === 'local' ? { pathname: '/(auth)/login', params: { notice: 'signed_out_local' } } : '/(auth)/login');
     } catch {
       setError(true);
     } finally {

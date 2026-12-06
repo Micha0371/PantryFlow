@@ -114,6 +114,10 @@ const APPROVED = {
     "Something went wrong. Your password was not changed.",
     "Das ging schief. Dein Passwort wurde nicht geändert.",
   ],
+  signout_local_only: [
+    "You are signed out on this device only. We could not sign out your other devices.",
+    "Nur auf diesem Gerät abgemeldet. Deine anderen Geräte konnten wir nicht abmelden.",
+  ],
 };
 
 test('every approved recovery text is in the catalogues, word for word', () => {
@@ -121,8 +125,8 @@ test('every approved recovery text is in the catalogues, word for word', () => {
     assert.equal(en[key], english, `en.${key}`);
     assert.equal(de[key], german, `de.${key}`);
   }
-  assert.equal(Object.keys(APPROVED).length, 27);
-  for (const key of ['err_password_rate_limit', 'err_password_not_changed', 'signout_stalled']) assert.ok([...de[key]].length <= [...en[key]].length, key);
+  assert.equal(Object.keys(APPROVED).length, 28);
+  for (const key of ['err_password_rate_limit', 'err_password_not_changed', 'signout_stalled', 'signout_local_only']) assert.ok([...de[key]].length <= [...en[key]].length, key);
 });
 
 test('the interpolated texts keep their placeholders, which the screens replace', () => {

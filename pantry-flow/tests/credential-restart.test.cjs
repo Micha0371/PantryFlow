@@ -433,3 +433,42 @@ test('a same-account sign-in under reauth_required is never cut short by the res
   assert.equal(f.value.session.user.id, 'u1');
   f.dispose();
 });
+
+// KAN-197 Task 6: the provider's own sign-out runs over this fixture's real auth-session and counting rawLogout (no marker, no resumption).
+test('KAN-197: the provider sign-out sends one global logout, then removes the session on this device', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0') });
+  await settled(f);
+  let outcome;
+  await act(async () => { outcome = await f.value.signOut(); });
+  assert.equal(outcome, 'signed_out');
+  assert.deepEqual(f.state.calls.map(c => c.scope), ['global']);
+  assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
+  assert.equal(f.stored(), null);
+  assert.equal(f.value.session, null);
+  f.dispose();
+});
+
+test('KAN-197: a retry answer of the global logout ends signed out on this device only', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0'), logouts: { global: ['retry'] } });
+  await settled(f);
+  let outcome;
+  await act(async () => { outcome = await f.value.signOut(); });
+  assert.equal(outcome, 'local');
+  assert.deepEqual(f.state.calls.map(c => c.scope), ['global']);
+  assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
+  assert.equal(f.stored(), null);
+  f.dispose();
+});
+
+test('KAN-197: a signout_pending marker refuses the provider sign-out, and the resumed pending logout is the only one sent', async () => {
+  const gate = deferred();
+  const f = fixture({ marker: op('signout_pending', { reason: 'changed' }), session: sessionOf('u1', 's0'), logouts: { global: [() => gate.promise] } });
+  await settled(f);
+  await until(f, () => f.state.calls.length === 1);
+  await act(async () => { await assert.rejects(f.value.signOut()); });
+  assert.equal(f.state.calls.length, 1, 'the sign-out sent nothing of its own');
+  assert.deepEqual(f.state.signOuts, []);
+  gate.resolve('proven');
+  await cleared(f);
+  f.dispose();
+});

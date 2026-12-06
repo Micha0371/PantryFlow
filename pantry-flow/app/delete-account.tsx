@@ -10,7 +10,6 @@ import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 import { announceError } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
-import { boundedWait } from '@/lib/auth-timeout';
 import { canTryAgain, noticeKey } from '@/lib/deletion-notice';
 import { useTranslation } from '@/lib/i18n';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
@@ -84,7 +83,7 @@ function DeleteAccountScreen() {
   // next sign-in of this user checks the status again. A token the server no longer accepts still ends the local session.
   const onSignOut = async () => {
     setSignOutError(false); setSigningOut(true);
-    try { await boundedWait(signOut()); router.replace('/(auth)/login'); } catch { setSignOutError(true); } finally { setSigningOut(false); }
+    try { const outcome = await signOut(); router.replace(outcome === 'local' ? { pathname: '/(auth)/login', params: { notice: 'signed_out_local' } } : '/(auth)/login'); } catch { setSignOutError(true); } finally { setSigningOut(false); }
   };
   const shell = (children: React.ReactNode) => (
     <SafeAreaView style={styles.safe} edges={['bottom']}>

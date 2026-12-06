@@ -145,6 +145,7 @@ export const de: Record<TranslationKey, string> = {
   auth_check_email_message: 'Falls diese Adresse registriert werden kann, haben wir dir eine Bestätigungs-E-Mail gesendet. Öffne den neuesten Link auf diesem Gerät, um die Anmeldung abzuschließen.',
   err_restore_session: 'Deine Sitzung konnte nicht wiederhergestellt werden. Bitte versuche es erneut.',
   err_signout: 'Abmelden fehlgeschlagen. Bitte versuche es erneut.',
+  signout_local_only: 'Nur auf diesem Gerät abgemeldet. Deine anderen Geräte konnten wir nicht abmelden.',
   err_language_save: 'Die Sprache konnte nicht in deinem Konto gespeichert werden.',
   err_open_link: 'Die Seite konnte nicht geöffnet werden. Bitte versuche es erneut.',
   err_item_name_length: 'Der Name darf höchstens 120 Zeichen lang sein.',

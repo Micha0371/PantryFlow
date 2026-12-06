@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { createClient } = require('@supabase/supabase-js');
-const { load, deferred, inertReactNative } = require('./helpers.cjs');
+const { load, deferred, inertReactNative, signOutBoundary } = require('./helpers.cjs');
 
 // KAN-137 (UX-14): a data request first waits for the session. When the token refresh behind that
 // wait never answers, a list read, the household lookup and a sign-out waited forever. The refresh
@@ -207,55 +207,75 @@ function settingsScreen(signOut) {
     dispose: () => act(() => renderer.unmount()) };
 }
 
-test('sign-out whose call never ends shows err_signout after the data timeout and the button is usable again', async () => {
-  await withFakeTimers(async tick => {
-    const f = settingsScreen(() => new Promise(() => {}));
-    try {
-      await act(async () => { void f.button().props.onPress(); });
-      assert.equal(f.button().props.loading, true, 'the button shows progress while waiting');
-      await act(async () => tick(DATA_REQUEST_TIMEOUT_MS));
-      assert.match(JSON.stringify(f.renderer.toJSON()), /err_signout/);
-      assert.equal(f.button().props.loading, false);
-      assert.equal(f.navigation.length, 0);
-    } finally { f.dispose(); }
-  });
+// KAN-197: the screen no longer bounds the sign-out itself (the provider's call is bounded inside). It shows err_signout when the call
+// rejects (a stalled session read, a marker, a removal the store does not confirm) and routes by the outcome otherwise.
+test('a sign-out that rejects shows err_signout, the button is usable again, and nothing is navigated', async () => {
+  const f = settingsScreen(() => Promise.reject(new Error('stalled')));
+  try {
+    await act(async () => { await f.button().props.onPress(); });
+    assert.match(JSON.stringify(f.renderer.toJSON()), /err_signout/);
+    assert.equal(f.button().props.loading, false);
+    assert.equal(f.navigation.length, 0);
+  } finally { f.dispose(); }
 });
 
-test('after a timed-out sign-out, pressing the button again signs out', async () => {
-  await withFakeTimers(async tick => {
-    let calls = 0;
-    const f = settingsScreen(() => (++calls === 1 ? new Promise(() => {}) : Promise.resolve()));
-    try {
-      await act(async () => { void f.button().props.onPress(); });
-      await act(async () => tick(DATA_REQUEST_TIMEOUT_MS));
-      await act(async () => f.button().props.onPress());
-      assert.deepEqual(f.navigation, ['/(auth)/login']);
-      assert.doesNotMatch(JSON.stringify(f.renderer.toJSON()), /err_signout/);
-    } finally { f.dispose(); }
-  });
+test('after a rejected sign-out, pressing the button again signs out and clears the error', async () => {
+  let calls = 0;
+  const f = settingsScreen(() => (++calls === 1 ? Promise.reject(new Error('stalled')) : Promise.resolve('signed_out')));
+  try {
+    await act(async () => { await f.button().props.onPress(); });
+    await act(async () => f.button().props.onPress());
+    assert.deepEqual(f.navigation, ['/(auth)/login']);
+    assert.doesNotMatch(JSON.stringify(f.renderer.toJSON()), /err_signout/);
+  } finally { f.dispose(); }
 });
 
-// The matrix says a sign-out that finishes after the timeout still signs the session out: the
-// provider's own signOut is unbounded, so the screen's timeout never leaves a signed-out server
-// session behind a signed-in app.
-test('a sign-out that finishes after the screen gave up still clears the session in the auth provider', async () => {
-  const restored = deferred(), finished = deferred();
+test('a sign-out that only reached this device opens the login screen with the signed_out_local notice', async () => {
+  const f = settingsScreen(() => Promise.resolve('local'));
+  try {
+    await act(async () => f.button().props.onPress());
+    assert.deepEqual(f.navigation, [{ pathname: '/(auth)/login', params: { notice: 'signed_out_local' } }]);
+    assert.doesNotMatch(JSON.stringify(f.renderer.toJSON()), /err_signout/);
+  } finally { f.dispose(); }
+});
+
+test('the button shows progress while the sign-out is pending', async () => {
+  const pending = deferred();
+  const f = settingsScreen(() => pending.promise);
+  try {
+    await act(async () => { void f.button().props.onPress(); });
+    assert.equal(f.button().props.loading, true);
+    await act(async () => pending.resolve('signed_out'));
+    assert.equal(f.button().props.loading, false);
+  } finally { f.dispose(); }
+});
+
+// The matrix says a sign-out that finishes after the wait still signs the session out: the provider removes the session once the
+// (late) global logout answers, so the screen's wait never leaves a signed-out server session behind a signed-in app.
+test('a global logout that answers late still clears the session in the auth provider', async () => {
+  const restored = deferred(), late = deferred();
+  let current = null, restoreCalls = 0;
   const auth = {
-    getSession: () => restored.promise,
+    getSession: () => (restoreCalls++ === 0 ? restored.promise : Promise.resolve({ data: { session: current }, error: null })),
     onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
-    signOut: () => finished.promise,
+    signOut: async () => { current = null; return { error: null }; },
   };
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
-    './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
+  const boundary = signOutBoundary(auth, { answer: () => late.promise });
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary.stubs, './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
+    'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   let value;
   function Consumer() { value = useAuth(); return null; }
   let renderer;
   act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
   try {
-    await act(async () => restored.resolve({ data: { session: { user: { id: 'u' } } }, error: null }));
+    current = { access_token: 't', user: { id: 'u', email: 'u@example.test' } };
+    await act(async () => restored.resolve({ data: { session: current }, error: null }));
     assert.equal(value.user.id, 'u');
-    act(() => { void value.signOut(); });
-    await act(async () => finished.resolve({ error: null }));
+    let outcome;
+    await act(async () => { outcome = value.signOut(); });
+    assert.equal(value.user.id, 'u', 'still signed in while the logout is pending');
+    await act(async () => late.resolve('proven'));
+    assert.equal(await outcome, 'signed_out');
     assert.equal(value.session, null);
     assert.equal(value.user, null);
   } finally { act(() => renderer.unmount()); }

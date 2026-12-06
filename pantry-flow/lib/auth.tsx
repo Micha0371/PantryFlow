@@ -5,8 +5,8 @@ import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
-import { accessTokenClaims, base64UrlToText, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
-import { sessionStall } from './auth-session';
+import { accessTokenClaims, base64UrlToText, isAuthLockTimeout, rawLogout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
+import { LOCAL_FALLBACK_WAIT_MS, readStoredSession, removeLocalSession, sessionStall } from './auth-session';
 import { resolveCredentialOp, reauthSignInStep } from './password-recovery';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from './i18n';
@@ -30,7 +30,8 @@ interface AuthContextType {
   retrySession: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<'signed_in' | 'confirmation_required'>;
-  signOut: () => Promise<void>;
+  // 'signed_out': the session is gone and the server logout was proven (or there was none); 'local': this device only (offline fallback).
+  signOut: () => Promise<'signed_out' | 'local'>;
   // In-app account deletion (spec 5.2, OD-2). While the gate is not 'clear' (a deletion marker is being read or reconciled,
   // or the account was just deleted) the protected views stay closed; AuthGate enforces it.
   deletion: AccountDeletion;
@@ -219,11 +220,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (mounted.current) { setSession(data.session); setError(null); setLoading(false); }
     return 'signed_in';
   }), []);
-  const signOut = useCallback(() => withAuthLock(async () => {
-    const { error: err } = await supabase.auth.signOut();
-    if (err) throw err;
+  // Global sign-out with an offline fallback (KAN-197, KAN-117 F3). Nothing is sent while a credential marker exists or while a session
+  // read is stalled (the screen shows err_signout). A global logout the server did not answer ends this device only ('local').
+  const signOut = useCallback(() => withAuthLock(async (): Promise<'signed_out' | 'local'> => {
+    if (await readCredentialOp()) throw new Error('sign-out refused: a credential operation is pending');
+    const read = await readStoredSession();
+    if (read.kind === 'stalled') throw new Error('sign-out refused: the session read is stalled');
+    let outcome: 'signed_out' | 'local' = 'signed_out';
+    if (read.kind !== 'gone') {
+      const answer = read.kind === 'session' ? await rawLogout('global', read.accessToken) : 'retry';
+      const proven = answer === 'proven' || answer === 'session_gone';
+      if (await removeLocalSession(proven ? undefined : LOCAL_FALLBACK_WAIT_MS) !== 'gone') throw new Error('sign-out did not remove the session');
+      outcome = proven ? 'signed_out' : 'local';
+    }
     generation.current++;
     if (mounted.current) { setSession(null); setError(null); }
+    return outcome;
   }, { waitMs: DATA_REQUEST_TIMEOUT_MS }), []);
   const recoverySession = useMemo(() => hasRecoveryMethod(session), [session]);
   const refreshCredentialOp = useCallback(() => syncCredentialOp(), [syncCredentialOp]);

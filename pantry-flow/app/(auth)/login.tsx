@@ -27,7 +27,7 @@ import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 
 // What the screen says before the form (package H1): the credential marker wins, then the outcome the reset screen sent along.
 const NOTICE_BY_PARAM: Record<string, TranslationKey> = {
-  changed: 'reset_done_changed', unknown: 'reset_done_unknown', request_new: 'reset_request_new',
+  changed: 'reset_done_changed', unknown: 'reset_done_unknown', request_new: 'reset_request_new', signed_out_local: 'signout_local_only',
 };
 
 export default function LoginScreen() {
