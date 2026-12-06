@@ -61,6 +61,7 @@ const flush = async () => { await act(async () => { await Promise.resolve(); });
 beforeEach(() => {
   for (const mock of [mockExchange, mockUpdate, mockSignOutLocal, mockResumeFinal, mockResumeReauth, mockRefresh, mockReplace, mockAnnounceError, mockArm]) mock.mockReset();
   mockLocale.mockReturnValue('en');
+  mockStall.pending = false; mockStall.listeners.clear();
   mockRefresh.mockResolvedValue(undefined);
   mockSignOutLocal.mockResolvedValue(undefined);
   mockResumeFinal.mockResolvedValue(null);
