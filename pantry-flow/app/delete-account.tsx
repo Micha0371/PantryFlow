@@ -1,0 +1,164 @@
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Redirect, Stack, useRouter } from 'expo-router';
+import { AuthGate } from '@/components/AuthGate';
+import { Button } from '@/components/Button';
+import { Input } from '@/components/Input';
+import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
+import { useFormError } from '@/hooks/useFormError';
+import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
+import { announceError } from '@/lib/accessibility';
+import { useAuth } from '@/lib/auth';
+import { canTryAgain, noticeKey } from '@/lib/deletion-notice';
+import { useTranslation } from '@/lib/i18n';
+import { colors, formLayout, spacing, typography } from '@/lib/theme';
+
+const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
+const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20account%20deletion`;
+
+// In-app account deletion (package I-b, KAN-58, spec 5.2). The screen shows the state of the deletion service and sends nothing
+// itself but the user's own actions. It opts into the deletion gate (allowDeletion): the gate closes every other route while a
+// deletion is unresolved, and this is where "Check again" lives. The signed-in check is the screen's own, because a finished
+// deletion removes the session and must still reach the "Account deleted" screen.
+export default function DeleteAccountRoute() {
+  return <AuthGate allowDeletion><DeleteAccountScreen /></AuthGate>;
+}
+
+function DeleteAccountScreen() {
+  const { t } = useTranslation();
+  const router = useRouter();
+  const { deletion, user } = useAuth();
+  useSyncExternalStore(deletion.subscribe, () => deletion.snapshot().version);
+  const { phase, notice } = deletion.snapshot();
+  const screenRef = useRef<React.ComponentRef<typeof View>>(null);
+  const keyboardOverlap = useKeyboardOverlap(screenRef);
+  const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
+  const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
+  const [mailError, setMailError] = useState(false);
+  const local = useFormError();
+
+  // A request that is on its way cannot be recalled, and the household views behind this screen may show an account that is about to
+  // be gone: no header back, no swipe, and the hardware back is swallowed until the answer is in (spec 5.2 Dispatched).
+  const inFlight = phase === 'fresh_auth' || phase === 'dispatched';
+  useEffect(() => {
+    if (!inFlight) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => subscription.remove();
+  }, [inFlight]);
+
+  const finished = phase === 'deleted' || phase === 'cleaned_up';
+  useEffect(() => { if (finished) router.replace('/account-deleted'); }, [finished, router]);
+
+  const noticeText = notice ? t(noticeKey(notice)) : null;
+  const { version } = deletion.snapshot();
+  // Spoken when it appears and again when a repeated failure leaves the same text (every attempt changes the version).
+  useEffect(() => { if (noticeText) announceError(noticeText); }, [noticeText, version]);
+  useEffect(() => { if (local.error) announceError(local.error); }, [local.error, local.failures]);
+
+  const options = <Stack.Screen options={{ title: t('deletion_title'), headerBackVisible: !inFlight, gestureEnabled: !inFlight }} />;
+  if (finished) return options;
+  if (!user) return <Redirect href="/(auth)/login" />;
+
+  const onSubmit = () => {
+    if (inFlight) return;
+    if (!password) { local.setError(t('deletion_password_required')); return; }
+    local.setError(null);
+    void deletion.submit(user.email ?? '', password);
+  };
+  const onCheckAgain = () => {
+    void deletion.reconcile().then(result => { if (result === 'unknown') announceError(t('deletion_unknown')); }, () => undefined);
+  };
+  const onSupport = async () => {
+    setMailError(false);
+    try { await Linking.openURL(SUPPORT_MAILTO); } catch { setMailError(true); }
+  };
+  const shell = (children: React.ReactNode) => (
+    <SafeAreaView style={styles.safe} edges={['bottom']}>
+      {options}
+      <View ref={screenRef} style={{ flex: 1 }}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+          <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" testID="delete-scroll">
+            {children}
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </SafeAreaView>
+  );
+
+  if (phase === 'unknown' || phase === 'reconciling') {
+    return shell(<>
+      <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
+      <Text style={styles.body} accessibilityRole="alert" testID="delete-unknown">{t('deletion_unknown')}</Text>
+      {noticeText ? <Text style={styles.body} testID="delete-notice">{noticeText}</Text> : null}
+      <Button
+        label={phase === 'reconciling' ? t('deletion_checking') : t('deletion_check_again')}
+        onPress={onCheckAgain}
+        loading={phase === 'reconciling'}
+        testID="delete-check-again"
+      />
+      <Text style={styles.body}>{t('deletion_unknown_support')}</Text>
+      <Pressable
+        testID="delete-support"
+        onPress={onSupport}
+        accessibilityRole="link"
+        accessibilityLabel={t('settings_contact_support')}
+        accessibilityHint={t('settings_opens_email')}
+        style={styles.link}
+      >
+        <Text style={styles.linkText}>{t('settings_contact_support')}</Text>
+      </Pressable>
+      <Text style={styles.muted} selectable testID="delete-support-address">{SUPPORT_EMAIL}</Text>
+      {mailError ? <Text style={styles.error} accessibilityRole="alert">{t('err_open_link')}</Text> : null}
+    </>);
+  }
+
+  if (phase === 'signed_in') {
+    // Nothing to show without a message (Cancel, or a stale entry): back to Settings.
+    if (!notice || !noticeText) return <Redirect href="/(tabs)/settings" />;
+    return shell(<>
+      <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
+      <Text style={styles.body} accessibilityRole="alert" testID="delete-notice">{noticeText}</Text>
+      {canTryAgain(notice) ? <Button label={t('deletion_try_again')} onPress={() => { deletion.open(); }} testID="delete-try-again" /> : null}
+      <Button label={t('deletion_back')} onPress={() => router.replace('/(tabs)/settings')} variant="secondary" testID="delete-back" />
+    </>);
+  }
+
+  // confirming, fresh_auth, dispatched (and a rejected moment that is about to become signed_in)
+  const failedStart = phase === 'confirming' && noticeText ? noticeText : null;
+  return shell(<>
+    <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
+    <Text style={styles.body}>{t('deletion_disclosure_what')}</Text>
+    <Text style={styles.body}>{t('deletion_disclosure_devices')}</Text>
+    <Text style={styles.body}>{t('deletion_disclosure_records')}</Text>
+    <Input
+      label={t('deletion_password_label')}
+      secureTextEntry={!visible}
+      autoComplete="current-password"
+      textContentType="password"
+      autoCorrect={false}
+      autoCapitalize="none"
+      value={password}
+      editable={!inFlight}
+      onChangeText={value => { setPassword(value); if (local.error) local.setError(null); }}
+      testID="delete-password"
+      error={local.error ?? failedStart}
+      trailing={<PasswordVisibilityToggle visible={visible} onToggle={() => setVisible(v => !v)} testID="delete-password-toggle" />}
+    />
+    {inFlight ? <Text style={styles.body} testID="delete-in-progress">{t('deletion_in_progress')}</Text> : null}
+    <Button label={t('deletion_submit')} onPress={onSubmit} variant="danger" loading={inFlight} disabled={inFlight} testID="delete-submit" />
+    {inFlight ? null : <Button label={t('common_cancel')} onPress={() => deletion.cancel()} variant="secondary" testID="delete-cancel" />}
+  </>);
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.bg },
+  container: { flexGrow: 1, padding: spacing.xl, gap: spacing.md, paddingBottom: formLayout.paddingBottom },
+  title: { ...typography.title, color: colors.text },
+  body: { ...typography.body, color: colors.text },
+  muted: { ...typography.small, color: colors.textMuted },
+  error: { ...typography.small, color: colors.danger },
+  link: { minHeight: 48, justifyContent: 'center' },
+  linkText: { ...typography.body, color: colors.primaryDark, textDecorationLine: 'underline' },
+});

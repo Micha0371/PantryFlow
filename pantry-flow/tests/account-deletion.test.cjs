@@ -442,6 +442,32 @@ test('AuthGate: unresolved deletion hides the views; the deletion screens opt in
   assert.equal(mount('deleted'), 1);
 });
 
+// Task 5 (carry-over): an unresolved deletion leaves a spinner on every other route, so those routes send the user to the deletion
+// screen, where "Check again" and the support contact are. 'checking' is only the moment before the marker is read: it waits.
+test('AuthGate: an Unknown or Reconciling gate sends the other routes to the deletion screen; the deletion screen itself stays', () => {
+  const theme = load('lib/theme.ts');
+  const mount = (deletionGate, props = {}) => {
+    const { AuthGate } = load('components/AuthGate.tsx', {
+      'react-native': { View: 'View', Text: 'Text', ActivityIndicator: 'Spinner', StyleSheet: { create: s => s } },
+      'expo-router': { Redirect: 'Redirect' }, './Button': { Button: 'Button' },
+      '@/hooks/useErrorAnnouncement': { useErrorAnnouncement: () => {} },
+      '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
+      '@/lib/auth': { useAuth: () => ({ loading: false, error: null, session: { user: { id: A } }, credentialOp: null, recoverySession: false, retrySession: async () => {}, deletionGate }) },
+    });
+    let renderer;
+    act(() => { renderer = create(React.createElement(AuthGate, props, React.createElement('Private'))); });
+    const redirects = renderer.root.findAllByType('Redirect').map(r => r.props.href);
+    act(() => renderer.unmount());
+    return redirects;
+  };
+  for (const gate of ['unknown', 'reconciling']) {
+    assert.deepEqual(mount(gate, { requireSession: true }), ['/delete-account'], gate);
+    assert.deepEqual(mount(gate, { requireSession: true, allowDeletion: true }), [], `${gate} on the deletion screen`);
+  }
+  assert.deepEqual(mount('checking', { requireSession: true }), []);
+  assert.deepEqual(mount('clear', { requireSession: true }), []);
+});
+
 test('sign-out during dispatched: the same user signing back in reconciles, and the gate is not clear until it resolves', async () => {
   const hang = deferred(), status = deferred();
   const h = build({ calls: { ticket: answer(200, 'ticket', TICKET), request: () => hang.promise, status: () => status.promise } });

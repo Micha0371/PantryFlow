@@ -15,13 +15,14 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { SettingsSection } from '@/components/SettingsSection';
 import { appVersionLabel } from '@/lib/app-version';
 import { boundedWait } from '@/lib/auth-timeout';
+import { accountDeletionEntryEnabled } from '@/lib/feature-flags';
 
 const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
 const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20beta`;
 
 export default function SettingsScreen() {
   const { locale, setLocale, t } = useTranslation();
-  const { user, signOut } = useAuth();
+  const { user, signOut, deletion } = useAuth();
   const router = useRouter();
   const [error, setError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -94,6 +95,13 @@ export default function SettingsScreen() {
     }
   };
 
+  // In-app deletion (package I-b, R-3): the entry exists only in a build with EXPO_PUBLIC_ACCOUNT_DELETION=1. A refused open (an earlier
+  // deletion still unresolved) is explained by the deletion screen, so it is opened either way.
+  const onDeleteInApp = () => {
+    deletion.open();
+    router.push('/delete-account');
+  };
+
   const onSignOut = async () => {
     setError(false);
     setSubmitting(true);
@@ -129,6 +137,17 @@ export default function SettingsScreen() {
               loading={submitting}
               testID="settings-signout"
             />
+            {accountDeletionEntryEnabled() ? (
+              <Pressable
+                testID="settings-delete-in-app"
+                onPress={onDeleteInApp}
+                accessibilityRole="button"
+                accessibilityLabel={t('settings_delete_in_app')}
+                style={({ pressed }) => [styles.link, pressed && styles.pressed]}
+              >
+                <Text style={styles.linkText}>{t('settings_delete_in_app')}</Text>
+              </Pressable>
+            ) : null}
           </SettingsSection>
           <SettingsSection title={t('settings_language')}>
             <OptionChips

@@ -24,6 +24,9 @@ export function AuthGate({ children, requireSession = false, allowReauth = false
   if (target === 'reset') return <Redirect href="/auth/reset" />;
   if (target === 'login' && !allowReauth) return <Redirect href="/(auth)/login" />;
   const deletionBlocked = !!deletionGate && deletionGate !== 'clear' && deletionGate !== 'deleted' && !allowDeletion;
+  // An Unknown or Reconciling deletion has its own screen ("Check again", the support contact); the other routes lead there. A gate that
+  // is only 'checking' waits for the marker read.
+  if (deletionBlocked && (deletionGate === 'unknown' || deletionGate === 'reconciling')) return <Redirect href="/delete-account" />;
   if (deletionBlocked) return <View style={styles.center}><ActivityIndicator color={colors.primary} /></View>;
   if (error) return <View style={styles.center}>
     <Text accessibilityRole="alert">{t(error)}</Text>
