@@ -7,17 +7,19 @@ name: In-app account deletion - server paused, nothing is deleted
 # intent or outcome for Alice. The runner's log shows "Verified the paused deletion".
 - runFlow: helpers/delete-account-submit.yaml
 
+# A paused server refuses already at the ticket stage (503 maintenance), so the screen stays on the confirmation form and shows the
+# try-later text as the password field's error; there is no notice view (delete-notice, delete-back) on this path.
 - extendedWaitUntil:
-    visible:
-      id: delete-notice
+    visible: Account deletion isn.t available right now. Try again later.
     timeout: 120000
-- assertVisible: Account deletion isn.t available right now. Try again later.
+- assertVisible:
+    id: delete-submit
 - assertNotVisible:
     id: account-deleted-continue
 
-# Back to Settings: still signed in, the sign-out control is there.
+# Leave through Cancel: back to Settings, still signed in, the sign-out control is there.
 - tapOn:
-    id: delete-back
+    id: delete-cancel
 - scrollUntilVisible:
     element:
       id: settings-signout
