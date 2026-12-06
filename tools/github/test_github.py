@@ -494,6 +494,66 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(github.Failure, "not mergeable, required checks missing"):
             github.execute(command, api, REPO)
 
+    UPDATE_HEAD = "28b396f" + "0" * 33
+    UPDATE_FIRST = "e38fc60" + "0" * 33
+    UPDATE_SECOND = "8f1fe6c" + "0" * 33
+
+    def update_commit(self, **overrides):
+        commit = {"sha": self.UPDATE_HEAD,
+                  "parents": [{"sha": self.UPDATE_FIRST}, {"sha": self.UPDATE_SECOND}],
+                  "committer": {"login": "web-flow"},
+                  "commit": {"verification": {"verified": True, "reason": "valid"}}}
+        commit.update(overrides)
+        return commit
+
+    def check_update_commit(self, commit, status="behind", head=None):
+        api, http = client([(200, {}, commit), (200, {}, {"status": status})])
+        result = github.is_update_commit(api, head or self.UPDATE_HEAD, self.UPDATE_FIRST, "main")
+        return result, http
+
+    def test_update_commit_accepted(self):
+        for status in ("behind", "identical"):
+            with self.subTest(status):
+                result, http = self.check_update_commit(self.update_commit(), status)
+                self.assertIs(result, True)
+                self.assertEqual([call[1] for call in http.calls],
+                                 [github.API + "/repos/" + REPO + "/commits/" + self.UPDATE_HEAD,
+                                  github.API + "/repos/" + REPO + "/compare/main..." + self.UPDATE_SECOND])
+
+    def test_update_commit_rejections(self):
+        p0, p1 = {"sha": self.UPDATE_FIRST}, {"sha": self.UPDATE_SECOND}
+        commit = self.update_commit()
+        no_committer = {k: v for k, v in commit.items() if k != "committer"}
+        cases = [("one parent", {**commit, "parents": [p0]}, "behind"),
+                 ("three parents", {**commit, "parents": [p0, p1, p1]}, "behind"),
+                 ("first parent differs", {**commit, "parents": [p1, p0]}, "behind"),
+                 ("committer", {**commit, "committer": {"login": "Micha0371"}}, "behind"),
+                 ("not verified", {**commit, "commit": {"verification": {"verified": False}}}, "behind"),
+                 ("verified string", {**commit, "commit": {"verification": {"verified": "true"}}}, "behind"),
+                 ("ahead", commit, "ahead"),
+                 ("diverged", commit, "diverged"),
+                 ("missing committer", no_committer, "behind"),
+                 ("null committer", {**commit, "committer": None}, "behind"),
+                 ("not an object", [], "behind"),
+                 ("head sha mismatch", {**commit, "sha": "f" * 40}, "behind")]
+        for name, body, status in cases:
+            with self.subTest(name):
+                result, _ = self.check_update_commit(body, status)
+                self.assertIs(result, False)
+        with self.subTest("non-hex second parent"):
+            api, http = client([(200, {}, {**commit, "parents": [p0, {"sha": "main"}]})])
+            self.assertIs(github.is_update_commit(api, self.UPDATE_HEAD, self.UPDATE_FIRST, "main"), False)
+            self.assertEqual(len(http.calls), 1)
+        with self.subTest("non-hex head"):
+            api, http = client([])
+            self.assertIs(github.is_update_commit(api, "../x", self.UPDATE_FIRST, "main"), False)
+            self.assertEqual(http.calls, [])
+
+    def test_update_commit_propagates_request_failures(self):
+        api, _ = client([(404, {}, {})])
+        with self.assertRaises(github.Failure):
+            github.is_update_commit(api, self.UPDATE_HEAD, self.UPDATE_FIRST, "main")
+
 
 class CommandLineTests(unittest.TestCase):
     def test_configure_writes_only_repo(self):

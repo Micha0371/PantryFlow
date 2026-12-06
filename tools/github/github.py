@@ -482,6 +482,39 @@ def behind_by(gh, base_ref, head_sha):
     return count
 
 
+def is_hex_sha(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{40}", value, flags=re.ASCII) is not None
+
+
+def is_update_commit(gh, head_sha, accepted_sha, base_ref):
+    """True only for a verified web-flow merge of the base into the accepted commit.
+
+    A wrong True would let unreviewed code be merged, so any doubt returns False.
+    Request failures are not swallowed.
+    """
+    if not is_hex_sha(head_sha) or not is_hex_sha(accepted_sha):
+        return False
+    commit, _ = gh.call("GET", "/repos/" + gh.repo + "/commits/" + head_sha)
+    if not isinstance(commit, dict) or commit.get("sha") != head_sha:
+        return False
+    parents = commit.get("parents")
+    if not isinstance(parents, list) or len(parents) != 2 \
+            or not all(isinstance(p, dict) for p in parents):
+        return False
+    if parents[0].get("sha") != accepted_sha or not is_hex_sha(parents[1].get("sha")):
+        return False
+    committer = commit.get("committer")
+    if not isinstance(committer, dict) or committer.get("login") != "web-flow":
+        return False
+    detail = commit.get("commit")
+    verification = detail.get("verification") if isinstance(detail, dict) else None
+    if not isinstance(verification, dict) or verification.get("verified") is not True:
+        return False
+    result, _ = gh.call("GET", "/repos/" + gh.repo + "/compare/" + parse.quote(base_ref, safe="/")
+                        + "..." + parents[1]["sha"])
+    return isinstance(result, dict) and result.get("status") in ("identical", "behind")
+
+
 def request_update(gh, number, expected_sha):
     result, _ = gh.call("PUT", "/repos/" + gh.repo + "/pulls/" + number + "/update-branch",
                         {"expected_head_sha": expected_sha})
