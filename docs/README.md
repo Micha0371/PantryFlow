@@ -14,6 +14,7 @@ Approved decisions and specifications define required behavior; code shows what 
 | Product decisions | [Slice 3 decision record](planning/2026-11-19-slice-3-decision-record.md), amended by the approved feature specs |
 | Password recovery contract | [Recovery specification](planning/2026-11-19-password-recovery-session-spec.md) |
 | Deletion contract | [Deletion specification](planning/2026-11-19-account-deletion-spec.md) and [approval summary](planning/2026-12-04-kan57-approval-summary.md) |
+| Deletion operations (local draft) | [In-app deletion operator guide](release-readiness/2026-12-06-in-app-deletion-operator-guide.md) |
 | Release operations | [Android build runbook](release-readiness/2026-11-27-android-release-build.md) and [hosted CLI guide](testing/hosted-cli3.md) |
 | Outstanding release gates | [Production follow-ups](testing/production-follow-ups.md), with links to Jira |
 | Dependency risk | [Dated advisory register](security/tooling-advisories.md) |

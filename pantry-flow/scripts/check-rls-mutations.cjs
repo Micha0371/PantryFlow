@@ -25,9 +25,15 @@ const mutants = [
 function outputName(argv) {
   if (argv.length === 0) return 'rls-write-mutations';
   if (argv.length !== 2 || argv[0] !== '--out' || !/^[a-zA-Z0-9_-]+$/.test(argv[1])) {
-    throw new Error('Usage: check-rls-mutations.cjs [--out <new-directory-name>]; output stays under .verification');
+    throw new Error('Usage: check-rls-mutations.cjs --allow-reset [--out <new-directory-name>]; output stays under .verification');
   }
   return argv[1];
+}
+
+function mutationArgs(argv) {
+  // Refuse BEFORE acquiring a lock, contacting Docker/Auth or resetting anything.
+  if (argv[0] !== '--allow-reset') throw new Error('Mutation campaign resets ALL local database data; explicit --allow-reset required. Use only a disposable stack.');
+  return outputName(argv.slice(1));
 }
 
 function validateTarget(config, status, endpoint, labels, version) {
@@ -152,7 +158,7 @@ function fingerprint() {
 }
 
 function main() {
-  const out = path.join(root, '.verification', outputName(process.argv.slice(2)));
+  const out = path.join(root, '.verification', mutationArgs(process.argv.slice(2)));
   assert.ok(!fs.existsSync(out), 'refusing to overwrite historical evidence; choose a fresh --out name');
   assert.ok(!fs.existsSync(path.join(root, 'supabase/.temp/project-ref')), 'linked projects are forbidden');
   validateDockerEnvironment(process.env);
@@ -191,7 +197,7 @@ function main() {
   }
 }
 
-module.exports = { outputName, validateTarget, validateDockerEnvironment, requireDetector, sanitize };
+module.exports = { outputName, mutationArgs, validateTarget, validateDockerEnvironment, requireDetector, sanitize };
 if (require.main === module) {
   try { main(); } catch (error) { console.error(sanitize(error.message)); process.exitCode = 1; }
 }

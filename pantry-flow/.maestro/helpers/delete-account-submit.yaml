@@ -1,0 +1,52 @@
+appId: com.pantryflow.test
+---
+# Shared by account-deletion.yaml and account-deletion-paused.yaml (KAN-74): from a clean start, sign in as Alice, open
+# Settings > Delete account, type the fixture password and press the delete button. What happens next is each flow's own check.
+- runScript: restore.js
+- launchApp:
+    clearState: true
+- runFlow:
+    file: login.yaml
+    env:
+      EMAIL: pf.test.alice@example.com
+- assertVisible: Milk
+
+# The entry exists only in the e2e build (EXPO_PUBLIC_ACCOUNT_DELETION=1). It is the last control of Settings: scroll to it.
+- tapOn: Settings
+- scrollUntilVisible:
+    element:
+      id: settings-delete-in-app
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: settings-delete-in-app
+- extendedWaitUntil:
+    visible:
+      id: delete-password
+    timeout: 15000
+- assertVisible: This permanently deletes your account.*
+
+# Show the password so the typing can be proven (the eye is a different element: id delete-password-toggle), then type it. The first
+# typed character can be lost while the keyboard comes up, so the typing is retried from a clean field. The password is the fixture's.
+- tapOn:
+    id: delete-password-toggle
+- tapOn:
+    id: delete-password
+- retry:
+    maxRetries: 3
+    commands:
+      - eraseText
+      - inputText: PF-local-test-only-9281!
+      - assertVisible:
+          id: delete-password
+          text: PF-local-test-only-9281!
+
+# Close the keyboard by tapping plain text (never hideKeyboard, which can act as Back), then bring the button into view and press it.
+- tapOn: This permanently deletes your account.*
+- scrollUntilVisible:
+    element:
+      id: delete-submit
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: delete-submit

@@ -1,0 +1,154 @@
+'use strict';
+// Serves the delete-account Edge function on the running local stack (KAN-58) for the integration
+// tests. The caller already holds the shared run lock; nothing here resets or stops the stack.
+// Everything it writes sits under the ignored .verification/edge/ and holds dummy values only.
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { dockerExecutable, taskkillExecutable } = require('./executables.cjs');
+const root = path.resolve(__dirname, '..');
+
+const project = 'pantryflow-tests';
+const container = `supabase_edge_runtime_${project}`;
+const dbContainer = `supabase_db_${project}`;
+const network = `supabase_network_${project}`;
+const outDir = path.join(root, '.verification/edge');
+const serveLog = path.join(outDir, 'serve.log');
+const containerLog = path.join(outDir, 'container.log');
+const envFile = path.join(outDir, 'edge.env');
+const sinkPort = Number(process.env.PF_EDGE_SINK_PORT) || 54326;
+// The `iss` local Auth writes into tokens; the integration test compares it with a real token.
+const issuer = 'http://127.0.0.1:54321/auth/v1';
+const startTimeoutMs = 180000;
+
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const docker = (args, options = {}) => spawnSync(dockerExecutable(), args, { encoding: 'utf8', timeout: 30000, ...options });
+const redact = text => text.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/gu, '<jwt>');
+
+// Where the edge container reaches the test's ledger sink. Docker Desktop names the host; on Linux the
+// container is not given that name, so the bridge gateway of the stack network is used instead.
+function sinkHost(platform = process.platform, env = process.env, inspect = () => docker(['network', 'inspect', network, '-f', '{{range .IPAM.Config}}{{.Gateway}} {{end}}'])) {
+  if (env.PF_EDGE_SINK_HOST) return env.PF_EDGE_SINK_HOST;
+  if (platform !== 'linux') return 'host.docker.internal';
+  const gateway = String(inspect().stdout ?? '').trim().split(/\s+/u).find(value => /^\d+\.\d+\.\d+\.\d+$/u.test(value));
+  if (!gateway) throw new Error('Cannot find the stack network gateway for the ledger sink; set PF_EDGE_SINK_HOST');
+  return gateway;
+}
+
+// Non-hosted values only. The ledger key is a placeholder that no provider accepts.
+function edgeEnvText({ host, port = sinkPort, systemStore = false } = {}) {
+  const lines = [
+    `PF_PUBLIC_AUTH_ISSUER=${issuer}`,
+    `PF_LEDGER_URL=http://${host}:${port}/emails`,
+    'PF_LEDGER_API_KEY=local-sink-not-a-real-key',
+    'PF_LEDGER_FROM=ledger-from@local.invalid',
+    'PF_LEDGER_TO=ledger-to@local.invalid',
+  ];
+  if (systemStore) lines.push('DENO_TLS_CA_STORE=mozilla,system');
+  return `${lines.join('\n')}\n`;
+}
+
+function lastLines(file, count) {
+  try { return redact(fs.readFileSync(file, 'utf8')).split(/\r?\n/u).slice(-count).join('\n'); } catch { return '(no log)'; }
+}
+
+function captureDiagnostics() {
+  fs.mkdirSync(outDir, { recursive: true });
+  const logs = docker(['logs', '--tail', '500', container]);
+  fs.writeFileSync(containerLog, redact(`${logs.stdout ?? ''}${logs.stderr ?? ''}`));
+}
+
+function killTree(pid) {
+  if (process.platform === 'win32') spawnSync(taskkillExecutable(), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  else { try { process.kill(-pid, 'SIGTERM'); } catch { /* already gone */ } }
+}
+
+const containerExists = () => docker(['inspect', '-f', '{{.State.Status}}', container]).status === 0;
+
+// Admission must end paused whatever a test did (also after a killed test process).
+// The statement that sets the flag; a no-op on a stack without the deletion schema.
+function admissionSql(paused) {
+  if (typeof paused !== 'boolean') throw new Error('setAdmission needs true or false');
+  return `DO $$ BEGIN IF to_regclass('public.account_deletion_admission') IS NOT NULL THEN UPDATE public.account_deletion_admission SET paused=${paused} WHERE id=1; END IF; END $$;`;
+}
+function setAdmission(paused, run = docker) {
+  const result = run(['exec', '-i', dbContainer, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-v', 'ON_ERROR_STOP=1'], { input: admissionSql(paused) });
+  if (result.status !== 0) throw new Error(`could not set deletion admission paused=${paused}`);
+}
+
+const repauseAdmission = () => setAdmission(true);
+
+function startEdge() {
+  fs.mkdirSync(outDir, { recursive: true });
+  if (containerExists()) {
+    throw new Error(`${container} already exists (a serve is running or was left behind); stop it with: node scripts/run-edge-local.cjs stop`);
+  }
+  const caPem = process.env.PF_EDGE_CA_CERT ? fs.readFileSync(process.env.PF_EDGE_CA_CERT, 'utf8') : '';
+  fs.writeFileSync(envFile, edgeEnvText({ host: sinkHost(), systemStore: caPem !== '' }));
+  fs.writeFileSync(serveLog, '');
+  const fd = fs.openSync(serveLog, 'a');
+  const launcher = path.join(root, 'node_modules/supabase/dist/supabase.js');
+  const child = spawn(process.execPath, [launcher, 'functions', 'serve', '--env-file', envFile], {
+    cwd: root, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true,
+  });
+  let exited = false;
+  child.on('exit', () => { exited = true; });
+  child.unref();
+  const stop = () => {
+    captureDiagnostics();
+    if (child.pid) killTree(child.pid);
+    docker(['rm', '-f', container]);
+    try { repauseAdmission(); } catch (error) { console.error(error.message); process.exitCode = 1; }
+  };
+  const fail = message => {
+    console.error(`${message}\n--- serve.log (tail) ---\n${lastLines(serveLog, 40)}`);
+    stop();
+    throw new Error(message);
+  };
+  // The CLI prints this line once the container is up and routed; the worker itself boots on first use.
+  const deadline = Date.now() + startTimeoutMs;
+  while (!/Serving functions on/u.test(fs.readFileSync(serveLog, 'utf8'))) {
+    if (exited) fail('supabase functions serve exited before it was ready');
+    if (Date.now() > deadline) fail('supabase functions serve was not ready in time');
+    sleepSync(500);
+  }
+  if (caPem) {
+    // A TLS-inspecting antivirus makes the npm registry untrusted inside the container: add its root to the system store.
+    const added = docker(['exec', '-i', '-u', 'root', container, 'sh', '-c', 'cat >> /etc/ssl/certs/ca-certificates.crt'], { input: caPem });
+    if (added.status !== 0) fail('could not add PF_EDGE_CA_CERT to the edge container');
+  }
+  return { stop, sinkPort, diagnostics: () => console.error(`--- container.log (tail) ---\n${lastLines(containerLog, 60)}`) };
+}
+
+// Runs `work` with the function served; stops it and captures diagnostics on success and failure.
+function withEdgeFunction(work) {
+  const edge = startEdge();
+  let status = 1;
+  try { status = work(); } finally {
+    edge.stop();
+    if (status !== 0) edge.diagnostics();
+  }
+  return status;
+}
+
+module.exports = { sinkHost, edgeEnvText, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
+
+if (require.main === module) {
+  const command = process.argv[2];
+  try {
+    if (command === 'stop') {
+      docker(['rm', '-f', container]);
+      repauseAdmission();
+    } else if (command === 'freshness' && process.argv.length === 3) {
+      // Opt-in, outside CI: ~5.5 minutes of real time (Ruling P-2: no freshness override exists in the function).
+      const { withLocalRunLock } = require('./run-local-db.cjs');
+      process.exitCode = withLocalRunLock(env => withEdgeFunction(() => {
+        const result = spawnSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/check-edge-freshness.ts'], { cwd: root, stdio: 'inherit', env });
+        return result.status ?? 1;
+      }));
+    } else throw new Error('Expected stop or freshness');
+  } catch (error) {
+    console.error(`Edge helper failed: ${redact(String(error.message))}`);
+    process.exitCode = 1;
+  }
+}

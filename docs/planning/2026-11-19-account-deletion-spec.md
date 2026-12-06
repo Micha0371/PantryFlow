@@ -1,5 +1,14 @@
 # Account deletion, retention and privileged boundary — technical specification
 
+**Implementation errata, 2026-12-06 (I-b, owner decisions OD-1 and OD-2 of 2026-12-05; local draft, nothing deployed):**
+- **OD-1 (R-2b residual, supplements OD-B7 option (a)):** the cleanup in the deletion transaction does not cover a flow-state row that Auth commits after the user row is gone (the local recovery probe of the I-b plan §1 reproduced it). A scheduled **orphan purge** removes it: `private.purge_orphan_flow_states()` deletes `auth.flow_state` rows with a non-null `user_id` that has no `auth.users` row, and returns the count; rows of living users and rows without a user id are kept. Migration 00007 schedules it hourly (`0 * * * *`, job `pf_purge_orphan_flow_states`) only when `pg_cron` is available: there, applying the migration enables the extension and creates the job at deploy; otherwise the migration still applies and logs a WARNING and no job exists. Confirming the job on hosted is a deploy-gate item ([operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md)).
+- **OD-2 (replaces the Unknown-only rule in §5.2):** the app persists the nonsecret marker `pf.deletion.unknown = {user_id, request: 'dispatching', at}` **before** it sends the delete request. If the marker cannot be saved, nothing is sent. The marker stays through Unknown and a restart; on the next start with that user signed in, the app reconciles (status request) before it shows household data, and clears the marker only on a terminal answer (`deleted` or `not_deleted`) or a definitive rejection. The §5.2 text below that persists `{user_id, at}` only on Unknown is superseded by this rule; the dated history below stays unchanged.
+- **Dropped response plus an expired main token (final review, 2026-12-06):** if the response of the delete request is lost and the main session's token has expired, the SDK's refresh fails and signs the user out, so the app never shows "Account deleted" and the marker stays; the next sign-in of that user reconciles through `/status`. "Not deleted" is never shown in this case.
+- **Single marker key (final review, 2026-12-06):** the marker is one key (`pf.deletion.unknown`), not one per user. By the time a second account B finishes a deletion, A's request has resolved, and a committed A cannot sign in, so one key cannot hide an open outcome; an unreadable value binds every user until it is read again. Accepted.
+- **Implementation notes that differ from the literal text:** a live concurrent duplicate meets the call gate and gets 503 `try_later`; `409 in_progress` (D09) is reached with a pending row left by a dead call. Release of the own call slot after a successful delete answers `stale` (the trigger removed the slot) and is not a failure. `/status` reads Auth `user_not_found` as `deleted`. The function requires `is_anonymous === false` in the token (present in real local tokens).
+
+**Implementation-contract errata, 2026-12-05 (I-b):** include the specified own-generation fence in the inventory, apply section 3 raw proven logout to rejected temporary sessions, make OD-B7(a) operative, and preserve D15 business assertions while allowing KAN-201 fixture scoping. Provider race and deployment acceptance remain open.
+
 **Version 0.12.2, 2026-12-04.** **Owner decisions 2026-12-04 (v0.12.2):** OD-B7 option (a), conditional on its four acceptance criteria (§7, R-2b); OD-B5a daily during the beta and always before a restore (§7); OD-B3's 5-minute in-flight window confirmed.
 
 **Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 (`3b42306`, verdict "close with fixes"; [review record](../reviews/2026-12-04/README.md)):
@@ -168,7 +177,7 @@ These were verified by reading the source. Execution is not verified.
      - `attempts int`.
    - Row level security on, with no policies; grants only to `service_role`.
    - Rows are never deleted by application code. They disappear only through the committed deletion's cascade.
-2. **`public.account_deletion_admission`**: a single row `(id = 1, paused boolean NOT NULL DEFAULT false)`, with RLS on and `service_role` only. Migration 00007 inserts the row with `paused = true`, so a deploy does not activate self-service deletion; the owner lifts the pause per the activation gate ([overview §5](2026-11-19-account-lifecycle-overview.md); v0.12.1, V12-4). It is the **maintenance barrier**: admission and execution read it `FOR SHARE`, and pausing updates it.
+2. **`public.account_deletion_admission`**: a single row `(id = 1, paused boolean NOT NULL DEFAULT true)`, with RLS on and `service_role` only. Migration 00007 inserts the row with `paused = true`, so a deploy does not activate self-service deletion; the owner lifts the pause per the activation gate ([overview §5](2026-11-19-account-lifecycle-overview.md); v0.12.1, V12-4). It is the **maintenance barrier**: admission and execution read it `FOR SHARE`, and pausing updates it.
 3. **`private.delete_own_account(p_user uuid, p_request uuid) RETURNS text`:**
    - `SECURITY DEFINER`, `SET search_path = ''`, owned by `postgres`;
    - `EXECUTE` granted **only** to `service_role`, revoked from `PUBLIC`, `anon` and `authenticated`;
@@ -187,10 +196,13 @@ These were verified by reading the source. Execution is not verified.
 4. **Callable boundary (V6-5).**
    - PostgREST exposes only `public` and `graphql_public` (`supabase/config.toml`), and `private` stays unexposed.
    - Each protocol step is a thin `public` wrapper, `SECURITY INVOKER`, around its `private` implementation:
-     - `public.pf_deletion_issue_ticket(p_user)`;
-     - `public.pf_deletion_admit(p_user, p_ticket)`;
-     - `public.pf_deletion_fence(p_user)`;
-     - `public.pf_delete_own_account(p_user, p_request)`.
+     - `public.pf_deletion_call_claim(p_user)` and `public.pf_deletion_call_release(p_user, p_call)`;
+     - `public.pf_deletion_issue_ticket(p_user, p_call)`;
+     - `public.pf_deletion_admit(p_user, p_ticket, p_call)`;
+     - `public.pf_deletion_fence(p_user, p_call)` and trusted `public.pf_deletion_operator_fence(p_user)`;
+     - `public.pf_deletion_fence_own(p_user, p_request)`;
+     - `public.pf_delete_own_account(p_user, p_request, p_call)`.
+   - These are the I-b candidate interfaces below. The private operator deletion retains its two arguments. `p_call` is server-owned coordination state, never an accepted client-body field. Earlier round-2 evidence used the older wrapper signatures; the new wrappers need their own real RPC/Edge qualification.
    - **Privileges** (confirmed in round 2):
      - `service_role` needs `USAGE` on schema `private`, and `EXECUTE` on both the wrapper and the private function.
      - It needs **no** table grants for the RPC path, because the `postgres`-owned `SECURITY DEFINER` functions access the tables.
@@ -202,7 +214,7 @@ These were verified by reading the source. Execution is not verified.
 
    | Request row for OLD.id | Behaviour |
    |---|---|
-   | None | Unguarded, existing semantics: the administrative and test path, §2.1 |
+   | None | Existing administrative/test semantics when the same-user transaction gate is free; contention raises `PF_DELETION_CALL_BUSY`, with the whole Admin transaction rolled back (I-b candidate below) |
    | Exists, and `current_setting('pf.deletion_request', true)` equals its `request_id` with `state = 'pending'` | Allowed. This is the function's own delete, already checked |
    | Exists, otherwise | Raise `PF_DELETION_USE_FUNCTION`. A user who ever requested deletion can only be deleted through the function |
 
@@ -377,7 +389,7 @@ Errors are raised with SQLSTATE `P0001` and a stable message prefix. PostgREST's
 | **Maintenance pause during admission or a call** | The pause's `UPDATE` on the barrier vs `FOR SHARE` in admission and in the function | The pause waits for in-flight admissions and calls. After it, none can start (V5-6) |
 
 **Further rules:**
-- **Isolation:** READ COMMITTED. Serialization or deadlock aborts are confirmed rejections.
+- **Isolation:** READ COMMITTED. The I-b candidate rejects other isolation levels with `P0001 / PF_DELETION_UNSUPPORTED_ISOLATION` before reading request/slot state, including in the Auth delete trigger. Serialization or deadlock aborts are confirmed rejections.
 - **Lock order:** barrier → request row → user row → households (by id) → memberships (by id). Privileged writers follow it, or run only after pause-and-drain.
 - **Pause and drain [OD-B6, accepted]:**
   1. `UPDATE account_deletion_admission SET paused = true`. This waits for in-flight admissions and calls, and no new admission or call can start afterwards.
@@ -459,7 +471,7 @@ A positive lookup *without* a prior fence is never terminal.
    - on success: `state = 'pending'`, a new `request_id` g, `started_at = now()`, `ticket = NULL`.
 3. **Ledger intent** for g (§7). If it isn't accepted: FENCE_OWN(U, g), 503 `try_later`, with outcome per the mapping. Nothing is dispatched without an intent.
 4. Eligibility pre-check (§4.1). If ineligible: FENCE_OWN(U, g), 409 with the code, and outcome per the mapping.
-5. Call `rpc('pf_delete_own_account', { p_user: U, p_request: g })` **exactly once**, with no client retry.
+5. Call `rpc('pf_delete_own_account', { p_user: U, p_request: g, p_call: serverCallId })` **exactly once**, with no client retry.
 6. **Map the result.** There are two separate layers.
    - **Generation layer:** what provably happened to request g. One authoritative rule, which every resolver applies identically:
      - **`committed`:** only when g's own (single) RPC returned `'deleted'`.
@@ -503,6 +515,14 @@ A ticket whose fresh sign-in isn't completed within the 300 s freshness window i
 - **Gate:** the mechanism is KAN-58 work and does not block KAN-57; its review and a passing D27 are required before deploy (overview §5).
 - **Recommended direction (not a full mechanism):** reject a fence or status call for a user while one of that user's calls is already in flight, or apply a short per-user cooldown, in the Edge Function before it calls PostgREST. The mechanism, its state and its tests are KAN-58's to design and to bring to review (test D27).
 
+**I-b implementation candidate, 2026-12-05 (local only; D27 remains open).** Migration 00007 adds `private.account_deletion_call_slots`, with no Auth FK and no direct service/client table grants. Claim takes a nonblocking transaction advisory lock derived from the full immutable user UUID and a fixed namespace. It checks user existence and atomically issues an opaque 60-second lease. Every user-triggered protocol RPC checks that lease under the same advisory transaction lock before taking potentially blocking row locks. A live transaction keeps exclusion even after its lease expires; an old call or release cannot use or remove a replacement lease. Expired slots are reclaimed on the next claim; no cleanup scheduler is assumed. Gate/store failure never permits dispatch. Hash collisions may delay unrelated users; they cannot authorize another user's operation.
+
+The Edge adapter must claim before ticket, status and request work, release only its own call ID in `finally`, and treat busy/stale/unavailable gates as unavailable, never as deletion proof. A definitive `P0001` from the single destructive RPC retains the generation rejection proof; its account response still requires reconciliation. Claim expiry does not interrupt an already running transaction. Refreshing or replacing a lease cannot authorize a second destructive dispatch.
+
+Internal FENCE_OWN needs no lease. It waits for the same advisory transaction lock and then the request row, under the existing five-second lock timeout; timeout is fence-not-completed and supplies no new proof. Operator FENCE_ALL bypasses the user gate and retains its bounded row wait, including while paused. The bound is one potentially blocking **user protocol transaction per user**, plus the already specified bounded internal cleanup fences; it is not a global request-flood limit. Separate-connection rollback probes observed the actual advisory wait, successful fencing after release, and unchanged generation after timeout. Weakening the wait was detected. Real multi-isolate Edge and pool-load D27 remain required.
+
+The Auth backstop uses the same nonblocking key to serialize no-FK slot cleanup with claim. A permitted Admin delete can therefore receive transient `PF_DELETION_CALL_BUSY`; retry only after contention clears, without deleting request rows or disabling the trigger. User deletion and slot removal commit or roll back together. READ COMMITTED is enforced before the trigger's request check, so unsupported isolation is rejected before `USE_FUNCTION`. SQL tests cover the candidate; previous real-Auth Admin prototype evidence is not qualification of this final trigger.
+
 ### 5.2 App state machine
 
 ```mermaid
@@ -530,7 +550,7 @@ stateDiagram-v2
 | **Confirming** | One disclosure, then the password field and a destructive **Delete account** button. The disclosure says what is deleted (account, household, pantry and shopping lists), that it is permanent, that other signed-in devices lose access within an hour and keep any offline copy until they reconnect, and what remains in operational records (section 7). Cancel sends nothing. There is no typed confirmation phrase. |
 | **FreshAuth** | First request an admission ticket with the main session (§5.1), then sign in through the isolated client (section 3). It asserts that the fresh session's user id equals the main session's user id; otherwise it aborts and signs the fresh session out. |
 | **Dispatched** | The button is disabled and there is no cancel, because a dispatched request cannot be recalled. One request per tap. |
-| **Rejected** | Nothing changed. The app signs out the temporary session (`signOut({ scope: 'local' })` on the isolated client). Messages by code: `not_fresh` ("Please enter your password again"), `in_progress`, `rate_limited`, ineligible ("Contact support"), `not_deleted` ("Nothing was deleted. Try again later."), `try_later`, `already_deleted` (treated as Deleted), `reauthenticate` ("Please enter your password again"). |
+| **Rejected** | Nothing changed. The app proves temporary-session revocation using the raw logout contract in section 3; an ambiguous response remains cleanup-pending. Messages by code: `not_fresh` ("Please enter your password again"), `in_progress`, `rate_limited`, ineligible ("Contact support"), `not_deleted` ("Nothing was deleted. Try again later."), `try_later`, `already_deleted` (treated as Deleted), `reauthenticate` ("Please enter your password again"). |
 | **Unknown** | Persist `pf.deletion.unknown = {user_id, at}` (not secret). The temporary session follows the single lifecycle in §3: it stays in memory until a terminal result. Show "We couldn't confirm whether your account was deleted." It is never retried automatically. Starting a new deletion requires Reconciling to reach a **terminal** result first. |
 | **Reconciling** | The **status request** (§5.1) with the main session. `deleted`, or Auth's `user_not_found` → Deleted. `not_deleted` → SignedIn ("Your account was not deleted"), clear the flag, sign the temporary session out. `unknown`, offline or `session_not_found` → stay Unknown, offering "Check again" and the support contact. A plain `GET /user` returning 200 is **not** terminal and never clears the flag (N2). It runs again on every app start while the flag exists. |
 | **CleanedUp** | `signOut({ scope: 'local' })` on the main client; it tolerates errors, because the server already removed the sessions. Remove the PantryFlow AsyncStorage keys (session, verifiers, markers, unknown flag; the language preference may stay), reset the providers' in-memory household lists, and route to "Your account was deleted". Late in-flight responses are dropped by the existing scope guards (`isCurrent`). |
@@ -553,7 +573,7 @@ All of this happens in Auth's single deletion transaction, after the guard passe
 | `auth.users` (U) | Deleted | D05 |
 | `auth.identities`, `auth.sessions`, `auth.refresh_tokens`, `auth.mfa_factors`, `auth.mfa_amr_claims`, `auth.one_time_tokens`; also `auth.mfa_challenges` (via factors), `auth.mfa_recovery_code_sets`, `auth.oauth_authorizations`, `auth.oauth_consents`, `auth.webauthn_challenges`, `auth.webauthn_credentials` | Removed by Auth's FK cascades. [Feasibility FV-B3]: local confirmed; **hosted catalog (2026-12-04): the FK set and actions are identical**, including the newer tables (the app uses none of them). `refresh_tokens` and `mfa_amr_claims` go via sessions. | D05, D12 |
 | `auth.scim_users` | `user_id` set to NULL (**SET NULL**, not a cascade); the row stays. It holds no PantryFlow data (no SCIM is configured). Hosted catalog, 2026-12-04 | — |
-| `auth.flow_state` rows of U | **Not deleted** (no FK; FV-B3 observed the row surviving a hard delete). They hold U's id and PKCE flow data, not pantry content. Hosted: the aggregate (9 rows, all older than 24 h) shows overdue rows, so the 24-hour cleanup is **not confirmed** (disabled cleanup, failing cleanup or changed provider behaviour are possible explanations; V12-3). **OD-B7 decided (owner, 2026-12-04): option (a)**, the function deletes U's rows in the same transaction, conditional on the acceptance criteria in retention R-2b. | D05 |
+| `auth.flow_state` rows of U | **Deleted transactionally for exactly U under OD-B7(a), conditional on R-2b acceptance.** Historical FV-B3 baseline: without this implementation, the row survives a hard delete because there is no FK. They hold U's id and PKCE flow data, not pantry content. Hosted: the aggregate (9 rows, all older than 24 h) shows overdue rows, so the 24-hour cleanup is **not confirmed** (disabled cleanup, failing cleanup or changed provider behaviour are possible explanations; V12-3). **OD-B7 decided (owner, 2026-12-04): option (a)**, the function deletes U's rows in the same transaction, conditional on the acceptance criteria in retention R-2b. | D05 |
 | `auth.audit_log_entries` | **Retained:** earlier entries only. With option X no `user_deleted` entry is written, because Auth's handler is bypassed. The ledger and the function's minimal log are the deletion audit. There is no FK. | Retention R-2 |
 | `public.profiles` (U) | Cascade-deleted | D05 |
 | `public.pantry_households` (H) | Cascade-deleted | D05 |
@@ -704,7 +724,7 @@ These are proposed tests, not a claim that any currently passes. Destructive and
 | D12 | Stale tokens after deletion | Old JWT: PostgREST returns no pantry, shopping or profile rows (memberships gone); Auth `GET /user` → `user_not_found`; refresh fails; the function → 401 | Multi-client API |
 | D13 | Local cleanup | After Deleted, restart shows the signed-out screen; no cached rows; late responses dropped | Comp + Native |
 | D14 | UX | Cancel before dispatch has no effect; no cancel after; errors announced; English and German; TalkBack | Comp + Native |
-| D15 | Unguarded paths unchanged | The existing author-deletion tests (`database.test.cjs`, `shopping.test.sql`, `behavior.integration.ts`) and fixture cleanup pass unmodified | Existing suites |
+| D15 | Unguarded paths unchanged | The existing author-deletion tests (`database.test.cjs`, `shopping.test.sql`, `behavior.integration.ts`) and fixture cleanup preserve their business/retention assertions; KAN-201 may scope their fixtures to explicit IDs/households | Existing suites |
 | D16 | Request table unreachable by clients | As `anon` and `authenticated`: insert, update, delete and select on `account_deletion_requests` are all denied | pgTAP |
 | D17 | Activation never expires; generations bind | No row → existing semantics (D15). A row in any state with deletion outside the function → `PF_DELETION_USE_FUNCTION`. A function call with a fenced or older generation → `PF_DELETION_STALE`. The current `pending` generation of **any** age (including > 1 day) → G1–G4 checked at commit | pgTAP + DB **Local result (round 2): confirmed** |
 | D18 | Freshness claims | Tokens with a `password` entry at 301 s → 401; `recovery`, `otp` or `magiclink` entries only → 401; refreshed token of a 10-minute-old password session → 401; wrong `aud`, `role` or `iss`, anonymous, or missing `session_id` → 401 | Function + Auth |

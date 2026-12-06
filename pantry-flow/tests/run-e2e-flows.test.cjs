@@ -8,7 +8,7 @@ const names = FLOWS.map(flow => flow.name);
 
 test('no --flow selects every flow in the fixed order', () => {
   assert.deepEqual(selectFlows([]).map(flow => flow.name),
-    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'large-font']);
+    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'large-font']);
 });
 
 test('--flow <name> and --flow=<name> select exactly that flow', () => {
@@ -75,7 +75,7 @@ test('every flow has a seed and a verify command in e2e-fixtures', () => {
 
 test('flowFiles names every Maestro file the runner starts, each once', () => {
   assert.deepEqual(flowFiles(), ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry',
-    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'large-font', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
+    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'large-font', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
 });
 
 // Source-text pins for the wiring between the recovery files. Each check is a function of the three texts, so the tests below also
@@ -113,6 +113,58 @@ test('recovery wiring pins fail on broken copies', () => {
   assert.match(recoveryWiringProblems(runner.replace('MAESTRO_RESET_URL', 'MAESTRO_RESET_LINK'), yaml, fixtures).join(), /must use/);
   assert.match(recoveryWiringProblems(runner, yaml, fixtures.replace("'PF-local-recovered-4417!'", "'PF-local-recovered-9999!'")).join(), /recoveredPassword literal/);
   assert.match(recoveryWiringProblems(runner, yaml.replace('inputText: PF-local-recovered-4417!', 'inputText: PF-local-recovered-0000!'), fixtures).join(), /recoveredPassword literal/);
+});
+
+// KAN-74: the two deletion flows serve the function; only 'account-deletion' opens admission, and every path re-pauses it.
+test('only account-deletion unpauses; account-deletion-paused leaves the server paused; no other flow touches the function', () => {
+  assert.deepEqual(FLOWS.filter(flow => flow.edge).map(flow => [flow.name, flow.edge]), [['account-deletion', 'open'], ['account-deletion-paused', 'paused']]);
+});
+
+// Source pins on the runner: sink and function start before the first deletion flow; 'open' is the only unpause; every path re-pauses.
+function deletionWiringProblems(runner) {
+  const problems = [];
+  if (!/if \(flow\.edge && !edge\) \{[\s\S]*?fork\([^\n]*e2e-ledger-sink\.cjs[\s\S]*?startEdge\(\)/.test(runner)) problems.push('the sink (a forked child) and the function must start lazily for the first flow with an edge');
+  if (/startLedgerSink/.test(runner)) problems.push('the sink must not run in-process: spawnSync blocks the runner event loop');
+  if (!/if \(flow\.edge\) setAdmission\(flow\.edge !== 'open'\)/.test(runner)) problems.push("admission must be set to paused=(edge !== 'open') per deletion flow");
+  if ((runner.match(/setAdmission\(/g) ?? []).length !== 1) problems.push('setAdmission may be called only once, for the per-flow setting');
+  if (!/\} finally \{ if \(flow\.edge\) \{ try \{ repauseAdmission\(\); \}/.test(runner)) problems.push('each deletion flow must re-pause admission in a finally');
+  if (!/finally \{\s*const logs[\s\S]*?try \{ edge\?\.stop\(\); \}[\s\S]*?repauseAdmission\(\)[\s\S]*?try \{ sink\?\.kill\(\); \}/.test(runner)) problems.push('the outer finally must stop the function, re-pause and kill the sink');
+  if (!/if \(admissionProblem\) failure \|\|= new Error\(admissionProblem\)/.test(runner)) problems.push('a failed re-pause must fail the run');
+  if (!/process\.once\(signal[^\n]*edge\?\.stop\(\); repauseAdmission\(\)[^\n]*sink\?\.kill\(\)/.test(runner)) problems.push('the signal handler must stop the function, re-pause and kill the sink');
+  return problems;
+}
+test('deletion wiring in run-e2e.cjs: lazy start, one unpause, re-pause on every path', () => {
+  assert.deepEqual(deletionWiringProblems(read('scripts/run-e2e.cjs')), []);
+});
+test('deletion wiring pins fail on broken copies', () => {
+  const runner = read('scripts/run-e2e.cjs');
+  assert.match(deletionWiringProblems(runner.replace("'e2e-ledger-sink.cjs'", "'x.cjs'")).join(), /start lazily/);
+  assert.match(deletionWiringProblems(runner + ' startLedgerSink(1);').join(), /in-process/);
+  assert.match(deletionWiringProblems(runner.replace("setAdmission(flow.edge !== 'open')", 'setAdmission(false)')).join(), /paused=/);
+  assert.match(deletionWiringProblems(runner + ' setAdmission(false);').join(), /only once/);
+  assert.match(deletionWiringProblems(runner.replace('try { repauseAdmission(); } catch (error) { admissionProblem', 'try { } catch (error) { admissionProblem')).join(), /in a finally/);
+  assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); } catch (error) { admissionProblem', 'try { null; } catch (error) { admissionProblem')).join(), /outer finally/);
+  assert.match(deletionWiringProblems(runner.replace('if (admissionProblem) failure', 'if (false) failure')).join(), /fail the run/);
+  assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); repauseAdmission(); } catch (error) { console.error', 'try { null; } catch (error) { console.error')).join(), /signal handler/);
+});
+
+// The e2e build shows the Delete account entry; the release build must not.
+test('the e2e build sets EXPO_PUBLIC_ACCOUNT_DELETION=1 and the release build does not', () => {
+  assert.match(read('scripts/build-e2e.cjs'), /EXPO_PUBLIC_ACCOUNT_DELETION: '1'/);
+  assert.doesNotMatch(read('scripts/build-release.cjs'), /ACCOUNT_DELETION/);
+});
+
+// The flows use only ids the deletion screens define, and the paused flow's text is the try-later notice.
+test('the deletion flows target real test ids and the helper types the fixture password', () => {
+  const screens = read('app/delete-account.tsx') + read('app/account-deleted.tsx') + read('app/(tabs)/settings.tsx');
+  const files = ['.maestro/account-deletion.yaml', '.maestro/account-deletion-paused.yaml', '.maestro/helpers/delete-account-submit.yaml'].map(read).join('\n');
+  for (const id of new Set([...files.matchAll(/^\s*(?:- )?id: ([\w-]+)/gm)].map(match => match[1]))) {
+    if (['login-submit', 'pantry-screen', 'settings-signout'].includes(id)) continue;
+    assert.ok(screens.includes(`testID="${id}"`), `${id} must be a testID of the deletion screens or Settings`);
+  }
+  assert.ok(read('.maestro/helpers/delete-account-submit.yaml').includes('inputText: PF-local-test-only-9281!'));
+  assert.ok(read('tests/integration/local-stack.ts').includes("password = 'PF-local-test-only-9281!'"));
+  assert.match(read('lib/i18n/en.ts'), /deletion_rejected_try_later: 'Account deletion isn.{1,2}t available right now. Try again later.'/);
 });
 
 // TEST-08 (KAN-192, ruling H2-5): the large-font flow runs at font scale 2.0; only flows with a fontScale change the device font.
@@ -222,4 +274,23 @@ test('large-font.yaml pins fail on broken copies', () => {
   assert.deepEqual(largeFontYamlProblems(yaml.replace(/\n/g, '\r\n')), []);
   assert.match(largeFontYamlProblems(yaml + '\nfile: helpers/login.yaml').join(), /login\.yaml/);
   assert.match(largeFontYamlProblems(yaml.replace('id: pantry-filter-open', '')).join(), /pantry-filter-open/);
+});
+
+// The SQL setAdmission hands to psql, run through an injected docker call (a lone "$" instead of "$$" once passed every source pin).
+test('setAdmission and repauseAdmission give psql a valid dollar-quoted DO block with the right paused value', () => {
+  const { setAdmission, repauseAdmission } = require('../scripts/run-edge-local.cjs');
+  const seen = [];
+  const run = (args, options) => { seen.push({ args, sql: options.input }); return { status: 0 }; };
+  for (const paused of [true, false]) {
+    seen.length = 0;
+    setAdmission(paused, run);
+    const [{ args, sql }] = seen;
+    assert.ok(args.includes('ON_ERROR_STOP=1') && args.includes('psql'));
+    assert.match(sql, /^DO \$\$ BEGIN .* END \$\$;$/);
+    assert.equal((sql.match(/\$/g) ?? []).length, 4, 'two $$ delimiters, no stray $');
+    assert.ok(sql.includes(`SET paused=${paused} WHERE id=1;`));
+  }
+  assert.throws(() => setAdmission('yes', run), /true or false/);
+  assert.throws(() => setAdmission(true, () => ({ status: 1 })), /could not set deletion admission paused=true/);
+  assert.equal(typeof repauseAdmission, 'function');
 });

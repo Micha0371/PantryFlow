@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { assertLocalRunAllowed } from '../../scripts/run-local-db.cjs';
+import { removeTestUsersDeletionAware } from './deletion-teardown';
 
 export const appRoot = path.resolve(__dirname, '../..');
 export const localUrl = 'http://127.0.0.1:54321';
@@ -32,6 +33,15 @@ export function localStack() {
     key: status.ANON_KEY,
     admin: createClient(localUrl, status.SERVICE_ROLE_KEY, options),
     client: () => createClient(localUrl, status.ANON_KEY, options),
+    // Raw Admin API delete: supabase-js hides the body, and the deletion guard's reason is in it (D24).
+    // The service key stays inside this closure.
+    rawAdminDelete: async (id: string) => {
+      const response = await fetch(`${localUrl}/auth/v1/admin/users/${encodeURIComponent(id)}`, {
+        method: 'DELETE', headers: { apikey: status.SERVICE_ROLE_KEY, Authorization: `Bearer ${status.SERVICE_ROLE_KEY}` },
+        signal: AbortSignal.timeout(20000),
+      });
+      return { status: response.status, text: await response.text() };
+    },
   };
 }
 
@@ -39,10 +49,9 @@ export async function cleanup(admin: SupabaseClient) {
   // Only exact reserved fixture emails; never bulk-delete arbitrary accounts.
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw error;
-  for (const user of data.users.filter(user => emails.includes(user.email ?? ''))) {
-    const { error } = await admin.auth.admin.deleteUser(user.id);
-    if (error) throw error;
-  }
+  // A reserved account that went through in-app deletion (KAN-74) can own a request row, which the guard trigger protects:
+  // removeTestUsersDeletionAware sends those through the protocol and every other user through the Admin API.
+  await removeTestUsersDeletionAware(admin, data.users.filter(user => emails.includes(user.email ?? '')));
 }
 
 export async function fixtures(stack: ReturnType<typeof localStack>) {
@@ -61,6 +70,9 @@ export async function fixtures(stack: ReturnType<typeof localStack>) {
   }
   return users;
 }
+
+// Users that own a deletion request row need the protocol, not auth.admin.deleteUser.
+export { removeTestUsersDeletionAware };
 
 export type TestUser = { client: SupabaseClient; id: string; email: string; household: string };
 

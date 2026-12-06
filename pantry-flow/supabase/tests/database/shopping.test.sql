@@ -1,9 +1,9 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(74);
+SELECT plan(79);
 
 -- Fixture ids and expected error codes, defined once (KAN-27).
-CREATE TEMP TABLE shopping_keys AS SELECT '00000000-0000-0000-0000-0000000000a2'::uuid AS alice,'00000000-0000-0000-0000-0000000000b2'::uuid AS bob,
+CREATE TEMP TABLE shopping_keys AS SELECT gen_random_uuid() AS alice,gen_random_uuid() AS bob,gen_random_uuid() AS outsider,
  '23505'::text AS duplicate,'42501'::text AS denied;
 GRANT SELECT ON shopping_keys TO authenticated, anon;
 INSERT INTO auth.users(id,email)
@@ -17,6 +17,24 @@ INSERT INTO public.pantry_items(household_id,name,status,created_by)
 CREATE TEMP TABLE shopping_links AS SELECT h.*,p.id AS pantry_id
  FROM shopping_homes h JOIN public.pantry_items p USING(household_id);
 GRANT SELECT ON shopping_links TO authenticated;
+
+-- Unrelated populated household, including the same name as the retention probe.
+-- Snapshot all owned rows before testing; nothing below may alter this household.
+INSERT INTO auth.users(id,email) SELECT outsider,'pgtap.shopping.foreign@example.com' FROM shopping_keys;
+UPDATE public.profiles SET is_premium=true WHERE id=(SELECT outsider FROM shopping_keys);
+CREATE TEMP TABLE foreign_home AS SELECT id FROM public.pantry_households
+ WHERE owner_id=(SELECT outsider FROM shopping_keys);
+INSERT INTO public.pantry_items(household_id,name,created_by)
+ SELECT id,'Milk',(SELECT outsider FROM shopping_keys) FROM foreign_home;
+INSERT INTO public.pantry_shopping_items(household_id,name,created_by)
+ SELECT id,'Milk',(SELECT outsider FROM shopping_keys) FROM foreign_home;
+CREATE TEMP TABLE foreign_snapshot AS SELECT
+ (SELECT to_jsonb(p) FROM public.profiles p WHERE id=(SELECT outsider FROM shopping_keys)) AS profile,
+ (SELECT to_jsonb(h) FROM public.pantry_households h WHERE id=(SELECT id FROM foreign_home)) AS home,
+ (SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM public.pantry_household_members m WHERE household_id=(SELECT id FROM foreign_home)) AS members,
+ (SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM public.pantry_items p WHERE household_id=(SELECT id FROM foreign_home)) AS pantry,
+ (SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM public.pantry_shopping_items s WHERE household_id=(SELECT id FROM foreign_home)) AS shopping;
+
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub',(SELECT alice::text FROM shopping_keys),true);
@@ -144,14 +162,19 @@ WITH removed AS (DELETE FROM public.pantry_shopping_items RETURNING id)
 SELECT lives_ok($$INSERT INTO public.pantry_shopping_items(household_id,name,created_by)
  SELECT household_id,'Milk',owner_id FROM shopping_links WHERE owner_id=auth.uid()$$,'different household may use same name');
 RESET ROLE;
-SELECT is((SELECT note FROM public.pantry_shopping_items WHERE name='Alice noted'),'keep','foreign note update left the note');
-DELETE FROM public.pantry_shopping_items WHERE name='Alice noted';
+SELECT is((SELECT note FROM public.pantry_shopping_items WHERE name='Alice noted' AND household_id IN (SELECT household_id FROM shopping_homes)),'keep','foreign note update left the note');
+DELETE FROM public.pantry_shopping_items WHERE name='Alice noted' AND household_id IN (SELECT household_id FROM shopping_homes);
 UPDATE public.pantry_shopping_items SET created_by=(SELECT bob FROM shopping_keys)
  WHERE created_by=(SELECT alice FROM shopping_keys) AND name='Milk';
 DELETE FROM auth.users WHERE id=(SELECT bob FROM shopping_keys);
-SELECT ok((SELECT created_by IS NULL FROM public.pantry_shopping_items WHERE name='Milk'),'author deletion preserves shared item with null attribution');
-SELECT is((SELECT count(*) FROM public.pantry_shopping_items),3::bigint,'owner deletion removes only its household items');
+SELECT ok((SELECT created_by IS NULL FROM public.pantry_shopping_items WHERE name='Milk' AND household_id IN (SELECT household_id FROM shopping_homes WHERE owner_id=(SELECT alice FROM shopping_keys))),'author deletion preserves shared item with null attribution');
+SELECT is((SELECT count(*) FROM public.pantry_shopping_items WHERE household_id IN (SELECT household_id FROM shopping_homes)),3::bigint,'owner deletion removes only its household items');
 DELETE FROM public.pantry_households WHERE owner_id=(SELECT alice FROM shopping_keys);
-SELECT is((SELECT count(*) FROM public.pantry_shopping_items),0::bigint,'household deletion cascades shopping items');
+SELECT is((SELECT count(*) FROM public.pantry_shopping_items WHERE household_id IN (SELECT household_id FROM shopping_homes)),0::bigint,'household deletion cascades shopping items');
+SELECT is((SELECT to_jsonb(p) FROM public.profiles p WHERE id=(SELECT outsider FROM shopping_keys)),(SELECT profile FROM foreign_snapshot),'unrelated profile unchanged');
+SELECT is((SELECT to_jsonb(h) FROM public.pantry_households h WHERE id=(SELECT id FROM foreign_home)),(SELECT home FROM foreign_snapshot),'unrelated household unchanged');
+SELECT is((SELECT jsonb_agg(to_jsonb(m) ORDER BY m.user_id) FROM public.pantry_household_members m WHERE household_id=(SELECT id FROM foreign_home)),(SELECT members FROM foreign_snapshot),'unrelated membership unchanged');
+SELECT is((SELECT jsonb_agg(to_jsonb(p) ORDER BY p.id) FROM public.pantry_items p WHERE household_id=(SELECT id FROM foreign_home)),(SELECT pantry FROM foreign_snapshot),'unrelated pantry unchanged');
+SELECT is((SELECT jsonb_agg(to_jsonb(s) ORDER BY s.id) FROM public.pantry_shopping_items s WHERE household_id=(SELECT id FROM foreign_home)),(SELECT shopping FROM foreign_snapshot),'unrelated shopping unchanged');
 SELECT * FROM finish();
 ROLLBACK;

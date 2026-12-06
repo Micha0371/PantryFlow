@@ -98,9 +98,15 @@ jobs:
       - name: Redact startup diagnostics
         if: always() && steps.stack.outcome == 'failure'
         run: node scripts/redact-startup-log.cjs
+      # test:local also serves the delete-account Edge function (scripts/run-edge-local.cjs) around the integration
+      # run: it starts `supabase functions serve` against this stack, waits for "Serving functions", runs the tests,
+      # then stops it, re-pauses deletion admission and writes .verification/edge/{serve,container}.log. A start failure
+      # prints the serve log tail; a failed test run also prints the container log tail (both uploaded below).
       - run: npm run test:local 2>&1 | tee database-tests.log
+      - name: Prove internal deletion fence waits and rolls back on timeout
+        run: npm run test:deletion-fence
       - name: Prove bare-write RLS assertions detect permissive policies
-        run: npm run test:rls-mutations
+        run: npm run test:rls-mutations -- --allow-reset
       - run: npm run e2e:cleanup
         if: always() && steps.stack.outcome == 'success'
       - run: npx --no-install supabase stop --no-backup
@@ -112,6 +118,8 @@ jobs:
           path: |
             pantry-flow/database-tests.log
             pantry-flow/.verification/rls-write-mutations/
+            pantry-flow/.verification/edge/serve.log
+            pantry-flow/.verification/edge/container.log
           include-hidden-files: true
       - name: Upload failed startup diagnostics
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

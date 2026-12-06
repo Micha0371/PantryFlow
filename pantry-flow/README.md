@@ -68,6 +68,12 @@ Do not apply migrations to it through the SQL Editor: every later hosted
 migration needs its own drift check, review and owner authorization, as described in
 [the hosted migration record](../docs/testing/hosted-shopping-migration.md).
 
+I-b also contains local candidate migrations `00007_account_deletion.sql` and
+`00008_original_table_grants.sql`, plus the isolated temporary-session service.
+They do not yet provide the in-app deletion flow. Deletion is seeded paused;
+these candidates are not a hosted deployment instruction. See the
+[implementation gates](../docs/planning/2026-12-05-package-i-b-plan.md).
+
 For any other existing installation, apply only missing migrations. Do not rerun the
 first migration over existing tables. Local tests do not apply migrations to the
 hosted project; a publishable key cannot run schema migrations.

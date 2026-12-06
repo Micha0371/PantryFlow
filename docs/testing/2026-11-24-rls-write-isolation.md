@@ -34,10 +34,10 @@ With the dedicated local Docker stack available, from `pantry-flow`:
 npm ci
 npm run db:start
 npm run test:local
-npm run test:rls-mutations
+npm run test:rls-mutations -- --allow-reset
 ```
 
-The mutation command destroys only the validated disposable database's fixtures. It refuses existing output folders; repeat with `npm run test:rls-mutations -- --out fresh-run-name`. Commands, file/migration hashes, actual server version, gateway image, sanitized logs and outcomes are written under `.verification/<name>/`. It does not collect hosted credentials or contact hosted projects.
+The mutation command repeatedly resets **all data in the validated local database**, including retained/manual rows. It requires explicit `--allow-reset`; without that flag it refuses before target access. Never run it on a populated stack that must be preserved. Ordinary `test:db` does not reset. It refuses existing output folders; repeat with `npm run test:rls-mutations -- --allow-reset --out fresh-run-name`. Commands, file/migration hashes, actual server version, gateway image, sanitized logs and outcomes are written under `.verification/<name>/`. It does not collect hosted credentials or contact hosted projects.
 
 The database CI job runs the same campaign after the unchanged positive regression suites and retains the sanitized directory in `database-test-diagnostics`. Android is required for this harness change on the exact implementation head; its debug-emulator result is separate from hosted or release-artifact evidence. Final head check/run links belong in the implementation PR so later CI observations do not rewrite earlier records.
 

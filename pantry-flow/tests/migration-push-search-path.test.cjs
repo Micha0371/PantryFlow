@@ -20,6 +20,11 @@ async function hostedLikeBaseline() {
   const db = new PGlite();
   try {
     await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
+      -- Match Supabase's postgres-owned public defaults. Without explicit service
+      -- grants, revoking PUBLIC execution would change effective service privileges.
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON FUNCTIONS TO anon, authenticated, service_role;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
       CREATE SCHEMA auth;
       CREATE TABLE auth.users(id uuid PRIMARY KEY, raw_user_meta_data jsonb DEFAULT '{}');
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS
@@ -44,6 +49,21 @@ test('migrations after the adopted baseline apply under the hosted push search_p
         JOIN pg_attribute a ON a.attrelid = d.adrelid AND a.attnum = d.adnum
         WHERE a.attrelid = 'public.pantry_shopping_items'::regclass AND a.attname = 'id'`);
       assert.equal(rows[0].expr, 'gen_random_uuid()');
+    } finally { await db.close(); }
+  });
+
+  await t.test('grant hardening refuses inherited-only service privileges atomically', async () => {
+    const db = await hostedLikeBaseline();
+    try {
+      for (const name of pushed.filter(name => name < '00008')) await db.exec(read(name));
+      await db.exec(`REVOKE EXECUTE ON FUNCTION public.prepare_shopping_item() FROM service_role;
+        GRANT EXECUTE ON FUNCTION public.prepare_shopping_item() TO PUBLIC;`);
+      await assert.rejects(db.exec(read('00008_original_table_grants.sql')),
+        error => error.code === 'P0001' && /changed effective service_role/.test(error.message));
+      await db.exec('ROLLBACK');
+      const { rows } = await db.query(`SELECT has_function_privilege('service_role',
+        'public.prepare_shopping_item()', 'EXECUTE') AS retained`);
+      assert.equal(rows[0].retained, true, 'failed migration must retain the previous service boundary');
     } finally { await db.close(); }
   });
 

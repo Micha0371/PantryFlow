@@ -6,6 +6,7 @@ import { confirmationLink, messages, openRecoveryVerification, openVerification 
 import { e2eLocaleEnv } from './e2e-locale';
 import { assertNoOtherRun, isAlive, lockFile } from './e2e-lock.cjs';
 import { setTimeout as delay } from 'node:timers/promises';
+import { ledgerFile, readLedger } from './e2e-ledger-sink.cjs';
 
 type Fixtures = Awaited<ReturnType<typeof fixtures>>;
 type Alice = Fixtures[number];
@@ -107,6 +108,10 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
     await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
   },
+  // In-app account deletion (KAN-74): Alice owns a household with two pantry rows and one shopping row. The ids go to a state file for the
+  // verify step (they are not secrets); the ledger sink's record starts empty. The two flows differ only in what the server does.
+  'account-deletion': async (stack, alice) => { await seedDeletion(stack, alice); },
+  'account-deletion-paused': async (stack, alice) => { await seedDeletion(stack, alice); },
   // TEST-08 (KAN-192): two categories so the Filters button exists; Edit Item's Delete is opened and cancelled.
   // KAN-195: two open free shopping entries in two categories, so the shopping Filters button exists too (this seed is the large-font flow's alone).
   'large-font': async (stack, alice) => {
@@ -132,6 +137,17 @@ export function assertCommandAllowed(env: NodeJS.ProcessEnv = process.env) {
 }
 
 type Stack = ReturnType<typeof localStack>;
+// The ids of the account the deletion flows delete (or, paused, must not delete); written by the seed, read by verify.
+const deletionState = path.join(appRoot, '.verification/deletion-state.json');
+const deletionPantry = [{ name: 'Milk', category: 'dairy', status: 'low' }, { name: 'Rice', category: 'other', status: 'in_stock' }];
+async function seedDeletion(stack: Stack, alice: Alice) {
+  await addPantry(alice, deletionPantry);
+  await addShopping(alice, [{ name: 'Bread' }]);
+  await assertSeeded(stack, alice, { pantry: [milkLow, stocked[0]], shopping: [{ name: 'Bread', linked: false, checked: false }] });
+  await fs.mkdir(path.dirname(deletionState), { recursive: true });
+  await fs.writeFile(deletionState, JSON.stringify({ userId: alice.id, householdId: alice.household }));
+  await fs.rm(ledgerFile, { force: true });
+}
 // Holds the reset link between the two Maestro files; the link is a secret, so the file lives only under .verification and is never printed.
 const recoveryState = path.join(appRoot, '.verification/recovery-state.json');
 
@@ -351,6 +367,66 @@ async function verifySlice3Categories(stack: Stack) {
   console.log('Verified the categories journey: Bread with category and note, completed; Eggs removed; pantry unchanged.');
 }
 
+// What the deletion contract says is gone (spec section 6), read with the admin client: the account, its profile, the household it
+// owned, the membership and both lists. Returns a count per kind; all zeros means gone.
+async function deletionRemains(stack: Stack, state: { userId: string; householdId: string }) {
+  const count = async (query: PromiseLike<{ count: number | null; error: { message: string } | null }>) => {
+    const result = await query;
+    assert.equal(result.error, null, 'the admin read must work, or "gone" proves nothing');
+    return result.count ?? 0;
+  };
+  const head = { count: 'exact', head: true } as const;
+  const account = await stack.admin.auth.admin.getUserById(state.userId);
+  return {
+    account: account.data.user ? 1 : 0,
+    profile: await count(stack.admin.from('profiles').select('id', head).eq('id', state.userId)),
+    household: await count(stack.admin.from('pantry_households').select('id', head).eq('id', state.householdId)),
+    membership: await count(stack.admin.from('pantry_household_members').select('user_id', head).eq('user_id', state.userId)),
+    pantry: await count(stack.admin.from('pantry_items').select('id', head).eq('household_id', state.householdId)),
+    shopping: await count(stack.admin.from('pantry_shopping_items').select('id', head).eq('household_id', state.householdId)),
+  };
+}
+const readDeletionState = async () => JSON.parse(await fs.readFile(deletionState, 'utf8')) as { userId: string; householdId: string };
+
+// Bob is the control: his account and sign-in must be untouched by either deletion flow.
+const assertBobUntouched = async (stack: Stack) => {
+  const bob = stack.client();
+  assert.equal((await bob.auth.signInWithPassword({ email: emails[1], password })).error, null, "Bob's account must be untouched");
+  await bob.auth.signOut({ scope: 'local' });
+};
+
+async function verifyAccountDeletion(stack: Stack) {
+  const state = await readDeletionState();
+  assert.deepEqual(await deletionRemains(stack, state), { account: 0, profile: 0, household: 0, membership: 0, pantry: 0, shopping: 0 },
+    'The account, profile, household, membership, pantry rows and shopping rows must all be gone');
+  // The ledger sink saw the intent before the outcome, for the same generation, and the account-deleted message follows in the background.
+  const mine = () => readLedger().filter(record => record.user === state.userId);
+  const deadline = Date.now() + 30000;
+  while (!mine().some(record => record.kind === 'account_deleted') && Date.now() < deadline) await delay(500);
+  const records = mine();
+  const kinds = records.map(record => record.kind);
+  assert.deepEqual(kinds, ['intent', 'committed', 'account_deleted'], `The ledger must hold exactly intent, committed, account_deleted for the deleted account (saw: ${kinds.join(', ') || 'nothing'})`);
+  const [intent, committed, accountDeleted] = records;
+  assert.ok(intent.request, 'The intent names its generation');
+  assert.equal(intent.key, `intent-${intent.request}`);
+  assert.equal(committed.key, `outcome-${intent.request}`, 'The outcome belongs to the same generation as the intent');
+  assert.equal(accountDeleted.key, `account-deleted-${state.userId}`);
+  assert.ok(intent.at <= committed.at, 'The intent must precede the outcome');
+  await assertBobUntouched(stack);
+  console.log('Verified the account deletion: account, profile, household, lists gone; ledger saw intent, outcome and account-deleted; Bob untouched.');
+}
+
+async function verifyAccountDeletionPaused(stack: Stack) {
+  const state = await readDeletionState();
+  assert.deepEqual(await deletionRemains(stack, state), { account: 1, profile: 1, household: 1, membership: 1, pantry: 2, shopping: 1 },
+    'The paused server must leave the account, household and every list row in place');
+  const kinds = readLedger().filter(record => record.user === state.userId).map(record => record.kind);
+  assert.deepEqual(kinds.filter(kind => ['intent', 'committed', 'account_deleted'].includes(kind)), [],
+    'A paused server must not take an intent or report an outcome for the account');
+  await assertBobUntouched(stack);
+  console.log('Verified the paused deletion: nothing deleted, no ledger intent or outcome; Bob untouched.');
+}
+
 async function confirmationFirst(stack: Stack) {
   const state = JSON.parse(await fs.readFile(path.join(appRoot, '.verification/confirmation-state.json'), 'utf8'));
   const location = await openVerification(await confirmationLink(emails[3], new Set(state.previousIds)));
@@ -491,6 +567,8 @@ async function cleanupCommand(stack: Stack) {
   await fs.rm(path.join(appRoot, '.verification/e2e-env.json'), { force: true });
   await fs.rm(path.join(appRoot, '.verification/confirmation-state.json'), { force: true });
   await fs.rm(recoveryState, { force: true });
+  await fs.rm(deletionState, { force: true });
+  await fs.rm(ledgerFile, { force: true });
   console.log('Removed only reserved local test accounts and their cascading household data.');
 }
 
@@ -511,6 +589,8 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:confirmation': verifyConfirmation,
   'recovery-link': recoveryLink,
   'verify:recovery': verifyRecovery,
+  'verify:account-deletion': verifyAccountDeletion,
+  'verify:account-deletion-paused': verifyAccountDeletionPaused,
   'verify:large-font': verifyLargeFont,
   'outside-write': outsideWrite,
   'cleanup': cleanupCommand,

@@ -111,7 +111,7 @@ Codex: no further deletion-architecture redesign or product-policy decision is i
 | V5-6 (High): maintenance admission race | A barrier row: admission and the function read it `FOR SHARE`, and the pause `UPDATE` waits for them and excludes later ones | Deletion §4.3, §5.1; D22 |
 | V5-7 (Medium): status can't finish the ledger after deletion | Assigned to operator reconciliation; no automatic claim | Deletion §7 |
 | V5-8 (Medium): local sign-out drops retry credentials | Tokens stay in memory, raw logout with retry, orphan documented | Deletion §3; D23 |
-| Resend specifics | Bounded retries, an immutable payload with one captured timestamp, the 24 h idempotency window, distinct keys for later resolutions, duplicates tolerated | Deletion §7 |
+| Resend specifics | Bounded retries, a byte-identical immutable payload without a sender timestamp, the 24 h idempotency window, distinct keys for later resolutions, duplicates tolerated | Deletion §7 |
 
 **Superseded in 0.5 by 0.6:**
 - the Transition and Check design (N3/N4 are now addressed by FinalSignOut);

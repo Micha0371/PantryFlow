@@ -47,3 +47,12 @@ otp_expiry = 60
 
 [analytics]
 enabled = false
+
+# KAN-58: the delete-account function is served by `supabase functions serve` (scripts/run-edge-local.cjs);
+# `db:start` still excludes the runtime. The gateway check is only a pre-filter; the function verifies the token itself.
+[edge_runtime]
+enabled = true
+policy = "per_worker"
+
+[functions.delete-account]
+verify_jwt = true

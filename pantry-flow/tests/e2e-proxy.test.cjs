@@ -97,6 +97,16 @@ test('signup and resend without S256 PKCE are refused and not forwarded', async 
   } finally { stop(); }
 });
 
+// KAN-74: the in-app deletion calls the Edge function through the proxy; it must reach the gateway untouched (path, method, headers, body).
+test('functions/v1 requests are forwarded with their method, path, headers and body', async () => {
+  const { send, seen, stop } = await start();
+  try {
+    const reply = await send('POST', '/functions/v1/delete-account/ticket', '{"x":1}', { Authorization: 'Bearer t', apikey: 'k', 'Content-Type': 'application/json' });
+    assert.equal(reply.status, 200);
+    assert.deepEqual(seen, ['POST /functions/v1/delete-account/ticket']);
+  } finally { stop(); }
+});
+
 test('a delayed pantry write is held and reported, and other writes pass', async () => {
   const { call, send, seen, stop } = await start();
   try {

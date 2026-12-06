@@ -5,10 +5,15 @@ import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
-import { accessTokenClaims, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
+import { accessTokenClaims, base64UrlToText, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
 import { resolveCredentialOp, reauthSignInStep } from './password-recovery';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
+import { createAccountDeletion, type AccountDeletion, type AccountDeletionDeps, type DeletionGate, type FunctionAnswer } from './account-deletion';
+import { createDeletionSession } from './deletion-session';
+import { supabaseConfig } from './supabase-config';
+import { accountDeletionEntryEnabled } from './feature-flags';
 
 interface AuthContextType {
   session: Session | null;
@@ -25,6 +30,10 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<'signed_in' | 'confirmation_required'>;
   signOut: () => Promise<void>;
+  // In-app account deletion (spec 5.2, OD-2). While the gate is not 'clear' (a deletion marker is being read or reconciled,
+  // or the account was just deleted) the protected views stay closed; AuthGate enforces it.
+  deletion: AccountDeletion;
+  deletionGate: DeletionGate;
 }
 // A sign-in or registration that waited too long behind another auth operation sent nothing; the form shows the connection
 // message it shows for a timed-out request (KAN-122), so the wait ends as the same status-0 transport error.
@@ -35,6 +44,23 @@ function formLock<T>(op: () => Promise<T>): Promise<T> {
 }
 function hasRecoveryMethod(session: Session | null): boolean {
   try { return !!session && accessTokenClaims(session.access_token).amr.includes('recovery'); } catch { return false; }
+}
+// The deletion functions are called with the platform fetch under the data-request deadline. A body that is not JSON has no code.
+async function callDeletionFunction(path: 'ticket' | 'request' | 'status', accessToken: string, body?: { ticket: string }): Promise<FunctionAnswer> {
+  const { url, anonKey } = supabaseConfig();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), DATA_REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${url}/functions/v1/delete-account/${path}`, {
+      method: 'POST', signal: controller.signal,
+      headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    let parsed: { code?: unknown; ticket?: unknown } = {};
+    try { parsed = await response.json() as typeof parsed; } catch { /* no code */ }
+    return { status: response.status, code: typeof parsed.code === 'string' ? parsed.code : null,
+      ticket: typeof parsed.ticket === 'string' ? parsed.ticket : null };
+  } finally { clearTimeout(timer); }
 }
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -53,6 +79,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // a session event that arrives first (INITIAL_SESSION) must not let the tabs render before the marker is known (final review C3).
   const markerRead = useRef(false);
   const eventBeforeMarker = useRef(false);
+  const sessionRef = useRef<Session | null>(null);
+  sessionRef.current = session;
+  // One service per provider. Its boundaries read the main session at call time, so a switched account is seen by its scope guards.
+  const deletionRef = useRef<AccountDeletion | null>(null);
+  if (!deletionRef.current) {
+    const deps: AccountDeletionDeps = {
+      storage: AsyncStorage,
+      main: () => (sessionRef.current ? { userId: sessionRef.current.user.id, accessToken: sessionRef.current.access_token } : null),
+      call: callDeletionFunction,
+      createSession: userId => {
+        const { url, anonKey } = supabaseConfig();
+        return createDeletionSession({ baseUrl: url, anonKey, userId, fetch: (input, init) => fetch(input, init),
+          decodeClaims: token => JSON.parse(base64UrlToText(token.split('.')[1])) as { sub?: unknown; session_id?: unknown; exp?: unknown } });
+      },
+      // The server already removed the sessions: a local sign-out that errors still ends the local session.
+      // The wait for it is bounded by the service, so this may resolve long after: a session that was established in the meantime
+      // is not this one and stays.
+      localSignOut: async () => {
+        const signingOut = sessionRef.current;
+        try { await supabase.auth.signOut({ scope: 'local' }); } finally {
+          const newer = sessionRef.current !== null && sessionRef.current !== signingOut;
+          if (!newer) {
+            generation.current++;
+            if (mounted.current) { setSession(null); setError(null); setLoading(false); }
+          }
+        }
+      },
+      resetProviders: () => { generation.current++; },
+      now: () => Date.now(),
+      enabled: accountDeletionEntryEnabled,
+    };
+    deletionRef.current = createAccountDeletion(deps);
+  }
+  const deletion = deletionRef.current;
+  const [deletionVersion, setDeletionVersion] = useState(0);
+  useEffect(() => deletion.subscribe(() => { if (mounted.current) setDeletionVersion(v => v + 1); }), [deletion]);
+  // The marker is read (and a pending deletion reconciled) whenever a different user is signed in, including at cold start.
+  const userId = session?.user.id ?? null;
+  useEffect(() => { if (userId) void deletion.resume().catch(() => undefined); }, [userId, deletion]);
 
   // The actions read state only through refs and setters, so they are created
   // once and the context value changes only with session, loading or error (KAN-27).
@@ -158,8 +223,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, { waitMs: DATA_REQUEST_TIMEOUT_MS }), []);
   const recoverySession = useMemo(() => hasRecoveryMethod(session), [session]);
   const refreshCredentialOp = useCallback(() => syncCredentialOp(), [syncCredentialOp]);
+  const deletionGate = deletion.gateFor(userId);
   const value = useMemo(() => ({ session, user: session?.user ?? null, loading, error, credentialOp, recoverySession, refreshCredentialOp,
-    retrySession, signIn, signUp, signOut }), [session, loading, error, credentialOp, recoverySession, refreshCredentialOp, retrySession, signIn, signUp, signOut]);
+    retrySession, signIn, signUp, signOut, deletion, deletionGate }),
+  // deletionVersion: the gate is derived from the service, which changed.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [session, loading, error, credentialOp, recoverySession, refreshCredentialOp, retrySession, signIn, signUp, signOut, deletion, deletionGate, deletionVersion]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 export function useAuth() {

@@ -13,6 +13,10 @@ const FLOWS = [
   { name: 'confirmation', file: 'confirmation-register', xml: 'confirmation-register.xml', debug: 'confirmation-register' },
   // One test: the reset link is a PKCE link and only opens in the app that requested it (KAN-55).
   { name: 'recovery', file: 'recovery-request', xml: 'recovery-request.xml', debug: 'recovery-request' },
+  // In-app account deletion (KAN-74, package I-b). Both serve the delete-account function with the local ledger sink (the runner starts them once);
+  // edge 'open' unpauses admission for that flow only and re-pauses it afterwards, edge 'paused' leaves the server paused.
+  { name: 'account-deletion', file: 'account-deletion', xml: 'account-deletion.xml', debug: 'account-deletion', edge: 'open' },
+  { name: 'account-deletion-paused', file: 'account-deletion-paused', xml: 'account-deletion-paused.xml', debug: 'account-deletion-paused', edge: 'paused' },
   // TEST-08 (KAN-192): the layout guards at Android font scale 2.0; the runner sets and restores the device font around this flow only.
   { name: 'large-font', file: 'large-font', xml: 'large-font.xml', debug: 'large-font', fontScale: 2 },
 ];

@@ -58,10 +58,13 @@ test('two households and anonymous callers cannot cross authorization boundaries
       assert.deepEqual(ok(await actor.client.from('pantry_items').delete().eq('household_id', owner.household).select()), []);
       assert.ok((await insert(actor, 'Foreign', { household_id: owner.household })).error);
       assert.deepEqual(ok(await actor.client.from('profiles').update({ name: 'Stolen' }).eq('id', owner.id).select()), []);
-      assert.deepEqual(ok(await actor.client.from('pantry_households').update({ name: 'Stolen' }).eq('id', owner.household).select()), []);
-      assert.deepEqual(ok(await actor.client.from('pantry_households').delete().eq('id', owner.household).select()), []);
-      assert.deepEqual(ok(await actor.client.from('pantry_household_members').update({ role: 'owner' }).eq('user_id', owner.id).select()), []);
-      assert.deepEqual(ok(await actor.client.from('pantry_household_members').delete().eq('user_id', owner.id).select()), []);
+      // Migration 00008 (KAN-200) revokes UPDATE/DELETE on these two tables from authenticated: privilege denial, before RLS.
+      for (const denied of [
+        await actor.client.from('pantry_households').update({ name: 'Stolen' }).eq('id', owner.household).select(),
+        await actor.client.from('pantry_households').delete().eq('id', owner.household).select(),
+        await actor.client.from('pantry_household_members').update({ role: 'owner' }).eq('user_id', owner.id).select(),
+        await actor.client.from('pantry_household_members').delete().eq('user_id', owner.id).select(),
+      ]) assert.equal(denied.error?.code, '42501');
       assert.equal((await actor.client.from('pantry_household_members').insert({ household_id: owner.household, user_id: actor.id, role: 'owner' })).error?.code, '42501');
       assert.equal((await actor.client.from('pantry_households').insert({ owner_id: actor.id, name: 'Unapproved second household' })).error?.code, '42501');
     }

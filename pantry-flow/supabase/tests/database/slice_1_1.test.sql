@@ -3,7 +3,7 @@ CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
 SELECT plan(25);
 
 -- Fixture ids and expected error codes, defined once (KAN-27).
-CREATE TEMP TABLE fixture_keys AS SELECT '00000000-0000-0000-0000-0000000000a1'::uuid AS alice, '00000000-0000-0000-0000-0000000000b1'::uuid AS bob,
+CREATE TEMP TABLE fixture_keys AS SELECT gen_random_uuid() AS alice, gen_random_uuid() AS bob,
  '23505'::text AS duplicate, '42501'::text AS denied;
 GRANT SELECT ON fixture_keys TO authenticated;
 INSERT INTO auth.users (id, email, raw_user_meta_data)
@@ -17,7 +17,7 @@ SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', (SELECT alice::text FROM fixture_keys), true);
 SELECT lives_ok($$INSERT INTO public.pantry_items(household_id,name,created_by)
  SELECT household_id,'  Milk  ',owner_id FROM fixture WHERE owner_id=auth.uid()$$, 'member creates item');
-SELECT is((SELECT name FROM public.pantry_items LIMIT 1), 'Milk', 'edge spaces removed before storage');
+SELECT is((SELECT name FROM public.pantry_items WHERE household_id IN (SELECT household_id FROM fixture)), 'Milk', 'edge spaces removed before storage');
 SELECT throws_ok($$INSERT INTO public.pantry_items(household_id,name,created_by)
  SELECT household_id,'milk',owner_id FROM fixture WHERE owner_id=auth.uid()$$, (SELECT duplicate FROM fixture_keys), NULL, 'case insensitive duplicate blocked');
 SELECT throws_ok($$INSERT INTO public.pantry_items(household_id,name,created_by,category,location,status)
@@ -40,10 +40,10 @@ SELECT throws_ok($$INSERT INTO public.pantry_items(household_id,name,created_by)
  SELECT household_id,'Forged',(SELECT bob FROM fixture_keys) FROM fixture WHERE owner_id=auth.uid()$$, (SELECT denied FROM fixture_keys), NULL, 'creator spoof blocked');
 
 SELECT set_config('request.jwt.claim.sub', (SELECT bob::text FROM fixture_keys), true);
-SELECT is((SELECT count(*) FROM public.pantry_items), 0::bigint, 'other household inventory invisible');
-SELECT is((SELECT count(*) FROM public.profiles), 1::bigint, 'only own profile visible');
-SELECT is((SELECT count(*) FROM public.pantry_households), 1::bigint, 'only own household visible');
-SELECT is((SELECT count(*) FROM public.pantry_household_members), 1::bigint, 'only own membership visible');
+SELECT is((SELECT count(*) FROM public.pantry_items WHERE household_id IN (SELECT household_id FROM fixture)), 0::bigint, 'other household inventory invisible');
+SELECT is((SELECT count(*) FROM public.profiles WHERE id IN (SELECT alice FROM fixture_keys UNION ALL SELECT bob FROM fixture_keys)), 1::bigint, 'only own profile visible');
+SELECT is((SELECT count(*) FROM public.pantry_households WHERE id IN (SELECT household_id FROM fixture)), 1::bigint, 'only own household visible');
+SELECT is((SELECT count(*) FROM public.pantry_household_members WHERE household_id IN (SELECT household_id FROM fixture)), 1::bigint, 'only own membership visible');
 SELECT lives_ok($$INSERT INTO public.pantry_items(household_id,name,created_by)
  SELECT household_id,'Milk',owner_id FROM fixture WHERE owner_id=auth.uid()$$, 'different household may use same name');
 SELECT throws_ok($$INSERT INTO public.pantry_items(household_id,name,created_by)
