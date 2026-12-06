@@ -8,6 +8,7 @@ Approved decisions and specifications define required behavior; code shows what 
 | --- | --- |
 | Setup, architecture and database migrations | [Application README](../pantry-flow/README.md) |
 | Commands and local/device verification | [Testing guide](testing/README.md) |
+| Risk tiers, PR evidence and review rules | [Risk tiers](process/risk-tiers.md) |
 | AI-assisted usability scenarios A-K | [Agent runbook](../pantry-flow/scripts/usability/README.md) |
 | Behavior and regression contracts | [Coverage matrix](testing/coverage-matrix.md) |
 | Product decisions | [Slice 3 decision record](planning/2026-11-19-slice-3-decision-record.md), amended by the approved feature specs |
