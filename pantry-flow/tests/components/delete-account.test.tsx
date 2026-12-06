@@ -8,7 +8,8 @@ const mockAnnounce = jest.fn();
 const mockReplace = jest.fn();
 const mockScreenOptions = jest.fn();
 const mockGate = jest.fn();
-const mockAuth = jest.fn<{ deletion: unknown; deletionGate: string; user: { id: string; email: string } | null }, []>();
+const mockSignOut = jest.fn(async () => undefined);
+const mockAuth = jest.fn<{ deletion: unknown; deletionGate: string; user: { id: string; email: string } | null; signOut: () => Promise<void> }, []>();
 const mockLocale = jest.fn<'en' | 'de', []>(() => 'en');
 
 jest.mock('@/lib/accessibility', () => ({ announce: (m: string) => mockAnnounce(m), announceError: (m: string) => mockAnnounce(m) }));
@@ -55,7 +56,7 @@ async function setup(calls: Partial<Calls> = {}, options: { signIn?: 'ready' | '
     localSignOut: async () => undefined, resetProviders: () => undefined, now: () => 0,
   });
   if (options.waitForResume === false) { await act(async () => { void deletion.resume(); await Promise.resolve(); }); } else await act(async () => { await deletion.resume(); });
-  mockAuth.mockReturnValue({ deletion, deletionGate: deletion.gateFor('u1'), user: { id: 'u1', email: 'a@example.com' } });
+  mockAuth.mockReturnValue({ deletion, deletionGate: deletion.gateFor('u1'), user: { id: 'u1', email: 'a@example.com' }, signOut: mockSignOut });
   return { deletion, call, freshSignIn, store };
 }
 const press = async (el: ReturnType<typeof screen.getByTestId>) => { await act(async () => { void fireEvent.press(el); }); };
@@ -71,7 +72,7 @@ beforeEach(() => {
     backHandlers.push(handler);
     return { remove: () => { backHandlers.splice(backHandlers.indexOf(handler), 1); } };
   });
-  mockAnnounce.mockReset(); mockReplace.mockReset(); mockScreenOptions.mockReset(); mockGate.mockReset(); mockLocale.mockReturnValue('en'); });
+  mockAnnounce.mockReset(); mockReplace.mockReset(); mockScreenOptions.mockReset(); mockGate.mockReset(); mockSignOut.mockReset(); mockSignOut.mockResolvedValue(undefined); mockLocale.mockReturnValue('en'); });
 
 async function openConfirming(calls: Partial<Calls> = {}, options: Parameters<typeof setup>[1] = {}) {
   const h = await setup(calls, options);
@@ -107,7 +108,7 @@ test('the German screen shows German texts', async () => {
   expect(submitButton().props.accessibilityLabel).toBe(de.deletion_submit);
 });
 
-test('large font: the content scrolls, nothing is truncated, and the buttons grow with their label', async () => {
+test('large font: the content sits in a scroll view and no text is limited to a number of lines', async () => {
   await openConfirming();
   expect(screen.getByTestId('delete-scroll')).toBeTruthy();
   const texts = screen.getAllByText(/./);
@@ -238,8 +239,105 @@ test('a deleted account moves to the signed-out Account deleted screen', async (
   expect(mockReplace).toHaveBeenCalledWith('/account-deleted');
 });
 
-test('entering without opening (a stale link) goes back to Settings, and a refused open explains why', async () => {
+test('entering without opening (a stale link) goes back to Settings', async () => {
   await setup();
   await render(<DeleteAccountScreen />);
   expect(mockReplace).toHaveBeenCalledWith('redirect:/(tabs)/settings');
+});
+
+// Final review, Important 2: a paused server refuses at the ticket stage, which is where the screen meets it.
+test('a paused server (503 maintenance at the ticket) shows the try-later text on the field and the button is enabled again', async () => {
+  const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('confirming');
+  expect(screen.getByText(en.deletion_rejected_try_later)).toBeTruthy();
+  expect(mockAnnounce).toHaveBeenCalledWith(en.deletion_rejected_try_later);
+  expect(disabled(submitButton())).toBe(false);
+  expect(h.freshSignIn).not.toHaveBeenCalled();
+  expect(h.call.mock.calls.filter(c => c[0] === 'request')).toHaveLength(0);
+  expect(screen.getByTestId('delete-cancel')).toBeTruthy();
+});
+
+// Owner-mandated: the response of the request is lost; only the status answer tells the truth.
+test('a lost response: one request, Unknown, then exactly one status call decides, and a deleted account ends on the Account deleted screen', async () => {
+  const h = await openConfirming({
+    request: async () => { throw new Error('connection lost'); },
+    status: async () => answer(200, 'deleted'),
+  });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('unknown');
+  expect(screen.getByTestId('delete-unknown')).toBeTruthy();
+  expect(screen.queryByText(en.deletion_not_deleted)).toBeNull();
+  expect(h.call.mock.calls.filter(c => c[0] === 'status')).toHaveLength(0);
+  await press(screen.getByTestId('delete-check-again'));
+  await flush();
+  expect(h.call.mock.calls.filter(c => c[0] === 'request')).toHaveLength(1);
+  expect(h.call.mock.calls.filter(c => c[0] === 'status')).toHaveLength(1);
+  expect(h.deletion.snapshot().phase).toBe('cleaned_up');
+  expect(mockReplace).toHaveBeenCalledWith('/account-deleted');
+});
+
+// Owner-mandated ping-pong guard: while the gate is not clear, AuthGate sends other routes here, so this screen must not send the user back.
+test('signed_in with the marker not yet read does not redirect to Settings, even when the context gate is stale and says clear', async () => {
+  const marker = JSON.stringify({ user_id: 'u1', request: 'dispatching', at: '2026-12-05T00:00:00.000Z' });
+  const store = new Map<string, string>([['pf.deletion.unknown', marker]]);
+  const deletion = createAccountDeletion({
+    storage: { getItem: async k => store.get(k) ?? null, setItem: async (k, v) => { store.set(k, v); }, removeItem: async k => { store.delete(k); }, getAllKeys: async () => [...store.keys()] },
+    main: () => ({ userId: 'u1', accessToken: 'main' }), call: (async () => answer(503, 'unknown')) as never,
+    createSession: () => ({}) as never, localSignOut: async () => undefined, resetProviders: () => undefined, now: () => 0,
+  });
+  expect(deletion.gateFor('u1')).toBe('checking');
+  mockAuth.mockReturnValue({ deletion, deletionGate: 'clear', user: { id: 'u1', email: 'a@example.com' }, signOut: mockSignOut });
+  await render(<DeleteAccountScreen />);
+  expect(mockReplace).not.toHaveBeenCalledWith('redirect:/(tabs)/settings');
+  // Once the gate is open the stale link still goes back to Settings.
+  await act(async () => { await deletion.resume(); });
+  expect(deletion.gateFor('u1')).toBe('unknown');
+  expect(screen.getByTestId('delete-unknown')).toBeTruthy();
+  expect(mockReplace).not.toHaveBeenCalledWith('redirect:/(tabs)/settings');
+});
+
+// Owner decision 2026-12-06 (item 11): the Unknown screen has a way out.
+test('Unknown has a Sign out button that signs out through the app sign-out, keeps the marker and leaves for sign-in', async () => {
+  const h = await openConfirming({ request: async () => answer(503, 'unknown') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('unknown');
+  const button = screen.getByTestId('delete-sign-out');
+  expect(button.props.accessibilityLabel).toBe(en.auth_logout);
+  await press(button);
+  await flush();
+  expect(mockSignOut).toHaveBeenCalledTimes(1);
+  expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
+  expect(h.store.has('pf.deletion.unknown')).toBe(true);
+});
+
+test('a Sign out that fails says so and stays on the Unknown screen', async () => {
+  mockSignOut.mockRejectedValue(new Error('offline'));
+  await openConfirming({ request: async () => answer(503, 'unknown') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  await press(screen.getByTestId('delete-sign-out'));
+  await flush();
+  expect(screen.getByText(en.err_signout)).toBeTruthy();
+  expect(mockReplace).not.toHaveBeenCalledWith('/(auth)/login');
+  expect(screen.getByTestId('delete-unknown')).toBeTruthy();
+});
+
+test('the Sign out button is only on the Unknown screen', async () => {
+  await openConfirming();
+  expect(screen.queryByTestId('delete-sign-out')).toBeNull();
+  await screen.unmount();
+  const h = await openConfirming({ request: async () => answer(503, 'try_later') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('signed_in');
+  expect(screen.queryByTestId('delete-sign-out')).toBeNull();
 });

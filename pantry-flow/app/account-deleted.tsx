@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { announce } from '@/lib/accessibility';
@@ -14,12 +14,17 @@ import { colors, formLayout, spacing, typography } from '@/lib/theme';
 export default function AccountDeletedScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { deletion } = useAuth();
-  useEffect(() => { announce(t('deletion_done_title')); }, [t]);
+  const { deletion, user } = useAuth();
+  useSyncExternalStore(deletion.subscribe, () => deletion.snapshot().version);
+  const { phase } = deletion.snapshot();
+  // Only a finished deletion shows this screen; a deep link must not tell a signed-in user that the account is gone.
+  const finished = phase === 'deleted' || phase === 'cleaned_up';
+  useEffect(() => { if (finished) announce(t('deletion_done_title')); }, [t, finished]);
   const onContinue = () => {
     deletion.acknowledge();
     router.replace('/(auth)/login');
   };
+  if (!finished) return <Redirect href={user ? '/(tabs)/settings' : '/(auth)/login'} />;
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <Stack.Screen options={{ headerShown: false, gestureEnabled: false }} />

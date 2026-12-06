@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, Stack, useRouter } from 'expo-router';
 import { AuthGate } from '@/components/AuthGate';
@@ -10,6 +10,7 @@ import { useFormError } from '@/hooks/useFormError';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
 import { announceError } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
+import { boundedWait } from '@/lib/auth-timeout';
 import { canTryAgain, noticeKey } from '@/lib/deletion-notice';
 import { useTranslation } from '@/lib/i18n';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
@@ -28,15 +29,20 @@ export default function DeleteAccountRoute() {
 function DeleteAccountScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const { deletion, user } = useAuth();
+  const { deletion, user, signOut } = useAuth();
   useSyncExternalStore(deletion.subscribe, () => deletion.snapshot().version);
   const { phase, notice } = deletion.snapshot();
+  // Read from the service itself, not from the context: the context value is one render behind a phase change, and a gate that disagrees
+  // with the phase sends this screen and the AuthGate redirecting at each other.
+  const gate = deletion.gateFor(user?.id);
   const screenRef = useRef<React.ComponentRef<typeof View>>(null);
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
   const [password, setPassword] = useState('');
   const [visible, setVisible] = useState(false);
   const [mailError, setMailError] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState(false);
   const local = useFormError();
 
   // A request that is on its way cannot be recalled, and the household views behind this screen may show an account that is about to
@@ -74,6 +80,12 @@ function DeleteAccountScreen() {
     setMailError(false);
     try { await Linking.openURL(SUPPORT_MAILTO); } catch { setMailError(true); }
   };
+  // The way out of an outcome that cannot be resolved now: the same sign-out as Settings. The deletion marker stays (it is nonsecret), so the
+  // next sign-in of this user checks the status again. A token the server no longer accepts still ends the local session.
+  const onSignOut = async () => {
+    setSignOutError(false); setSigningOut(true);
+    try { await boundedWait(signOut()); router.replace('/(auth)/login'); } catch { setSignOutError(true); } finally { setSigningOut(false); }
+  };
   const shell = (children: React.ReactNode) => (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
       {options}
@@ -87,17 +99,20 @@ function DeleteAccountScreen() {
     </SafeAreaView>
   );
 
-  if (phase === 'unknown' || phase === 'reconciling') {
+  const reconciling = phase === 'reconciling' || (phase === 'signed_in' && gate === 'reconciling');
+  if (phase === 'unknown' || reconciling || (phase === 'signed_in' && gate === 'unknown')) {
     return shell(<>
       <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
       <Text style={styles.body} accessibilityRole="alert" testID="delete-unknown">{t('deletion_unknown')}</Text>
       {noticeText ? <Text style={styles.body} testID="delete-notice">{noticeText}</Text> : null}
       <Button
-        label={phase === 'reconciling' ? t('deletion_checking') : t('deletion_check_again')}
+        label={reconciling ? t('deletion_checking') : t('deletion_check_again')}
         onPress={onCheckAgain}
-        loading={phase === 'reconciling'}
+        loading={reconciling}
         testID="delete-check-again"
       />
+      <Button label={t('auth_logout')} onPress={onSignOut} variant="secondary" loading={signingOut} testID="delete-sign-out" />
+      {signOutError ? <Text style={styles.error} accessibilityRole="alert">{t('err_signout')}</Text> : null}
       <Text style={styles.body}>{t('deletion_unknown_support')}</Text>
       <Pressable
         testID="delete-support"
@@ -115,8 +130,10 @@ function DeleteAccountScreen() {
   }
 
   if (phase === 'signed_in') {
-    // Nothing to show without a message (Cancel, or a stale entry): back to Settings.
-    if (!notice || !noticeText) return <Redirect href="/(tabs)/settings" />;
+    // The marker of this user is still being read: Settings would send the user straight back here, so wait for the gate to clear.
+    if (gate === 'checking') return <View style={styles.wait}><ActivityIndicator color={colors.primary} /></View>;
+    // Nothing to show without a message (Cancel, or a stale entry): back to Settings, but only through an open gate.
+    if (!notice || !noticeText) return gate === 'clear' ? <Redirect href="/(tabs)/settings" /> : null;
     return shell(<>
       <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
       <Text style={styles.body} accessibilityRole="alert" testID="delete-notice">{noticeText}</Text>
@@ -154,6 +171,7 @@ function DeleteAccountScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
+  wait: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg },
   container: { flexGrow: 1, padding: spacing.xl, gap: spacing.md, paddingBottom: formLayout.paddingBottom },
   title: { ...typography.title, color: colors.text },
   body: { ...typography.body, color: colors.text },
