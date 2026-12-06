@@ -9,6 +9,7 @@ import {
   writeResetCooldownUntil, type CredentialOp,
 } from './auth-lifecycle';
 import { evaluateNewPassword } from './password-policy';
+import { readStoredSession, refreshStored, removeLocalSession } from './auth-session';
 import { abortPendingUserUpdates, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
@@ -139,12 +140,15 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
 
 export type RecoveredPasswordResult = 'rejected_weak' | 'rejected_weak_length' | 'rejected_weak_pwned' | 'rejected_weak_characters'
   | 'rejected_too_long' | 'rejected_same' | 'rejected_rate_limited' | 'rejected_other' | 'session_expired'
-  | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
+  | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled';
 // The results that keep the form open (the update was refused and nothing changed). A new rejected_* result lands here by itself.
 export type RecoveryRejection = Extract<RecoveredPasswordResult, `rejected_${string}`>;
 // Private. null = no confirmed answer: the outcome is unknown and FinalSignOut runs.
-type ConfirmedAnswer = Exclude<RecoveredPasswordResult, 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required'>;
-export type FinalSignOutResult = 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
+type ConfirmedAnswer = Exclude<RecoveredPasswordResult, 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled'>;
+// 'stalled' (KAN-197): a session read or refresh did not answer within SESSION_STALL_MS (lib/auth-session.ts). Nothing was decided: the
+// marker is kept as it was, no backoff runs, the lock is released, and the next Retry starts a fresh pass (which answers 'stalled' at
+// once while the stalled call is still pending). It is never stored.
+export type FinalSignOutResult = 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled';
 
 // Seconds in the retry schedule of a logout that could not be proven: 2, 5, 10, then every 30 s.
 export const FINAL_SIGNOUT_BACKOFF_MS: readonly number[] = [2000, 5000, 10000, 30000];
@@ -165,47 +169,8 @@ const sleep = (ms: number, wake: { cancel?: () => void }) => new Promise<void>(r
 // lock it holds (the lock is not reentrant and the loop holds it until the logout is proven).
 let active: { promise: Promise<FinalSignOutResult | null>; wake: { cancel?: () => void } } | null = null;
 
-type SessionRead = { kind: 'session'; accessToken: string; userId: string } | { kind: 'gone' } | { kind: 'retry' };
-
-async function readStoredSession(): Promise<SessionRead> {
-  try {
-    const { data, error } = await supabase.auth.getSession();
-    if (error) return { kind: 'retry' };
-    return data.session ? { kind: 'session', accessToken: data.session.access_token, userId: data.session.user.id } : { kind: 'gone' };
-  } catch { return { kind: 'retry' }; }
-}
-
 function expiresSoon(accessToken: string): boolean {
   try { return accessTokenClaims(accessToken).exp * 1000 - Date.now() < REFRESH_AHEAD_SECONDS * 1000; } catch { return true; }
-}
-
-// A refresh the server rejects (the refresh token is gone, used or its session ended) means only this session is lost; the SDK
-// has already removed it. Anything else (network, 5xx, 429) says nothing and is retried. Known residual (final review C10): this call
-// is unbounded. Refresh is excluded from the request timeouts on purpose (aborting a refresh the server already rotated can revoke the
-// session), so a refresh that never answers holds the lock and the FinalSignOut loop; Retry on the Finishing view cannot end it.
-async function refreshStored(): Promise<'ok' | 'gone' | 'retry'> {
-  try {
-    const { data, error } = await supabase.auth.refreshSession();
-    if (!error && data.session) return 'ok';
-    if (error && isAuthApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 429) return 'gone';
-    if (error && isAuthSessionMissingError(error)) return 'gone';
-    return 'retry';
-  } catch { return 'retry'; }
-}
-
-// Removes the local session without sending a global logout. auth-js 2.119.0 removes the stored session (and every PKCE verifier)
-// and emits SIGNED_OUT first, then sends `logout?scope=local` for that one session. Usually the server session is already ended (or
-// lost) and that request answers 403 session_not_found. For a session the marker does not name (red-team RT-1, `gone()`), it is
-// still live and the request ends that one session on the server, as `endForeignSession` does. Either way the request is not
-// evidence of anything and revokes nothing else; removal never depends on it, so a hanging request is not waited for. Returns
-// whether no session is left in storage.
-async function removeLocalSession(): Promise<boolean> {
-  const wake: { cancel?: () => void } = {};
-  try {
-    await Promise.race([supabase.auth.signOut({ scope: 'local' }).catch(() => undefined), sleep(DATA_REQUEST_TIMEOUT_MS, wake)]);
-  } catch { /* checked below */ } finally { wake.cancel?.(); }
-  const read = await readStoredSession();
-  return read.kind === 'gone';
 }
 
 // Cleanup authority (red-team RT-1): only the session the marker names may prove its global logout. A session of another account, or
@@ -236,20 +201,25 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
   for (;;) {
     if (marker.phase === 'revoked') {
       // The server session is proven ended; only the local cleanup is left.
-      if (await removeLocalSession()) { await clearCredentialOp(); return outcome; }
+      const removed = await removeLocalSession();
+      if (removed === 'gone') { await clearCredentialOp(); return outcome; }
+      if (removed === 'stalled') return 'stalled';
       await backoff();
       continue;
     }
     const read = await readStoredSession();
+    if (read.kind === 'stalled') return 'stalled';
     if (read.kind === 'gone') return gone();
     if (read.kind === 'retry') { await backoff(); continue; }
     if (!isMarkerSession(marker, read)) return gone();
     let accessToken = read.accessToken;
     if (expiresSoon(accessToken)) {
       const refreshed = await refreshStored();
+      if (refreshed === 'stalled') return 'stalled';
       if (refreshed === 'gone') return gone();
       if (refreshed === 'retry') { await backoff(); continue; }
       const again = await readStoredSession();
+      if (again.kind === 'stalled') return 'stalled';
       if (again.kind === 'gone') return gone();
       if (again.kind === 'retry') { await backoff(); continue; }
       if (!isMarkerSession(marker, again)) return gone();
@@ -265,6 +235,7 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
     if (result === 'session_gone') return gone();
     if (result === 'expired' && !refreshedLast) {
       const refreshed = await refreshStored();
+      if (refreshed === 'stalled') return 'stalled';
       if (refreshed === 'gone') return gone();
       if (refreshed === 'ok') { refreshedLast = true; continue; }
     }
@@ -373,7 +344,9 @@ export function updateRecoveredPassword(password: string, options: RecoveryUpdat
 
     if (error) {
       // A confirmed answer (spec 2.6): nothing was changed, so the marker has no obligation left. It is cleared first; a dead session
-      // is then removed on this device only (scope=local, never a global logout).
+      // is then removed on this device only (scope=local, never a global logout). The removal's result is ignored on purpose (KAN-218
+      // choice 4, KAN-197): 'session_expired' is returned whether it answers 'gone', 'kept' or 'stalled', and the marker stays cleared.
+      // What the user sees when the session is still there is the expired view's concern, not this function's.
       const answer = confirmedAnswer(error, password);
       if (answer) {
         await clearCredentialOp();
@@ -400,7 +373,7 @@ export type ReauthResult = 'complete' | 'reauth_required' | 'retry' | 'wrong_acc
 async function endForeignSession(accessToken: string): Promise<void> {
   let result = await rawLogout('local', accessToken);
   if (result === 'expired' && await refreshStored() === 'ok') {
-    const again = await readStoredSession();
+    const again = await readStoredSession(); // a stall is not 'session': only the local copy is removed below
     if (again.kind === 'session') result = await rawLogout('local', again.accessToken);
   }
   await removeLocalSession();
@@ -418,7 +391,7 @@ async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
   // At most one refresh per pass; the next asks again with the new token.
   for (let refreshed = false; ;) {
     let read = await readStoredSession();
-    if (read.kind === 'retry') return 'retry';
+    if (read.kind === 'retry' || read.kind === 'stalled') return 'retry';
     if (read.kind === 'gone') return marker.phase === 'reauth_cleanup' ? backToRequired() : 'reauth_required';
     // An unreadable marker has no user id: there is nothing to bind to, so any account may finish it, and only the 204 below ends it.
     if (marker.user_id !== '' && read.userId !== marker.user_id) {
@@ -428,10 +401,10 @@ async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
     if (expiresSoon(read.accessToken) && !refreshed) {
       const result = await refreshStored();
       if (result === 'gone') { await removeLocalSession(); return backToRequired(); }
-      if (result === 'retry') return 'retry';
+      if (result === 'retry' || result === 'stalled') return 'retry';
       refreshed = true;
       read = await readStoredSession();
-      if (read.kind === 'retry') return 'retry';
+      if (read.kind === 'retry' || read.kind === 'stalled') return 'retry';
       if (read.kind === 'gone') return backToRequired();
     }
     let sessionId: string;
@@ -449,6 +422,7 @@ async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
     if (result === 'session_gone') { await removeLocalSession(); return backToRequired(); }
     if (result === 'expired' && !refreshed) {
       const again = await refreshStored();
+      // 'stalled' falls through to 'retry' below, like any answer that says nothing.
       if (again === 'gone') { await removeLocalSession(); return backToRequired(); }
       if (again === 'ok') { refreshed = true; continue; }
     }

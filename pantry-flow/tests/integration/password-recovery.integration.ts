@@ -47,6 +47,7 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
     'expo-linking': { createURL: (path: string) => `pantryflowtest://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: client },
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: client } }),
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });

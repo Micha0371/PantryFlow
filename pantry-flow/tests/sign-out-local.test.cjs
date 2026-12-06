@@ -8,9 +8,11 @@ function service(signOut) {
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
     './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
   });
+  const supabase = { auth: { signOut } };
   return load('lib/password-recovery.ts', {
     'expo-linking': { createURL: path => path }, './native-auth-crypto': { assertSecurePkce() {} },
-    './supabase': { supabase: { auth: { signOut } } },
+    './supabase': { supabase },
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });

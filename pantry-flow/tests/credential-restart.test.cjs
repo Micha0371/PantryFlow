@@ -55,7 +55,8 @@ function fixture({ marker, rawMarker, session = null, getSession, readThrows = f
     },
     signOut: async options => { state.signOuts.push(options); stored = null; emit('SIGNED_OUT', null); return { error: null }; },
   } };
-  const stubs = { './supabase': { supabase }, 'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './auth-lifecycle': fakeLifecycle };
+  const stubs = { './supabase': { supabase }, 'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './auth-lifecycle': fakeLifecycle,
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase } }) };
   const realRecovery = load('lib/password-recovery.ts', { ...stubs, './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }) });
   // The restart code uses the real recovery module; only the backoff is shortened so tests do not wait.
   const recovery = { ...realRecovery,

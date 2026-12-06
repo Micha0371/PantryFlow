@@ -21,14 +21,16 @@ function fixture() {
     '@react-native-async-storage/async-storage': { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} },
     './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
   });
+  const supabase = { auth: {
+    getSession: async () => (sessionError ? { data: { session: null }, error: sessionError } : { data: { session }, error: null }),
+    exchangeCodeForSession: code => { calls.exchange.push(code); return pending.get(code).promise; },
+    resetPasswordForEmail: (email, options) => { calls.reset.push({ email, options }); return resetResult; },
+  } };
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: path => `pantryflowtest://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
-    './supabase': { supabase: { auth: {
-      getSession: async () => (sessionError ? { data: { session: null }, error: sessionError } : { data: { session }, error: null }),
-      exchangeCodeForSession: code => { calls.exchange.push(code); return pending.get(code).promise; },
-      resetPasswordForEmail: (email, options) => { calls.reset.push({ email, options }); return resetResult; },
-    } } },
+    './supabase': { supabase },
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });
@@ -160,7 +162,7 @@ test('an invalid address sends nothing', async () => {
 
 test('cooldown constant', () => {
   assert.equal(load('lib/password-recovery.ts', {
-    'expo-linking': {}, './native-auth-crypto': {}, './supabase': {}, './auth-lifecycle': {}, './auth-timeout': {}, './email-confirmation': {},
+    'expo-linking': {}, './native-auth-crypto': {}, './supabase': {}, './auth-session': {}, './auth-lifecycle': {}, './auth-timeout': {}, './email-confirmation': {},
   }).RESET_RESEND_COOLDOWN_MS, 60000);
 });
 
@@ -209,15 +211,17 @@ function statefulFixture({ session = null } = {}) {
     },
     './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
   });
+  const supabase = { auth: {
+    getSession: async () => ({ data: { session: stored }, error: null }),
+    // auth-js removes every PKCE verifier on a local sign-out, with or without a stored session (KAN-196 F1).
+    signOut: async options => { calls.signOut.push(options); stored = null; return { error: null }; },
+    resetPasswordForEmail: (email, options) => { calls.reset.push({ email, options }); return Promise.resolve(resetResult); },
+  } };
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: path => `pantryflowtest://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
-    './supabase': { supabase: { auth: {
-      getSession: async () => ({ data: { session: stored }, error: null }),
-      // auth-js removes every PKCE verifier on a local sign-out, with or without a stored session (KAN-196 F1).
-      signOut: async options => { calls.signOut.push(options); stored = null; return { error: null }; },
-      resetPasswordForEmail: (email, options) => { calls.reset.push({ email, options }); return Promise.resolve(resetResult); },
-    } } },
+    './supabase': { supabase },
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
     './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });

@@ -19,7 +19,9 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
   const logoutEntered = deferred(), logoutGate = deferred();
   let blocked = false, failing = false;
   const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
-  const token = `${b64url({ alg: 'none' })}.${b64url({ sub: 'u1', session_id: 's1', exp: expiresAt })}.fake-signature`;
+  const jwt = exp => `${b64url({ alg: 'none' })}.${b64url({ sub: 'u1', session_id: 's1', exp })}.fake-signature`;
+  const token = jwt(expiresAt);
+  const rotatedToken = jwt(expiresAt + 3600); // a rotated session has a new access token (same session id), so the next pass needs no refresh
   const user = { id: 'u1', email: 'a@example.test', aud: 'authenticated' };
   const network = async (url, init = {}) => {
     const u = new URL(String(url));
@@ -29,7 +31,7 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
       refresh.entered.resolve();
       const answer = await refresh.answer.promise;
       if (typeof answer === 'number') return json(answer, { error_code: 'unexpected_failure', msg: 'fake failure' });
-      return json(200, { access_token: token, refresh_token: 'r2', expires_in: 3600, expires_at: expiresAt + 3600, token_type: 'bearer', user });
+      return json(200, { access_token: rotatedToken, refresh_token: 'r2', expires_in: 3600, expires_at: expiresAt + 3600, token_type: 'bearer', user });
     }
     if (u.pathname === '/auth/v1/logout') {
       logoutEntered.resolve();
@@ -60,10 +62,19 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
     './supabase-config': { supabaseConfig: () => ({ url: 'http://stall.invalid', anonKey: 'anon' }) },
   });
   const session = load('lib/auth-session.ts', { './supabase': { supabase: client } });
-  const service = { lifecycle: { ...lifecycle, rawLogout: async () => 'proven' } }; // the later tasks load their service here
+  const fakeLifecycle = { ...lifecycle, rawLogout: async () => 'proven' };
+  // The real recovery module on the same client: it gets this session module (loader rule: one instance, one handle).
+  const service = load('lib/password-recovery.ts', {
+    'expo-linking': { createURL: p => `pantryflowtest://${p}` },
+    './native-auth-crypto': { assertSecurePkce() {} },
+    './supabase': { supabase: client },
+    './auth-session': session,
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './auth-lifecycle': fakeLifecycle,
+  });
   const blockStorageNow = () => { blocked = true; };
   const failStorageNow = () => { failing = true; };
-  return { session, service, timeouts, store, markers, calls, refresh, storageRead, logoutEntered, logoutGate, blockStorageNow, failStorageNow };
+  return { session, service, lifecycle: fakeLifecycle, client, token, timeouts, store, markers, calls, refresh, storageRead, logoutEntered, logoutGate, blockStorageNow, failStorageNow };
 }
 
 module.exports = { stallHarness, STORAGE_KEY };
