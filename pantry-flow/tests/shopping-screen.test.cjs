@@ -315,6 +315,51 @@ test('Add is disabled without a household', () => {
   try { assert.equal(submit().props.disabled, true); } finally { act(() => renderer.unmount()); }
 });
 
+test('Add is disabled while the field is empty (KAN-208)', async () => {
+  const calls = [];
+  const { renderer, input, submit } = renderAdd({ addItem: async arg => { calls.push(arg); return row('m'); } });
+  try {
+    assert.equal(submit().props.disabled, true);
+    await act(async () => { submit().props.onPress(); input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('   '));
+    assert.equal(submit().props.disabled, true);
+    await act(async () => { submit().props.onPress(); });
+    assert.deepEqual(calls, []);
+    assert.equal(input().props.error, null);
+    act(() => input().props.onChangeText('Milk'));
+    assert.equal(submit().props.disabled, false);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('after a successful add the button is disabled and an extra tap sends nothing and shows no error (KAN-208)', async () => {
+  const calls = [];
+  const { renderer, input, submit } = renderAdd({ addItem: async arg => { calls.push(arg); return row('m'); } });
+  try {
+    act(() => input().props.onChangeText('Milk'));
+    await act(async () => { submit().props.onPress(); });
+    assert.equal(calls.length, 1);
+    assert.equal(submit().props.disabled, true);
+    await act(async () => { submit().props.onPress(); });
+    assert.equal(calls.length, 1);
+    assert.equal(input().props.error, null);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('the counter appears at 100 and shows 120/120 at the limit (KAN-208)', () => {
+  const { renderer, input } = renderAdd({});
+  try {
+    assert.equal(input().props.hintTestID, 'shopping-add-count');
+    act(() => input().props.onChangeText('x'.repeat(99)));
+    assert.equal(input().props.hint, undefined);
+    act(() => input().props.onChangeText('x'.repeat(100)));
+    assert.equal(input().props.hint, '100/120');
+    act(() => input().props.onChangeText('x'.repeat(120)));
+    assert.equal(input().props.hint, '120/120');
+    act(() => input().props.onChangeText('x'.repeat(121)));
+    assert.equal(input().props.hint, '120/120', 'the display is capped');
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('keyboard submit without a household does not add', async () => {
   const calls = [];
   const { renderer, input } = renderAdd({ householdId: null, addItem: async arg => { calls.push(arg); return row('m'); } });
@@ -845,6 +890,14 @@ test('a failed refresh shows the load message above the rows and the rows stay',
     assert.equal(r.root.findAllByType('SectionList').length, 1);
     assert.equal(r.root.findAllByType('Spinner').length, 0);
   } finally { act(() => r.unmount()); }
+});
+
+test('KAN-206: the failed-refresh message says how to retry, and the hint goes with the message', () => {
+  const hint = renderer => renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'shopping-refresh-hint');
+  const quiet = render({ items: [row('a')] });
+  try { assert.equal(hint(quiet).length, 0); } finally { act(() => quiet.unmount()); }
+  const r = render({ items: [row('a')], refreshError: 'err_load_shopping' });
+  try { assert.equal(hint(r)[0].props.children, 'refresh_error_hint'); } finally { act(() => r.unmount()); }
 });
 
 test('an empty shopping list is pullable: its scroll container carries the same RefreshControl', () => {
@@ -2295,4 +2348,118 @@ test('Put all back, Clear completed and Mark In Stock move settling rows at once
       assert.deepEqual(settled(m), [['b'], ['a']]);
     } finally { act(() => m.unmount()); }
   } finally { mock.timers.reset(); }
+});
+
+// Saves `name`, runs `beforeFailure` while that save is pending, then fails it as a duplicate.
+const failAsDuplicate = async (name, beforeFailure) => {
+  const d = deferred();
+  const screen = renderAdd({ addItem: () => d.promise });
+  act(() => screen.input().props.onChangeText(name));
+  act(() => { screen.submit().props.onPress(); });
+  beforeFailure?.(screen);
+  await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+  return screen;
+};
+
+// UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
+test('a failed save with nothing typed since restores the name selected in the same render', async () => {
+  const { renderer, input } = await failAsDuplicate('Bread', saving => assert.equal(saving.input().props.selection, undefined));
+  try {
+    assert.equal(input().props.value, 'Bread');
+    assert.deepEqual(input().props.selection, { start: 0, end: 5 });
+    act(() => input().props.onChangeText('Jam'));
+    assert.equal(input().props.value, 'Jam');
+    assert.equal(input().props.selection, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// On Android the restored text reaches the field one native update before its selection: keystrokes in
+// that gap arrive as "<restored><typed>" (CI "RiceSalt").
+test('keystrokes that land before the native selection still replace the restored name', async () => {
+  const { renderer, input } = await failAsDuplicate('Bread');
+  try {
+    act(() => input().props.onChangeText('BreadJ'));
+    assert.equal(input().props.value, 'J');
+    act(() => input().props.onChangeText('BreadJa'));
+    assert.equal(input().props.value, 'Ja');
+    act(() => input().props.onChangeText('Jam'));
+    assert.equal(input().props.value, 'Jam');
+    act(() => input().props.onChangeText('Bread'));
+    act(() => input().props.onChangeText('Bread rolls'));
+    assert.equal(input().props.value, 'Bread rolls');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('once the field reports the restored name selected, text that starts with it is kept (a paste)', async () => {
+  const { renderer, input } = await failAsDuplicate('Rice');
+  try {
+    act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } }); });
+    act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 4 } } }); });
+    act(() => input().props.onChangeText('Rice pudding'));
+    assert.equal(input().props.value, 'Rice pudding');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('sending the restored name again ends it, and a held Enter during that save empties the field', async () => {
+  const gate = deferred();
+  let calls = 0;
+  const { renderer, input } = renderAdd({ addItem: async () => { if (calls++ === 0) throw duplicate(); await gate.promise; } });
+  try {
+    act(() => input().props.onChangeText('Bread'));
+    await act(async () => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.value, 'Bread');
+    // Sent again (pending), then a held Enter while that save runs: the field empties both times.
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('Bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.value, '');
+    act(() => input().props.onChangeText('Bread rolls'));
+    assert.equal(input().props.value, 'Bread rolls');
+    await act(async () => { gate.resolve(); await gate.promise; });
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a tap into the restored name lets the next keystrokes add to it', async () => {
+  const { renderer, input } = await failAsDuplicate('Bread');
+  try {
+    act(() => { input().props.onPressIn(); });
+    act(() => input().props.onChangeText('Bread rolls'));
+    assert.equal(input().props.value, 'Bread rolls');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a failure with unsent queued names and an empty field selects the restored failed name', async () => {
+  const gate = deferred();
+  const { renderer, input } = renderAdd({ addItem: async () => { await gate.promise; throw duplicate(); } });
+  try {
+    for (const name of ['bread', 'eggs', 'milk']) {
+      act(() => input().props.onChangeText(name));
+      act(() => { input().props.onSubmitEditing(); });
+    }
+    await act(async () => { gate.resolve(); await gate.promise; });
+    assert.equal(input().props.value, 'bread');
+    assert.deepEqual(input().props.selection, { start: 0, end: 5 });
+    act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 5 } } }); });
+    assert.equal(input().props.value, 'bread');
+    assert.equal(input().props.selection, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a failure after typing on restores nothing and selects nothing', async () => {
+  const { renderer, input } = await failAsDuplicate('Bread', saving => act(() => saving.input().props.onChangeText('Jam')));
+  try {
+    assert.equal(input().props.value, 'Jam');
+    assert.equal(input().props.selection, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// The shopping field has no validation error of its own: a blank submit goes to addItem like any name.
+test('a successful save selects nothing', async () => {
+  const { renderer, input, submit } = renderAdd({ addItem: async () => row('b') });
+  try {
+    act(() => input().props.onChangeText('Bread'));
+    await act(async () => { submit().props.onPress(); });
+    assert.equal(input().props.value, '');
+    assert.equal(input().props.selection, undefined);
+  } finally { act(() => renderer.unmount()); }
 });

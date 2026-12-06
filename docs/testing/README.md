@@ -119,7 +119,7 @@ The Slice 2 shopping flow (`.maestro/slice-2-shopping.yaml`) runs from its own s
 
 ### Running one flow, seeds and the run lock
 
-Every flow starts from its own seed and ends in its own verify, so each passes alone and none depends on order. The flows are `slice-1-1`, `slice-2-shopping`, `slice-3-status`, `slice-3-search`, `slice-3-entry`, `slice-3-categories` and `confirmation` (the confirmation scenario is one test of three Maestro files, because the PKCE link only opens in the app that registered).
+Every flow starts from its own seed and ends in its own verify, so each passes alone and none depends on order. The flows are `slice-1-1`, `slice-2-shopping`, `slice-3-status`, `slice-3-search`, `slice-3-entry`, `pantry-cart-toggle`, `slice-3-categories`, `confirmation` (one test of three Maestro files, because the PKCE link only opens in the app that registered), `recovery` and `large-font`.
 
 - Run one flow: `npm run test:e2e -- --flow slice-3-search` (or `node scripts/run-e2e.cjs --flow slice-3-search`). The runner starts its own proxy on 54329, so do not start `e2e-proxy.cjs` yourself for this: a standalone proxy blocks the runner's. Without `--flow` every flow runs in the order above. An unknown flow, a repeated `--flow` or any extra argument is an error; `npm run test:e2e --flow x` (no `--`) passes only `x` to the script and is refused for that reason.
 - Fixture commands: `tsx scripts/e2e-fixtures.ts seed:<flow>` resets the reserved accounts and builds that flow's starting state, `verify:<flow>` reads the outcome back with ordinary clients. `prepare` (env file, accounts), `cleanup` and the `confirmation-*` steps are the other commands.

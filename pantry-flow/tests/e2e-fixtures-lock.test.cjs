@@ -68,7 +68,7 @@ test('the handler map has exactly one entry per handler function', () => {
     .map(node => node.name.text);
   assert.deepEqual(mapped.map(entry => entry.handler).sort(), handlerFunctions.sort());
   assert.equal(new Set(mapped.map(entry => entry.command)).size, mapped.length, 'no duplicate commands');
-  assert.equal(mapped.length, 19);
+  assert.equal(mapped.length, 20);
 });
 
 test('commands are dispatched only through the handler map, never by comparing the command', () => {

@@ -23,6 +23,7 @@ import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { announce } from '@/lib/accessibility';
 import { orderByUsage } from '@/lib/chip-order';
+import { restoredNameSelected, typeOverRestoredName } from '@/lib/restored-name';
 import {
   CATEGORIES,
   DEFAULT_CATEGORY,
@@ -61,6 +62,13 @@ function AddItemModalContent() {
   // only when it still holds exactly the submitted text.
   const nameRef = useRef('');
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
+  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is controlled only until the next
+  // keystroke or cursor move. Android applies it one update after the text, so the restored name also stays
+  // pending until the field reports it selected, a tap, a submit or an edit that drops it: keystrokes from that
+  // gap (CI "RiceSalt") replace it too.
+  const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
+  const restoredName = useRef<string | null>(null);
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(false);
   // Category and location are compared with their values at the last successful save
@@ -79,10 +87,20 @@ function AddItemModalContent() {
   const queued = useRef<{ text: string; category: string; location: string }[]>([]);
   const onSaveRef = useRef<(held?: { text: string; category: string; location: string }) => Promise<void>>(async () => {});
 
-  const onNameChange = (text: string) => {
+  const onNameChange = (typed: string) => {
+    const { text, pending } = typeOverRestoredName(restoredName.current, typed);
+    restoredName.current = pending;
     nameRef.current = text;
+    setRestoredSelection(undefined);
     setName(text);
     setError(null);
+  };
+
+  const restoreName = (submitted: string) => {
+    nameRef.current = submitted;
+    restoredName.current = submitted;
+    setRestoredSelection({ start: 0, end: submitted.length });
+    setName(submitted);
   };
 
   const onSave = async (held?: { text: string; category: string; location: string }) => {
@@ -96,11 +114,8 @@ function AddItemModalContent() {
       }
       return;
     }
-    if (!trimmed) {
-      setSavedName(null);
-      setError(t('err_required_name'));
-      return;
-    }
+    // KAN-208: an empty add is a no-op (the button is disabled); err_required_name stays for Edit Item.
+    if (!trimmed) { setSavedName(null); return; }
     if (Array.from(trimmed).length > ITEM_NAME_MAX) {
       setSavedName(null);
       setError(t('err_item_name_length')); return;
@@ -132,12 +147,11 @@ function AddItemModalContent() {
         const unsent = queued.current.splice(0).map(q => q.text);
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
-          if (nameRef.current === '') { nameRef.current = submitted; setName(submitted); }
+          if (nameRef.current === '') restoreName(submitted);
           setError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (nameRef.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
-          nameRef.current = submitted;
-          setName(submitted);
+          restoreName(submitted);
           setError(message);
         } else {
           setError(`${trimmed}: ${message}`);
@@ -169,8 +183,17 @@ function AddItemModalContent() {
             label={t('item_name')}
             placeholder={t('item_name_placeholder')}
             maxLength={ITEM_NAME_MAX}
+            // Same unit as maxLength (UTF-16 units), shown from 100 characters (KAN-208).
+            hint={name.length >= 100 ? `${Math.min(name.length, ITEM_NAME_MAX)}/${ITEM_NAME_MAX}` : undefined}
+            hintTestID="add-item-name-count"
             ref={nameInput}
             value={name}
+            selection={restoredSelection}
+            onSelectionChange={({ nativeEvent: { selection } }) => {
+              setRestoredSelection(undefined);
+              if (restoredNameSelected(restoredName.current, selection)) restoredName.current = null;
+            }}
+            onPressIn={() => { restoredName.current = null; }}
             onChangeText={onNameChange}
             autoFocus
             returnKeyType="next"
@@ -222,7 +245,7 @@ function AddItemModalContent() {
             label={t('item_add_button')}
             onPress={() => onSave()}
             loading={busy}
-            disabled={loading || !householdId || !!loadError}
+            disabled={loading || !householdId || !!loadError || name.trim() === ''}
             testID="add-item-save"
           />
         </FormFooter>

@@ -15,8 +15,8 @@ const t = key => key;
 const NODE = { measureInWindow: cb => cb(10, 20, 30, 40) };
 const mk = (id, name, status) => ({ id, household_id: 'h', name, category: 'dairy', location: 'fridge', status });
 
-function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
-  const log = { alerts: [], writes: [], adds: [], reopens: [], announced: [], nav: [], onAlert: null };
+function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopping = [], reopenItem, deleteItem, shoppingLoading = false, shoppingError = null, pantryLoading = false } = {}) {
+  const log = { alerts: [], writes: [], adds: [], reopens: [], deletes: [], announced: [], nav: [], onAlert: null };
   const store = { shopping, items: initial, unconfirmed: new Set(), household: 'h', scopeLive: true, force: () => {}, impl: null, pantryRefreshError: null, shoppingRefreshError: null };
   const cleanups = [];
   const set = fn => act(() => { fn(); store.force(); });
@@ -43,7 +43,8 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping, scopeCheck: () => () => store.scopeLive !== false,
     addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
-    reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); } }) };
+    reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); },
+    deleteItem: async id => { log.deletes.push(id); return (deleteItem ?? (async () => { store.shopping = store.shopping.filter(e => e.id !== id); store.force(); }))(id); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
     '@/lib/shopping-data': shoppingData, '@/lib/pantry-shopping': pantryShopping, '@/lib/i18n': { useTranslation: () => ({ t }) },
     '@/hooks/household-scope': { useHouseholdScope: () => ({ householdId: store.household }) } });
@@ -73,7 +74,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
     '@/hooks/usePantryItems': { usePantryItems: () => {
       const [, bump] = React.useState(0);
       store.force = () => bump(n => n + 1);
-      return { items: store.items, loading: pantryLoading, error: null, retry: () => {},
+      return { householdId: store.household, items: store.items, loading: pantryLoading, error: null, retry: () => {},
         refresh: () => {}, refreshing: false, refreshError: store.pantryRefreshError,
         setItemStatus: (id, next) => { log.writes.push([id, next]); return store.impl(id, next); },
         isUnconfirmed: id => store.unconfirmed.has(id) };
@@ -452,7 +453,7 @@ test('the cart shows the add state, or the on-list state when an open entry exis
   }
   const h = render({ shopping: [openEntry('s1', ' milk ')] });
   try {
-    assert.equal(cartLabel(h), 'Milk, pantry_on_shopping_list');
+    assert.equal(cartLabel(h), 'pantry_on_shopping_list_remove_a11y');
     assert.equal(iconOf(h), 'cart');
   } finally { h.unmount(); }
 });
@@ -517,13 +518,110 @@ test('a tap reactivates the completed entry instead of adding, and writes no sta
   } finally { h.unmount(); }
 });
 
-test('a tap on an item that is already open writes nothing and announces that it is on the list', async () => {
-  const h = render({ shopping: [openEntry('s1', 'Milk')] });
+test('a tap on an active cart deletes exactly that entry, writes no status and shows the inactive cart (KAN-213)', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' }), openEntry('s2', 'Eggs')] });
   try {
     pressCart(h);
     await h.flush();
-    assert.deepEqual([h.log.adds, h.log.reopens], [[], []]);
+    assert.deepEqual(h.log.deletes, ['s1']);
+    assert.deepEqual([h.log.adds, h.log.reopens, h.log.writes, h.log.alerts], [[], [], [], []]);
+    assert.equal(iconOf(h), 'cart-outline');
+    assert.equal(cartLabel(h), 'Milk, pantry_add_to_shopping');
+  } finally { h.unmount(); }
+});
+
+test('the linked entry is removed before a same-name unlinked one (KAN-213 D-1b)', async () => {
+  const h = render({ shopping: [openEntry('s0', 'milk'), openEntry('s1', 'Milk drink', { pantry_item_id: '1' })] });
+  try { pressCart(h); await h.flush(); assert.deepEqual(h.log.deletes, ['s1']); } finally { h.unmount(); }
+});
+
+test('an unlinked open entry with the same normalized name is removed (KAN-213 D-1b)', async () => {
+  const h = render({ shopping: [openEntry('s1', ' MILK ')] });
+  try { pressCart(h); await h.flush(); assert.deepEqual(h.log.deletes, ['s1']); } finally { h.unmount(); }
+});
+
+test('rename regression: an entry linked to a renamed item is not B\'s cart; B\'s tap skips, A\'s tap deletes (KAN-213 owner fix)', async () => {
+  const h = render({
+    items: [mk('1', 'Oat milk', 'in_stock'), mk('2', 'Milk', 'in_stock')],
+    shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })],
+  });
+  try {
+    assert.equal(h.by(cartId('2')).props.accessibilityLabel, 'Milk, pantry_add_to_shopping');
+    assert.equal(h.by(cartId('2')).findAllByType('Icon')[0].props.name, 'cart-outline');
+    assert.equal(h.by(cartId('1')).props.accessibilityLabel, 'pantry_on_shopping_list_remove_a11y');
+    pressCart(h, '2');
+    await h.flush();
+    assert.deepEqual([h.log.deletes, h.log.adds, h.log.reopens], [[], [], []]);
     assert.deepEqual(h.log.announced, ['shopping_restock_skipped']);
+    assert.equal(undoRows(h).length, 0);
+    pressCart(h, '1');
+    await h.flush();
+    assert.deepEqual(h.log.deletes, ['s1']);
+  } finally { h.unmount(); }
+});
+
+test('the cart stays active until the server confirmed the delete (KAN-213)', async () => {
+  const write = deferred();
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: () => write.promise });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.equal(iconOf(h), 'cart');
+    assert.equal(h.by(cartId('1')).props.accessibilityState.busy, true);
+    await act(async () => { h.store.shopping = []; write.resolve(); await h.flush(); });
+    assert.equal(iconOf(h), 'cart-outline');
+  } finally { h.unmount(); }
+});
+
+test('a second tap while the delete runs does nothing (KAN-213)', async () => {
+  const write = deferred();
+  const h = render({ shopping: [openEntry('s1', 'Milk')], deleteItem: () => write.promise });
+  try {
+    pressCart(h);
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.deletes, ['s1']);
+    write.resolve();
+    await h.flush();
+  } finally { h.unmount(); }
+});
+
+test('a rejected delete keeps the cart active and shows the named failure notice (KAN-213, KAN-173)', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: async () => { throw { code: '42501' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['cart_remove_failed_title', 'Milk\nerr_shopping_permission']]);
+    assert.equal(iconOf(h), 'cart');
+    assert.deepEqual(h.log.announced, []);
+    assert.equal(h.by(cartId('1')).props.accessibilityState.disabled, false);
+  } finally { h.unmount(); }
+});
+
+test('an ambiguous delete shows the unconfirmed notice and announces nothing (KAN-213)', async () => {
+  const h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })], deleteItem: async () => { throw { code: 'PF_WRITE_UNCONFIRMED' }; } });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['cart_remove_unconfirmed_title', 'Milk\nerr_change_unconfirmed']]);
+    assert.deepEqual(h.log.announced, []);
+    assert.equal(iconOf(h), 'cart');
+  } finally { h.unmount(); }
+});
+
+test('removing an entry another phone already removed is done: no notice, no Undo row, the cart shows the list as it is (KAN-213)', async () => {
+  const gone = async function () { throw { code: 'PF_SHOPPING_MISSING' }; };
+  let h;
+  h = render({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' })],
+    deleteItem: async id => { h.store.shopping = h.store.shopping.filter(e => e.id !== id); h.store.force(); await gone(); } });
+  try {
+    assert.equal(iconOf(h), 'cart');
+    pressCart(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts, []);
+    assert.equal(undoRows(h).length, 0);
+    assert.deepEqual(h.log.announced, []);
+    assert.equal(iconOf(h), 'cart-outline');
   } finally { h.unmount(); }
 });
 
@@ -621,5 +719,218 @@ test('a failed reactivation shows the same notice', async () => {
     pressCart(h);
     await h.flush();
     assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_missing']]);
+  } finally { h.unmount(); }
+});
+
+// KAN-213 part 2: the inline Undo row. In this harness it is an inert host element; its props are the screen contract.
+const undoRows = h => h.renderer.root.findAllByType('CartUndoRow');
+const undoRow = h => undoRows(h)[0];
+const removable = (over = {}) => ({ shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1', category: 'dairy', note: '2 l' })], ...over });
+const pressUndo = h => act(() => { undoRow(h).props.onUndo(); });
+
+test('the Undo row appears only after a confirmed removal, announced, directly beneath its own row (KAN-213)', async () => {
+  const h = render(removable({ items: [mk('1', 'Milk', 'in_stock'), mk('2', 'Eggs', 'in_stock'), mk('3', 'Rice', 'in_stock')] }));
+  try {
+    assert.equal(undoRows(h).length, 0);
+    pressCart(h, '2'); // not linked to an entry: adds, no Undo
+    await h.flush();
+    assert.equal(undoRows(h).length, 0);
+    pressCart(h);
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.name, 'Milk');
+    assert.equal(undoRow(h).props.busy, false);
+    const order = h.renderer.root.findByType('FlatList').children.map(c => c.props.item?.id ?? 'undo');
+    assert.deepEqual(order, ['1', 'undo', '2', '3']);
+    assert.deepEqual(h.log.announced.slice(-1), ['cart_removed_announce']);
+  } finally { h.unmount(); }
+});
+
+test('no Undo row after a rejected or an ambiguous delete (KAN-213)', async () => {
+  for (const code of ['42501', 'PF_WRITE_UNCONFIRMED']) {
+    const h = render(removable({ deleteItem: async () => { throw { code }; } }));
+    try {
+      pressCart(h);
+      await h.flush();
+      assert.equal(undoRows(h).length, 0, code);
+      assert.equal(h.log.announced.includes('cart_removed_announce'), false);
+    } finally { h.unmount(); }
+  }
+});
+
+test('Undo re-creates the entry with the captured name, link, category and note, then collapses (KAN-213 D-3a)', async () => {
+  let h;
+  h = render(removable({ addItem: async input => { h.store.shopping = [openEntry('n1', input.name, { pantry_item_id: input.pantryItemId })]; h.store.force(); } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(h.log.adds, [{ name: 'Milk', pantryItemId: '1', category: 'dairy', note: '2 l' }]);
+    assert.equal(undoRows(h).length, 0);
+    assert.equal(iconOf(h), 'cart');
+    assert.deepEqual(h.log.alerts, []);
+  } finally { h.unmount(); }
+});
+
+test('Undo answers "Already on the list" and collapses on a duplicate (23505) (KAN-213 D-3a)', async () => {
+  const h = render(removable({ addItem: async () => { throw { code: '23505' }; } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(h.log.announced.slice(-1), ['shopping_restock_skipped']);
+    assert.equal(undoRows(h).length, 0);
+    assert.deepEqual(h.log.alerts, []);
+  } finally { h.unmount(); }
+});
+
+test('a failed Undo shows the named failure notice, never claims a restore and keeps the row for a retry (KAN-213)', async () => {
+  let fail = true;
+  const h = render(removable({ addItem: async () => { if (fail) throw { code: '42501' }; } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    const before = h.log.announced.length;
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(h.log.alerts.map(a => [a[0], a[1]]), [['shopping_prompt_failed_title', 'Milk\nerr_shopping_permission']]);
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.busy, false);
+    assert.equal(h.log.announced.length, before);
+    fail = false;
+    pressUndo(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 2);
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('a second Undo press while the first runs does nothing and the row is busy (KAN-213)', async () => {
+  const write = deferred();
+  const h = render(removable({ addItem: () => write.promise }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    pressUndo(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 1);
+    assert.equal(undoRow(h).props.busy, true);
+    write.resolve();
+    await h.flush();
+  } finally { h.unmount(); }
+});
+
+test('the row goes away when its timer expires (KAN-213)', async () => {
+  const h = render(removable());
+  try {
+    pressCart(h);
+    await h.flush();
+    act(() => { undoRow(h).props.onExpire(); });
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('another cart tap or a status change dismisses the row (KAN-213)', async () => {
+  const h = render(removable({ items: [mk('1', 'Milk', 'in_stock'), mk('2', 'Eggs', 'in_stock')] }));
+  h.store.impl = async (id, next) => ({ kind: 'already', item: mk(id, 'Milk', next) });
+  try {
+    pressCart(h);
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    pressCart(h, '2');
+    await h.flush();
+    assert.equal(undoRows(h).length, 0);
+    h.set(() => { h.store.shopping = [openEntry('s1', 'Milk', { pantry_item_id: '1' })]; });
+    pressCart(h);
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    await change(h, '2', 'low');
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('only one Undo row exists: a second removal replaces the first (KAN-213)', async () => {
+  const h = render(removable({ items: [mk('1', 'Milk', 'in_stock'), mk('2', 'Eggs', 'in_stock')],
+    shopping: [openEntry('s1', 'Milk', { pantry_item_id: '1' }), openEntry('s2', 'Eggs', { pantry_item_id: '2' })] }));
+  try {
+    pressCart(h, '1');
+    await h.flush();
+    pressCart(h, '2');
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.name, 'Eggs');
+  } finally { h.unmount(); }
+});
+
+test('a household switch drops the Undo row, and it is not shown again when the household switches back (KAN-213)', async () => {
+  const h = render(removable());
+  try {
+    pressCart(h);
+    await h.flush();
+    h.set(() => { h.store.household = 'other'; });
+    assert.equal(undoRows(h).length, 0);
+    h.set(() => { h.store.household = 'h'; });
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('a removal that confirms after the scope changed shows no Undo row, and a late Undo answer is dropped silently (KAN-213)', async () => {
+  const write = deferred();
+  const h = render(removable({ deleteItem: () => write.promise }));
+  try {
+    pressCart(h);
+    await h.flush();
+    h.store.scopeLive = false;
+    write.resolve();
+    await h.flush();
+    assert.equal(undoRows(h).length, 0);
+    assert.equal(h.log.announced.includes('cart_removed_announce'), false);
+  } finally { h.unmount(); }
+  const late = deferred();
+  const g = render(removable({ addItem: () => late.promise }));
+  try {
+    pressCart(g);
+    await g.flush();
+    pressUndo(g);
+    g.set(() => { g.store.household = 'other'; });
+    late.reject({ code: '42501' });
+    await g.flush();
+    assert.deepEqual(g.log.alerts, []);
+    assert.equal(g.log.announced.includes('pantry_added_to_shopping'), false);
+  } finally { g.unmount(); }
+});
+
+test('leaving the tab drops the row (KAN-213)', async () => {
+  const h = render(removable());
+  try {
+    pressCart(h);
+    await h.flush();
+    h.blur();
+    assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('an expiry while Undo is in flight does not drop the row, so a failed Undo can be retried (KAN-213)', async () => {
+  const write = deferred();
+  let first = true;
+  const h = render(removable({ addItem: () => { if (first) { first = false; return write.promise; } return Promise.resolve({}); } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    act(() => { undoRow(h).props.onExpire(); });
+    assert.equal(undoRows(h).length, 1);
+    write.reject({ code: '42501' });
+    await h.flush();
+    assert.equal(undoRows(h).length, 1);
+    assert.equal(undoRow(h).props.busy, false);
+    pressUndo(h);
+    await h.flush();
+    assert.equal(h.log.adds.length, 2);
+    assert.equal(undoRows(h).length, 0);
   } finally { h.unmount(); }
 });

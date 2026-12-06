@@ -86,6 +86,10 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
     await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }, { name: 'Rice' }, { name: 'Rye flour' }]);
     await assertSeeded(stack, alice, { pantry: [milkOut, ...stocked], shopping: [] });
   },
+  'pantry-cart-toggle': async (stack, alice) => {
+    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
+    await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
+  },
   // The pantry list is newest first, so the rows go in one by one (the batch insert shares one timestamp):
   // Cheese 01 is the oldest and sits at the bottom, Milk the newest and first. 15 rows make the list scroll.
   'slice-3-categories': async (stack, alice) => {
@@ -316,6 +320,24 @@ async function verifySlice3Entry(stack: Stack) {
   await alice.auth.signOut();
   await bob.auth.signOut();
   console.log('Verified the entry journey: Oats and Tea added with defaults, no duplicate Rice, nothing for the other household.');
+}
+
+async function verifyPantryCartToggle(stack: Stack) {
+  // Ordinary clients only: the cart added, removed and Undo re-created the Milk entry; the status never changed.
+  const alice = stack.client();
+  assert.equal((await alice.auth.signInWithPassword({ email: emails[0], password })).error, null);
+  const pantry = await alice.from('pantry_items').select('id, name, category, status');
+  assert.equal(pantry.error, null);
+  assert.equal(pantry.data?.length, 1, 'The cart journey must not add or remove pantry items');
+  const milk = pantry.data![0];
+  assert.deepEqual({ name: milk.name, category: milk.category, status: milk.status },
+    { name: 'Milk', category: 'dairy', status: 'low' }, 'The cart must not change the pantry status');
+  const shopping = await alice.from('pantry_shopping_items').select('name, is_checked, pantry_item_id');
+  assert.equal(shopping.error, null);
+  assert.deepEqual(shopping.data, [{ name: 'Milk', is_checked: false, pantry_item_id: milk.id }],
+    'Expected exactly one open linked Milk entry, re-created by Undo');
+  await alice.auth.signOut();
+  console.log('Verified the cart toggle: one open linked Milk entry after Undo, pantry status unchanged.');
 }
 
 async function verifySlice3Categories(stack: Stack) {
@@ -558,6 +580,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:slice-3-status': verifySlice3Status,
   'verify:slice-3-search': verifySlice3Search,
   'verify:slice-3-entry': verifySlice3Entry,
+  'verify:pantry-cart-toggle': verifyPantryCartToggle,
   'verify:slice-3-categories': verifySlice3Categories,
   'confirmation-first': confirmationFirst,
   'confirmation-reset': confirmationReset,

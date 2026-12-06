@@ -355,6 +355,18 @@ test('a failed refresh shows the load message above the rows and the rows stay',
   } finally { h.unmount(); }
 });
 
+test('KAN-206: the failed-refresh message says how to retry, and the hint goes with the message', () => {
+  const h = render(base());
+  try {
+    const hint = () => h.renderer.root.findAll(n => n.type === 'Text' && n.props.testID === 'pantry-refresh-hint');
+    assert.equal(hint().length, 0);
+    h.set(() => { h.store.refreshError = 'err_load_items'; });
+    assert.equal(hint()[0].props.children, 'refresh_error_hint');
+    h.set(() => { h.store.refreshError = null; });
+    assert.equal(hint().length, 0);
+  } finally { h.unmount(); }
+});
+
 test('an empty pantry is pullable: its scroll container carries the same RefreshControl', () => {
   const h = render([]);
   try {

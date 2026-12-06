@@ -22,6 +22,7 @@ import { useFormError } from '@/hooks/useFormError';
 import { announce } from '@/lib/accessibility';
 import { CATEGORIES } from '@/lib/constants';
 import { shoppingCategoryOf } from '@/lib/shopping-category';
+import { restoredNameSelected, typeOverRestoredName } from '@/lib/restored-name';
 
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
 
@@ -68,6 +69,13 @@ function HouseholdShoppingScreen() {
   // return from the background and the keyboard then covers the tab bar. Only `background` closes
   // it: `inactive` also covers system dialogs, where closing the keyboard would be wrong. The text stays.
   const addInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
+  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is controlled only until the next
+  // keystroke or cursor move. Android applies it one update after the text, so the restored name also stays
+  // pending until the field reports it selected, a tap, a submit or an edit that drops it: keystrokes from that
+  // gap (CI "RiceSalt") replace it too.
+  const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
+  const restoredName = useRef<string | null>(null);
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state !== 'background') return;
@@ -155,6 +163,7 @@ function HouseholdShoppingScreen() {
   const submit = useCallback(async (held?: Held) => {
     if (!householdId) return;
     const submitted = held?.text ?? fieldText.current;
+    if (!submitted.trim()) return; // KAN-208: an empty add is a no-op; a held name is never empty
     if (lock.current) {
       if (held === undefined && submitted.trim() !== '') {
         queued.current.push({ text: submitted, filter: activeFilter });
@@ -166,7 +175,7 @@ function HouseholdShoppingScreen() {
     lock.current = true;
     setBusy(true);
     setAddError(null);
-    if (held === undefined) { fieldText.current = ''; setName(''); }
+    if (held === undefined) { fieldText.current = ''; restoredName.current = null; setName(''); }
     let succeeded = false;
     try {
       // D-G-3: under a category filter a free add gets that category; unfiltered it stays plain.
@@ -175,17 +184,22 @@ function HouseholdShoppingScreen() {
       succeeded = true;
       if (mounted.current) { setActionError(null); setBulkError(null); }
     } catch (e) {
+      const restoreName = () => {
+        fieldText.current = submitted;
+        restoredName.current = submitted;
+        setRestoredSelection({ start: 0, end: submitted.length });
+        setName(submitted);
+      };
       const message = t(shoppingErrorKey(e));
       const unsent = queued.current.splice(0).map(q => q.text);
       if (mounted.current) {
         if (unsent.length > 0) {
           // Nothing more is sent: the error lists the failed name and every unsent one, the failed name returns to an empty field.
-          if (fieldText.current === '') { fieldText.current = submitted; setName(submitted); }
+          if (fieldText.current === '') restoreName();
           setAddError(`${[submitted, ...unsent].map(n => n.trim()).join(', ')}: ${message}`);
         } else if (fieldText.current === '') {
           // Nothing typed since: the name goes back into the field and the error is the plain message.
-          fieldText.current = submitted;
-          setName(submitted);
+          restoreName();
           setAddError(message);
         } else {
           // After typing on, name the item so the error is not read as about the new text.
@@ -454,11 +468,27 @@ function HouseholdShoppingScreen() {
           ref={addInput}
           testID="shopping-add-input"
           value={name}
+          selection={restoredSelection}
+          onSelectionChange={({ nativeEvent: { selection } }) => {
+            setRestoredSelection(undefined);
+            if (restoredNameSelected(restoredName.current, selection)) restoredName.current = null;
+          }}
+          onPressIn={() => { restoredName.current = null; }}
           // The tab stays mounted, so an add error must not outlive the text it was about.
-          onChangeText={(text) => { fieldText.current = text; setName(text); setAddError(null); }}
+          onChangeText={(typed) => {
+            const { text, pending } = typeOverRestoredName(restoredName.current, typed);
+            restoredName.current = pending;
+            fieldText.current = text;
+            setRestoredSelection(undefined);
+            setName(text);
+            setAddError(null);
+          }}
           placeholder={t('shopping_add_placeholder')}
           accessibilityLabel={t('shopping_add_label')}
           maxLength={SHOPPING_NAME_MAX}
+          // Same unit as maxLength (UTF-16 units), shown from 100 characters (KAN-208).
+          hint={name.length >= 100 ? `${Math.min(name.length, SHOPPING_NAME_MAX)}/${SHOPPING_NAME_MAX}` : undefined}
+          hintTestID="shopping-add-count"
           error={addError}
           announceKey={addFailures}
           returnKeyType="done"
@@ -470,7 +500,7 @@ function HouseholdShoppingScreen() {
         label={t('shopping_add_button')}
         onPress={() => { void submit(); }}
         loading={busy}
-        disabled={!householdId}
+        disabled={!householdId || name.trim() === ''}
         compact
         testID="shopping-add-submit"
         style={styles.addButton}
@@ -500,6 +530,7 @@ function HouseholdShoppingScreen() {
       />
       <InlineError message={bulkError && completed.length > 0 ? t(bulkError) : null} style={styles.actionError} testID="shopping-bulk-error" />
       <InlineError message={refreshError ? t(refreshError) : null} style={styles.actionError} testID="shopping-refresh-error" />
+      {refreshError ? <Text style={styles.refreshHint} testID="shopping-refresh-hint">{t('refresh_error_hint')}</Text> : null}
       <InlineError message={pantryError || pantryRefreshError ? t('shopping_pantry_unavailable') : null} style={styles.actionError} testID="shopping-pantry-unavailable" />
       {showRestock ? (
         <Button
@@ -634,6 +665,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
     textTransform: 'uppercase',
   },
+  refreshHint: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg },
   actionError: {
     ...typography.small,
     color: colors.danger,

@@ -1,6 +1,6 @@
 # Tooling advisory register
 
-Owner: repository maintainer **Micha0371**. Last assessed: **2026-12-05, KAN-211 / package I-b**, on branch `pantryflow/package-i-b` starting at `c1a89af`. Current disposition and limits are below; earlier assessments remain dated evidence. Next review: **2026-12-12**, or sooner on any dependency/server-import change, before a release-candidate build and at sign-off.
+Owner: repository maintainer **Micha0371**. Last assessed: **2026-12-05, KAN-211 / package I-b**, on main `9d3158c` (branch `pantryflow/kan211-dependency-patches`; first applied on the I-b branch at `c1a89af`). Current disposition and limits are below; earlier assessments remain dated evidence. Next review: **2026-12-12**, or sooner on any dependency/server-import change, before a release-candidate build and at sign-off.
 
 ## Implementation reassessment 2026-12-05 (KAN-211)
 

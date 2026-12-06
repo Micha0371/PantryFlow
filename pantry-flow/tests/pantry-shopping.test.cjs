@@ -252,3 +252,60 @@ test('bulkActionPlans offers the restock and the mark list from two loaded lists
   assert.deepEqual(plans.itemsToMark.map(i => i.id), ['p1']);
   assert.equal(bulkActionPlans([pantry('p2', 'Rice', 'in_stock')], [], false).showRestock, false);
 });
+
+// ---- planCartToggle (KAN-213) ----
+const { planCartToggle } = load('lib/pantry-shopping.ts');
+
+test('planCartToggle removes the open entry linked to the item (KAN-213)', () => {
+  const linked = entry('s1', 'Milk', { pantry_item_id: 'p1' });
+  assert.deepEqual(planCartToggle(pantry('p1', 'Milk'), [linked]), { kind: 'remove', entry: linked });
+});
+
+test('planCartToggle removes an unlinked open entry with the same normalized name (KAN-213 D-1b)', () => {
+  const byName = entry('s1', '  MILK ');
+  assert.deepEqual(planCartToggle(pantry('p1', 'Milk'), [byName]), { kind: 'remove', entry: byName });
+});
+
+test('planCartToggle prefers the linked entry over a name match (KAN-213)', () => {
+  const byName = entry('s0', 'Milk');
+  const linked = entry('s1', 'Milk drink', { pantry_item_id: 'p1' });
+  assert.equal(planCartToggle(pantry('p1', 'Milk'), [byName, linked]).entry.id, 's1');
+});
+
+test('planCartToggle ignores a same-name entry linked to another item and plans skip (KAN-213 owner fix)', () => {
+  const other = entry('s1', 'Milk', { pantry_item_id: 'p1' });
+  assert.deepEqual(planCartToggle(pantry('p2', 'Milk'), [other]), { kind: 'skip' });
+});
+
+test('planCartToggle rename regression: A renamed, B created with the original name (KAN-213 owner fix)', () => {
+  const aEntry = entry('s1', 'Milk', { pantry_item_id: 'pA' });
+  const a = pantry('pA', 'Oat milk');
+  const b = pantry('pB', 'Milk');
+  assert.deepEqual(planCartToggle(a, [aEntry]), { kind: 'remove', entry: aEntry });
+  assert.notEqual(planCartToggle(b, [aEntry]).kind, 'remove');
+  assert.deepEqual(planCartToggle(b, [aEntry]), { kind: 'skip' });
+});
+
+test('planCartToggle never removes a completed entry: it reopens it (KAN-213 D-2a)', () => {
+  const done = completed('c1', 'Milk', { pantry_item_id: 'p1' });
+  assert.deepEqual(planCartToggle(pantry('p1', 'Milk'), [done]), { kind: 'reactivate', entry: done });
+});
+
+test('planCartToggle adds when nothing matches, and otherwise equals planSingleRestock (KAN-213)', () => {
+  assert.deepEqual(planCartToggle(pantry('p1', 'Milk'), [entry('s1', 'Eggs')]), { kind: 'add' });
+  const cases = [[], [completed('c1', 'Milk')], [entry('s1', 'Eggs')]];
+  for (const shopping of cases) {
+    assert.deepEqual(planCartToggle(pantry('p1', 'Milk'), shopping), planSingleRestock(pantry('p1', 'Milk'), shopping));
+  }
+});
+
+test('bulk planRestock still skips an item with an open entry instead of removing it (KAN-213)', () => {
+  const plan = planRestock([pantry('p1', 'Milk')], [entry('s1', 'Milk', { pantry_item_id: 'p1' })]);
+  assert.deepEqual([ids(plan.add), ids(plan.reactivate), ids(plan.skip)], [[], [], ['p1']]);
+});
+
+test('cartRemoval keeps what an Undo needs to re-create the entry (KAN-213 D-3a)', () => {
+  const { cartRemoval } = load('lib/pantry-shopping.ts');
+  assert.deepEqual(cartRemoval(entry('s1', 'Milk', { pantry_item_id: 'p1', category: 'dairy', note: '2 l' })),
+    { itemId: 's1', name: 'Milk', pantryItemId: 'p1', category: 'dairy', note: '2 l' });
+});
