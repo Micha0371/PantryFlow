@@ -120,10 +120,16 @@ test('reset-based mutation campaign requires exact explicit consent before any t
 test('after a reset the campaign waits until PostgREST answers from the database again (KAN-219)', () => {
   const { waitForRest, restAnswered } = require('../scripts/check-rls-mutations.cjs');
   // PGRST001 answers 503 while PostgREST reconnects; any answer below 500 came from the database.
-  assert.equal(restAnswered('503'), false);
-  assert.equal(restAnswered('none'), false);
-  assert.equal(restAnswered(''), false);
-  for (const status of ['200', '401', '404']) assert.equal(restAnswered(status), true);
+  for (const status of ['503', '502', '404', 'none', '']) assert.equal(restAnswered(status), false, status);
+  for (const status of ['200', '401', '403']) assert.equal(restAnswered(status), true, status);
+
+  // Every reset goes through reset(), which waits: no bare reset call elsewhere in the script.
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/check-rls-mutations.cjs'), 'utf8');
+  assert.equal(source.match(/cli\(\['db', 'reset'\]\)/g).length, 1, 'only reset() may call the CLI reset');
+  assert.match(source, /function reset\(label\) \{\r?\n  successful\(cli\(\['db', 'reset'\]\), label\);\r?\n  assert\.ok\(restProbe[^\n]*\r?\n  waitForRest\(restProbe\);/);
+  for (const caller of ["reset('local reset')", "reset('reset between mutants')", "reset('restore intact local database')"]) {
+    assert.ok(source.includes(caller), caller);
+  }
 
   const answers = [{ ok: false, detail: 'HTTP 503' }, { ok: false, detail: 'HTTP 503' }, { ok: true }];
   const sleeps = [];

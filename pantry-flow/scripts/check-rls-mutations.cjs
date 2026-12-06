@@ -74,16 +74,19 @@ const cli = args => command(process.execPath, [launcher, ...args]);
 
 // After `db reset` restarts the database, PostgREST reconnects on its own. Until it has, every request answers 503 with
 // PGRST001 ("Database client error. Retrying the connection."), so the first randomized HTTP test failed in CI
-// (KAN-219). Any answer below 500 to a database-backed read means PostgREST reached the database again.
+// (KAN-219). The probe reads `profiles` as anon: once PostgREST reaches the database, Postgres itself answers, and anon
+// holds no grant there, so 401 (42501) is the expected ready answer; 200 and 403 are accepted too. 503 (PGRST001/002)
+// means still reconnecting, and a 404 would mean a schema cache without the table, so both keep the wait going.
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const restAnswered = stdout => /^\d{3}$/.test(stdout) && Number(stdout) < 500;
+const restAnswered = stdout => ['200', '401', '403'].includes(stdout);
 const PROBE = "fetch(process.env.PF_REST_PROBE_URL,{headers:{apikey:process.env.PF_REST_PROBE_KEY}})" +
   ".then(r=>process.stdout.write(String(r.status)),()=>process.stdout.write('none'))";
 
 // The local anon key travels in the child's environment, never on a command line or in a log.
 function probeRest(apiUrl, anonKey) {
-  const run = spawnSync(process.execPath, ['-e', PROBE], { encoding: 'utf8', timeout: 10000,
+  const run = spawnSync(process.execPath, ['-e', PROBE], { encoding: 'utf8', timeout: 5000,
     env: { ...process.env, PF_REST_PROBE_URL: `${apiUrl}/rest/v1/profiles?select=id&limit=1`, PF_REST_PROBE_KEY: anonKey } });
+  if (run.error) return { ok: false, detail: `probe child failed (${run.error.code ?? 'error'})` };
   const answer = String(run.stdout ?? '').trim();
   return { ok: restAnswered(answer), detail: /^\d{3}$/.test(answer) ? `HTTP ${answer}` : 'no answer' };
 }
@@ -100,6 +103,8 @@ function waitForRest(probe, { attempts = 60, intervalMs = 500, sleep = sleepSync
 }
 
 let restProbe = null; // set in main() from the validated local status
+// The only place that resets the database. The wait adds up to 30 s to restore() on SIGINT/SIGTERM as well;
+// a runner that kills sooner leaves the lock behind, as a slow reset already could.
 function reset(label) {
   successful(cli(['db', 'reset']), label);
   assert.ok(restProbe, 'the REST probe must be set before any reset');
