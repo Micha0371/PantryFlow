@@ -1,7 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { AuthApiError, AuthRetryableFetchError, AuthWeakPasswordError, AuthSessionMissingError, AuthUnknownError } = require('@supabase/supabase-js');
-const { createClient } = require('@supabase/supabase-js');
+const { AuthApiError, AuthRetryableFetchError, AuthWeakPasswordError, AuthSessionMissingError, AuthUnknownError, createClient } = require('@supabase/supabase-js');
 const { load } = require('./helpers.cjs');
 
 // Package H1 / KAN-54 Task 3: updateRecoveredPassword, FinalSignOut and resumeFinalSignOut against fakes. Real Auth is covered by
@@ -80,6 +79,7 @@ test('confirmed rejections clear the marker and keep the session: no logout, no 
     ['rejected_same', apiError(422, 'same_password'), PASSWORD],
     ['rejected_rate_limited', apiError(429, 'over_request_rate_limit'), PASSWORD],
     ['rejected_rate_limited', apiError(429, undefined), PASSWORD],
+    ['rejected_rate_limited', apiError(400, 'over_request_rate_limit'), PASSWORD], // the code alone, whatever the status
     ['rejected_other', apiError(422, 'user_sso_managed'), PASSWORD],
     ['rejected_other', apiError(400, 'current_password_required'), PASSWORD],
     ['rejected_other', apiError(409, 'conflict'), PASSWORD],
@@ -120,6 +120,9 @@ test('no outcome other than a 200 is ever changed', async () => {
     async () => ({ data: { user: null }, error: new AuthRetryableFetchError('server', 503) }),
     async () => ({ data: { user: null }, error: apiError(400, undefined) }),            // a 4xx without a code names no rejection
     async () => ({ data: { user: null }, error: apiError(408, 'request_timeout') }),    // a timeout says nothing about a commit
+    async () => ({ data: { user: null }, error: new AuthWeakPasswordError('weak', 400, ['length']) }), // weak_password is a 422; any other status proves nothing
+    async () => ({ data: { user: null }, error: apiError(500, 'unexpected_failure') }),
+    async () => ({ data: { user: null }, error: apiError(302, 'x') }),
     async () => ({ data: { user: null }, error: new AuthUnknownError('not json', new Error('x')) }),
     async () => { throw new Error('boom'); },
     async () => ({ data: { user: null }, error: null }), // no error and no user is no proof of a 200
