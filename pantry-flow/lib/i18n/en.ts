@@ -258,6 +258,7 @@ export const en = {
   reset_same_password: 'Choose a password different from your current one.',
   reset_session_expired: 'This reset session has expired. Request a new link.',
   signout_finishing: 'Finishing sign-out of other devices…',
+  signout_stalled: 'The sign-out is not finished yet. Check your connection, then try again or restart the app.',
   reset_done_changed: 'Your password was changed. Please sign in with your new password.',
   reset_done_unknown: "We couldn't confirm whether your password was changed. Sign in with your new password; if that doesn't work, use your previous one or request a new reset link.",
   reauth_required: 'Sign in to finish signing out your other devices.',

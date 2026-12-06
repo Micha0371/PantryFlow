@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -9,6 +9,7 @@ import { StillSavingHint } from '@/components/StillSavingHint';
 import { announceError } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
 import type { CredentialOp } from '@/lib/auth-lifecycle';
+import { sessionStall } from '@/lib/auth-session';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n/en';
 import { evaluateNewPassword } from '@/lib/password-policy';
@@ -222,6 +223,7 @@ function LinkProblem({ message, onForgot, onLogin, busy = false, error = null }:
 function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; refresh: () => Promise<void> }>) {
   const { t } = useTranslation();
   const [waiting, setWaiting] = useState(false);
+  const stalled = useSyncExternalStore(sessionStall.subscribe, sessionStall.pending);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const retry = () => {
@@ -239,6 +241,7 @@ function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; 
   };
   return <View style={styles.container}>
     <Text style={styles.title} accessibilityLiveRegion="polite" testID="reset-finishing">{t('signout_finishing')}</Text>
+    {stalled ? <Text style={styles.message} accessibilityLiveRegion="polite" testID="reset-stalled">{t('signout_stalled')}</Text> : null}
     <ActivityIndicator testID="reset-progress" color={colors.primary} style={styles.spinner} />
     <Button testID="reset-retry" label={t('common_retry')} onPress={retry} disabled={waiting} />
   </View>;

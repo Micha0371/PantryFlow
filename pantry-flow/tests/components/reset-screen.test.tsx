@@ -21,6 +21,12 @@ jest.mock('@/lib/password-recovery', () => ({
   resumeFinalSignOut: () => mockResumeFinal(),
   resumeReauthCleanup: () => mockResumeReauth(),
 }));
+const mockStall = { pending: false, listeners: new Set<() => void>() };
+jest.mock('@/lib/auth-session', () => ({ sessionStall: {
+  pending: () => mockStall.pending,
+  subscribe: (l: () => void) => { mockStall.listeners.add(l); return () => mockStall.listeners.delete(l); },
+} }));
+const setStall = (pending: boolean) => act(() => { mockStall.pending = pending; mockStall.listeners.forEach(l => l()); });
 jest.mock('@/lib/reauth-notice', () => ({ armReauthDone: () => mockArm() }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth() }));
 jest.mock('@/lib/accessibility', () => ({ announce: jest.fn(), announceError: (m: string) => mockAnnounceError(m) }));
@@ -724,6 +730,24 @@ describe('ReauthRequired: a reset link with no session on the device (final revi
       expect(mockReplace).not.toHaveBeenCalled();
     });
   }
+});
+
+describe('KAN-197 stalled sign-out', () => {
+  test('a stall shows the stalled text with Retry enabled and never leaves the view', async () => {
+    mockStall.pending = true;
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'changed' }) });
+    await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-stalled').props.children).toBe(en.signout_stalled);
+    expect(screen.getByTestId('reset-retry').props.accessibilityState?.disabled).toBeFalsy();
+    expect(mockReplace).not.toHaveBeenCalled();
+    await setStall(false); expect(screen.queryByTestId('reset-stalled')).toBeNull();
+  });
+  test('no stall: no stalled text, and a later stall shows it', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'changed' }) });
+    await render(<ResetPassword />);
+    expect(screen.queryByTestId('reset-stalled')).toBeNull();
+    await setStall(true); expect(screen.getByTestId('reset-stalled')).toBeTruthy();
+  });
 });
 
 describe('final review C1/C2', () => {

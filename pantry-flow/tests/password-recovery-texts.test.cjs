@@ -82,6 +82,10 @@ const APPROVED = {
     "Finishing sign-out of other devices…",
     "Andere Geräte werden abgemeldet …",
   ],
+  signout_stalled: [
+    "The sign-out is not finished yet. Check your connection, then try again or restart the app.",
+    "Noch nicht fertig. Prüfe deine Verbindung, versuche es erneut oder starte die App neu.",
+  ],
   reset_done_changed: [
     "Your password was changed. Please sign in with your new password.",
     "Dein Passwort wurde geändert. Melde dich mit deinem neuen Passwort an.",
@@ -117,8 +121,8 @@ test('every approved recovery text is in the catalogues, word for word', () => {
     assert.equal(en[key], english, `en.${key}`);
     assert.equal(de[key], german, `de.${key}`);
   }
-  assert.equal(Object.keys(APPROVED).length, 26);
-  for (const key of ['err_password_rate_limit', 'err_password_not_changed']) assert.ok([...de[key]].length <= [...en[key]].length, key);
+  assert.equal(Object.keys(APPROVED).length, 27);
+  for (const key of ['err_password_rate_limit', 'err_password_not_changed', 'signout_stalled']) assert.ok([...de[key]].length <= [...en[key]].length, key);
 });
 
 test('the interpolated texts keep their placeholders, which the screens replace', () => {

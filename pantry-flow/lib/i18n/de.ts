@@ -262,6 +262,7 @@ export const de: Record<TranslationKey, string> = {
   reset_same_password: 'Wähle ein anderes Passwort als dein bisheriges.',
   reset_session_expired: 'Diese Sitzung zum Zurücksetzen ist abgelaufen. Fordere einen neuen Link an.',
   signout_finishing: 'Andere Geräte werden abgemeldet …',
+  signout_stalled: 'Noch nicht fertig. Prüfe deine Verbindung, versuche es erneut oder starte die App neu.',
   reset_done_changed: 'Dein Passwort wurde geändert. Melde dich mit deinem neuen Passwort an.',
   reset_done_unknown: 'Wir konnten nicht bestätigen, ob dein Passwort geändert wurde. Melde dich mit dem neuen Passwort an; klappt das nicht, mit dem bisherigen, oder fordere einen neuen Link an.',
   reauth_required: 'Melde dich an, um die Abmeldung deiner anderen Geräte abzuschließen.',

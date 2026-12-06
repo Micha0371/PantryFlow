@@ -79,5 +79,6 @@ exports.memoryAsyncStorage = () => { const store = new Map(); return { getItem: 
 exports.authProviderBoundary = () => ({
   'react-native': exports.inertReactNative,
   '@react-native-async-storage/async-storage': exports.memoryAsyncStorage(),
+  './auth-session': { sessionStall: { pending: () => false, subscribe: () => () => {} }, readStoredSession: async () => ({ kind: 'gone' }), refreshStored: async () => 'gone', removeLocalSession: async () => 'gone' },
   './password-recovery': { resolveCredentialOp: async () => null, reauthSignInStep: async () => 'no_marker', resumeFinalSignOut: async () => null, resumeReauthCleanup: async () => 'complete' },
 });

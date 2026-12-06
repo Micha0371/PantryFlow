@@ -6,6 +6,7 @@ import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
 import { accessTokenClaims, base64UrlToText, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
+import { sessionStall } from './auth-session';
 import { resolveCredentialOp, reauthSignInStep } from './password-recovery';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from './i18n';
@@ -168,6 +169,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // A returning network must not wait out a 30 s backoff: a foreground wakes the pending logout or cleanup.
     // The single entry re-reads the marker from storage (a marker written outside this provider is picked up) and wakes a running loop.
     const appState = AppState.addEventListener('change', state => { if (state === 'active') void driveCredentialOp(); });
+    // A stalled session read settling is the moment the pending logout or cleanup can go on: re-drive the marker once.
+    const offStall = sessionStall.subscribe(() => { if (!sessionStall.pending()) void driveCredentialOp(); });
     const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       generation.current++;
       if (mounted.current) {
@@ -179,6 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       mounted.current = false; generation.current++;
       sub.subscription.unsubscribe();
       appState.remove();
+      offStall();
     };
   }, []);
 
