@@ -460,15 +460,16 @@ test('KAN-197: a retry answer of the global logout ends signed out on this devic
   f.dispose();
 });
 
-test('KAN-197: a signout_pending marker refuses the provider sign-out, and the resumed pending logout is the only one sent', async () => {
-  const gate = deferred();
-  const f = fixture({ marker: op('signout_pending', { reason: 'changed' }), session: sessionOf('u1', 's0'), logouts: { global: [() => gate.promise] } });
+// A reauth_required marker leaves the lock free (no FinalSignOut runs), so the sign-out reaches its own marker check at once.
+// It is written after start-up, which would otherwise remove the session stored beside this marker.
+test('KAN-197: a reauth_required marker refuses the provider sign-out: nothing is sent and the session is kept', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0') });
   await settled(f);
-  await until(f, () => f.state.calls.length === 1);
-  await act(async () => { await assert.rejects(f.value.signOut()); });
-  assert.equal(f.state.calls.length, 1, 'the sign-out sent nothing of its own');
+  f.store.set(KEY, JSON.stringify(op('reauth_required', { reason: 'unknown' })));
+  await act(async () => { await assert.rejects(f.value.signOut(), /credential operation is pending/); });
+  assert.equal(f.state.calls.length, 0, 'no logout was sent');
   assert.deepEqual(f.state.signOuts, []);
-  gate.resolve('proven');
-  await cleared(f);
+  assert.equal(f.stored().user.id, 'u1', 'the session is kept');
+  assert.equal(f.marker().phase, 'reauth_required');
   f.dispose();
 });

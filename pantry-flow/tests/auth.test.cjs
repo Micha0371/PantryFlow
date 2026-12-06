@@ -258,21 +258,28 @@ test('KAN-197: a settled session stall drives the credential operation once more
   const stall = { isPending: false, pending: () => stall.isPending, subscribe: l => { listeners.add(l); return () => listeners.delete(l); } };
   const notify = pending => act(async () => { stall.isPending = pending; [...listeners].forEach(l => l()); });
   let resolves = 0;
-  const boundary = require('./helpers.cjs').authProviderBoundary();
   const auth = { getSession: async () => ({ data: { session: null }, error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) };
-  const { AuthProvider } = load('lib/auth.tsx', { ...boundary,
+  // The marker is read from the boundary's own storage (a nested lifecycle would read the real AsyncStorage).
+  const sob = signOutBoundary(auth);
+  const boundary = sob.stubs;
+  let value;
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary,
     './auth-session': { ...boundary['./auth-session'], sessionStall: stall },
     './password-recovery': { ...boundary['./password-recovery'], resolveCredentialOp: async () => { resolves++; return null; } },
     './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } },
     'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   let renderer;
-  await act(async () => { renderer = create(React.createElement(AuthProvider, null, null)); });
+  function Reader() { value = useAuth(); return null; }
+  await act(async () => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Reader))); });
   const base = resolves;
   assert.equal(listeners.size, 1);
   await notify(true);
   assert.equal(resolves, base, 'the pending notification does not drive');
+  assert.equal(value.credentialOp, null);
+  await sob.storage.setItem('pf.auth.credential_op', JSON.stringify({ user_id: 'u1', session_id: 's0', email: 'u1@example.test', flow: 'recovery', phase: 'reauth_required', reason: 'unknown' }));
   await notify(false);
   assert.equal(resolves, base + 1, 'the settled notification drives exactly once');
+  assert.equal(value.credentialOp?.phase, 'reauth_required', 'the drive re-publishes the marker');
   act(() => renderer.unmount());
   assert.equal(listeners.size, 0);
 });
