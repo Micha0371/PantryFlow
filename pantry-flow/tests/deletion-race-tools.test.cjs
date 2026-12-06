@@ -141,3 +141,10 @@ test('terminateLabelled rejects a label outside the pattern and cancelBackend ne
   tools.terminateLabelled([LABEL], q => { sql = q; return ''; });
   assert.ok(sql.includes("'" + LABEL + "'"));
 });
+
+test('the default poller query kills with SIGKILL (source assertion, no injectable runner for spawnSync)', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'scripts', 'deletion-race-tools.cjs'), 'utf8');
+  const call = /spawnSync\(dockerExecutable\(\)[^;]*\);/.exec(source);
+  assert.ok(call, 'defaultQuery spawnSync call not found');
+  assert.match(call[0], /killSignal: 'SIGKILL'/);
+});

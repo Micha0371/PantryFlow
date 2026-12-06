@@ -32,7 +32,7 @@ function holderSql(label, statements) {
     statements + " SELECT 'PF_HELD', pg_backend_pid();";
 }
 function defaultQuery(sql) {
-  const result = spawnSync(dockerExecutable(), psqlArgs, { cwd: root, input: sql, encoding: 'utf8', timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
+  const result = spawnSync(dockerExecutable(), psqlArgs, { cwd: root, input: sql, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL', maxBuffer: 2 * 1024 * 1024 });
   if (result.error || result.status !== 0) throw new Error('local query failed; output withheld');
   return String(result.stdout).trim();
 }
