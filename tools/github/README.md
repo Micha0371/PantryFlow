@@ -174,7 +174,12 @@ reads. With `--apply` it loops, in this order:
    update commit: committed by GitHub (`web-flow`), signature verified, first parent
    is the accepted head, and the second parent is on the default branch (compare
    status `identical` or `behind`). Anything else is refused as an unreviewed
-   commit. An accepted update commit becomes the new accepted head.
+   commit. An accepted update commit becomes the new accepted head. Caveat: GitHub's
+   web conflict editor also creates a verified `web-flow` merge commit whose first
+   parent is the PR head, so it passes this test although its content was not
+   reviewed. Use `merge` only on pull requests where nobody but the owner can push
+   to the branch or resolve conflicts in the web UI, and re-review (passing the new
+   head as `--sha`) after any web conflict resolution.
 4. If the branch is behind, request an update, then poll every 10 seconds, for up to
    180 seconds, for the head to change. At most 3 updates; a fourth is refused.
 5. Read the checks. `failed` refuses, naming the failing checks in a progress line.
@@ -191,7 +196,7 @@ head wait 180 s, 3 updates, 5 read failures, 5 check pages.
 
 Output: while `merge --apply` runs, progress is printed as JSON lines on stderr.
 The result is the only line on stdout. On failure the error object is the last line
-on stderr and the exit code is nonzero. Writes are never retried: a failed or
+on stderr and the exit code is nonzero. Writes are never retried: a
 transport failure, HTTP 5xx or unusable success response on a write (including a
 merge response that is not `merged: true` with a commit SHA) returns
 `code: write_outcome_unknown`; inspect the PR with `get` before doing anything else.
@@ -207,7 +212,7 @@ return safe HTTP status diagnostics. HTTP 429 or an exhausted rate limit returns
 `code: rate_limited` with a bounded numeric `retryAfterSeconds` when the server
 supplies one; malformed values are omitted as null. No automatic write retries or
 permission escalation occur. Reads are retried only inside `merge --apply`, which
-sleeps between polls and tolerates up to 5 consecutive transient read failures (see
+sleeps between polls and tolerates up to 4 consecutive transient read failures; the 5th ends the command (see
 above); every other command makes no retries or backoff sleeps.
 
 A timeout, connection failure, malformed success response or server error after a
