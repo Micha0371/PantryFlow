@@ -111,6 +111,15 @@ test('the independent process watchdog stops live handles even if a test deadlin
   assert.equal(childFailure(child), 'Child process watchdog expired');
 });
 
+test('the watchdog kills a test that ignores SIGTERM', t => {
+  const file = fixture(t, "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000);\n");
+  const child = runNode([file], { processTimeoutMs: 1000 });
+  assert.equal(child.error?.code, 'ETIMEDOUT');
+  assert.equal(child.status, null);
+  assert.equal(childFailure(child), 'Child process watchdog expired');
+  if (process.platform !== 'win32') assert.equal(child.signal, 'SIGKILL');
+});
+
 test('watchdog expiry, process crash and signal termination are distinct diagnostics', () => {
   assert.equal(childFailure({ error: { code: 'ETIMEDOUT' }, signal: 'SIGTERM' }), 'Child process watchdog expired');
   assert.equal(childFailure({ error: { code: 'ENOENT' } }), 'Child process could not start: ENOENT');

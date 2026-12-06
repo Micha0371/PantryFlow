@@ -25,7 +25,7 @@ function uniqueNames(names) {
     if (seen.has(name)) duplicates.add(name);
     seen.add(name);
   }
-  if (duplicates.size) throw new Error('Duplicate selectable top-level test names: ' + [...duplicates].map(JSON.stringify).join(', '));
+  if (duplicates.size) throw new Error('Duplicate selectable top-level test names: ' + [...duplicates].map(name => JSON.stringify(name)).join(', '));
   return names;
 }
 // Direct children of <testsuites> only. Nested testcases belong to their suite's selection.
@@ -68,7 +68,7 @@ function runNode(args, { processTimeoutMs = CHILD_PROCESS_TIMEOUT_MS } = {}) {
   // This launcher already provides process isolation. Avoid a second worker process, so the
   // outer watchdog terminates the actual test process rather than leaving a grandchild alive.
   return spawnSync(process.execPath, ['--test', '--experimental-test-isolation=none', `--test-timeout=${NODE_TEST_TIMEOUT_MS}`, ...args], {
-    encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: processTimeoutMs, env,
+    encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: processTimeoutMs, killSignal: 'SIGKILL', env,
   });
 }
 function checkFile(file, run = runNode) {
