@@ -163,7 +163,8 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
       let answer: FunctionAnswer | null = null;
       try { answer = await deps.call('status', main.accessToken); } catch { answer = null; }
       // Scope guard: another account signed in (or the account was cleaned up) while this was in flight.
-      if (mine !== epoch || deps.main()?.userId !== main.userId) return 'unknown';
+      if (mine !== epoch) return 'unknown';
+      if (deps.main()?.userId !== main.userId) { set('unknown'); return 'unknown'; }
       if (answer && answer.status === 200 && answer.code === 'deleted') { await confirmDeleted(); return 'deleted'; }
       if (answer && answer.status === 200 && answer.code === 'not_deleted') {
         await clearMarker();
@@ -185,11 +186,14 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     if (phase !== 'confirming' || !main) return;
     const mine = epoch;
     const alive = () => mine === epoch && deps.main()?.userId === main.userId;
+    // The session was lost or another account signed in mid-flight: never leave fresh_auth/dispatched behind. With a written marker the
+    // outcome is Unknown (the next sign-in of this user reconciles); before it nothing was sent, so the state is clean.
+    const abandon = (sent: boolean) => { if (mine === epoch) set(sent ? 'unknown' : 'signed_in'); };
     set('fresh_auth');
     // 1. Ticket first, with the main session.
     let ticket: FunctionAnswer;
-    try { ticket = await deps.call('ticket', main.accessToken); } catch { if (alive()) set('confirming', { kind: 'ticket_failed', code: 'network' }); return; }
-    if (!alive()) return;
+    try { ticket = await deps.call('ticket', main.accessToken); } catch { if (alive()) set('confirming', { kind: 'ticket_failed', code: 'network' }); else abandon(false); return; }
+    if (!alive()) { abandon(false); return; }
     if (ticket.status === 410 && ticket.code === 'already_deleted') { await confirmDeleted(); return; }
     if (ticket.status !== 200 || !ticket.ticket) { set('confirming', { kind: 'ticket_failed', code: ticket.code ?? 'unavailable' }); return; }
     // 2. Fresh sign-in through the isolated session; the same-user assertion lives in createDeletionSession(userId).
@@ -197,7 +201,7 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     session = attempt;
     let fresh: DeletionSessionResult;
     try { fresh = await attempt.freshSignIn(email, password); } catch { fresh = { kind: 'cleanup_pending' }; }
-    if (!alive()) { void attempt.revoke().catch(() => undefined); return; }
+    if (!alive()) { void attempt.revoke().catch(() => undefined); abandon(false); return; }
     if (fresh.kind !== 'ready') {
       await revokeQuietly();
       set('confirming', { kind: 'sign_in_failed' });
@@ -215,14 +219,14 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     // 4. Exactly one request. A failure to answer is Unknown, never a retry.
     let answer: FunctionAnswer | null;
     try { answer = await deps.call('request', fresh.accessToken, { ticket: ticket.ticket }); } catch { answer = null; }
-    if (!alive()) return; // the marker stays; the account's next start reconciles
+    if (!alive()) { abandon(true); return; } // the marker stays; this user's next sign-in or start reconciles
     const verdict = answer ? judgeRequest(answer) : { kind: 'unknown' as const };
     if (verdict.kind === 'deleted') { await confirmDeleted(); return; }
     if (verdict.kind === 'rejected') {
       await clearMarker();
       set('rejected', { kind: 'rejected', code: verdict.code });
       await revokeQuietly();
-      if (alive() && (phase as DeletionPhase) === 'rejected') set('signed_in', { kind: 'rejected', code: verdict.code });
+      if (mine === epoch && (phase as DeletionPhase) === 'rejected') set('signed_in', { kind: 'rejected', code: verdict.code });
       return;
     }
     set('unknown');

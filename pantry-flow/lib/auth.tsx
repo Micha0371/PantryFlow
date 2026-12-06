@@ -5,14 +5,13 @@ import { createURL } from 'expo-linking';
 import { assertSecurePkce } from './native-auth-crypto';
 import { supabase } from './supabase';
 import { AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS, boundedWait } from './auth-timeout';
-import { accessTokenClaims, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
+import { accessTokenClaims, base64UrlToText, isAuthLockTimeout, readCredentialOp, withAuthLock, wrongAccountError, type CredentialOp } from './auth-lifecycle';
 import { resolveCredentialOp, reauthSignInStep } from './password-recovery';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from './i18n';
 import { setPendingLanguage } from './profile-language';
 import { createAccountDeletion, type AccountDeletion, type AccountDeletionDeps, type DeletionGate, type FunctionAnswer } from './account-deletion';
 import { createDeletionSession } from './deletion-session';
-import { base64UrlToText } from './auth-lifecycle';
 import { supabaseConfig } from './supabase-config';
 
 interface AuthContextType {

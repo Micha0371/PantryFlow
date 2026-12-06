@@ -441,3 +441,45 @@ test('AuthGate: unresolved deletion hides the views; the deletion screens opt in
   assert.equal(mount('clear'), 1);
   assert.equal(mount('deleted'), 1);
 });
+
+test('sign-out during dispatched: the same user signing back in reconciles, and the gate is not clear until it resolves', async () => {
+  const hang = deferred(), status = deferred();
+  const h = build({ calls: { ticket: answer(200, 'ticket', TICKET), request: () => hang.promise, status: () => status.promise } });
+  await startConfirm(h);
+  const running = submit(h);
+  await flush();
+  assert.equal(h.service.snapshot().phase, 'dispatched');
+  h.state.user = null;
+  hang.resolve(answer(503, 'unknown'));
+  await running;
+  assert.equal(h.service.snapshot().phase, 'unknown', 'not stuck in dispatched');
+  assert.ok(h.disk.store.has(DELETION_MARKER_KEY));
+  h.state.user = A;
+  const resuming = h.service.resume();
+  await flush();
+  assert.equal(h.paths().filter(p => p === 'status').length, 1);
+  assert.equal(h.service.gateFor(A), 'reconciling');
+  status.resolve(answer(200, 'not_deleted'));
+  await resuming;
+  assert.equal(h.service.gateFor(A), 'clear');
+  assert.equal(h.requests().length, 1);
+  assert.equal(h.service.open(), true, 'not busy after the terminal result');
+});
+
+test('sign-out during fresh_auth: nothing was sent, no marker, and the state is clean and not busy', async () => {
+  const ticket = deferred();
+  const h = build({ calls: { ticket: () => ticket.promise, request: answer(200, 'deleted') } });
+  await startConfirm(h);
+  const running = submit(h);
+  await flush();
+  assert.equal(h.service.snapshot().phase, 'fresh_auth');
+  h.state.user = null;
+  ticket.resolve(answer(200, 'ticket', TICKET));
+  await running;
+  assert.deepEqual(h.requests(), []);
+  assert.equal(h.service.snapshot().phase, 'signed_in');
+  h.state.user = A;
+  await h.service.resume();
+  assert.equal(h.service.gateFor(A), 'clear');
+  assert.equal(h.service.open(), true);
+});
