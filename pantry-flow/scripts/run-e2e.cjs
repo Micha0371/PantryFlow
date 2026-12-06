@@ -4,6 +4,8 @@ const { lockFile, isAlive, acquireRunLock, releaseRunLock } = require('./e2e-loc
 const path = require('node:path');
 const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
+const { startLedgerSink } = require('./e2e-ledger-sink.cjs');
+const { startEdge, setAdmission, repauseAdmission, sinkPort } = require('./run-edge-local.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
 fs.mkdirSync(out, { recursive: true });
@@ -30,6 +32,9 @@ const run = (exe, args, options = {}) => {
 const fixture = command => run(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/e2e-fixtures.ts', command],
   { env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) } });
 let proxy;
+// The served delete-account function and its ledger sink (only for the account-deletion flows); module level so the signal handler can stop them.
+let edge;
+let sink;
 // Put the device font back to 1.0 (idempotent). Used per flow, in the outer finally and on Ctrl-C so the device is never left at 2.0.
 // Always call it unconditionally and keep the first problem (a short-circuiting assignment would skip the restore).
 // A hung adb is cut off after 15 s (counts as a problem), so it cannot block a finally or the signal handler. Never throws, so it cannot replace a flow's own error; returns null on success or the problem text, which runAll records with ||=.
@@ -37,6 +42,7 @@ const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system'
 async function runAll(flows) {
 let failure;
 let fontRestoreProblem;
+let admissionProblem;
 proxy = fork(path.join(__dirname, 'e2e-proxy.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
 try {
 await new Promise((resolve, reject) => {
@@ -62,6 +68,14 @@ await new Promise((resolve, reject) => {
     const fontSteps = fontScaleSteps(flow);
     try {
       if (fontSteps) run(adb, fontSteps.set);
+      try {
+      if (flow.edge && !edge) {
+        // The sink first (the function posts to it), then the function; startEdge returns once the gateway routes it. Admission stays paused.
+        sink = await startLedgerSink(sinkPort);
+        edge = startEdge();
+      }
+      // 'open' is the only unpausing step in the runner; the finally below re-pauses it on every path, and the outer finally and the signal handler repeat that.
+      if (flow.edge) setAdmission(flow.edge !== 'open');
       if (flow.name === 'confirmation') {
         // One test: the PKCE link only opens in the app that registered, so the steps run as a unit.
         maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
@@ -82,6 +96,7 @@ await new Promise((resolve, reject) => {
       } else {
         maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
       }
+      } finally { if (flow.edge) { try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; } } }
     } finally { if (fontSteps) { const restored = restoreFont(); fontRestoreProblem ||= restored; } }
     fixture(`verify:${flow.name}`);
   }
@@ -93,6 +108,13 @@ finally {
   if (problem) failure ||= new Error(problem);
   if (flows.some(flow => fontScaleSteps(flow))) { const restored = restoreFont(); fontRestoreProblem ||= restored; }
   if (fontRestoreProblem) failure ||= new Error(fontRestoreProblem);
+  // Deletion admission must end paused: stop() re-pauses (and captures the function log), and a direct re-pause covers a start that never completed.
+  if (flows.some(flow => flow.edge)) {
+    try { edge?.stop(); } catch (error) { admissionProblem ||= error.message; }
+    try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; }
+    try { await sink?.close(); } catch { /* the sink holds nothing that matters after the run */ }
+    if (admissionProblem) failure ||= new Error(admissionProblem);
+  }
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
   proxy.kill();
 }
@@ -107,7 +129,7 @@ async function main() {
   acquireRunLock(lock, process.pid, isAlive, root);
   // Ctrl-C / termination: free the lock and the proxy before exiting with the conventional code.
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
+    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
   }
   try { await runAll(flows); } finally { releaseRunLock(lock, process.pid); }
 }

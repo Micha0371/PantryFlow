@@ -8,7 +8,7 @@ const names = FLOWS.map(flow => flow.name);
 
 test('no --flow selects every flow in the fixed order', () => {
   assert.deepEqual(selectFlows([]).map(flow => flow.name),
-    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'slice-3-categories', 'confirmation', 'recovery', 'large-font']);
+    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'large-font']);
 });
 
 test('--flow <name> and --flow=<name> select exactly that flow', () => {
@@ -75,7 +75,7 @@ test('every flow has a seed and a verify command in e2e-fixtures', () => {
 
 test('flowFiles names every Maestro file the runner starts, each once', () => {
   assert.deepEqual(flowFiles(), ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry',
-    'slice-3-categories', 'confirmation-register', 'recovery-request', 'large-font', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
+    'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'large-font', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
 });
 
 // Source-text pins for the wiring between the recovery files. Each check is a function of the three texts, so the tests below also
@@ -113,6 +113,56 @@ test('recovery wiring pins fail on broken copies', () => {
   assert.match(recoveryWiringProblems(runner.replace('MAESTRO_RESET_URL', 'MAESTRO_RESET_LINK'), yaml, fixtures).join(), /must use/);
   assert.match(recoveryWiringProblems(runner, yaml, fixtures.replace("'PF-local-recovered-4417!'", "'PF-local-recovered-9999!'")).join(), /recoveredPassword literal/);
   assert.match(recoveryWiringProblems(runner, yaml.replace('inputText: PF-local-recovered-4417!', 'inputText: PF-local-recovered-0000!'), fixtures).join(), /recoveredPassword literal/);
+});
+
+// KAN-74: the two deletion flows serve the function; only 'account-deletion' opens admission, and every path re-pauses it.
+test('only account-deletion unpauses; account-deletion-paused leaves the server paused; no other flow touches the function', () => {
+  assert.deepEqual(FLOWS.filter(flow => flow.edge).map(flow => [flow.name, flow.edge]), [['account-deletion', 'open'], ['account-deletion-paused', 'paused']]);
+});
+
+// Source pins on the runner: sink and function start before the first deletion flow; 'open' is the only unpause; every path re-pauses.
+function deletionWiringProblems(runner) {
+  const problems = [];
+  if (!/if \(flow\.edge && !edge\) \{[^}]*startLedgerSink\(sinkPort\)[^}]*startEdge\(\)/.test(runner)) problems.push('the sink and the function must start lazily for the first flow with an edge');
+  if (!/if \(flow\.edge\) setAdmission\(flow\.edge !== 'open'\)/.test(runner)) problems.push("admission must be set to paused=(edge !== 'open') per deletion flow");
+  if ((runner.match(/setAdmission\(/g) ?? []).length !== 1) problems.push('setAdmission may be called only once, for the per-flow setting');
+  if (!/\} finally \{ if \(flow\.edge\) \{ try \{ repauseAdmission\(\); \}/.test(runner)) problems.push('each deletion flow must re-pause admission in a finally');
+  if (!/finally \{\s*const logs[\s\S]*?edge\?\.stop\(\)[\s\S]*?repauseAdmission\(\)[\s\S]*?sink\?\.close\(\)/.test(runner)) problems.push('the outer finally must stop the function, re-pause and close the sink');
+  if (!/if \(admissionProblem\) failure \|\|= new Error\(admissionProblem\)/.test(runner)) problems.push('a failed re-pause must fail the run');
+  if (!/process\.once\(signal[^\n]*edge\?\.stop\(\); repauseAdmission\(\)/.test(runner)) problems.push('the signal handler must stop the function and re-pause');
+  return problems;
+}
+test('deletion wiring in run-e2e.cjs: lazy start, one unpause, re-pause on every path', () => {
+  assert.deepEqual(deletionWiringProblems(read('scripts/run-e2e.cjs')), []);
+});
+test('deletion wiring pins fail on broken copies', () => {
+  const runner = read('scripts/run-e2e.cjs');
+  assert.match(deletionWiringProblems(runner.replace('startLedgerSink(sinkPort)', 'null')).join(), /start lazily/);
+  assert.match(deletionWiringProblems(runner.replace("setAdmission(flow.edge !== 'open')", 'setAdmission(false)')).join(), /paused=/);
+  assert.match(deletionWiringProblems(runner + ' setAdmission(false);').join(), /only once/);
+  assert.match(deletionWiringProblems(runner.replace('try { repauseAdmission(); } catch (error) { admissionProblem', 'try { } catch (error) { admissionProblem')).join(), /in a finally/);
+  assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); } catch (error) { admissionProblem', 'try { null; } catch (error) { admissionProblem')).join(), /outer finally/);
+  assert.match(deletionWiringProblems(runner.replace('if (admissionProblem) failure', 'if (false) failure')).join(), /fail the run/);
+  assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); repauseAdmission(); } catch (error) { console.error', 'try { null; } catch (error) { console.error')).join(), /signal handler/);
+});
+
+// The e2e build shows the Delete account entry; the release build must not.
+test('the e2e build sets EXPO_PUBLIC_ACCOUNT_DELETION=1 and the release build does not', () => {
+  assert.match(read('scripts/build-e2e.cjs'), /EXPO_PUBLIC_ACCOUNT_DELETION: '1'/);
+  assert.doesNotMatch(read('scripts/build-release.cjs'), /ACCOUNT_DELETION/);
+});
+
+// The flows use only ids the deletion screens define, and the paused flow's text is the try-later notice.
+test('the deletion flows target real test ids and the helper types the fixture password', () => {
+  const screens = read('app/delete-account.tsx') + read('app/account-deleted.tsx') + read('app/(tabs)/settings.tsx');
+  const files = ['.maestro/account-deletion.yaml', '.maestro/account-deletion-paused.yaml', '.maestro/helpers/delete-account-submit.yaml'].map(read).join('\n');
+  for (const id of new Set([...files.matchAll(/^\s*(?:- )?id: ([\w-]+)/gm)].map(match => match[1]))) {
+    if (['login-submit', 'pantry-screen', 'settings-signout'].includes(id)) continue;
+    assert.ok(screens.includes(`testID="${id}"`), `${id} must be a testID of the deletion screens or Settings`);
+  }
+  assert.ok(read('.maestro/helpers/delete-account-submit.yaml').includes('inputText: PF-local-test-only-9281!'));
+  assert.ok(read('tests/integration/local-stack.ts').includes("password = 'PF-local-test-only-9281!'"));
+  assert.match(read('lib/i18n/en.ts'), /deletion_rejected_try_later: 'Account deletion isn.{1,2}t available right now. Try again later.'/);
 });
 
 // TEST-08 (KAN-192, ruling H2-5): the large-font flow runs at font scale 2.0; only flows with a fontScale change the device font.

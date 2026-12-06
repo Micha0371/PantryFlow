@@ -1,0 +1,27 @@
+appId: com.pantryflow.test
+name: In-app account deletion - server paused, nothing is deleted
+---
+# Seed: seed:account-deletion-paused. Same starting state as account-deletion.yaml, but the runner leaves deletion admission PAUSED
+# (the default). The function answers 503 maintenance, so the app must show the try-later message and delete nothing.
+# verify:account-deletion-paused then reads the database: account, household and every list row still exist and the ledger holds no
+# intent or outcome for Alice. The runner's log shows "Verified the paused deletion".
+- runFlow: helpers/delete-account-submit.yaml
+
+- extendedWaitUntil:
+    visible:
+      id: delete-notice
+    timeout: 120000
+- assertVisible: Account deletion isn.t available right now. Try again later.
+- assertNotVisible:
+    id: account-deleted-continue
+
+# Back to Settings: still signed in, the sign-out control is there.
+- tapOn:
+    id: delete-back
+- scrollUntilVisible:
+    element:
+      id: settings-signout
+    direction: DOWN
+    timeout: 10000
+- assertNotVisible:
+    id: login-submit

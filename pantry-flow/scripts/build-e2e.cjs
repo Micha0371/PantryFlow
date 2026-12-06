@@ -43,7 +43,8 @@ const token = verification ? readWindowsCredential(SENTRY_TOKEN_CREDENTIAL) : ''
 const sentryEnv = e2eSentryEnv({ verification, dsn: process.env.PANTRY_SENTRY_DSN, token });
 // Inlined EXPO_PUBLIC_ values live in Metro's cache: clear it so a previous build's DSN cannot remain.
 fs.rmSync(path.join(require('node:os').tmpdir(), 'metro-cache'), { recursive: true, force: true });
-const env = { ...process.env, ...publicEnv, EXPO_NO_DOTENV: '1', CI: '1', ...sentryEnv };
+// EXPO_PUBLIC_ACCOUNT_DELETION=1 shows the in-app Delete account entry (KAN-58/KAN-74); the server stays paused unless the runner opens it for the deletion flow.
+const env = { ...process.env, ...publicEnv, EXPO_PUBLIC_ACCOUNT_DELETION: '1', EXPO_NO_DOTENV: '1', CI: '1', ...sentryEnv };
 execFileSync(process.execPath, [path.join(root, 'node_modules/expo/bin/cli'), 'prebuild', '--platform', 'android', '--no-install'], { cwd: work, env, stdio: 'inherit' });
 const linked = JSON.parse(execFileSync(process.execPath, [path.join(root, 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking'),
   'resolve', '--platform', 'android', '--json'], { cwd: work, env, encoding: 'utf8' }));

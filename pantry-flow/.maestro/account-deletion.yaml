@@ -1,0 +1,28 @@
+appId: com.pantryflow.test
+name: In-app account deletion - delete the account and sign out
+---
+# Seed: seed:account-deletion. Starting state: Alice owns a household with Milk and Rice (pantry) and Bread (shopping). The server is
+# served by the runner with deletion admission OPEN for this flow only (it is paused again right after). verify:account-deletion then
+# reads the database: account, profile, household, membership and every list row are gone, and the ledger sink saw intent, outcome and
+# account-deleted in that order. The runner's log shows "Verified the account deletion".
+- runFlow: helpers/delete-account-submit.yaml
+
+# Re-authentication, ticket, request and the signed-out result screen (the whole chain takes several seconds).
+- extendedWaitUntil:
+    visible:
+      id: account-deleted-continue
+    timeout: 120000
+- assertVisible: Your account was deleted
+- assertVisible: Your account, household and lists were deleted, and this device was signed out.
+- assertNotVisible:
+    id: delete-notice
+
+# Continue leads to the sign-in screen; the app is signed out and the pantry is gone from the device.
+- tapOn:
+    id: account-deleted-continue
+- extendedWaitUntil:
+    visible:
+      id: login-submit
+    timeout: 30000
+- assertNotVisible:
+    id: pantry-screen

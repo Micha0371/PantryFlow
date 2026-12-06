@@ -65,11 +65,13 @@ function killTree(pid) {
 const containerExists = () => docker(['inspect', '-f', '{{.State.Status}}', container]).status === 0;
 
 // Admission must end paused whatever a test did (also after a killed test process).
-function repauseAdmission() {
-  const sql = "DO $$ BEGIN IF to_regclass('public.account_deletion_admission') IS NOT NULL THEN UPDATE public.account_deletion_admission SET paused=true WHERE id=1; END IF; END $$;";
+function setAdmission(paused) {
+  if (typeof paused !== 'boolean') throw new Error('setAdmission needs true or false');
+  const sql = `DO $ BEGIN IF to_regclass('public.account_deletion_admission') IS NOT NULL THEN UPDATE public.account_deletion_admission SET paused=${paused} WHERE id=1; END IF; END $;`;
   const result = docker(['exec', '-i', dbContainer, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-v', 'ON_ERROR_STOP=1'], { input: sql });
-  if (result.status !== 0) throw new Error('could not re-pause deletion admission');
+  if (result.status !== 0) throw new Error(`could not set deletion admission paused=${paused}`);
 }
+const repauseAdmission = () => setAdmission(true);
 
 function startEdge() {
   fs.mkdirSync(outDir, { recursive: true });
@@ -124,7 +126,7 @@ function withEdgeFunction(work) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, withEdgeFunction, startEdge, repauseAdmission, containerLog, serveLog, sinkPort, issuer };
+module.exports = { sinkHost, edgeEnvText, withEdgeFunction, startEdge, repauseAdmission, setAdmission, containerLog, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];
