@@ -8,7 +8,7 @@ const { load } = require('./helpers.cjs');
 // user starts from a form get a timeout; token refresh never does, because cutting off a
 // refresh the server already rotated would replay the old refresh token.
 // KAN-127: data requests (PostgREST, /rest/v1/) get their own, longer timeout.
-const { withRequestTimeouts, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } = load('lib/auth-timeout.ts');
+const { withRequestTimeouts, openUserUpdateWindow, closeUserUpdateWindow, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } = load('lib/auth-timeout.ts');
 const { signInErrorKey } = load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') });
 
 // A server that accepts the request and never answers; only an abort ends it. `aborted` is what the
@@ -128,6 +128,15 @@ test('a request that answers in time is not aborted later', async () => {
   assert.equal(seen[1].aborted, false);
 });
 
+// The send window refuses a PUT /user before the caller-signal early return (KAN-197 final review M4).
+test('a closed send window refuses a PUT /auth/v1/user that brings its own signal, and the fetcher is not called', async () => {
+  let called = 0;
+  const timed = withRequestTimeouts(async () => { called++; return ok(); }, { formMs: 50, dataMs: 50 });
+  closeUserUpdateWindow();
+  await assert.rejects(timed('http://x/auth/v1/user', { method: 'PUT', signal: new AbortController().signal }), error => error.name === 'AbortError');
+  assert.equal(called, 0);
+});
+
 test('a caller that brings its own abort signal keeps it', async () => {
   const seen = [];
   const own = new AbortController();
@@ -172,6 +181,7 @@ test('a buffered PUT /user rejection keeps its status, headers and named error b
   const answer = { code: 'weak_password', msg: 'Password is too weak', weak_password: { reasons: ['length'] } };
   const timed = withRequestTimeouts(async () => new Response(JSON.stringify(answer),
     { status: 422, statusText: 'Unprocessable Entity', headers: { 'Content-Type': 'application/json', 'X-Supabase-Api-Version': '2024-01-01' } }), { updateMs: 1000 });
+  openUserUpdateWindow();
   const response = await timed('http://pantryflow.invalid/auth/v1/user', { method: 'PUT', body: '{}' });
   assert.equal(response.status, 422);
   assert.equal(response.statusText, 'Unprocessable Entity');
@@ -181,6 +191,7 @@ test('a buffered PUT /user rejection keeps its status, headers and named error b
 
 test('a buffered PUT /user answer without a body stays bodiless', async () => {
   const timed = withRequestTimeouts(async () => new Response(null, { status: 204 }), { updateMs: 1000 });
+  openUserUpdateWindow();
   const response = await timed('http://pantryflow.invalid/auth/v1/user', { method: 'PUT', body: '{}' });
   assert.equal(response.status, 204);
   assert.equal(await response.text(), '');

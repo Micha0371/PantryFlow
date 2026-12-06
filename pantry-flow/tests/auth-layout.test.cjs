@@ -34,6 +34,7 @@ function stubs(os, overlap) {
     '@/lib/password-recovery': { RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: async () => 'sent', resetCooldownUntil: async () => null, exchangeRecoveryLink: async () => 'invalid',
       resumeFinalSignOut: async () => {}, resumeReauthCleanup: async () => {}, signOutLocal: async () => {}, updateRecoveredPassword: async () => 'rejected_weak' },
     '@/components/ActiveSessionBlock': { ActiveSessionBlock: 'ActiveSessionBlock' }, '@/components/StillSavingHint': { StillSavingHint: 'StillSavingHint' },
+    '@/lib/auth-session': { sessionStall: { pending: () => false, subscribe: () => () => {} } },
     '@/hooks/useStillSaving': { useStillSaving: () => false }, '@/lib/reauth-notice': { armReauthDone: () => {} },
   };
 }

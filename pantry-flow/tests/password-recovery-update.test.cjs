@@ -12,7 +12,7 @@ const goodToken = token({ session_id: 'sess-1', exp: farFuture(), amr: [{ method
 const PASSWORD = 'Fake-Password-For-Tests-1!';
 const KEY = 'pf.auth.credential_op';
 
-function fixture({ logouts = ['proven'], update = async () => ({ data: { user: { id: 'u1' } }, error: null }), accessToken = goodToken, session = true } = {}) {
+function fixture({ logouts = ['proven'], update = async () => ({ data: { user: { id: 'u1' } }, error: null }), accessToken = goodToken, session = true, removeLocal } = {}) {
   const store = new Map();
   const events = [];
   const queue = [...logouts];
@@ -33,10 +33,7 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
     const next = queue.length > 1 ? queue.shift() : queue[0];
     return typeof next === 'function' ? next() : next;
   } };
-  const service = load('lib/password-recovery.ts', {
-    'expo-linking': { createURL: p => `pantryflowtest://${p}` },
-    './native-auth-crypto': { assertSecurePkce() {} },
-    './supabase': { supabase: { auth: {
+  const supabase = { auth: {
       getSession: async () => (state.storageGetFails ? { data: { session: null }, error: new AuthRetryableFetchError('offline', 0) } : { data: { session: stored }, error: null }),
       updateUser: async args => { state.updates++; state.markerAtUpdate = JSON.parse(store.get(KEY) ?? 'null'); assert.deepEqual(Object.keys(args), ['password']); return update(); },
       refreshSession: async () => {
@@ -46,11 +43,18 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
         return { data: { session: null }, error: state.refreshResult };
       },
       signOut: async opts => { state.signOuts.push(opts); events.push('signout:' + opts.scope); stored = null; return { error: null }; },
-    } } },
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+  } };
+  const authSession = load('lib/auth-session.ts', { './supabase': { supabase } });
+  const service = load('lib/password-recovery.ts', {
+    'expo-linking': { createURL: p => `pantryflowtest://${p}` },
+    './native-auth-crypto': { assertSecurePkce() {} },
+    './supabase': { supabase },
+    // removeLocal: the answer of lib/auth-session's removeLocalSession ('gone' | 'kept' | 'stalled'), recorded as the event 'remove-local'.
+    './auth-session': removeLocal ? { ...authSession, removeLocalSession: async () => { events.push('remove-local'); return removeLocal; } } : authSession,
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': fakeLifecycle,
   });
-  return { service, store, events, state, marker: () => JSON.parse(store.get(KEY) ?? 'null'), queue, setStored(value) { stored = value; } };
+  return { service, authSession, store, events, state, marker: () => JSON.parse(store.get(KEY) ?? 'null'), queue, setStored(value) { stored = value; } };
 }
 const fast = { backoffMs: [1], updateTimeoutMs: 50 };
 const apiError = (status, code) => new AuthApiError('rejected', status, code);
@@ -114,6 +118,19 @@ test('a dead session (reauthentication_needed, 401, 403, session_not_found) give
   }
 });
 
+// KAN-197 / KAN-218 choice 4: the removal's result is ignored on purpose. Whatever it answers, the marker is already cleared
+// (before the removal is called), the result is 'session_expired' and no global logout is sent.
+for (const removal of ['stalled', 'kept']) {
+  test(`session_expired when the local removal answers ${removal}: marker cleared first, same result, no global logout`, async () => {
+    const f = fixture({ update: async () => ({ data: { user: null }, error: apiError(403, 'session_not_found') }), removeLocal: removal });
+    assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
+    assert.deepEqual(f.events, ['marker:dispatching', 'marker:cleared', 'remove-local']);
+    assert.equal(f.marker(), null);
+    assert.equal(f.state.logoutCalls, 0);
+    assert.deepEqual(f.state.signOuts, []);
+  });
+}
+
 test('no outcome other than a 200 is ever changed', async () => {
   const outcomes = [
     async () => ({ data: { user: null }, error: new AuthRetryableFetchError('network', 0) }),
@@ -143,6 +160,18 @@ test('an update with no usable session sends nothing and leaves no marker', asyn
   assert.equal(f.state.updates, 0);
   assert.equal(f.marker(), null);
   const g = fixture({ update: async () => ({ data: { user: null }, error: new AuthSessionMissingError() }) });
+  assert.equal(await g.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
+  assert.equal(g.marker(), null);
+});
+
+test('a failed session read is not_sent (KAN-197): no marker, no PUT; an unreadable token is still session_expired', async () => {
+  const f = fixture();
+  f.state.storageGetFails = true;
+  assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'not_sent');
+  assert.equal(f.state.updates, 0);
+  assert.equal(f.marker(), null);
+  assert.deepEqual(f.events, []);
+  const g = fixture({ accessToken: 'not-a-jwt' });
   assert.equal(await g.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
   assert.equal(g.marker(), null);
 });
@@ -349,7 +378,8 @@ function rawFixture(answer) {
   });
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './supabase': { supabase: client },
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: client } }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': { ...lifecycle, rawLogout: async () => { state.globalLogouts++; return 'proven'; } },
   });
   return { service, client, calls, markers, state };

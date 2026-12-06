@@ -2,27 +2,33 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
-const { load, deferred } = require('./helpers.cjs');
+const { load, deferred, signOutBoundary } = require('./helpers.cjs');
 
+// A stateful fake: after the restore, getSession answers the session that the restore, an event, sign-in or sign-up set; the SDK signOut
+// clears it unless it fails. The sign-out runs over the real auth-session; `hooks.rawLogout` is the (counting) global logout stub, which
+// answers 'proven' unless a test replaces it (KAN-197 Task 6: the provider's sign-out reads the store and sends rawLogout, not the SDK).
 function fixture() {
   const restored = deferred();
   let value, listener, response = { data: { session: null }, error: null };
-  let signoutError = null;
+  let signoutError = null, current = null, restoreCalls = 0;
   let signupRequest;
+  const hooks = { rawLogout: async () => 'proven' };
+  const take = result => { if (result?.data?.session) current = result.data.session; return result; };
   const auth = {
-    getSession: () => restored.promise,
+    getSession: () => (restoreCalls++ === 0 ? restored.promise.then(take) : Promise.resolve({ data: { session: current }, error: null })),
     onAuthStateChange: cb => { listener = cb; return { data: { subscription: { unsubscribe() {} } } }; },
-    signUp: async request => { signupRequest = request; return response; }, signInWithPassword: async () => response,
-    signOut: async () => ({ error: signoutError }),
+    signUp: async request => { signupRequest = request; return take(response); }, signInWithPassword: async () => take(response),
+    signOut: async () => { if (signoutError) return { error: signoutError }; current = null; return { error: null }; },
   };
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...require('./helpers.cjs').authProviderBoundary(), './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
+  const boundary = signOutBoundary(auth, { answer: (...args) => hooks.rawLogout(...args) });
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary.stubs, './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, 'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
   function Consumer() { value = useAuth(); return null; }
   let renderer;
   act(() => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
-  return { restored, auth, get value() { return value; },
+  return { restored, auth, hooks, logouts: boundary.logouts, get value() { return value; },
     get signupRequest() { return signupRequest; },
     response(next) { response = next; }, signoutFails() { signoutError = new Error('offline'); },
-    event(session) { act(() => listener('SIGNED_IN', session)); },
+    event(session) { current = session; act(() => listener('SIGNED_IN', session)); },
     dispose() { act(() => renderer.unmount()); } };
 }
 
@@ -74,7 +80,7 @@ test('signup distinguishes email confirmation from an authenticated session', as
   assert.equal(outcome, 'signed_in');
   assert.equal(f.value.user.id, 'u');
   f.signoutFails();
-  await act(async () => assert.rejects(f.value.signOut(), /offline/));
+  await act(async () => assert.rejects(f.value.signOut(), /did not remove the session/));
   assert.equal(f.value.user.id, 'u');
   f.dispose();
 });
@@ -199,8 +205,8 @@ test('signIn and signOut run under the auth-operation lock, one at a time', asyn
   const events = [];
   const f = fixture();
   f.auth.signInWithPassword = async () => { events.push('signIn start'); await gate.promise; events.push('signIn end'); return { data: { session: { user: { id: 'u' } } }, error: null }; };
-  f.auth.signOut = async () => { events.push('signOut'); return { error: null }; };
-  await act(async () => f.restored.resolve({ data: { session: null }, error: null }));
+  f.hooks.rawLogout = async () => { events.push('signOut'); return 'proven'; };
+  await act(async () => f.restored.resolve({ data: { session: { user: { id: 'u0' } } }, error: null }));
   let pending;
   await act(async () => {
     pending = Promise.all([f.value.signIn('a@example.com', 'password'), f.value.signOut()]);
@@ -221,10 +227,10 @@ test('a signIn, signUp or signOut stuck behind a held lock fails after its wait 
   const f = fixture();
   const sent = [];
   const hold = deferred();
-  f.auth.signOut = async () => { sent.push('signOut'); await hold.promise; return { error: null }; };
+  f.hooks.rawLogout = async () => { sent.push('signOut'); await hold.promise; return 'proven'; };
   f.auth.signInWithPassword = async () => { sent.push('signIn'); return { data: {}, error: null }; };
   f.auth.signUp = async () => { sent.push('signUp'); return { data: {}, error: null }; };
-  await act(async () => f.restored.resolve({ data: { session: null }, error: null }));
+  await act(async () => f.restored.resolve({ data: { session: { user: { id: 'u0' } } }, error: null }));
   const realSet = global.setTimeout, waits = [];
   global.setTimeout = (fn, ms, ...rest) => { waits.push(ms); return realSet(fn, ms > 1000 ? 5 : ms, ...rest); };
   try {
@@ -240,9 +246,40 @@ test('a signIn, signUp or signOut stuck behind a held lock fails after its wait 
       hold.resolve();
       await hung;
       await f.value.signOut();
-      assert.deepEqual(sent, ['signOut', 'signOut']);
+      assert.deepEqual(sent, ['signOut'], 'the session is gone by then, so the second sign-out sends nothing');
     });
   } finally { global.setTimeout = realSet; }
   assert.ok(waits.includes(AUTH_FORM_TIMEOUT_MS) && waits.includes(DATA_REQUEST_TIMEOUT_MS));
   f.dispose();
+});
+
+test('KAN-197: a settled session stall drives the credential operation once more, a pending one does not, and unmount unsubscribes', async () => {
+  const listeners = new Set();
+  const stall = { isPending: false, pending: () => stall.isPending, subscribe: l => { listeners.add(l); return () => listeners.delete(l); } };
+  const notify = pending => act(async () => { stall.isPending = pending; [...listeners].forEach(l => l()); });
+  let resolves = 0;
+  const auth = { getSession: async () => ({ data: { session: null }, error: null }), onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }) };
+  // The marker is read from the boundary's own storage (a nested lifecycle would read the real AsyncStorage).
+  const sob = signOutBoundary(auth);
+  const boundary = sob.stubs;
+  let value;
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary,
+    './auth-session': { ...boundary['./auth-session'], sessionStall: stall },
+    './password-recovery': { ...boundary['./password-recovery'], resolveCredentialOp: async () => { resolves++; return null; } },
+    './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} }, './supabase': { supabase: { auth } },
+    'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } });
+  let renderer;
+  function Reader() { value = useAuth(); return null; }
+  await act(async () => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Reader))); });
+  const base = resolves;
+  assert.equal(listeners.size, 1);
+  await notify(true);
+  assert.equal(resolves, base, 'the pending notification does not drive');
+  assert.equal(value.credentialOp, null);
+  await sob.storage.setItem('pf.auth.credential_op', JSON.stringify({ user_id: 'u1', session_id: 's0', email: 'u1@example.test', flow: 'recovery', phase: 'reauth_required', reason: 'unknown' }));
+  await notify(false);
+  assert.equal(resolves, base + 1, 'the settled notification drives exactly once');
+  assert.equal(value.credentialOp?.phase, 'reauth_required', 'the drive re-publishes the marker');
+  act(() => renderer.unmount());
+  assert.equal(listeners.size, 0);
 });

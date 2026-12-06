@@ -9,9 +9,11 @@
 // resume) happens before any fetch, so the request timeout cannot see it: boundedWait ends the
 // WAIT after DATA_REQUEST_TIMEOUT_MS (KAN-137) without aborting the refresh request itself.
 // - The recovery password update (PUT /auth/v1/user) ends after DATA_REQUEST_TIMEOUT_MS, the deadline of lib/password-recovery.ts.
-// Token refresh, the confirmation-link (PKCE) exchange and sign-out are excluded on purpose:
+//   It is sent only inside the send window (openUserUpdateWindow / closeUserUpdateWindow, KAN-197); outside it the PUT is refused before fetch.
+// Token refresh, the confirmation-link (PKCE) exchange and sign-out get no request timeout here on purpose:
 // aborting a refresh the server already rotated would replay the old refresh token and can
-// revoke the session.
+// revoke the session. The WAIT for a session read or refresh is bounded in lib/auth-session.ts
+// (SESSION_STALL_MS = DATA_REQUEST_TIMEOUT_MS, KAN-197); the request itself is never aborted.
 export const AUTH_FORM_TIMEOUT_MS = 15000;
 export const DATA_REQUEST_TIMEOUT_MS = 20000;
 export const SESSION_WAIT_TIMEOUT = 'PF_SESSION_WAIT_TIMEOUT';
@@ -22,7 +24,8 @@ const DATA_REQUESTS = /\/rest\/v1\//;
 // deadline too. A request that only stopped being awaited would still be answered later, and auth-js saves the session from that answer:
 // the recovery session that FinalSignOut had already removed would come back. An aborted request is not saved (final review finding A).
 // Guaranteed: an answer, headers or body, arriving after this deadline or after the screen's wait ended (abortPendingUserUpdates) is
-// dropped. Not covered: a request the SDK has not sent yet when the wait ends (its session read stalled), and the server's late commit.
+// dropped, and a request the SDK had not sent yet when the wait ended (its session read stalled) is never sent: the wrapper refuses a
+// PUT outside the send window. Not covered: the server's late commit of a request that was sent.
 const USER_UPDATE = /\/auth\/v1\/user(\?|$)/;
 
 // Password updates (PUT /auth/v1/user) that are on the wire. The recovery screen's wait can end before a request's own deadline when the
@@ -30,6 +33,19 @@ const USER_UPDATE = /\/auth\/v1\/user(\?|$)/;
 const pendingUserUpdates = new Set<AbortController>();
 export function abortPendingUserUpdates(): void {
   for (const controller of pendingUserUpdates) controller.abort();
+}
+
+// The send window: a PUT /auth/v1/user is sent only between openUserUpdateWindow() and closeUserUpdateWindow(). The recovery screen opens it
+// before updateUser and closes it when its wait ends, so an update the SDK reaches after that (its session read was held) is refused here,
+// before fetch, and auth-js saves nothing. One flag is enough: updateUser runs under the auth lock, one at a time.
+let userUpdateWindowOpen = false;
+export function openUserUpdateWindow(): void {
+  userUpdateWindowOpen = true;
+}
+// Closes, then ends the requests still on the wire, in one synchronous block.
+export function closeUserUpdateWindow(): void {
+  userUpdateWindowOpen = false;
+  abortPendingUserUpdates();
 }
 
 function requestUrl(input: Parameters<typeof fetch>[0]): string {
@@ -52,9 +68,11 @@ export function withRequestTimeouts(
   return async (input, init) => {
     const url = requestUrl(input);
     const method = (init?.method ?? (typeof input === 'object' && 'method' in input ? input.method : 'GET')).toUpperCase();
+    const isUserUpdate = method === 'PUT' && USER_UPDATE.test(url);
+    // Refused before the caller-signal early return, so no caller can bypass the window.
+    if (isUserUpdate && !userUpdateWindowOpen) throw Object.assign(new Error('The password update window is closed.'), { name: 'AbortError' });
     const ms = timeoutFor(url, method, formMs, dataMs, updateMs);
     if (init?.signal || ms === null) return fetcher(input, init);
-    const isUserUpdate = method === 'PUT' && USER_UPDATE.test(url);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), ms);
     if (isUserUpdate) pendingUserUpdates.add(controller);

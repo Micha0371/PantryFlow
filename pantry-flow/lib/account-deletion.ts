@@ -48,7 +48,7 @@ export type AccountDeletionDeps = {
   // One POST to the delete-account function. Rejects on a network failure or timeout.
   call(path: 'ticket' | 'request' | 'status', accessToken: string, body?: { ticket: string }): Promise<FunctionAnswer>;
   createSession(userId: string): DeletionSessionPort;
-  // signOut({ scope: 'local' }) on the main client; the service tolerates a rejection.
+  // Removes the main client's local session (removeLocalSession); the service tolerates a rejection and does not wait past its bound.
   localSignOut(): Promise<void>;
   // Resets the providers' in-memory household lists and drops late responses (the scope guard).
   resetProviders(): void;
@@ -56,6 +56,10 @@ export type AccountDeletionDeps = {
   // False in a build without in-app deletion: no marker can exist that this build must honour, so none is read (a failed read would
   // otherwise lock a user who never asked for a deletion). Omitted means enabled.
   enabled?(): boolean;
+  // Runs the cleanup (the local sign-out and the key removal) under the app's auth lock, up to the service wait: the removal's tail can
+  // outlive the lock (removeLocalSession can run longer than boundedWait). Omitted means a pass-through. A wait that
+  // ends without running the operation (a rejection) still clears, so the phase never stays at Deleted.
+  lock?<T>(op: () => Promise<T>): Promise<T>;
 };
 export type DeletionSnapshot = { phase: DeletionPhase; notice: DeletionNotice | null; version: number };
 
@@ -123,16 +127,24 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
   async function cleanUp(): Promise<void> {
     epoch++;
     set('deleted');
-    // Bounded: the SDK's sign-out request has no timeout of its own, and a hang here would leave Deleted behind for good. The SDK removes
-    // the local session before that request, so ending the wait loses nothing.
-    try { await boundedWait(deps.localSignOut()); } catch { /* tolerated: the sessions are already gone server-side */ }
-    marker = null;
-    try {
-      for (const key of await deps.storage.getAllKeys()) {
-        if (PANTRYFLOW_KEY.test(key)) { try { await deps.storage.removeItem(key); } catch { /* best effort */ } }
-      }
-    } catch { /* best effort */ }
-    try { await deps.storage.removeItem(DELETION_MARKER_KEY); } catch { /* best effort */ }
+    // The local sign-out and the key removal run under the auth lock, so they cannot interleave with another auth operation.
+    // `ran` guards the fallback: a lock that ran the operation and then rejected must not run it a second time.
+    let ran = false;
+    const clear = async (): Promise<void> => {
+      ran = true;
+      // Bounded: a removal that hangs (a stalled session read, the SDK's sign-out request) would leave Deleted behind for good.
+      // Ending the wait loses nothing; the keys below are removed regardless.
+      try { await boundedWait(deps.localSignOut()); } catch { /* tolerated: the sessions are already gone server-side */ }
+      marker = null;
+      try {
+        for (const key of await deps.storage.getAllKeys()) {
+          if (PANTRYFLOW_KEY.test(key)) { try { await deps.storage.removeItem(key); } catch { /* best effort */ } }
+        }
+      } catch { /* best effort */ }
+      try { await deps.storage.removeItem(DELETION_MARKER_KEY); } catch { /* best effort */ }
+    };
+    // A lock wait that ended (rejected before running `clear`) must not leave the phase at Deleted: clear without the lock.
+    try { await (deps.lock ? deps.lock(clear) : clear()); } catch { if (!ran) await clear(); }
     session = null;
     try { deps.resetProviders(); } catch { /* best effort */ }
     set('cleaned_up');

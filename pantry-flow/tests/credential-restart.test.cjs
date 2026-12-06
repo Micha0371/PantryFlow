@@ -55,8 +55,9 @@ function fixture({ marker, rawMarker, session = null, getSession, readThrows = f
     },
     signOut: async options => { state.signOuts.push(options); stored = null; emit('SIGNED_OUT', null); return { error: null }; },
   } };
-  const stubs = { './supabase': { supabase }, 'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './auth-lifecycle': fakeLifecycle };
-  const realRecovery = load('lib/password-recovery.ts', { ...stubs, './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }) });
+  const stubs = { './supabase': { supabase }, 'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './auth-lifecycle': fakeLifecycle,
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase } }) };
+  const realRecovery = load('lib/password-recovery.ts', { ...stubs, './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }) });
   // The restart code uses the real recovery module; only the backoff is shortened so tests do not wait.
   const recovery = { ...realRecovery,
     resolveCredentialOp: o => realRecovery.resolveCredentialOp({ backoffMs, ...o }),
@@ -430,5 +431,45 @@ test('a same-account sign-in under reauth_required is never cut short by the res
   assert.equal(f.state.signOuts.length, before, 'the queued drive found no marker left to act on');
   assert.equal(f.marker(), null);
   assert.equal(f.value.session.user.id, 'u1');
+  f.dispose();
+});
+
+// KAN-197 Task 6: the provider's own sign-out runs over this fixture's real auth-session and counting rawLogout (no marker, no resumption).
+test('KAN-197: the provider sign-out sends one global logout, then removes the session on this device', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0') });
+  await settled(f);
+  let outcome;
+  await act(async () => { outcome = await f.value.signOut(); });
+  assert.equal(outcome, 'signed_out');
+  assert.deepEqual(f.state.calls.map(c => c.scope), ['global']);
+  assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
+  assert.equal(f.stored(), null);
+  assert.equal(f.value.session, null);
+  f.dispose();
+});
+
+test('KAN-197: a retry answer of the global logout ends signed out on this device only', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0'), logouts: { global: ['retry'] } });
+  await settled(f);
+  let outcome;
+  await act(async () => { outcome = await f.value.signOut(); });
+  assert.equal(outcome, 'local');
+  assert.deepEqual(f.state.calls.map(c => c.scope), ['global']);
+  assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
+  assert.equal(f.stored(), null);
+  f.dispose();
+});
+
+// A reauth_required marker leaves the lock free (no FinalSignOut runs), so the sign-out reaches its own marker check at once.
+// It is written after start-up, which would otherwise remove the session stored beside this marker.
+test('KAN-197: a reauth_required marker refuses the provider sign-out: nothing is sent and the session is kept', async () => {
+  const f = fixture({ session: sessionOf('u1', 's0') });
+  await settled(f);
+  f.store.set(KEY, JSON.stringify(op('reauth_required', { reason: 'unknown' })));
+  await act(async () => { await assert.rejects(f.value.signOut(), /credential operation is pending/); });
+  assert.equal(f.state.calls.length, 0, 'no logout was sent');
+  assert.deepEqual(f.state.signOuts, []);
+  assert.equal(f.stored().user.id, 'u1', 'the session is kept');
+  assert.equal(f.marker().phase, 'reauth_required');
   f.dispose();
 });

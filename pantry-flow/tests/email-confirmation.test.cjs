@@ -18,12 +18,7 @@ function fixture() {
     },
     './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
   });
-  const service = load('lib/email-confirmation.ts', {
-    './auth-lifecycle': lifecycle,
-    'expo-linking': { createURL: path => `pantryflow://${path}` },
-    './native-auth-crypto': { assertSecurePkce() {} },
-    './email-shape': load('lib/email-shape.ts'),
-    './supabase': { supabase: { auth: {
+  const supabase = { auth: {
       // As in supabase-js, a failed read returns the error and no session.
       getSession: async () => (sessionError ? { data: { session: null }, error: sessionError } : { data: { session }, error: null }),
       // As in supabase-js, a successful exchange stores its session and replaces the current one.
@@ -33,7 +28,14 @@ function fixture() {
         return (own ? own.promise : exchange.promise).then(result => { if (result.data?.session) session = result.data.session; return result; });
       },
       resend: request => { calls.resend.push(request); return sent.promise; },
-    } } },
+  } };
+  const service = load('lib/email-confirmation.ts', {
+    './auth-lifecycle': lifecycle,
+    'expo-linking': { createURL: path => `pantryflow://${path}` },
+    './native-auth-crypto': { assertSecurePkce() {} },
+    './email-shape': load('lib/email-shape.ts'),
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase } }),
+    './supabase': { supabase },
   });
   return {
     service, calls, exchange, sent, lifecycle,
@@ -145,7 +147,7 @@ test('a getSession() error stops the callback before any code exchange', async (
   assert.deepEqual(f.calls.exchange, [], 'no code may be exchanged after a getSession() error');
   assert.equal(f.currentSession(), null, 'the authentication state must not be replaced after a getSession() error');
   assert.equal(outcome.status, 'rejected', 'the callback must reject after a getSession() error');
-  assert.equal(outcome.reason, failure, 'the callback must reject with the getSession() error itself');
+  assert.match(outcome.reason.message, /Session read failed/, 'the callback must reject after a failed session read');
 });
 
 test('resend validates the address, prevents overlap, uses the app callback and unlocks after rejection', async () => {

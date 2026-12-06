@@ -8,8 +8,8 @@ const mockAnnounce = jest.fn();
 const mockReplace = jest.fn();
 const mockScreenOptions = jest.fn();
 const mockGate = jest.fn();
-const mockSignOut = jest.fn(async () => undefined);
-const mockAuth = jest.fn<{ deletion: unknown; deletionGate: string; user: { id: string; email: string } | null; signOut: () => Promise<void> }, []>();
+const mockSignOut = jest.fn(async (): Promise<'signed_out' | 'local'> => 'signed_out');
+const mockAuth = jest.fn<{ deletion: unknown; deletionGate: string; user: { id: string; email: string } | null; signOut: () => Promise<'signed_out' | 'local'> }, []>();
 const mockLocale = jest.fn<'en' | 'de', []>(() => 'en');
 
 jest.mock('@/lib/accessibility', () => ({ announce: (m: string) => mockAnnounce(m), announceError: (m: string) => mockAnnounce(m) }));
@@ -23,7 +23,7 @@ jest.mock('@/components/AuthGate', () => ({ AuthGate: (props: { children: React.
 jest.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => { mockReplace(`redirect:${href}`); return null; },
   Stack: { Screen: ({ options }: { options: unknown }) => { mockScreenOptions(options); return null; } },
-  useRouter: () => ({ replace: (href: string) => mockReplace(href), back: jest.fn() }),
+  useRouter: () => ({ replace: (href: unknown) => mockReplace(href), back: jest.fn() }),
 }));
 jest.mock('@/hooks/useKeyboardOverlap', () => ({ useKeyboardOverlap: () => 0 }));
 jest.mock('react-native-safe-area-context', () => ({ SafeAreaView: jest.requireActual('react-native').View }));
@@ -72,7 +72,7 @@ beforeEach(() => {
     backHandlers.push(handler);
     return { remove: () => { backHandlers.splice(backHandlers.indexOf(handler), 1); } };
   });
-  mockAnnounce.mockReset(); mockReplace.mockReset(); mockScreenOptions.mockReset(); mockGate.mockReset(); mockSignOut.mockReset(); mockSignOut.mockResolvedValue(undefined); mockLocale.mockReturnValue('en'); });
+  mockAnnounce.mockReset(); mockReplace.mockReset(); mockScreenOptions.mockReset(); mockGate.mockReset(); mockSignOut.mockReset(); mockSignOut.mockResolvedValue('signed_out'); mockLocale.mockReturnValue('en'); });
 
 async function openConfirming(calls: Partial<Calls> = {}, options: Parameters<typeof setup>[1] = {}) {
   const h = await setup(calls, options);
@@ -315,6 +315,18 @@ test('Unknown has a Sign out button that signs out through the app sign-out, kee
   expect(mockSignOut).toHaveBeenCalledTimes(1);
   expect(mockReplace).toHaveBeenCalledWith('/(auth)/login');
   expect(h.store.has('pf.deletion.unknown')).toBe(true);
+});
+
+test('a Sign out that only reached this device leaves for sign-in with the signed_out_local notice', async () => {
+  mockSignOut.mockResolvedValueOnce('local');
+  await openConfirming({ request: async () => answer(503, 'unknown') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  await press(screen.getByTestId('delete-sign-out'));
+  await flush();
+  expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'signed_out_local' } });
+  expect(screen.queryByText(en.err_signout)).toBeNull();
 });
 
 test('a Sign out that fails says so and stays on the Unknown screen', async () => {

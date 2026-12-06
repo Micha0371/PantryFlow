@@ -79,5 +79,17 @@ exports.memoryAsyncStorage = () => { const store = new Map(); return { getItem: 
 exports.authProviderBoundary = () => ({
   'react-native': exports.inertReactNative,
   '@react-native-async-storage/async-storage': exports.memoryAsyncStorage(),
+  './auth-session': { sessionStall: { pending: () => false, subscribe: () => () => {} }, readStoredSession: async () => ({ kind: 'gone' }), refreshStored: async () => 'gone', removeLocalSession: async () => 'gone' },
   './password-recovery': { resolveCredentialOp: async () => null, reauthSignInStep: async () => 'no_marker', resumeFinalSignOut: async () => null, resumeReauthCleanup: async () => 'complete' },
 });
+// KAN-197 Task 6: the provider's sign-out needs the REAL auth-session over the test's fake `auth` (one stall handle) and a
+// './auth-lifecycle' that reads the boundary's own storage (loaded nested it would read the real AsyncStorage: an unreadable marker,
+// so step 1 throws), with rawLogout replaced by a counting stub. `answer(scope, token)` returns the LogoutResult (default 'proven').
+exports.signOutBoundary = (auth, { answer, boundary = exports.authProviderBoundary() } = {}) => {
+  const storage = boundary['@react-native-async-storage/async-storage'];
+  const lifecycle = exports.load('lib/auth-lifecycle.ts', { '@react-native-async-storage/async-storage': storage, './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) } });
+  const logouts = [];
+  const rawLogout = async (scope, accessToken) => { logouts.push({ scope, accessToken }); return answer ? answer(scope, accessToken) : 'proven'; };
+  const session = exports.load('lib/auth-session.ts', { './supabase': { supabase: { auth } } });
+  return { stubs: { ...boundary, './auth-session': session, './auth-lifecycle': { ...lifecycle, rawLogout }, './supabase': { supabase: { auth } } }, logouts, storage, session, lifecycle };
+};

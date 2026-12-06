@@ -5,7 +5,7 @@ const { create, act } = require('react-test-renderer');
 const { load, deferred } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
 const parser = load('lib/email-confirmation.ts', {
-  'expo-linking': {}, './supabase': {}, './native-auth-crypto': {}, './email-shape': load('lib/email-shape.ts'),
+  'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {}, './email-shape': load('lib/email-shape.ts'),
 }).confirmationCode;
 const shared = {
   'react-native': { View: 'View', Text: 'Text', ActivityIndicator: 'Spinner', ScrollView: 'ScrollView', StyleSheet: { create: x => x } },

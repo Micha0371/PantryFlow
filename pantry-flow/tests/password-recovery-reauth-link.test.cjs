@@ -33,21 +33,23 @@ function fixture({ op = marker('reauth_required'), raw, logouts = ['proven'], ex
     return queue.length > 1 ? queue.shift() : queue[0];
   } };
   const realTimeout = load('lib/auth-timeout.ts');
+  const supabase = { auth: {
+    getSession: async () => ({ data: { session: stored }, error: null }),
+    exchangeCodeForSession: async () => {
+      state.exchanges++;
+      stored = { access_token: accessToken, refresh_token: 'fake-refresh', user: { id: exchangeUser, email: 'x@example.test' } };
+      return { data: { session: stored, user: stored.user, redirectType }, error: null };
+    },
+    refreshSession: async () => ({ data: { session: null }, error: new Error('no refresh in this test') }),
+    signOut: async opts => { state.signOuts.push(opts.scope); stored = null; return { error: null }; },
+  } };
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: p => `pantryflowtest://${p}` },
     './native-auth-crypto': { assertSecurePkce() {} },
     './auth-timeout': lockWaitMs === undefined ? realTimeout : { ...realTimeout, AUTH_FORM_TIMEOUT_MS: lockWaitMs },
-    './supabase': { supabase: { auth: {
-      getSession: async () => ({ data: { session: stored }, error: null }),
-      exchangeCodeForSession: async () => {
-        state.exchanges++;
-        stored = { access_token: accessToken, refresh_token: 'fake-refresh', user: { id: exchangeUser, email: 'x@example.test' } };
-        return { data: { session: stored, user: stored.user, redirectType }, error: null };
-      },
-      refreshSession: async () => ({ data: { session: null }, error: new Error('no refresh in this test') }),
-      signOut: async opts => { state.signOuts.push(opts.scope); stored = null; return { error: null }; },
-    } } },
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './supabase': { supabase },
+    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': fakeLifecycle,
   });
   return { service, lifecycle: fakeLifecycle, store, state, phases, queue,

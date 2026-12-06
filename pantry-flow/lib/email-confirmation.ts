@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
 import { readCredentialOp, withAuthLock } from './auth-lifecycle';
+import { readStoredSession } from './auth-session';
 import { AUTH_FORM_TIMEOUT_MS } from './auth-timeout';
 
 export function confirmationCode(params: Readonly<Record<string, unknown>>): string | null {
@@ -23,9 +24,11 @@ export function confirmEmail(params: Readonly<Record<string, unknown>>): Promise
   // known residual C10). Inside the lock it re-checks that no session and no credential marker is on the device: a password reset's
   // cleanup must never find another account's session in place of the marker's. A lock wait that times out exchanges nothing.
   const request = withAuthLock(async () => {
-    const current = await supabase.auth.getSession();
-    if (current.error) throw current.error;
-    if (current.data.session) throw new Error('Already signed in');
+    // A stalled or failed read decides nothing (KAN-197): no exchange is sent. The callback screen treats every rejection alike.
+    const current = await readStoredSession();
+    if (current.kind === 'stalled') throw new Error('Session read timed out');
+    if (current.kind === 'retry') throw new Error('Session read failed');
+    if (current.kind === 'session') throw new Error('Already signed in');
     if (await readCredentialOp()) throw new Error('A credential operation is pending');
     // The persisted PKCE verifier binds the email link to this app installation.
     const result = await supabase.auth.exchangeCodeForSession(code);
