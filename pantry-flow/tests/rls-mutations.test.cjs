@@ -116,3 +116,30 @@ test('reset-based mutation campaign requires exact explicit consent before any t
   assert.equal(fs.readFileSync(sentinel, 'utf8'), lockContents);
   assert.deepEqual(fs.readdirSync(dir), ['must-not-touch.lock']);
 });
+
+test('after a reset the campaign waits until PostgREST answers from the database again (KAN-219)', () => {
+  const { waitForRest, restAnswered } = require('../scripts/check-rls-mutations.cjs');
+  // PGRST001 answers 503 while PostgREST reconnects; any answer below 500 came from the database.
+  for (const status of ['503', '502', '404', 'none', '']) assert.equal(restAnswered(status), false, status);
+  for (const status of ['200', '401', '403']) assert.equal(restAnswered(status), true, status);
+
+  // Every reset goes through reset(), which waits: no bare reset call elsewhere in the script.
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/check-rls-mutations.cjs'), 'utf8');
+  assert.equal((source.match(/cli\(\['db', 'reset'\]\)/g) ?? []).length, 1, 'only reset() may call the CLI reset');
+  assert.match(source, /function reset\(label\) \{\r?\n  successful\(cli\(\['db', 'reset'\]\), label\);\r?\n  assert\.ok\(restProbe[^\n]*\r?\n  waitForRest\(restProbe\);/);
+  // Each caller sits as a statement in its own function body (not in a comment or another function).
+  const body = name => source.match(new RegExp(`\\nfunction ${name}\\([^)]*\\) \\{\\r?\\n([\\s\\S]*?)\\r?\\n\\}\\r?\\n`))?.[1] ?? '';
+  assert.match(body('baseline'), /^  reset\('local reset'\);$/m);
+  assert.match(body('mutate'), /^  reset\('reset between mutants'\);$/m);
+  assert.match(source, /^  const restore = \(\) => \{ if \(validated\) reset\('restore intact local database'\); \};$/m);
+
+  const answers = [{ ok: false, detail: 'HTTP 503' }, { ok: false, detail: 'HTTP 503' }, { ok: true }];
+  const sleeps = [];
+  assert.equal(waitForRest(() => answers.shift(), { attempts: 5, intervalMs: 7, sleep: ms => sleeps.push(ms) }), 3);
+  assert.deepEqual(sleeps, [7, 7], 'sleeps only between failed probes, never after the answer');
+
+  let probes = 0;
+  assert.throws(() => waitForRest(() => { probes++; return { ok: false, detail: 'HTTP 503' }; }, { attempts: 4, sleep: () => {} }),
+    /did not reach the database again after the reset \(4 probes, last: HTTP 503\)/);
+  assert.equal(probes, 4);
+});
