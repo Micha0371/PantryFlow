@@ -36,6 +36,7 @@ async function until(predicate, label, timeout = 8000) {
 function connection(input, label) {
   labels.add(label);
   const p = spawn(dockerExecutable(), args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], timeout: 25000, killSignal: 'SIGKILL' });
+  /** @type {{ p: import('node:child_process').ChildProcess, out: string, closed: boolean, code: number | null, failed: boolean }} */
   const state = { p, out: '', closed: false, code: null, failed: false };
   children.add(state);
   p.stdout.on('data', chunk => {
