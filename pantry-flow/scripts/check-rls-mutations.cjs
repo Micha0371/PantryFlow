@@ -71,6 +71,47 @@ function successful(result, label) {
 }
 
 const cli = args => command(process.execPath, [launcher, ...args]);
+
+// After `db reset` restarts the database, PostgREST reconnects on its own. Until it has, every request answers 503 with
+// PGRST001 ("Database client error. Retrying the connection."), so the first randomized HTTP test failed in CI
+// (KAN-219). The probe reads `profiles` as anon: once PostgREST reaches the database, Postgres itself answers, and anon
+// holds no grant there, so 401 (42501) is the expected ready answer; 200 and 403 are accepted too. 503 (PGRST001/002)
+// means still reconnecting, and a 404 would mean a schema cache without the table, so both keep the wait going.
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const restAnswered = stdout => ['200', '401', '403'].includes(stdout);
+const PROBE = "fetch(process.env.PF_REST_PROBE_URL,{headers:{apikey:process.env.PF_REST_PROBE_KEY}})" +
+  ".then(r=>process.stdout.write(String(r.status)),()=>process.stdout.write('none'))";
+
+// The local anon key travels in the child's environment, never on a command line or in a log.
+function probeRest(apiUrl, anonKey) {
+  const run = spawnSync(process.execPath, ['-e', PROBE], { encoding: 'utf8', timeout: 5000,
+    env: { ...process.env, PF_REST_PROBE_URL: `${apiUrl}/rest/v1/profiles?select=id&limit=1`, PF_REST_PROBE_KEY: anonKey } });
+  if (run.error) return { ok: false, detail: `probe child failed (${run.error.code ?? 'error'})` };
+  const answer = String(run.stdout ?? '').trim();
+  return { ok: restAnswered(answer), detail: /^\d{3}$/.test(answer) ? `HTTP ${answer}` : 'no answer' };
+}
+
+function waitForRest(probe, { attempts = 60, intervalMs = 500, sleep = sleepSync } = {}) {
+  let last = 'no answer';
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const answer = probe();
+    if (answer.ok) return attempt;
+    last = answer.detail;
+    if (attempt < attempts) sleep(intervalMs);
+  }
+  throw new Error(`PostgREST did not reach the database again after the reset (${attempts} probes, last: ${last})`);
+}
+
+let restProbe = null; // set in main() from the validated local status
+// The only place that resets the database. The wait also runs in restore() on SIGINT/SIGTERM: at worst 60 probes of
+// up to 5 s plus 59 pauses of 0.5 s, about 5.5 minutes (normally a few seconds). A runner that kills sooner leaves
+// the lock behind, as a slow reset already could.
+function reset(label) {
+  successful(cli(['db', 'reset']), label);
+  assert.ok(restProbe, 'the REST probe must be set before any reset');
+  waitForRest(restProbe);
+}
+
 const psql = sql => command('docker', ['exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-At', '-v', 'ON_ERROR_STOP=1'], sql);
 const policies = () => JSON.parse(successful(psql(`SELECT json_agg(p ORDER BY policyname) FROM
   (SELECT policyname,tablename,roles,cmd,qual,with_check FROM pg_policies WHERE schemaname='public') p;`), 'policy snapshot'));
@@ -90,7 +131,7 @@ function saveRun(dir, name, exe, args) {
 function baseline(out, name) {
   const dir = path.join(out, name);
   fs.mkdirSync(dir);
-  successful(cli(['db', 'reset']), 'local reset');
+  reset('local reset');
   const sql = saveRun(dir, 'sql', process.execPath, [launcher, 'test', 'db', sqlTest]);
   const http = saveRun(dir, 'http', process.execPath, integrationArgs());
   successful(sql, 'intact SQL tests');
@@ -118,7 +159,7 @@ function requireDetector(result, policy, sql) {
 }
 
 function mutate(out, spec) {
-  successful(cli(['db', 'reset']), 'reset between mutants');
+  reset('reset between mutants');
   const dir = path.join(out, spec.policy);
   fs.mkdirSync(dir);
   const before = policies().find(p => p.policyname === spec.policy);
@@ -165,7 +206,7 @@ function main() {
   const lock = lockFile();
   acquireRunLock(lock, process.pid, isAlive, root);
   let validated = false;
-  const restore = () => { if (validated) successful(cli(['db', 'reset']), 'restore intact local database'); };
+  const restore = () => { if (validated) reset('restore intact local database'); };
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
     process.once(signal, () => { try { restore(); } finally { releaseRunLock(lock, process.pid); process.exit(code); } });
   }
@@ -178,6 +219,8 @@ function main() {
     const labels = JSON.parse(successful(command('docker', ['inspect', '--format', '{{json .Config.Labels}}', container]), 'container identity'));
     const version = successful(psql('SHOW server_version;'), 'database version').trim();
     validateTarget(fs.readFileSync(path.join(root, 'supabase/config.toml'), 'utf8'), status, endpoint, labels, version);
+    assert.ok(status.ANON_KEY, 'local status must name the anon key');
+    restProbe = () => probeRest(status.API_URL, status.ANON_KEY);
     validated = true;
     fs.mkdirSync(out, { recursive: true });
     const result = { utc: new Date().toISOString(), sourceCommit: successful(command('git', ['rev-parse', 'HEAD']), 'source commit').trim(),
@@ -197,7 +240,7 @@ function main() {
   }
 }
 
-module.exports = { outputName, mutationArgs, validateTarget, validateDockerEnvironment, requireDetector, sanitize };
+module.exports = { outputName, mutationArgs, validateTarget, validateDockerEnvironment, requireDetector, sanitize, waitForRest, restAnswered };
 if (require.main === module) {
   try { main(); } catch (error) { console.error(sanitize(error.message)); process.exitCode = 1; }
 }
