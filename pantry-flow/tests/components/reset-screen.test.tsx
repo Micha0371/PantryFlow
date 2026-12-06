@@ -227,7 +227,9 @@ describe('RecoveryPending', () => {
   });
 
   for (const [outcome, text] of [
-    ['rejected_weak', en.err_password_unusable], ['rejected_too_long', en.auth_password_too_long], ['rejected_same', en.reset_same_password],
+    ['rejected_weak', en.err_password_unusable], ['rejected_weak_length', en.err_password_length], ['rejected_weak_pwned', en.err_password_pwned],
+    ['rejected_weak_characters', en.err_password_characters], ['rejected_too_long', en.auth_password_too_long], ['rejected_same', en.reset_same_password],
+    ['rejected_rate_limited', en.err_password_rate_limit], ['rejected_other', en.err_password_not_changed],
   ] as const) {
     test(`${outcome} shows its message on the field, keeps the form and the typed value, and allows another try`, async () => {
       mockUpdate.mockResolvedValue(outcome);
@@ -237,6 +239,7 @@ describe('RecoveryPending', () => {
       expect(screen.getByText(text)).toBeTruthy();
       expect(field().props.value).toBe(PASSWORD);
       expect(mockReplace).not.toHaveBeenCalled();
+      expect(mockSignOutLocal).not.toHaveBeenCalled();
       await press('reset-submit');
       expect(mockUpdate).toHaveBeenCalledTimes(2);
     });
@@ -388,6 +391,41 @@ describe('RecoveryPending', () => {
     expect(screen.getByText(en.reset_same_password)).toBeTruthy();
     expect(field().props.value).toBe(PASSWORD);
   });
+
+  // The real provider's refresh() publishes the marker the lib holds in storage at that moment; the lib clears it before it answers a
+  // confirmed rejection. Here the stored marker is a variable and the mocked refresh copies it into the context.
+  for (const [outcome, check] of [
+    ['rejected_rate_limited', () => { expect(screen.getByText(en.err_password_rate_limit)).toBeTruthy(); expect(field().props.value).toBe(PASSWORD); }],
+    ['session_expired', () => { expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired); }],
+  ] as const) {
+    test(`a slow confirmed ${outcome} answer after the poll published the marker does not leave the Finishing view`, async () => {
+      jest.useFakeTimers();
+      try {
+        let stored: unknown = null;
+        let published: unknown = null;
+        mockAuth.mockImplementation(() => ({ ...recovery, credentialOp: published }));
+        mockRefresh.mockImplementation(async () => { published = stored; });
+        const update = pending();
+        mockUpdate.mockImplementation(() => { stored = marker('dispatching'); return update.promise; });
+        const view = await render(<ResetPassword />);
+        await type(PASSWORD);
+        await press('reset-submit');
+        await act(async () => { jest.advanceTimersByTime(5000); });
+        await act(async () => { jest.advanceTimersByTime(2000); });
+        await view.rerender(<ResetPassword />);
+        expect(published).toEqual(marker('dispatching'));
+        expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+        // The lib clears its marker, then answers.
+        stored = null;
+        await act(async () => { update.resolve(outcome); });
+        await view.rerender(<ResetPassword />);
+        // The context must not keep the marker the lib has cleared (AuthGate sends any marker back to this screen's Finishing view).
+        expect(published).toBeNull();
+        expect(screen.queryByTestId('reset-finishing')).toBeNull();
+        check();
+      } finally { jest.useRealTimers(); }
+    });
+  }
 
   test('Cancel signs out locally (revoking the recovery session) and shows sign-in', async () => {
     await render(<ResetPassword />);
