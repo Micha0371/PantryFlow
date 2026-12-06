@@ -116,7 +116,7 @@ export async function writeResetCooldownUntil(until: number): Promise<void> {
 // --- Access token claims --------------------------------------------------------------------------
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
-function base64UrlToText(input: string): string {
+export function base64UrlToText(input: string): string {
   // Trailing padding is cut with a plain scan: a regex like /=+$/ backtracks on long runs of '=' (SonarCloud S8786).
   let end = input.length;
   while (end > 0 && input[end - 1] === '=') end -= 1;
