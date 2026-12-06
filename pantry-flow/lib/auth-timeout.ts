@@ -9,9 +9,11 @@
 // resume) happens before any fetch, so the request timeout cannot see it: boundedWait ends the
 // WAIT after DATA_REQUEST_TIMEOUT_MS (KAN-137) without aborting the refresh request itself.
 // - The recovery password update (PUT /auth/v1/user) ends after DATA_REQUEST_TIMEOUT_MS, the deadline of lib/password-recovery.ts.
-// Token refresh, the confirmation-link (PKCE) exchange and sign-out are excluded on purpose:
+//   It is sent only inside the send window (openUserUpdateWindow / closeUserUpdateWindow, KAN-197); outside it the PUT is refused before fetch.
+// Token refresh, the confirmation-link (PKCE) exchange and sign-out get no request timeout here on purpose:
 // aborting a refresh the server already rotated would replay the old refresh token and can
-// revoke the session.
+// revoke the session. The WAIT for a session read or refresh is bounded in lib/auth-session.ts
+// (SESSION_STALL_MS = DATA_REQUEST_TIMEOUT_MS, KAN-197); the request itself is never aborted.
 export const AUTH_FORM_TIMEOUT_MS = 15000;
 export const DATA_REQUEST_TIMEOUT_MS = 20000;
 export const SESSION_WAIT_TIMEOUT = 'PF_SESSION_WAIT_TIMEOUT';

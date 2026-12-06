@@ -97,7 +97,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       // The server already removed the sessions: a removal that stalls or keeps the session still ends the provider session.
       // The wait for it is bounded by the service, so this may resolve long after: a session that was established in the meantime
-      // is not this one and stays.
+      // is not this one and stays. The removal can also outlive the lock: it runs up to 60 s (probe, logout wait, closing read) while the
+      // service waits 20 s, so its SDK sign-out and closing read can run after the lock is released.
       lock: op => withAuthLock(op, { waitMs: DATA_REQUEST_TIMEOUT_MS }),
       localSignOut: async () => {
         const signingOut = sessionRef.current;

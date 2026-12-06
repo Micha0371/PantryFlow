@@ -56,7 +56,8 @@ export type AccountDeletionDeps = {
   // False in a build without in-app deletion: no marker can exist that this build must honour, so none is read (a failed read would
   // otherwise lock a user who never asked for a deletion). Omitted means enabled.
   enabled?(): boolean;
-  // Runs the cleanup (the local sign-out and the key removal) under the app's auth lock. Omitted means a pass-through. A wait that
+  // Runs the cleanup (the local sign-out and the key removal) under the app's auth lock, up to the service wait: the removal's tail can
+  // outlive the lock (removeLocalSession can run longer than boundedWait). Omitted means a pass-through. A wait that
   // ends without running the operation (a rejection) still clears, so the phase never stays at Deleted.
   lock?<T>(op: () => Promise<T>): Promise<T>;
 };
