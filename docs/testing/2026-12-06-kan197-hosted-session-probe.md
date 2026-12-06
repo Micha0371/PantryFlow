@@ -4,6 +4,8 @@
 
 ## Run details
 
+The details in this section come from the owner and the controller session, not from the probe output.
+
 - **Date:** 2026-12-06. The output reached the controller at 23:29.
 - **Run by:** the owner, once, in the owner's own terminal, after the merge of PR #195. This was the owner action listed in the PR #195 description.
 - **Code:** the probe ran from the main checkout at `57df8b1`, the merge of PR #195. It used that checkout's `pantry-flow/.env`, which targets the hosted project, and `pantry-flow/scripts/windows-credential.cjs`.
@@ -25,7 +27,7 @@ node .superpowers\sdd\2026-12-06-kan197-plan-draft\probe-session-revocation.cjs 
 - **Where the script lives:** it is not in the repository. It sits in the git-ignored plan folder, run from the repository root.
 - **What it prints:** the step label, the HTTP status, a plain Auth error code, and one yes/no in A3.
 - **What it never prints:** the project URL, the key, the address, a password, a token, a response body or an error object.
-- **What it changes:** only the probe account, whose sessions all ended (A5b/A6 by reuse detection, B2 by global logout).
+- **What it changes:** only the probe account. Its sessions are ended by design (A5b/A6 by reuse detection, B2 by global logout); the output shows the refusals, not a session list.
 - **Password:** B4 sent a wrong current password and was refused, so the password was not changed and no restore ran.
 - **Exit code:** not recorded. It is not a verdict; each line is compared with its expectation.
 
@@ -54,10 +56,10 @@ The script printed no skipped line, no RESTORE line, no `PASSWORD NOT RESTORED` 
 
 ## What it means
 
-- **A: a restart during a stall is safe.** After the 10 s reuse interval, hosted Auth still accepts the stored parent of the active refresh token (A4: 200). After a restart during a stall the server already rotated, the app therefore gets the active session back rather than ReauthRequired. The "restart the app" wording of `signout_stalled` stays as approved.
+- **A: a restart during a stall is safe.** After the 10 s reuse interval, hosted Auth still accepts the stored parent of the active refresh token (A4: 200). Inference: after a restart during a stall the server already rotated, the app gets the active session back rather than ReauthRequired; the probe shows the HTTP 200, not the app. The "restart the app" wording of `signout_stalled` stays as approved.
 - **A: older tokens end the session.** A token two rotations old ends it through reuse detection (A5b: 400 `refresh_token_already_used`), and the remaining refresh token is then refused too (A6: 400).
-- **B: a revoked session is refused.** After a proven global logout, hosted Auth refuses the user endpoint (B3: 403 `session_not_found`). It also refuses a password update with the revoked token before any password check (B4: 403 `session_not_found`). A password update that arrives after a proven global logout therefore cannot commit. With the send window (AUTH-REC-02d), the unsent case is closed twice.
-- **B: the refresh token dies with the logout.** The B1 refresh token does not survive the global logout (B5: 400 `refresh_token_not_found`), so FinalSignOut's "proven logout" holds on hosted.
+- **B: a revoked session is refused.** After a proven global logout, hosted Auth refuses the user endpoint (B3: 403 `session_not_found`). It also refuses a password update with the revoked token before any password check (B4: 403 `session_not_found`). A password update that arrives after a proven global logout therefore cannot commit. A request already past the session check when the logout happens is not covered and stays open (FV-A9, R10c). With the send window (AUTH-REC-02d), the unsent case is closed twice.
+- **B: the refresh token dies with the logout.** The B1 refresh token does not survive the global logout (B5: 400 `refresh_token_not_found`), so FinalSignOut's "proven logout" holds on hosted (inference from B2 and B5).
 
 ## Limits
 
@@ -92,5 +94,5 @@ done: compare each line with its expectation; record the output in docs/testing/
 
 ## Records updated
 
-- Password-recovery session spec, section 4.3: the hosted residual is answered and the V5-2 note is annotated. The dated text is kept.
+- Password-recovery session spec, section 4.3: the hosted residual is answered and the V5-2 note is annotated as partly answered. The dated text is kept.
 - Coverage matrix, rows AUTH-REC-02b and FR-C10: annotated with this result.
