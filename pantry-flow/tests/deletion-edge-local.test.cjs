@@ -84,3 +84,24 @@ test('a sink park released later than 4 000 ms after the intent arrived fails th
   await sinkBehaviourOf(second)({ kind: 'intent', user: second });
   assert.equal(quick.retries(), 1);
 });
+
+test('a park that nobody releases opens its gate after 4 000 ms and release() then reports the overrun', async () => {
+  const { parkAtSink, sinkBehaviourOf } = loadHarness();
+  const user = '33333333-3333-4333-8333-333333333333';
+  const timers = [];
+  const park = parkAtSink(user, () => 1000, (run, ms) => { timers.push({ run, ms }); return { unref: () => timers.at(-1).unref = true }; });
+  const answered = sinkBehaviourOf(user)({ kind: 'intent', user });
+  await park.reached;
+  assert.deepEqual(timers.map(timer => [timer.ms, timer.unref]), [[4000, true]], 'one unref\'d timer, started when the intent arrived');
+  timers[0].run(); // the test failed before releasing
+  assert.equal(await answered, 200, 'the held call is answered, so the function does not hang');
+  assert.throws(() => park.release(), /^Error: sink park exceeded 4000 ms$/u);
+  // A park released in time never trips a late timer.
+  const second = '44444444-4444-4444-8444-444444444444';
+  const quick = parkAtSink(second, () => 1000, (run, ms) => { timers.push({ run, ms }); return { unref: () => {} }; });
+  const held = sinkBehaviourOf(second)({ kind: 'intent', user: second });
+  quick.release(503);
+  timers.at(-1).run();
+  assert.equal(await held, 503);
+  assert.doesNotThrow(() => quick.release(503));
+});

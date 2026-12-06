@@ -160,25 +160,30 @@ export const ticketFor = async (stack: Stack, token: string) => {
 // Holds the first intent message of one user until release(). The edge function treats a ledger
 // call that stays open as in flight, so a held intent must be released within HOLD_BUDGET_MS of its arrival
 // (the lease the race tests exercise outlives that). Later intents for the user are counted as retries and answered 200.
-export function parkAtSink(user: string, now: () => number = Date.now): { reached: Promise<Sent>; release(status?: number): void; retries(): number } {
+export function parkAtSink(user: string, now: () => number = Date.now, schedule: (run: () => void, ms: number) => { unref(): unknown } = setTimeout): { reached: Promise<Sent>; release(status?: number): void; retries(): number } {
   let reach!: (message: Sent) => void;
   const reached = new Promise<Sent>(resolve => { reach = resolve; });
   let open!: (status: number) => void;
   const gate = new Promise<number>(resolve => { open = resolve; });
   let arrivedAt: number | null = null;
+  let released = false;
+  let overran = false;
   let extra = 0;
   sinkAnswers(user, message => {
     if (message.kind !== 'intent') return 200;
     if (arrivedAt !== null) { extra += 1; return 200; }
     arrivedAt = now();
+    // A test that fails before release() must not leave the gate closed: the function's ledger call would hang until its own timeout.
+    schedule(() => { if (!released) { overran = true; open(200); } }, HOLD_BUDGET_MS).unref();
     reach(message);
     return gate;
   });
   return {
     reached,
     release(status = 200) {
+      released = true;
       open(status); // always answer the held call, so no request hangs when the budget check below throws
-      if (arrivedAt !== null && now() - arrivedAt > HOLD_BUDGET_MS) throw new Error(`sink park exceeded ${HOLD_BUDGET_MS} ms`);
+      if (overran || (arrivedAt !== null && now() - arrivedAt > HOLD_BUDGET_MS)) throw new Error(`sink park exceeded ${HOLD_BUDGET_MS} ms`);
     },
     retries: () => extra,
   };
