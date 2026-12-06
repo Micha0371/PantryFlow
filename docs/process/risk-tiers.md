@@ -6,25 +6,25 @@ KAN-113 (GOV-01). Records the practice as of 2026-12-06; it does not redesign it
 
 | Tier | What the change touches | Design and plan | Reviews | Test gates |
 | --- | --- | --- | --- | --- |
-| **L** | Docs, tests (`pantry-flow/tests/`), scripts or tooling only | None written; the PR description states the scope. A large tooling change follows M (PR #188) | A sonnet review of the diff (the final review for a small change) | The local gate when a test or guard reads the change, otherwise recorded as skipped; no Maestro run; Android CI only if `android-relevance` says so |
-| **M** | App code: `pantry-flow/` `app/`, `components/`, `hooks/`, `lib/`, `plugins/`, `app.json` | Design and written plan approved by the owner; subagent-driven tasks | Sonnet review per task, sonnet whole-branch final review; no Critical or Important finding left open | Local gate before every push; one local Maestro run at the end of the package; aim for one Android CI run per PR |
+| **L** | Docs, tests (`pantry-flow/tests/`), `pantry-flow/scripts/` or `tools/` only | None written; the PR description states the scope. A large tooling change may get M's design, plan and task reviews, as PR #188 did | A sonnet review of the diff (the final review for a small change) | The local gate when a test or guard reads the change, otherwise recorded as skipped; no Maestro run; Android CI only if `android-relevance` says so |
+| **M** | Everything else under `pantry-flow/`: app code, assets, dependencies and lockfile, build and bundler config | Design and written plan approved by the owner; subagent-driven tasks | Sonnet review per task, sonnet whole-branch final review; no Critical or Important finding left open | Local gate before every push; one local Maestro run at the end of the package; aim for one Android CI run per PR |
 | **H** | Auth, data access (queries, RLS, data layer), database migrations or security configuration | As M | As M, but the final review runs on opus | As M, plus the owner's go for each hosted step |
 
-- **Models:** implementers run on sonnet. Haiku only for a scoped re-review of one fix round (diff under about 20 KB), single-file mechanical edits whose content is given, and a first task review of a diff under about 10 KB that touches no app logic. Fix rounds 4 and 5 run on opus. The model is always named explicitly. This replaces the older "opus final review for app code" wording in earlier package plans and the KAN-113 Jira comment of 2026-12-01 (owner decision, 2026-12-06).
+- **Models:** implementers run on sonnet. Haiku only for a scoped re-review of one fix round (diff under about 20 KB), single-file mechanical edits whose content is given, and a first task review of a diff under about 10 KB that touches no app logic. Fix rounds 4 and 5 run on opus. The model is always named explicitly. This rule replaces the older wording "Opus only for final reviews of app-code branches" (KAN-113 Jira comment, 2026-12-01) and "Opus only for app code" in earlier plans (owner decision, 2026-12-06).
 - **SDK or native dependency upgrades**, whatever the tier: their own branch, the full harness, a fresh Android build and a physical-device smoke test ([testing guide](../testing/README.md)).
 - **Android reruns:** after a green run, rerun only if `node scripts/android-relevance.cjs --since <green> --head <head> --base origin/main` says so.
 - **Design depth (owner decision D4, 2026-11-20):** a technical design stops at the first review without a High finding, unless the owner asks for more.
 
 ## Who decides the tier
 
-The tier follows from what the change touches (table above); the plan or handoff names the review models that result. The owner approves the plan and settles unclear cases.
+The tier follows from what the change touches (table above); a branch that touches several takes the highest. For M and H, the plan or handoff names the review models that result. The owner approves the plan and settles unclear cases.
 
 ## Rules that never relax
 
 - Push only after the local test gate passed, chained on its exit code; a failed gate never allows a push. A change no test or guard reads (L) may be pushed with the gate recorded as skipped, with the reason. A gate not run is reported as skipped, never as passed.
 - Branch from `main` and open a PR back to it; never push to `main`.
 - Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md)).
-- Jira and GitHub writes are previewed first and applied with `--apply` only when authorized. Creating a PR is a standing owner approval (2026-11-18); it is still previewed first.
+- Jira and GitHub writes are previewed first and applied with `--apply` only when authorized. Creating a PR is a standing owner approval; it is still previewed first.
 - The owner's explicit go is required for each of these, and an approval in one context does not extend to the next: merging a PR (named, pinned to the reviewed head), Jira status changes, release AAB builds, hosted-environment actions, paid or macOS CI, and any spending.
 - Tests are independent ([test independence](../testing/test-independence.md)).
 - Review the full diff before committing, and stage named paths only.
