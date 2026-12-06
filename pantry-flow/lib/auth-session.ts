@@ -16,7 +16,8 @@ const STALLED = Symbol('stalled');
 let handle: Promise<unknown> | null = null;
 const listeners = new Set<() => void>();
 
-function notify() { for (const listener of [...listeners]) listener(); }
+// A listener that throws changes nothing: not the result of the call, and not the listeners after it.
+function notify() { for (const listener of [...listeners]) { try { listener(); } catch { /* isolated */ } } }
 
 export const sessionStall = {
   pending: (): boolean => handle !== null,

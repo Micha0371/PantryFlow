@@ -101,3 +101,27 @@ test('the 2 s bound does not shorten the closing read: it released after 5 s is 
   t.mock.timers.tick(5000); h.storageRead.resolve();
   assert.equal(await removal, 'gone');
 });
+
+test('a throwing listener changes nothing: the stall is still reported and later listeners are still called', async t => {
+  const h = await stallHarness({ expiresIn: 30 }); t.mock.timers.enable({ apis: ['setTimeout'] });
+  const unhandled = []; const onUnhandled = reason => unhandled.push(reason); process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+  let notified = 0;
+  h.session.sessionStall.subscribe(() => { throw new Error('listener failure'); });
+  h.session.sessionStall.subscribe(() => { notified += 1; });
+  const read = h.session.readStoredSession(); await h.refresh.entered.promise;
+  t.mock.timers.tick(20000);
+  assert.deepEqual(await read, { kind: 'stalled' });
+  assert.equal(notified, 1);
+  h.refresh.answer.resolve(); await h.refresh.done.promise;
+  await new Promise(resolve => setImmediate(resolve)); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(notified, 2); assert.equal(h.session.sessionStall.pending(), false);
+  assert.deepEqual(unhandled, []);
+});
+
+test('a storage read that rejects is retry, not stalled, and sets no handle', async t => {
+  const h = await stallHarness(); t.mock.timers.enable({ apis: ['setTimeout'] });
+  h.failStorageNow();
+  assert.deepEqual(await h.session.readStoredSession(), { kind: 'retry' });
+  assert.equal(h.session.sessionStall.pending(), false);
+});

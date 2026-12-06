@@ -17,7 +17,7 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
   const refresh = { entered: deferred(), answer: deferred(), done: deferred() };
   const storageRead = deferred();
   const logoutEntered = deferred(), logoutGate = deferred();
-  let blocked = false;
+  let blocked = false, failing = false;
   const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
   const token = `${b64url({ alg: 'none' })}.${b64url({ sub: 'u1', session_id: 's1', exp: expiresAt })}.fake-signature`;
   const user = { id: 'u1', email: 'a@example.test', aud: 'authenticated' };
@@ -42,7 +42,7 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
   const client = createClient('http://stall.invalid', 'anon', {
     auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce', storageKey: STORAGE_KEY,
       storage: {
-        getItem: async k => { if (blocked) await storageRead.promise; return store.get(k) ?? null; },
+        getItem: async k => { if (failing) throw new Error("fake storage failure"); if (blocked) await storageRead.promise; return store.get(k) ?? null; },
         setItem: (k, v) => { store.set(k, v); if (JSON.parse(v).refresh_token === 'r2') setImmediate(refresh.done.resolve); },
         removeItem: k => { store.delete(k); },
       } },
@@ -62,7 +62,8 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
   const session = load('lib/auth-session.ts', { './supabase': { supabase: client } });
   const service = { lifecycle: { ...lifecycle, rawLogout: async () => 'proven' } }; // the later tasks load their service here
   const blockStorageNow = () => { blocked = true; };
-  return { session, service, timeouts, store, markers, calls, refresh, storageRead, logoutEntered, logoutGate, blockStorageNow };
+  const failStorageNow = () => { failing = true; };
+  return { session, service, timeouts, store, markers, calls, refresh, storageRead, logoutEntered, logoutGate, blockStorageNow, failStorageNow };
 }
 
 module.exports = { stallHarness, STORAGE_KEY };
