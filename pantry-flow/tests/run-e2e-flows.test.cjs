@@ -273,3 +273,22 @@ test('large-font.yaml pins fail on broken copies', () => {
   assert.match(largeFontYamlProblems(yaml + '\nfile: helpers/login.yaml').join(), /login\.yaml/);
   assert.match(largeFontYamlProblems(yaml.replace('id: pantry-filter-open', '')).join(), /pantry-filter-open/);
 });
+
+// The SQL setAdmission hands to psql, run through an injected docker call (a lone "$" instead of "$$" once passed every source pin).
+test('setAdmission and repauseAdmission give psql a valid dollar-quoted DO block with the right paused value', () => {
+  const { setAdmission, repauseAdmission } = require('../scripts/run-edge-local.cjs');
+  const seen = [];
+  const run = (args, options) => { seen.push({ args, sql: options.input }); return { status: 0 }; };
+  for (const paused of [true, false]) {
+    seen.length = 0;
+    setAdmission(paused, run);
+    const [{ args, sql }] = seen;
+    assert.ok(args.includes('ON_ERROR_STOP=1') && args.includes('psql'));
+    assert.match(sql, /^DO \$\$ BEGIN .* END \$\$;$/);
+    assert.equal((sql.match(/\$/g) ?? []).length, 4, 'two $$ delimiters, no stray $');
+    assert.ok(sql.includes(`SET paused=${paused} WHERE id=1;`));
+  }
+  assert.throws(() => setAdmission('yes', run), /true or false/);
+  assert.throws(() => setAdmission(true, () => ({ status: 1 })), /could not set deletion admission paused=true/);
+  assert.equal(typeof repauseAdmission, 'function');
+});

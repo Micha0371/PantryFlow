@@ -5,6 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
 import { issuer, sinkPort } from '../../scripts/run-edge-local.cjs';
+import { recordOf } from '../../scripts/e2e-ledger-sink.cjs';
 import { localStack, localUrl, password, createTestUsers, removeTestUsersDeletionAware, runThenCleanup, type TestUser } from './local-stack';
 import { runLocalSql } from './deletion-teardown';
 
@@ -36,21 +37,24 @@ async function onLedgerRequest(request: http.IncomingMessage, response: http.Ser
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
   try {
-    const envelope = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { from: unknown; to: unknown; subject: string; text: string };
-    const payload = JSON.parse(envelope.text) as { user_id: string; request_id?: string; kind: string };
+    const raw = Buffer.concat(chunks).toString('utf8');
+    const envelope = JSON.parse(raw) as { from: unknown; to: unknown; subject: string; text: string };
+    // The e2e runner's sink (scripts/e2e-ledger-sink.cjs) reads the same message through recordOf; sharing it keeps the two from drifting.
+    const payload = recordOf(raw);
+    if (!payload) throw new Error('not a ledger message');
     // Whether the account still existed when the message arrived: proves intent precedes dispatch.
     let existed: boolean | null = null;
     if (sinkAdmin) {
-      const lookup = await sinkAdmin.auth.admin.getUserById(payload.user_id);
+      const lookup = await sinkAdmin.auth.admin.getUserById(payload.user);
       existed = lookup.error === null && lookup.data.user !== null;
     }
     const message: Sent = {
-      at: Date.now(), key: envelope.subject, kind: payload.kind, user: payload.user_id, request: payload.request_id, text: envelope.text,
+      at: Date.now(), key: payload.key, kind: payload.kind, user: payload.user, request: payload.request ?? undefined, text: envelope.text,
       idempotency: request.headers['idempotency-key'] as string | undefined, authorization: request.headers.authorization,
       to: envelope.to, from: envelope.from, existedAtArrival: existed,
     };
     sent.push(message);
-    const status = await (sinkBehaviour.get(payload.user_id)?.(message) ?? 200);
+    const status = await (sinkBehaviour.get(payload.user)?.(message) ?? 200);
     response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 'local-sink' }));
   } catch {
     response.writeHead(400).end('{}');
