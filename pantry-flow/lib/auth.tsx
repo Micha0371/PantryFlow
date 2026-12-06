@@ -233,7 +233,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (read.kind !== 'gone') {
       const answer = read.kind === 'session' ? await rawLogout('global', read.accessToken) : 'retry';
       const proven = answer === 'proven' || answer === 'session_gone';
-      if (await removeLocalSession(proven ? undefined : LOCAL_FALLBACK_WAIT_MS) !== 'gone') throw new Error('sign-out did not remove the session');
+      if (await removeLocalSession(LOCAL_FALLBACK_WAIT_MS) !== 'gone') throw new Error('sign-out did not remove the session');
       outcome = proven ? 'signed_out' : 'local';
     }
     generation.current++;

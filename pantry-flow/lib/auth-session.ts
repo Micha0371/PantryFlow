@@ -5,7 +5,8 @@ import { DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 // Bounded session calls (KAN-197). getSession and refreshSession can stall behind a token refresh that never answers (auth-js
 // single-flights the refresh, and getSession itself refreshes within 90 s of expiry). The refresh request is never aborted (aborting
 // a refresh the server already rotated can revoke the session), so a stalled call is only no longer waited for: it stays as the
-// handle, and nothing that would queue behind it (signOut, refreshSession, updateUser) is started while it is pending.
+// stall, and nothing that would queue behind it (signOut, refreshSession, updateUser) is started while a stall is outstanding.
+// Stalled calls are counted (callers outside the lock can overlap): pending() is true until the last one settles.
 export const SESSION_STALL_MS = DATA_REQUEST_TIMEOUT_MS;
 // Bounds only the wait for the SDK's local logout request in removeLocalSession, never a session read.
 export const LOCAL_FALLBACK_WAIT_MS = 2000;
@@ -13,34 +14,35 @@ export const LOCAL_FALLBACK_WAIT_MS = 2000;
 export type SessionRead = { kind: 'session'; accessToken: string; userId: string; email: string } | { kind: 'gone' } | { kind: 'retry' } | { kind: 'stalled' };
 
 const STALLED = Symbol('stalled');
-let handle: Promise<unknown> | null = null;
+let outstanding = 0;
 const listeners = new Set<() => void>();
 
 // A listener that throws changes nothing: not the result of the call, and not the listeners after it.
 function notify() { for (const listener of [...listeners]) { try { listener(); } catch { /* isolated */ } } }
 
 export const sessionStall = {
-  pending: (): boolean => handle !== null,
+  pending: (): boolean => outstanding > 0,
   subscribe(listener: () => void): () => void {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
   },
 };
 
-// Races start() against ms. On timeout the call itself is kept as the handle until it settles.
+// Races start() against ms. On timeout the call itself stays counted as outstanding until it settles.
 async function bounded<T>(start: () => Promise<T>, ms: number): Promise<T | typeof STALLED> {
-  if (handle) return STALLED;
+  if (outstanding > 0) return STALLED;
   const call = start();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<typeof STALLED>(resolve => { timer = setTimeout(() => resolve(STALLED), ms); });
   try {
     const result = await Promise.race([call, timeout]);
     if (result === STALLED) {
-      const own: Promise<unknown> = call.then(() => undefined, () => undefined).then(() => {
-        if (handle === own) { handle = null; notify(); }
+      outstanding++;
+      if (outstanding === 1) notify();
+      void call.then(() => undefined, () => undefined).then(() => {
+        outstanding--;
+        if (outstanding === 0) notify();
       });
-      handle = own;
-      notify();
     }
     return result;
   } finally { clearTimeout(timer); }

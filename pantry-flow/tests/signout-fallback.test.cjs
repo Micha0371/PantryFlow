@@ -145,6 +145,25 @@ test('the fallback waits 2 s for a hanging local logout request, then ends local
   } finally { f.dispose(); mock.timers.reset(); }
 });
 
+// The local logout request proves nothing after a proven global logout either, so it is not waited for 20 s there (KAN-197 final review M2).
+test('after a proven global logout a hanging local logout request is waited for 2 s, then ends signed_out', async () => {
+  const f = fixture({ signOutHangs: true });
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await f.mount();
+    let outcome;
+    await act(async () => { outcome = f.value.signOut().then(v => v, e => e.message); });
+    await act(async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); mock.timers.tick(1999); });
+    await act(async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); });
+    assert.deepEqual(f.logouts, [{ scope: 'global', accessToken: 'tok-u1' }]);
+    assert.deepEqual(f.state.signOuts, [{ scope: 'local' }], 'the local logout request is on the wire');
+    assert.equal(await Promise.race([outcome, new Promise(resolve => setImmediate(() => resolve('pending')))]), 'pending', 'still waiting at 1999 ms');
+    await act(async () => { mock.timers.tick(1); for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); });
+    assert.equal(await Promise.race([outcome, new Promise(resolve => setImmediate(() => resolve('pending')))]), 'signed_out', 'ends at 2000 ms');
+    assert.equal(f.value.session, null);
+  } finally { f.dispose(); mock.timers.reset(); }
+});
+
 test('a global logout that answers late with retry still ends signed out on this device only', async () => {
   const late = deferred();
   const f = fixture({ answer: () => late.promise });

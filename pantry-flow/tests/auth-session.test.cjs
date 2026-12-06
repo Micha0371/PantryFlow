@@ -125,3 +125,25 @@ test('a storage read that rejects is retry, not stalled, and sets no handle', as
   assert.deepEqual(await h.session.readStoredSession(), { kind: 'retry' });
   assert.equal(h.session.sessionStall.pending(), false);
 });
+
+// Outstanding stalls are counted: two calls that both passed the entry check before either timed out must both settle before
+// pending() turns false, and a subscriber hears only the 0 to 1 and 1 to 0 transitions. Own getSession gates give the settle order.
+for (const order of [[0, 1], [1, 0]]) test(`two overlapping stalled calls: pending until the last settles (settle order ${order})`, async t => {
+  const { load, deferred } = require('./helpers.cjs');
+  const gates = [deferred(), deferred()]; let started = 0;
+  const session = load('lib/auth-session.ts', { './supabase': { supabase: { auth: { getSession: () => gates[started++].promise } } } });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let notified = 0; const unsubscribe = session.sessionStall.subscribe(() => { notified += 1; });
+  const reads = [session.readStoredSession(), session.readStoredSession()]; // both pass the entry check before either times out
+  assert.equal(started, 2);
+  t.mock.timers.tick(20000);
+  assert.deepEqual(await Promise.all(reads), [{ kind: 'stalled' }, { kind: 'stalled' }]);
+  assert.equal(notified, 1, 'only the 0 to 1 transition is announced');
+  assert.deepEqual(await session.readStoredSession(), { kind: 'stalled' }); assert.equal(started, 2, 'a new call behind the stalls starts nothing');
+  gates[order[0]].resolve({ data: { session: null }, error: null }); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.sessionStall.pending(), true, 'one stalled call is still outstanding');
+  assert.equal(notified, 1);
+  gates[order[1]].resolve({ data: { session: null }, error: null }); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(session.sessionStall.pending(), false); assert.equal(notified, 2, 'stall, settle');
+  unsubscribe();
+});
