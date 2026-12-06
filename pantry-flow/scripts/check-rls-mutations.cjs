@@ -103,8 +103,9 @@ function waitForRest(probe, { attempts = 60, intervalMs = 500, sleep = sleepSync
 }
 
 let restProbe = null; // set in main() from the validated local status
-// The only place that resets the database. The wait adds up to 30 s to restore() on SIGINT/SIGTERM as well;
-// a runner that kills sooner leaves the lock behind, as a slow reset already could.
+// The only place that resets the database. The wait also runs in restore() on SIGINT/SIGTERM: at worst 60 probes of
+// up to 5 s plus 59 pauses of 0.5 s, about 5.5 minutes (normally a few seconds). A runner that kills sooner leaves
+// the lock behind, as a slow reset already could.
 function reset(label) {
   successful(cli(['db', 'reset']), label);
   assert.ok(restProbe, 'the REST probe must be set before any reset');

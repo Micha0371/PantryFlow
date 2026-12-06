@@ -125,11 +125,13 @@ test('after a reset the campaign waits until PostgREST answers from the database
 
   // Every reset goes through reset(), which waits: no bare reset call elsewhere in the script.
   const source = fs.readFileSync(path.join(__dirname, '../scripts/check-rls-mutations.cjs'), 'utf8');
-  assert.equal(source.match(/cli\(\['db', 'reset'\]\)/g).length, 1, 'only reset() may call the CLI reset');
+  assert.equal((source.match(/cli\(\['db', 'reset'\]\)/g) ?? []).length, 1, 'only reset() may call the CLI reset');
   assert.match(source, /function reset\(label\) \{\r?\n  successful\(cli\(\['db', 'reset'\]\), label\);\r?\n  assert\.ok\(restProbe[^\n]*\r?\n  waitForRest\(restProbe\);/);
-  for (const caller of ["reset('local reset')", "reset('reset between mutants')", "reset('restore intact local database')"]) {
-    assert.ok(source.includes(caller), caller);
-  }
+  // Each caller sits as a statement in its own function body (not in a comment or another function).
+  const body = name => source.match(new RegExp(`\\nfunction ${name}\\([^)]*\\) \\{\\r?\\n([\\s\\S]*?)\\r?\\n\\}\\r?\\n`))?.[1] ?? '';
+  assert.match(body('baseline'), /^  reset\('local reset'\);$/m);
+  assert.match(body('mutate'), /^  reset\('reset between mutants'\);$/m);
+  assert.match(source, /^  const restore = \(\) => \{ if \(validated\) reset\('restore intact local database'\); \};$/m);
 
   const answers = [{ ok: false, detail: 'HTTP 503' }, { ok: false, detail: 'HTTP 503' }, { ok: true }];
   const sleeps = [];
