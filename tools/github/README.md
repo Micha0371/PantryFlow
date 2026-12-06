@@ -160,8 +160,11 @@ to merge the base into the branch, pinned to that head (`expected_head_sha`).
 
 **`merge NUMBER --sha SHA`** merges only the reviewed head `SHA`. Without `--apply`
 it is a read-only preview: `headAccepted`, `behindBy`, `verdict` and `next`, which
-is `refuse` (head not accepted or checks failed), `update-branch`, `wait-for-checks`
-or `merge`. With `--apply` it loops, in this order:
+is `refuse` when the head is not accepted. Otherwise a behind branch always gives
+`update-branch`, whatever the verdict; if not behind, `failed` gives `refuse`,
+`pending` gives `wait-for-checks` and `passed` gives `merge`. A preview `merge`
+reflects one read; `--apply` still requires two consecutive identical passed
+reads. With `--apply` it loops, in this order:
 
 1. If the PR is already merged at the accepted head, return `alreadyMerged`. Merged
    at any other head is refused.
@@ -189,17 +192,23 @@ head wait 180 s, 3 updates, 5 read failures, 5 check pages.
 Output: while `merge --apply` runs, progress is printed as JSON lines on stderr.
 The result is the only line on stdout. On failure the error object is the last line
 on stderr and the exit code is nonzero. Writes are never retried: a failed or
-unusable write response (including a merge response that is not `merged: true`
-with a commit SHA) returns `code: write_outcome_unknown`; inspect the PR with `get`
-before doing anything else.
+transport failure, HTTP 5xx or unusable success response on a write (including a
+merge response that is not `merged: true` with a commit SHA) returns
+`code: write_outcome_unknown`; inspect the PR with `get` before doing anything else.
+A definite HTTP 4xx on a write is not unknown: GitHub rejected it (405 not
+mergeable, required checks missing or branch protection; 409 conflict; 422 rejected
+values) and returns a plain error without a code. Re-read and decide. A 429 or
+exhausted rate limit returns `code: rate_limited`.
 
 ## Failures and concurrency
 
 The CLI exits nonzero on failures. Authentication/permission/not-found failures
 return safe HTTP status diagnostics. HTTP 429 or an exhausted rate limit returns
 `code: rate_limited` with a bounded numeric `retryAfterSeconds` when the server
-supplies one; malformed values are omitted as null. No automatic request retries,
-backoff sleeps or permission escalation occur.
+supplies one; malformed values are omitted as null. No automatic write retries or
+permission escalation occur. Reads are retried only inside `merge --apply`, which
+sleeps between polls and tolerates up to 5 consecutive transient read failures (see
+above); every other command makes no retries or backoff sleeps.
 
 A timeout, connection failure, malformed success response or server error after a
 mutation request can mean GitHub changed the item even though the client did not
@@ -240,8 +249,11 @@ without live GitHub credentials.
 
 Live read-only acceptance on 2026-12-05 verified the credential read, repository
 identity for `Micha0371/PantryFlow` (default branch `main`) and workflow-run
-listing. Remote create/update/comment behavior remains fixture-tested only
-until an owner-authorized operational check.
+listing. Live read-only acceptance on 2026-12-06 verified `checks` on the head of
+merged PR #186 (12 check runs including SonarCloud and CodeQL, verdict `passed`)
+and a `merge 186` preview, which returned `alreadyMerged` with GET requests only.
+`update-branch`, `merge --apply` and the other writes remain fixture-tested until
+an owner-authorized operational use.
 
 References: [Windows credentials](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credreadw),
 [GitHub REST API](https://docs.github.com/en/rest),
