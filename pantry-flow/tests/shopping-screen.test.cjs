@@ -2350,15 +2350,21 @@ test('Put all back, Clear completed and Mark In Stock move settling rows at once
   } finally { mock.timers.reset(); }
 });
 
+// Saves `name`, runs `beforeFailure` while that save is pending, then fails it as a duplicate.
+const failAsDuplicate = async (name, beforeFailure) => {
+  const d = deferred();
+  const screen = renderAdd({ addItem: () => d.promise });
+  act(() => screen.input().props.onChangeText(name));
+  act(() => { screen.submit().props.onPress(); });
+  beforeFailure?.(screen);
+  await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+  return screen;
+};
+
 // UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
 test('a failed save with nothing typed since restores the name selected in the same render', async () => {
-  const d = deferred();
-  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input } = await failAsDuplicate('Bread', saving => assert.equal(saving.input().props.selection, undefined));
   try {
-    act(() => input().props.onChangeText('Bread'));
-    act(() => { submit().props.onPress(); });
-    assert.equal(input().props.selection, undefined);
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
     assert.equal(input().props.value, 'Bread');
     assert.deepEqual(input().props.selection, { start: 0, end: 5 });
     act(() => input().props.onChangeText('Jam'));
@@ -2370,12 +2376,8 @@ test('a failed save with nothing typed since restores the name selected in the s
 // On Android the restored text reaches the field one native update before its selection: keystrokes in
 // that gap arrive as "<restored><typed>" (CI "RiceSalt").
 test('keystrokes that land before the native selection still replace the restored name', async () => {
-  const d = deferred();
-  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input } = await failAsDuplicate('Bread');
   try {
-    act(() => input().props.onChangeText('Bread'));
-    act(() => { submit().props.onPress(); });
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
     act(() => input().props.onChangeText('BreadJ'));
     assert.equal(input().props.value, 'J');
     act(() => input().props.onChangeText('BreadJa'));
@@ -2389,12 +2391,8 @@ test('keystrokes that land before the native selection still replace the restore
 });
 
 test('once the field reports the restored name selected, text that starts with it is kept (a paste)', async () => {
-  const d = deferred();
-  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input } = await failAsDuplicate('Rice');
   try {
-    act(() => input().props.onChangeText('Rice'));
-    act(() => { submit().props.onPress(); });
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
     act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } }); });
     act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 4 } } }); });
     act(() => input().props.onChangeText('Rice pudding'));
@@ -2422,12 +2420,8 @@ test('sending the restored name again ends it, and a held Enter during that save
 });
 
 test('a tap into the restored name lets the next keystrokes add to it', async () => {
-  const d = deferred();
-  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input } = await failAsDuplicate('Bread');
   try {
-    act(() => input().props.onChangeText('Bread'));
-    act(() => { submit().props.onPress(); });
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
     act(() => { input().props.onPressIn(); });
     act(() => input().props.onChangeText('Bread rolls'));
     assert.equal(input().props.value, 'Bread rolls');
@@ -2452,13 +2446,8 @@ test('a failure with unsent queued names and an empty field selects the restored
 });
 
 test('a failure after typing on restores nothing and selects nothing', async () => {
-  const d = deferred();
-  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  const { renderer, input } = await failAsDuplicate('Bread', saving => act(() => saving.input().props.onChangeText('Jam')));
   try {
-    act(() => input().props.onChangeText('Bread'));
-    act(() => { submit().props.onPress(); });
-    act(() => input().props.onChangeText('Jam'));
-    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
     assert.equal(input().props.value, 'Jam');
     assert.equal(input().props.selection, undefined);
   } finally { act(() => renderer.unmount()); }

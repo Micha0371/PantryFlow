@@ -753,15 +753,21 @@ test('a queued save that fails after an earlier queued save succeeded stops ther
   } finally { h.cleanup(); }
 });
 
-// UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
-test('a failed save with nothing typed since restores the name selected in the same render', async () => {
+// Saves `name`, runs `beforeFailure` while that save is pending, then fails it as a duplicate.
+const failAsDuplicate = async (name, beforeFailure) => {
   const pending = deferred();
   const h = setup({ addItem: () => pending.promise });
+  h.type(name);
+  act(() => { h.submit(); });
+  beforeFailure?.(h);
+  await act(async () => { pending.reject({ code: '23505' }); });
+  return h;
+};
+
+// UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
+test('a failed save with nothing typed since restores the name selected in the same render', async () => {
+  const h = await failAsDuplicate('Bread', saving => assert.equal(saving.input().props.selection, undefined));
   try {
-    h.type('Bread');
-    act(() => { h.submit(); });
-    assert.equal(h.input().props.selection, undefined);
-    await act(async () => { pending.reject({ code: '23505' }); });
     assert.equal(h.input().props.value, 'Bread');
     assert.deepEqual(h.input().props.selection, { start: 0, end: 5 });
     // The next keystroke (natively replacing the selection) hands the cursor back to the field.
@@ -774,12 +780,8 @@ test('a failed save with nothing typed since restores the name selected in the s
 // On Android the restored text reaches the field one native update before its selection (76 ms on a local
 // emulator, longer on CI): keystrokes in that gap arrive as "<restored><typed>" (CI "RiceSalt").
 test('keystrokes that land before the native selection still replace the restored name', async () => {
-  const pending = deferred();
-  const h = setup({ addItem: () => pending.promise });
+  const h = await failAsDuplicate('Bread');
   try {
-    h.type('Bread');
-    act(() => { h.submit(); });
-    await act(async () => { pending.reject({ code: '23505' }); });
     h.type('BreadJ');
     assert.equal(h.input().props.value, 'J');
     // A second keystroke can reach native before the correction does.
@@ -795,12 +797,8 @@ test('keystrokes that land before the native selection still replace the restore
 });
 
 test('once the field reports the restored name selected, text that starts with it is kept (a paste, a one-letter name)', async () => {
-  const pending = deferred();
-  const h = setup({ addItem: () => pending.promise });
+  const h = await failAsDuplicate('a');
   try {
-    h.type('a');
-    act(() => { h.submit(); });
-    await act(async () => { pending.reject({ code: '23505' }); });
     // From here the native selection replaces the name by itself; a cursor move or a paste is the user's.
     act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 1 } } }); });
     h.type('a');
@@ -810,12 +808,8 @@ test('once the field reports the restored name selected, text that starts with i
 });
 
 test('a selection report that is not the whole restored name keeps it pending', async () => {
-  const pending = deferred();
-  const h = setup({ addItem: () => pending.promise });
+  const h = await failAsDuplicate('Rice');
   try {
-    h.type('Rice');
-    act(() => { h.submit(); });
-    await act(async () => { pending.reject({ code: '23505' }); });
     // The text arrives before its selection: its own report must not end the guard.
     act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } }); });
     h.type('RiceS');
@@ -824,12 +818,8 @@ test('a selection report that is not the whole restored name keeps it pending', 
 });
 
 test('a submit ends the pending restored name', async () => {
-  const pending = deferred();
-  const h = setup({ addItem: () => pending.promise });
+  const h = await failAsDuplicate('Bread');
   try {
-    h.type('Bread');
-    act(() => { h.submit(); });
-    await act(async () => { pending.reject({ code: '23505' }); });
     act(() => { h.submit(); });
     assert.equal(h.input().props.value, '');
     h.type('Bread rolls');
@@ -868,13 +858,8 @@ test('a failure after typing on restores nothing and selects nothing', async () 
 });
 
 test('a failure with the user typing on (no queue) restores nothing and selects nothing', async () => {
-  const pending = deferred();
-  const h = setup({ addItem: () => pending.promise });
+  const h = await failAsDuplicate('Bread', saving => saving.type('Jam'));
   try {
-    h.type('Bread');
-    act(() => { h.submit(); });
-    h.type('Jam');
-    await act(async () => { pending.reject({ code: '23505' }); });
     assert.equal(h.input().props.value, 'Jam');
     assert.equal(h.input().props.selection, undefined);
   } finally { h.cleanup(); }
