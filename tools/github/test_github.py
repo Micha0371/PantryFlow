@@ -277,6 +277,116 @@ class IntegrationTests(unittest.TestCase):
             github.execute(args("runs", workflow=None, branch=None, status=None, limit=5, page=None), api, REPO)
         self.assertEqual(counter.call_count, 1)
 
+    def check_run(self, name="build", status="completed", conclusion="success"):
+        return {"name": name, "status": status, "conclusion": conclusion,
+                "app": {"slug": "github-actions"}, "html_url": "https://github.com/run/" + name}
+
+    def verdict(self, runs, statuses=()):
+        sha = "a" * 40
+        api, _ = client([(200, {}, {"total_count": len(runs), "check_runs": runs}),
+                         (200, {}, {"state": "pending", "statuses": list(statuses)})])
+        return github.commit_checks(api, sha)
+
+    def test_commit_sha_rejects_short_uppercase_and_junk(self):
+        for value in ("a" * 7, "A" * 40, "g" * 40, "a" * 41, ""):
+            with self.subTest(value=value), self.assertRaises(github.Failure):
+                github.commit_sha(value)
+        self.assertEqual(github.commit_sha("a" * 40), "a" * 40)
+        api, http = client([])
+        with self.assertRaises(github.Failure):
+            github.execute(args("checks", sha="ABC"), api, REPO)
+        self.assertEqual(http.calls, [])
+
+    def test_checks_command_runs_identity_then_checks(self):
+        api, http = client([IDENTITY, (200, {}, {"total_count": 1, "check_runs": [self.check_run()]}),
+                            (200, {}, {"state": "success", "statuses": []})])
+        result = github.execute(args("checks", sha="a" * 40), api, REPO)
+        self.assertEqual(result["verdict"], "passed")
+        self.assertEqual(result["checkRuns"][0], {"name": "build", "status": "completed",
+                                                  "conclusion": "success", "app": "github-actions",
+                                                  "url": "https://github.com/run/build"})
+        self.assertEqual([call[1] for call in http.calls[1:]],
+                         [github.API + "/repos/" + REPO + "/commits/" + "a" * 40 + "/check-runs?per_page=100",
+                          github.API + "/repos/" + REPO + "/commits/" + "a" * 40 + "/status"])
+
+    def test_checks_verdicts(self):
+        ok = [self.check_run(str(n)) for n in range(3)]
+        self.assertEqual(self.verdict(ok)["verdict"], "passed")
+        self.assertEqual(self.verdict(ok)["counts"], {"total": 3, "pending": 0, "failed": 0, "passed": 3})
+        pending = self.verdict(ok + [self.check_run("p", "in_progress", None)])
+        self.assertEqual(pending["verdict"], "pending")
+        self.assertEqual(pending["counts"], {"total": 4, "pending": 1, "failed": 0, "passed": 3})
+        self.assertEqual(self.verdict([])["verdict"], "pending")
+        self.assertEqual(self.verdict(ok, [{"context": "ci", "state": "pending", "target_url": None}])["verdict"],
+                         "pending")
+        for conclusion in ("failure", "cancelled", "timed_out", "action_required", "stale", None):
+            with self.subTest(conclusion=conclusion):
+                self.assertEqual(self.verdict(ok + [self.check_run("x", "completed", conclusion)])["verdict"],
+                                 "failed")
+        self.assertEqual(self.verdict(ok, [{"context": "ci", "state": "error", "target_url": None}])["verdict"],
+                         "failed")
+        mixed = self.verdict([self.check_run("p", "queued", None), self.check_run("f", "completed", "failure")])
+        self.assertEqual(mixed["verdict"], "failed")
+        self.assertEqual(self.verdict([self.check_run("a", conclusion="skipped"),
+                                       self.check_run("b", conclusion="neutral")],
+                                      [{"context": "ci", "state": "success", "target_url": "u"}])["verdict"],
+                         "passed")
+
+    def test_checks_tolerate_malformed_entries_and_shapes(self):
+        result = self.verdict([self.check_run(), "junk", {"name": 5, "status": "completed", "conclusion": "success",
+                                                         "app": None, "html_url": 7}],
+                              ["junk"])
+        self.assertEqual(result["counts"]["total"], 2)
+        self.assertEqual(result["checkRuns"][1], {"name": None, "status": "completed", "conclusion": "success",
+                                                  "app": None, "url": None})
+        for responses in ([(200, {}, {"check_runs": "x"})],
+                          [(200, {}, {"check_runs": []}), (200, {}, {"statuses": None})]):
+            api, _ = client(responses)
+            with self.assertRaises(github.Failure) as caught:
+                github.commit_checks(api, "a" * 40)
+            self.assertEqual(str(caught.exception), "Unexpected GitHub check response")
+
+    def test_checks_follow_pages_and_refuse_beyond_cap(self):
+        sha = "a" * 40
+        base = "/repos/" + REPO + "/commits/" + sha
+        link = lambda n: {"Link": '<https://api.github.com' + base + '/check-runs?per_page=100&page=' + str(n)
+                                  + '>; rel="next"'}
+        api, http = client([(200, link(2), {"check_runs": [self.check_run("a")]}),
+                            (200, {}, {"check_runs": [self.check_run("b")]}),
+                            (200, {}, {"statuses": []})])
+        result = github.commit_checks(api, sha)
+        self.assertEqual(result["counts"]["total"], 2)
+        self.assertEqual([call[1] for call in http.calls],
+                         [github.API + base + "/check-runs?per_page=100",
+                          github.API + base + "/check-runs?per_page=100&page=2",
+                          github.API + base + "/status"])
+        api, http = client([(200, link(n + 2), {"check_runs": [self.check_run(str(n))]})
+                            for n in range(github.CHECK_PAGES)])
+        with self.assertRaises(github.Failure) as caught:
+            github.commit_checks(api, sha)
+        self.assertEqual(str(caught.exception), "Too many check runs to judge; inspect them in GitHub")
+        self.assertEqual(len(http.calls), github.CHECK_PAGES)
+
+    def test_stability_key_changes_on_rerun_with_same_count(self):
+        first = self.verdict([self.check_run("a"), self.check_run("b")])
+        second = self.verdict([self.check_run("a"), self.check_run("b", conclusion="skipped")])
+        self.assertEqual(len(first["checkRuns"]), len(second["checkRuns"]))
+        self.assertNotEqual(github.stability_key(first), github.stability_key(second))
+        self.assertEqual(github.stability_key(first), github.stability_key(self.verdict(
+            [self.check_run("b"), self.check_run("a")])))
+
+    def test_http_network_errors_are_transient(self):
+        api = github.HTTP()
+        for failure in (error.URLError("x"), TimeoutError(), OSError("x")):
+            with self.subTest(failure=failure), patch.object(api.opener, "open", side_effect=failure):
+                with self.assertRaises(github.TransientFailure) as caught:
+                    api.call("GET", github.API)
+                self.assertEqual(str(caught.exception), "GitHub request failed; check network, TLS and configuration")
+        with patch.object(api.opener, "open", side_effect=ValueError("x")):
+            with self.assertRaises(github.Failure) as caught:
+                api.call("GET", github.API)
+            self.assertNotIsInstance(caught.exception, github.TransientFailure)
+
     def test_response_and_error_redaction(self):
         api, _ = client([])
         value = api.safe({"note": TOKEN, "auth": api.auth, "normal": "1"})

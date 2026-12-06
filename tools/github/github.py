@@ -16,6 +16,7 @@ INPUT_DIR = HOME
 API = "https://api.github.com"
 # The only generic credential this tool may read. Its Password field holds the API token.
 CREDENTIAL_TARGET = "GitHub - https://api.github.com/Micha0371"
+CHECK_PAGES = 5
 COMMENT_PAGES = 10
 NUMBER = r"[1-9][0-9]{0,9}"
 BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}", flags=re.ASCII)
@@ -23,6 +24,10 @@ BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}", flags=re.ASCII)
 
 class Failure(Exception):
     """Only fixed, safe messages belong in this exception."""
+
+
+class TransientFailure(Failure):
+    """A read failed in a way that may succeed on retry (network, TLS, timeout)."""
 
 
 class WriteOutcomeUnknown(Failure):
@@ -176,7 +181,9 @@ class HTTP:
             return status, exc.headers, {}
         except RecursionError:
             raise Failure("GitHub response was nested too deeply to read") from None
-        except (error.URLError, TimeoutError, OSError, ValueError):
+        except (error.URLError, TimeoutError, OSError):
+            raise TransientFailure("GitHub request failed; check network, TLS and configuration") from None
+        except ValueError:
             raise Failure("GitHub request failed; check network, TLS and configuration") from None
 
 
@@ -335,6 +342,61 @@ def identity(gh):
             or info["full_name"].lower() != gh.repo.lower():
         raise Failure("GitHub repository identity did not match configuration")
     return info
+
+
+def commit_sha(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}", value, flags=re.ASCII):
+        raise Failure("Commit must be a full 40-character lowercase SHA")
+    return value
+
+
+def text_or_none(value):
+    return value if isinstance(value, str) else None
+
+
+def commit_checks(gh, sha):
+    """Check runs and commit statuses of one commit, with a pending/failed/passed verdict."""
+    base = "/repos/" + gh.repo + "/commits/" + sha
+    runs, route = [], base + "/check-runs?per_page=100"
+    for read in range(CHECK_PAGES):
+        result, headers = gh.call("GET", route)
+        if not isinstance(result, dict) or not isinstance(result.get("check_runs"), list):
+            raise Failure("Unexpected GitHub check response")
+        runs.extend(r for r in result["check_runs"] if isinstance(r, dict))
+        page = next_page(headers)
+        if page is None:
+            break
+        if read == CHECK_PAGES - 1:
+            raise Failure("Too many check runs to judge; inspect them in GitHub")
+        route = base + "/check-runs?per_page=100&page=" + page
+    result, _ = gh.call("GET", base + "/status")
+    if not isinstance(result, dict) or not isinstance(result.get("statuses"), list):
+        raise Failure("Unexpected GitHub check response")
+    check_runs = [{"name": text_or_none(r.get("name")), "status": text_or_none(r.get("status")),
+                   "conclusion": text_or_none(r.get("conclusion")),
+                   "app": text_or_none(r["app"].get("slug")) if isinstance(r.get("app"), dict) else None,
+                   "url": text_or_none(r.get("html_url"))} for r in runs]
+    statuses = [{"context": text_or_none(s.get("context")), "state": text_or_none(s.get("state")),
+                 "url": text_or_none(s.get("target_url"))} for s in result["statuses"] if isinstance(s, dict)]
+    outcomes = []
+    for run in check_runs:
+        if run["status"] != "completed":
+            outcomes.append("pending")
+        else:
+            outcomes.append("passed" if run["conclusion"] in ("success", "skipped", "neutral") else "failed")
+    for status in statuses:
+        outcomes.append("failed" if status["state"] in ("failure", "error")
+                        else "passed" if status["state"] == "success" else "pending")
+    counts = {"total": len(outcomes), **{name: outcomes.count(name) for name in ("pending", "failed", "passed")}}
+    verdict = "failed" if counts["failed"] else "pending" if counts["pending"] or not outcomes else "passed"
+    return {"sha": sha, "verdict": verdict, "counts": counts, "checkRuns": check_runs, "statuses": statuses}
+
+
+def stability_key(checks):
+    # Name, status and conclusion catch a re-run that keeps the same number of checks.
+    return (checks["sha"],
+            tuple(sorted(((r["name"], r["status"], r["conclusion"]) for r in checks["checkRuns"]), key=repr)),
+            tuple(sorted(((s["context"], s["state"]) for s in checks["statuses"]), key=repr)))
 
 
 def check_connection(gh, repo):
@@ -583,6 +645,11 @@ def execute(args, gh, repo):
         run_filters(args)
         identity(gh)
         return list_runs(args, gh)
+    if args.command == "checks":
+        # A malformed SHA must fail before any network read.
+        sha = commit_sha(args.sha)
+        identity(gh)
+        return commit_checks(gh, sha)
     identity(gh)
     if args.command == "list":
         return list_items(args, gh)
@@ -636,6 +703,8 @@ def parser():
     runs.add_argument("--status")
     runs.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     runs.add_argument("--page", type=int, choices=range(1, 1001))
+    checks = sub.add_parser("checks")
+    checks.add_argument("sha", type=commit_sha)
     return p
 
 
