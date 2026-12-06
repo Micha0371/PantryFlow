@@ -193,6 +193,8 @@ def require_success(status):
                     401: "Authentication rejected; check the GitHub token",
                     403: "Access denied; check GitHub permissions and token scopes",
                     404: "GitHub resource unavailable or inaccessible",
+                    405: "GitHub refused the operation: not mergeable, required checks missing "
+                         "or branch protection",
                     409: "GitHub reported a conflict; re-read before retrying",
                     422: "GitHub rejected the field values; re-read before retrying"}
         raise Failure(messages.get(status, "GitHub request rejected") + " (HTTP " + str(status) + ")")
@@ -452,12 +454,60 @@ def list_items(args, gh):
             "nextPage": following, "isLast": following is None}
 
 
+def read_pull(gh, number):
+    item, _ = gh.call("GET", "/repos/" + gh.repo + "/pulls/" + number)
+    if not isinstance(item, dict) or str(item.get("number")) != number:
+        raise Failure("GitHub pull request identity did not match request")
+    return pull_view(item, gh.repo)
+
+
+def require_open_default_pull(pull, info):
+    if pull["merged"]:
+        raise Failure("Pull request is already merged")
+    if pull["state"] != "open":
+        raise Failure("Pull request is not open")
+    if pull["draft"]:
+        raise Failure("Pull request is a draft")
+    default = info.get("default_branch") if isinstance(info, dict) else None
+    if not isinstance(default, str) or pull["base"]["ref"] != default:
+        raise Failure("Pull request base is not the default branch")
+
+
+def behind_by(gh, base_ref, head_sha):
+    result, _ = gh.call("GET", "/repos/" + gh.repo + "/compare/" + parse.quote(base_ref, safe="/")
+                        + "..." + head_sha)
+    count = result.get("behind_by") if isinstance(result, dict) else None
+    if not isinstance(count, int) or isinstance(count, bool) or count < 0:
+        raise Failure("Unexpected GitHub compare response")
+    return count
+
+
+def request_update(gh, number, expected_sha):
+    result, _ = gh.call("PUT", "/repos/" + gh.repo + "/pulls/" + number + "/update-branch",
+                        {"expected_head_sha": expected_sha})
+    if not isinstance(result, dict) or not isinstance(result.get("message"), str):
+        raise WriteOutcomeUnknown()
+
+
+def update_branch(args, gh, info):
+    pull = read_pull(gh, args.number)
+    require_open_default_pull(pull, info)
+    head = pull["head"]["sha"]
+    if head != args.expected_sha:
+        raise Failure("Pull request head does not match --expected-sha; re-read before updating")
+    behind = behind_by(gh, pull["base"]["ref"], head)
+    if behind == 0:
+        return {"upToDate": True, "number": args.number, "head": head, "behindBy": 0}
+    if not args.apply:
+        return {"preview": True, "operation": "update-branch", "number": args.number,
+                "head": head, "behindBy": behind}
+    request_update(gh, args.number, head)
+    return {"updateRequested": int(args.number), "fromSha": head}
+
+
 def get_item(args, gh):
     if args.kind == "pr":
-        item, _ = gh.call("GET", "/repos/" + gh.repo + "/pulls/" + args.number)
-        if not isinstance(item, dict) or str(item.get("number")) != args.number:
-            raise Failure("GitHub pull request identity did not match request")
-        return pull_view(item, gh.repo)
+        return read_pull(gh, args.number)
     item, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number)
     if not isinstance(item, dict) or str(item.get("number")) != args.number:
         raise Failure("GitHub issue identity did not match request")
@@ -658,12 +708,14 @@ def execute(args, gh, repo):
         sha = commit_sha(args.sha)
         identity(gh)
         return commit_checks(gh, sha)
-    identity(gh)
+    info = identity(gh)
     if args.command == "list":
         return list_items(args, gh)
     if args.command == "create":
         return create_item(args, gh)
     item_number(args.number)
+    if args.command == "update-branch":
+        return update_branch(args, gh, info)
     # Local input errors must not spend a request; parse the payload before the kind check.
     payload = None
     if args.command == "comment":
@@ -713,6 +765,10 @@ def parser():
     runs.add_argument("--page", type=int, choices=range(1, 1001))
     checks = sub.add_parser("checks")
     checks.add_argument("sha", type=commit_sha)
+    updating = sub.add_parser("update-branch")
+    updating.add_argument("number", type=item_number)
+    updating.add_argument("--expected-sha", required=True, type=commit_sha)
+    updating.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
     return p
 
 

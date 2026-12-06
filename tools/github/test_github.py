@@ -431,6 +431,70 @@ class IntegrationTests(unittest.TestCase):
             self.assertEqual(api.call("GET", github.API, "secret")[:3], (401, failure.headers, {}))
 
 
+    def update_branch(self, responses, number="5", apply=True, expected=None, served=5, **overrides):
+        item = {**pull(served), **overrides}
+        api, http = client([IDENTITY, (200, {}, item), *responses])
+        command = args("update-branch", number=number, expected_sha=expected or "a" * 40, apply=apply)
+        return api, http, command
+
+    def writes(self, http):
+        return [call for call in http.calls if call[0] != "GET"]
+
+    def test_update_branch_preview_and_apply(self):
+        sha = "a" * 40
+        compare = (200, {}, {"behind_by": 2})
+        api, http, command = self.update_branch([compare], apply=False)
+        self.assertEqual(github.execute(command, api, REPO),
+                         {"preview": True, "operation": "update-branch", "number": "5",
+                          "head": sha, "behindBy": 2})
+        self.assertEqual(self.writes(http), [])
+        self.assertEqual(http.calls[2][1], github.API + "/repos/" + REPO + "/compare/main..." + sha)
+        api, http, command = self.update_branch([compare, (202, {}, {"message": "Updating pull request branch."})])
+        self.assertEqual(github.execute(command, api, REPO), {"updateRequested": 5, "fromSha": sha})
+        self.assertEqual([call[:2] + call[3:] for call in self.writes(http)],
+                         [("PUT", github.API + "/repos/" + REPO + "/pulls/5/update-branch",
+                           {"expected_head_sha": sha})])
+
+    def test_update_branch_up_to_date_makes_no_write(self):
+        api, http, command = self.update_branch([(200, {}, {"behind_by": 0})])
+        self.assertEqual(github.execute(command, api, REPO),
+                         {"upToDate": True, "number": "5", "head": "a" * 40, "behindBy": 0})
+        self.assertEqual(self.writes(http), [])
+
+    def test_update_branch_refusals(self):
+        cases = [("head differs", {"expected": "c" * 40}, {}),
+                 ("merged", {}, {"merged_at": "2026-12-05T00:00:00Z", "state": "closed"}),
+                 ("closed", {}, {"state": "closed"}),
+                 ("draft", {}, {"draft": True}),
+                 ("base not default", {}, {"base": {"ref": "release", "sha": "b" * 40}}),
+                 ("wrong number", {"served": 6}, {})]
+        for name, options, overrides in cases:
+            with self.subTest(name):
+                api, http, command = self.update_branch([(200, {}, {"behind_by": 1})], **options, **overrides)
+                with self.assertRaises(github.Failure):
+                    github.execute(command, api, REPO)
+                self.assertEqual(self.writes(http), [])
+        for body in ({"behind_by": -1}, {"behind_by": "1"}, {"behind_by": True}, {}, []):
+            with self.subTest(body=body):
+                api, http, command = self.update_branch([(200, {}, body)])
+                with self.assertRaises(github.Failure):
+                    github.execute(command, api, REPO)
+                self.assertEqual(self.writes(http), [])
+
+    def test_update_branch_ambiguous_outcome(self):
+        for response in ((502, {}, {}), (202, {}, {}), (202, {}, {"message": 1}), (200, {}, [])):
+            with self.subTest(response=response[0]):
+                api, http, command = self.update_branch([(200, {}, {"behind_by": 1}), response])
+                with self.assertRaises(github.WriteOutcomeUnknown):
+                    github.execute(command, api, REPO)
+                self.assertEqual(len(self.writes(http)), 1)
+
+    def test_update_branch_405_message(self):
+        api, http, command = self.update_branch([(200, {}, {"behind_by": 1}), (405, {}, {})])
+        with self.assertRaisesRegex(github.Failure, "not mergeable, required checks missing"):
+            github.execute(command, api, REPO)
+
+
 class CommandLineTests(unittest.TestCase):
     def test_configure_writes_only_repo(self):
         with tempfile.TemporaryDirectory() as directory:

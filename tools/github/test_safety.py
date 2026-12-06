@@ -16,7 +16,8 @@ class SafetyTests(unittest.TestCase):
     def test_abbreviated_apply_is_not_authorization(self):
         commands = [["comment", "1", "--input", "fixture.local.json"],
                     ["update", "1", "--input", "fixture.local.json"],
-                    ["create", "--kind", "issue", "--input", "fixture.local.json"]]
+                    ["create", "--kind", "issue", "--input", "fixture.local.json"],
+                    ["update-branch", "1", "--expected-sha", "a" * 40]]
         for command in commands:
             for flag in ("--a", "--app", "--apply=true"):
                 parser = github.parser()
@@ -72,6 +73,11 @@ class SafetyTests(unittest.TestCase):
                 with self.subTest(command=command), self.assertRaises(github.Failure):
                     github.execute(args(command, **kwargs), api, REPO)
                 self.assertTrue(all(call[0] == "GET" for call in http.calls), command)
+            api, http = client([IDENTITY, (200, {}, pull(1)), (200, {}, {"behind_by": 3})])
+            result = github.execute(args("update-branch", number="1", expected_sha="a" * 40, apply=False),
+                                    api, REPO)
+            self.assertTrue(result["preview"])
+            self.assertTrue(all(call[0] == "GET" for call in http.calls))
             file.write_text(json.dumps({"body": "Text"}), encoding="utf-8")
             api, http = client([IDENTITY])
             with self.assertRaises(github.Failure):
