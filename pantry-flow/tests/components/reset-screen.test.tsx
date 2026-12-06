@@ -252,8 +252,83 @@ describe('RecoveryPending', () => {
     await press('reset-submit');
     expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
     expect(screen.queryByTestId('reset-new-password')).toBeNull();
+    // The recovery session is still there: the bounded local removal runs first (KAN-197), then the navigation.
     await press('reset-forgot');
+    expect(mockSignOutLocal).toHaveBeenCalledTimes(1);
     expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+  });
+
+  test('not_sent shows the connection text on the field and keeps the form (nothing was sent, nothing removed)', async () => {
+    mockUpdate.mockResolvedValue('not_sent');
+    await render(<ResetPassword />);
+    await type(PASSWORD);
+    await press('reset-submit');
+    expect(screen.getByText(en.err_auth_connection)).toBeTruthy();
+    expect(screen.getByTestId('reset-new-password')).toBeTruthy();
+    expect(field().props.value).toBe(PASSWORD);
+    expect(mockRefresh).toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+    expect(mockSignOutLocal).not.toHaveBeenCalled();
+    await press('reset-submit');
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  describe('expired view (KAN-197): the recovery session is removed before leaving', () => {
+    const expire = async () => {
+      mockUpdate.mockResolvedValue('session_expired');
+      await render(<ResetPassword />);
+      await type(PASSWORD);
+      await press('reset-submit');
+      expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
+    };
+    const disabled = (id: string) => screen.getByTestId(id).props.accessibilityState?.disabled;
+    for (const [id, target] of [['reset-forgot', '/(auth)/forgot-password'], ['reset-login', '/(auth)/login']] as const) {
+      test(`${id} runs signOutLocal once, then navigates; both buttons are disabled meanwhile`, async () => {
+        const out = pending();
+        mockSignOutLocal.mockReturnValue(out.promise);
+        await expire();
+        await press(id);
+        expect(mockSignOutLocal).toHaveBeenCalledTimes(1);
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(disabled('reset-forgot')).toBe(true);
+        expect(disabled('reset-login')).toBe(true);
+        await press(id === 'reset-forgot' ? 'reset-login' : 'reset-forgot');
+        expect(mockSignOutLocal).toHaveBeenCalledTimes(1);
+        await act(async () => { out.resolve(undefined); });
+        expect(mockReplace).toHaveBeenCalledTimes(1);
+        expect(mockReplace).toHaveBeenCalledWith(target);
+      });
+
+      test(`${id}: a failed removal shows the generic error, announces it, navigates nowhere and enables both buttons`, async () => {
+        mockSignOutLocal.mockRejectedValueOnce(new Error('stalled'));
+        await expire();
+        await press(id);
+        await flush();
+        expect(screen.getByTestId('reset-problem-error').props.children).toBe(en.err_generic);
+        expect(mockAnnounceError).toHaveBeenCalledWith(en.err_generic);
+        expect(mockReplace).not.toHaveBeenCalled();
+        expect(disabled('reset-forgot')).toBeFalsy();
+        expect(disabled('reset-login')).toBeFalsy();
+        await press(id);
+        await flush();
+        expect(mockSignOutLocal).toHaveBeenCalledTimes(2);
+        expect(mockReplace).toHaveBeenCalledWith(target);
+      });
+    }
+
+    test('with no recovery session (already removed) the buttons navigate without a signOutLocal call', async () => {
+      mockUpdate.mockResolvedValue('session_expired');
+      const view = await render(<ResetPassword />);
+      await type(PASSWORD);
+      await press('reset-submit');
+      mockAuth.mockReturnValue({ ...base });
+      await view.rerender(<ResetPassword />);
+      await press('reset-forgot');
+      expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+      await press('reset-login');
+      expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/login');
+      expect(mockSignOutLocal).not.toHaveBeenCalled();
+    });
   });
 
   for (const [outcome, notice] of [['signed_out_changed', 'changed'], ['signed_out_unknown', 'unknown']] as const) {

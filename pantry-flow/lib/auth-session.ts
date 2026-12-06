@@ -10,7 +10,7 @@ export const SESSION_STALL_MS = DATA_REQUEST_TIMEOUT_MS;
 // Bounds only the wait for the SDK's local logout request in removeLocalSession, never a session read.
 export const LOCAL_FALLBACK_WAIT_MS = 2000;
 
-export type SessionRead = { kind: 'session'; accessToken: string; userId: string } | { kind: 'gone' } | { kind: 'retry' } | { kind: 'stalled' };
+export type SessionRead = { kind: 'session'; accessToken: string; userId: string; email: string } | { kind: 'gone' } | { kind: 'retry' } | { kind: 'stalled' };
 
 const STALLED = Symbol('stalled');
 let handle: Promise<unknown> | null = null;
@@ -52,7 +52,7 @@ export async function readStoredSession(ms: number = SESSION_STALL_MS): Promise<
     if (result === STALLED) return { kind: 'stalled' };
     const { data, error } = result;
     if (error) return { kind: 'retry' };
-    return data.session ? { kind: 'session', accessToken: data.session.access_token, userId: data.session.user.id } : { kind: 'gone' };
+    return data.session ? { kind: 'session', accessToken: data.session.access_token, userId: data.session.user.id, email: data.session.user.email ?? '' } : { kind: 'gone' };
   } catch { return { kind: 'retry' }; }
 }
 

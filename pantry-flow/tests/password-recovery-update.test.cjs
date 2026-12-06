@@ -51,7 +51,7 @@ function fixture({ logouts = ['proven'], update = async () => ({ data: { user: {
     './supabase': { supabase },
     // removeLocal: the answer of lib/auth-session's removeLocalSession ('gone' | 'kept' | 'stalled'), recorded as the event 'remove-local'.
     './auth-session': removeLocal ? { ...authSession, removeLocalSession: async () => { events.push('remove-local'); return removeLocal; } } : authSession,
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': fakeLifecycle,
   });
   return { service, authSession, store, events, state, marker: () => JSON.parse(store.get(KEY) ?? 'null'), queue, setStored(value) { stored = value; } };
@@ -160,6 +160,18 @@ test('an update with no usable session sends nothing and leaves no marker', asyn
   assert.equal(f.state.updates, 0);
   assert.equal(f.marker(), null);
   const g = fixture({ update: async () => ({ data: { user: null }, error: new AuthSessionMissingError() }) });
+  assert.equal(await g.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
+  assert.equal(g.marker(), null);
+});
+
+test('a failed session read is not_sent (KAN-197): no marker, no PUT; an unreadable token is still session_expired', async () => {
+  const f = fixture();
+  f.state.storageGetFails = true;
+  assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'not_sent');
+  assert.equal(f.state.updates, 0);
+  assert.equal(f.marker(), null);
+  assert.deepEqual(f.events, []);
+  const g = fixture({ accessToken: 'not-a-jwt' });
   assert.equal(await g.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
   assert.equal(g.marker(), null);
 });
@@ -367,7 +379,7 @@ function rawFixture(answer) {
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './supabase': { supabase: client },
     './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: client } }),
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': { ...lifecycle, rawLogout: async () => { state.globalLogouts++; return 'proven'; } },
   });
   return { service, client, calls, markers, state };

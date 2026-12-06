@@ -31,7 +31,7 @@ function fixture() {
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase },
     './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });
   return {
@@ -222,7 +222,7 @@ function statefulFixture({ session = null } = {}) {
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase },
     './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });
   return { service, calls, store, setReset(result) { resetResult = result; } };

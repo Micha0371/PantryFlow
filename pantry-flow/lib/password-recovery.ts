@@ -92,10 +92,11 @@ async function exchange(code: string): Promise<RecoveryExchangeResult> {
     // Checked inside the lock: only a marker that waits for a sign-in lets a link through (it is the ReauthRequired way out).
     const marker = await readCredentialOp();
     if (marker && marker.phase !== 'reauth_required') return 'unknown';
-    const current = await supabase.auth.getSession();
-    if (current.error) return 'unknown';
+    // A stalled or failed read decides nothing (KAN-197): no exchange is sent.
+    const current = await readStoredSession();
+    if (current.kind === 'stalled' || current.kind === 'retry') return 'unknown';
     // Never exchange while a session exists: the exchange would replace that session.
-    if (current.data.session) return 'already_signed_in';
+    if (current.kind === 'session') return 'already_signed_in';
     const result = await supabase.auth.exchangeCodeForSession(code);
     if (result.error) {
       if (isAuthPKCECodeVerifierMissingError(result.error)) return 'missing_verifier';
@@ -140,11 +141,13 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
 
 export type RecoveredPasswordResult = 'rejected_weak' | 'rejected_weak_length' | 'rejected_weak_pwned' | 'rejected_weak_characters'
   | 'rejected_too_long' | 'rejected_same' | 'rejected_rate_limited' | 'rejected_other' | 'session_expired'
-  | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled';
+  | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled' | 'not_sent';
+// 'not_sent' (KAN-197): the session read before the update stalled or failed, so nothing was sent and no marker was written. The form
+// stays open and says so; it is not a rejection.
 // The results that keep the form open (the update was refused and nothing changed). A new rejected_* result lands here by itself.
 export type RecoveryRejection = Extract<RecoveredPasswordResult, `rejected_${string}`>;
 // Private. null = no confirmed answer: the outcome is unknown and FinalSignOut runs.
-type ConfirmedAnswer = Exclude<RecoveredPasswordResult, 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled'>;
+type ConfirmedAnswer = Exclude<RecoveredPasswordResult, 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required' | 'stalled' | 'not_sent'>;
 // 'stalled' (KAN-197): a session read or refresh did not answer within SESSION_STALL_MS (lib/auth-session.ts). Nothing was decided: the
 // marker is kept as it was, no backoff runs, the lock is released, and the next Retry starts a fresh pass (which answers 'stalled' at
 // once while the stalled call is still pending). It is never stored.
@@ -331,12 +334,13 @@ function confirmedAnswer(error: unknown, password: string): ConfirmedAnswer | nu
 export function updateRecoveredPassword(password: string, options: RecoveryUpdateOptions = {}): Promise<RecoveredPasswordResult> {
   return withAuthLock(async () => {
     if (await readCredentialOp()) throw new Error('A credential operation is already pending');
-    const read = await supabase.auth.getSession();
-    const session = read.error ? null : read.data.session;
-    if (!session) return 'session_expired';
+    // Every read error before the update (a stall or any other failure) says nothing about the session: nothing is sent, no marker.
+    const read = await readStoredSession();
+    if (read.kind === 'stalled' || read.kind === 'retry') return 'not_sent';
+    if (read.kind === 'gone') return 'session_expired';
     let sessionId: string;
-    try { sessionId = accessTokenClaims(session.access_token).session_id; } catch { return 'session_expired'; }
-    const dispatching: CredentialOp = { user_id: session.user.id, session_id: sessionId, email: session.user.email ?? '', flow: 'recovery', phase: 'dispatching' };
+    try { sessionId = accessTokenClaims(read.accessToken).session_id; } catch { return 'session_expired'; }
+    const dispatching: CredentialOp = { user_id: read.userId, session_id: sessionId, email: read.email, flow: 'recovery', phase: 'dispatching' };
     await writeCredentialOp(dispatching);
 
     let result: Awaited<ReturnType<typeof boundedUpdate>>;
@@ -501,10 +505,10 @@ export async function resolveCredentialOp(options: RecoveryUpdateOptions = {}): 
 
 // Ends this device's session only (scope 'local'), which also removes the PKCE verifiers. It revokes no other session. Used by
 // Cancel on the new-password screen (the recovery session is revoked on the server) and by Sign out on the active-session block.
-// auth-js removes the stored session before it sends the request, so a failed request leaves nothing stored; it still throws.
+// Bounded (KAN-197): it resolves only when the store proves the session gone ('gone'); a kept or stalled removal throws.
 export function signOutLocal(): Promise<void> {
   return withAuthLock(async () => {
-    const { error } = await supabase.auth.signOut({ scope: 'local' });
-    if (error) throw error;
+    // Bounded (KAN-197): the removal is judged by the store, not by the SDK's answer. A stalled read starts nothing.
+    if (await removeLocalSession() !== 'gone') throw new Error('Local sign-out did not complete');
   }, { waitMs: DATA_REQUEST_TIMEOUT_MS });
 }

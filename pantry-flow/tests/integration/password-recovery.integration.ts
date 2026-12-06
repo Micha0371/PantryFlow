@@ -43,12 +43,14 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
     },
     './supabase-config': { supabaseConfig: () => ({ url, anonKey: key }) },
   });
+  // One session module (one stall handle) for the recovery module and the confirmation callback.
+  const authSession = load('lib/auth-session.ts', { './supabase': { supabase: client } });
   const app: Recovery = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: (path: string) => `pantryflowtest://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: client },
-    './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: client } }),
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './auth-session': authSession,
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': lifecycle,
   });
   // The confirmation callback on the same client and the same app lock (TQ-1: it competes with recovery cleanup).
@@ -56,6 +58,7 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
     'expo-linking': { createURL: (path: string) => `pantryflowtest://${path}` },
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: client },
+    './auth-session': authSession,
     './auth-lifecycle': lifecycle,
   });
   return { storage, markers, client, app, lifecycle, confirm };

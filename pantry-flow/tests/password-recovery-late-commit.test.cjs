@@ -73,7 +73,7 @@ function harness({ streamBodyMs = null, blockUpdateRead = false, updateMs = 50, 
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: client },
     './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: client } }),
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-timeout': timeouts,
     './auth-lifecycle': { ...lifecycle, rawLogout: async () => 'proven' },
   });

@@ -130,7 +130,7 @@ function scripted(h, { reads, refreshes = [], removals = [], rawLogout = async (
   const service = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: h.client }, './auth-session': auth,
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': { ...h.lifecycle, rawLogout },
   });
   return { service, state };
@@ -189,4 +189,70 @@ test('reauthPass: a stalled refresh after an expired answer is retry', TIMEOUT, 
   const h = await stallHarness(); setMarker(h, { phase: 'reauth_required', reason: undefined });
   const { service } = scripted(h, { reads: [session(h)], refreshes: ['stalled'], rawLogout: async () => 'expired' });
   assert.equal(await service.reauthSignInStep(), 'retry');
+});
+
+// Task 4: the remaining session reads under the lock (exchange, the update's own read, signOutLocal, confirmEmail) are bounded too.
+// A blocked storage read stalls the read; every one of them answers without starting anything that would queue behind it.
+async function stalledRead(t, call) {
+  const h = await stallHarness({ blockStorage: true });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const run = call(h);
+  await flush();
+  t.mock.timers.tick(20000);
+  return { h, run };
+}
+const confirmationOn = h => load('lib/email-confirmation.ts', {
+  'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './email-shape': load('lib/email-shape.ts'),
+  './supabase': { supabase: h.client }, './auth-session': h.session, './auth-lifecycle': h.lifecycle,
+});
+
+test('exchangeRecoveryLink: a stalled session read is unknown and sends no exchange', TIMEOUT, async t => {
+  const { h, run } = await stalledRead(t, x => x.service.exchangeRecoveryLink({ code: 'link-code' }));
+  assert.equal(await run, 'unknown');
+  assert.equal(tokenCalls(h), 0, 'no grant_type=pkce request');
+  assert.equal(marker(h), null);
+});
+
+test('updateRecoveredPassword: a stalled session read is not_sent: no marker, no PUT', TIMEOUT, async t => {
+  const { h, run } = await stalledRead(t, x => x.service.updateRecoveredPassword('Fake-Password-For-Tests-1!', { updateTimeoutMs: 50 }));
+  assert.equal(await run, 'not_sent');
+  assert.equal(marker(h), null);
+  assert.equal(h.calls.some(c => c.startsWith('PUT ')), false);
+});
+
+test('updateRecoveredPassword: a failed session read (no stall) is not_sent: no marker, no PUT', TIMEOUT, async () => {
+  const h = await stallHarness();
+  h.failStorageNow();
+  assert.equal(await h.service.updateRecoveredPassword('Fake-Password-For-Tests-1!', { updateTimeoutMs: 50 }), 'not_sent');
+  assert.equal(marker(h), null);
+  assert.equal(h.calls.some(c => c.startsWith('PUT ')), false);
+});
+
+test('signOutLocal: a stalled session read rejects and sends no logout', TIMEOUT, async t => {
+  const { h, run } = await stalledRead(t, x => x.service.signOutLocal());
+  await assert.rejects(run);
+  assert.equal(h.calls.some(c => c.includes('/logout')), false);
+});
+
+test('confirmEmail: a stalled session read rejects and sends no exchange', TIMEOUT, async t => {
+  const { h, run } = await stalledRead(t, x => confirmationOn(x).confirmEmail({ code: 'link-code' }));
+  await assert.rejects(run, /Session read timed out/);
+  assert.equal(tokenCalls(h), 0);
+});
+
+test('confirmEmail: a failed session read rejects with its own message and sends no exchange', TIMEOUT, async () => {
+  const h = await stallHarness();
+  h.failStorageNow();
+  await assert.rejects(confirmationOn(h).confirmEmail({ code: 'link-code' }), /Session read failed/);
+  assert.equal(tokenCalls(h), 0);
+});
+
+test('exchangeRecoveryLink: a failed session read (no stall) is unknown and sends no exchange', TIMEOUT, async () => {
+  const h = await stallHarness();
+  let exchanges = 0;
+  const real = h.client.auth.exchangeCodeForSession.bind(h.client.auth);
+  h.client.auth.exchangeCodeForSession = code => { exchanges++; return real(code); };
+  h.failStorageNow();
+  assert.equal(await h.service.exchangeRecoveryLink({ code: 'link-code' }), 'unknown');
+  assert.equal(exchanges, 0, 'the SDK exchange is never called');
 });

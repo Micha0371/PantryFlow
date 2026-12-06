@@ -71,6 +71,9 @@ export default function ResetPassword() {
   // when the sign-out resolves (it clears the session, and the form may be gone by then).
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState<string | null>(null);
+  // The expired view's removal of the recovery session is running (both buttons share it), and its failure text.
+  const [expiredBusy, setExpiredBusy] = useState(false);
+  const [expiredError, setExpiredError] = useState<string | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
   const mounted = useRef(true);
   const attempted = useRef<string | undefined>(undefined);
@@ -151,10 +154,22 @@ export default function ResetPassword() {
 
   const goForgot = () => router.replace('/(auth)/forgot-password');
   const goLogin = () => router.replace('/(auth)/login');
+  // The expired view (KAN-197): a recovery session that is still on the device is removed first (bounded; a successful removal emits
+  // SIGNED_OUT, which clears recoverySession, so the navigation is not redirected back). It navigates only when that succeeded.
+  const leaveExpired = (go: () => void) => {
+    if (!recoverySession) { go(); return; }
+    if (expiredBusy) return;
+    setExpiredBusy(true); setExpiredError(null);
+    signOutLocal().then(() => { if (mounted.current) go(); }, () => {
+      if (!mounted.current) return;
+      setExpiredBusy(false); setExpiredError(t('err_generic'));
+    });
+  };
 
   let body: React.ReactNode;
   if (leaving || loading) body = <Progress />;
-  else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={goForgot} onLogin={goLogin} />;
+  else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={() => leaveExpired(goForgot)} onLogin={() => leaveExpired(goLogin)}
+    busy={expiredBusy} error={expiredError} />;
   else if (wrongAccount) body = <LinkProblem message={t('reauth_wrong_account')} onForgot={goForgot} onLogin={goLogin} />;
   else if (reauthBusy) body = <Progress />;
   else if (result === 'reauth_required' || (credentialOp?.phase === 'reauth_required' && (session || !code))) return <Redirect href="/(auth)/login" />;
@@ -189,13 +204,17 @@ function Progress() {
 
 // A link that cannot be used: the reason, then a way to ask for a new link and a way to sign in. Nothing here claims anything about
 // an account.
-function LinkProblem({ message, onForgot, onLogin }: Readonly<{ message: string; onForgot: () => void; onLogin: () => void }>) {
+function LinkProblem({ message, onForgot, onLogin, busy = false, error = null }: Readonly<{
+  message: string; onForgot: () => void; onLogin: () => void; busy?: boolean; error?: string | null;
+}>) {
   const { t } = useTranslation();
   useEffect(() => { announceError(message); }, [message]);
+  useEffect(() => { if (error) announceError(error); }, [error]);
   return <View style={styles.container}>
     <Text style={styles.message} accessibilityRole="alert" testID="reset-problem">{message}</Text>
-    <Button testID="reset-forgot" label={t('auth_forgot_password')} onPress={onForgot} />
-    <Button testID="reset-login" variant="secondary" label={t('auth_go_to_login')} onPress={onLogin} />
+    {error ? <Text style={styles.message} accessibilityRole="alert" testID="reset-problem-error">{error}</Text> : null}
+    <Button testID="reset-forgot" label={t('auth_forgot_password')} onPress={onForgot} disabled={busy} />
+    <Button testID="reset-login" variant="secondary" label={t('auth_go_to_login')} onPress={onLogin} disabled={busy} />
   </View>;
 }
 
@@ -272,6 +291,11 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, cancelling, cance
       }
       switch (outcome) {
         case 'session_expired': await refresh().catch(() => undefined); if (mounted.current) onExpired(); break;
+        case 'not_sent':
+          // Nothing was sent and nothing was changed (a session read stalled or failed): the form stays for another try.
+          await refresh().catch(() => undefined);
+          if (mounted.current) setError(t('err_auth_connection'));
+          break;
         case 'signed_out_changed': await refresh().catch(() => undefined); onDone('changed'); break;
         case 'signed_out_unknown': await refresh().catch(() => undefined); onDone('unknown'); break;
         default: await refresh().catch(() => undefined); // reauth_required: the marker sends the screen to the sign-in

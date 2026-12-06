@@ -69,7 +69,7 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
     './native-auth-crypto': { assertSecurePkce() {} },
     './supabase': { supabase: client },
     './auth-session': session,
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': fakeLifecycle,
   });
   const blockStorageNow = () => { blocked = true; };

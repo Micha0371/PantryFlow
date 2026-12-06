@@ -49,7 +49,7 @@ function fixture({ op = marker('reauth_required'), raw, logouts = ['proven'], ex
     './auth-timeout': lockWaitMs === undefined ? realTimeout : { ...realTimeout, AUTH_FORM_TIMEOUT_MS: lockWaitMs },
     './supabase': { supabase },
     './auth-session': load('lib/auth-session.ts', { './supabase': { supabase: supabase } }),
-    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './auth-session': {}, './native-auth-crypto': {} }),
     './auth-lifecycle': fakeLifecycle,
   });
   return { service, lifecycle: fakeLifecycle, store, state, phases, queue,
