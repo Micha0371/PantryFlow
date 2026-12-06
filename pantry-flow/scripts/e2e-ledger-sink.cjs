@@ -44,4 +44,15 @@ function readLedger(file = ledgerFile) {
   try { return fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)); } catch { return []; }
 }
 
+// Run as a forked child (scripts/run-e2e.cjs): the runner blocks its own event loop in spawnSync for every Maestro flow, so the sink
+// must live in its own process. Port from PANTRY_E2E_SINK_PORT (0 = ephemeral), optional file from PANTRY_E2E_SINK_FILE; one ready message over IPC.
+if (require.main === module && process.send) {
+  startLedgerSink(Number(process.env.PANTRY_E2E_SINK_PORT ?? 0), process.env.PANTRY_E2E_SINK_FILE || ledgerFile).then(sink => {
+    const stop = () => sink.close().then(() => process.exit(0));
+    process.on('SIGTERM', stop);
+    process.on('disconnect', stop);
+    process.send({ ready: true, port: sink.port });
+  }, error => { console.error(error.message); process.exit(1); });
+}
+
 module.exports = { ledgerFile, recordOf, startLedgerSink, readLedger };

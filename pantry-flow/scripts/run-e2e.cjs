@@ -4,7 +4,6 @@ const { lockFile, isAlive, acquireRunLock, releaseRunLock } = require('./e2e-loc
 const path = require('node:path');
 const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
-const { startLedgerSink } = require('./e2e-ledger-sink.cjs');
 const { startEdge, setAdmission, repauseAdmission, sinkPort } = require('./run-edge-local.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
@@ -71,7 +70,14 @@ await new Promise((resolve, reject) => {
       try {
       if (flow.edge && !edge) {
         // The sink first (the function posts to it), then the function; startEdge returns once the gateway routes it. Admission stays paused.
-        sink = await startLedgerSink(sinkPort);
+        // The sink runs in its own process: spawnSync blocks this one for the whole flow, which would starve an in-process sink.
+        sink = fork(path.join(__dirname, 'e2e-ledger-sink.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_SINK_PORT: String(sinkPort) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => { sink.kill(); reject(Error('Local ledger sink did not start')); }, 10000);
+          sink.once('message', () => { clearTimeout(timer); resolve(); });
+          sink.once('error', reject);
+          sink.once('exit', code => reject(Error(`Local ledger sink exited ${code}`)));
+        });
         edge = startEdge();
       }
       // 'open' is the only unpausing step in the runner; the finally below re-pauses it on every path, and the outer finally and the signal handler repeat that.
@@ -112,7 +118,7 @@ finally {
   if (flows.some(flow => flow.edge)) {
     try { edge?.stop(); } catch (error) { admissionProblem ||= error.message; }
     try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; }
-    try { await sink?.close(); } catch { /* the sink holds nothing that matters after the run */ }
+    try { sink?.kill(); } catch { /* the sink holds nothing that matters after the run */ }
     if (admissionProblem) failure ||= new Error(admissionProblem);
   }
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
@@ -129,7 +135,7 @@ async function main() {
   acquireRunLock(lock, process.pid, isAlive, root);
   // Ctrl-C / termination: free the lock and the proxy before exiting with the conventional code.
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
+    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } sink?.kill(); proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
   }
   try { await runAll(flows); } finally { releaseRunLock(lock, process.pid); }
 }
