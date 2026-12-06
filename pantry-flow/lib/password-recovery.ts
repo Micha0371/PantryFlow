@@ -1,5 +1,5 @@
 import { createURL } from 'expo-linking';
-import { isAuthApiError, isAuthPKCECodeVerifierMissingError, isAuthSessionMissingError } from '@supabase/supabase-js';
+import { isAuthApiError, isAuthPKCECodeVerifierMissingError, isAuthSessionMissingError, isAuthWeakPasswordError } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
@@ -8,6 +8,7 @@ import {
   accessTokenClaims, clearCredentialOp, isAuthLockTimeout, rawLogout, readCredentialOp, readResetCooldownUntil, withAuthLock, writeCredentialOp,
   writeResetCooldownUntil, type CredentialOp,
 } from './auth-lifecycle';
+import { evaluateNewPassword } from './password-policy';
 import { abortPendingUserUpdates, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
@@ -136,8 +137,11 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
 // "changed" is returned only after a 200 from PUT /user AND a proven global logout (204). An SDK `{ error: null }` is never
 // evidence of either. Nothing here logs or stores the password, a token or a code; the marker holds ids and the address only.
 
-export type RecoveredPasswordResult = 'rejected_weak' | 'rejected_too_long' | 'rejected_same' | 'session_expired'
+export type RecoveredPasswordResult = 'rejected_weak' | 'rejected_weak_length' | 'rejected_weak_pwned' | 'rejected_weak_characters'
+  | 'rejected_too_long' | 'rejected_same' | 'rejected_rate_limited' | 'rejected_other' | 'session_expired'
   | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
+// Private. null = no confirmed answer: the outcome is unknown and FinalSignOut runs.
+type ConfirmedAnswer = Exclude<RecoveredPasswordResult, 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required'>;
 export type FinalSignOutResult = 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
 
 // Seconds in the retry schedule of a logout that could not be proven: 2, 5, 10, then every 30 s.
@@ -316,6 +320,32 @@ async function boundedUpdate(password: string, timeoutMs: number) {
   }
 }
 
+// The server error mapping of spec 2.6 for the recovery update, keyed on the error code, the status and the weak_password reasons,
+// never on message text. null means no confirmed answer: a commit cannot be excluded (5xx, network, timeout, a body that is not
+// JSON, a 4xx without a code, 408) and the caller runs FinalSignOut with reason 'unknown'.
+function confirmedAnswer(error: unknown, password: string): ConfirmedAnswer | null {
+  // Nothing was sent (the SDK had no session), or the server answered 403 session_not_found (auth-js reports both this way).
+  if (isAuthSessionMissingError(error)) return 'session_expired';
+  if (isAuthWeakPasswordError(error)) {
+    if (error.status !== 422) return null;
+    if (error.reasons.includes('length')) return 'rejected_weak_length';
+    if (error.reasons.includes('pwned')) return 'rejected_weak_pwned';
+    if (error.reasons.includes('characters')) return 'rejected_weak_characters';
+    return 'rejected_weak';
+  }
+  if (!isAuthApiError(error)) return null;
+  const { status, code } = error;
+  // Auth v2.199.0 answers reauthentication_needed with 400; the code alone decides. A 401 or 403 is a token the form cannot succeed with.
+  if (code === 'reauthentication_needed' || status === 401 || status === 403) return 'session_expired';
+  // The limiter runs before the update handler.
+  if (status === 429 || code === 'over_request_rate_limit') return 'rejected_rate_limited';
+  if (!code || status < 400 || status >= 500 || status === 408) return null;
+  // Too long only with the submitted value's own byte count; a plain validation_failed says no more than "can't be used".
+  if (status === 400 && code === 'validation_failed') return evaluateNewPassword(password).tooLong ? 'rejected_too_long' : 'rejected_weak';
+  if (status === 422 && code === 'same_password') return 'rejected_same';
+  return 'rejected_other';
+}
+
 // Recovery password update. Refuses while any credential marker exists (an unresolved operation must finish first). The marker is
 // written BEFORE the request, so a crash or a lost answer is an unknown outcome on restart. The call may stay unanswered for
 // `updateTimeoutMs`. The request itself is aborted at the same deadline by lib/auth-timeout.ts (body included), and boundedUpdate aborts
@@ -338,21 +368,14 @@ export function updateRecoveredPassword(password: string, options: RecoveryUpdat
     const { data, error } = result;
 
     if (error) {
-      // Only an answer from Auth that names the rejection is a confirmed 4xx; nothing changed and every session is kept.
-      if (isAuthApiError(error) || (error as { name?: unknown }).name === 'AuthWeakPasswordError') {
-        const { status, code } = error as { status: number; code?: string };
-        const rejection = status === 422 && code === 'weak_password' ? 'rejected_weak'
-          : status === 400 && code === 'validation_failed' ? 'rejected_too_long'
-            : status === 422 && code === 'same_password' ? 'rejected_same' : null;
-        if (rejection) { await clearCredentialOp(); return rejection; }
-        if (status === 401 && code === 'reauthentication_needed') {
-          await removeLocalSession();
-          await clearCredentialOp();
-          return 'session_expired';
-        }
+      // A confirmed answer (spec 2.6): nothing was changed, so the marker has no obligation left. It is cleared first; a dead session
+      // is then removed on this device only (scope=local, never a global logout).
+      const answer = confirmedAnswer(error, password);
+      if (answer) {
+        await clearCredentialOp();
+        if (answer === 'session_expired') await removeLocalSession();
+        return answer;
       }
-      // Nothing was sent: the SDK had no session to send with.
-      if (isAuthSessionMissingError(error)) { await clearCredentialOp(); return 'session_expired'; }
     }
     const confirmed = !error && !!data.user;
     const pending: CredentialOp = { ...dispatching, phase: 'signout_pending', reason: confirmed ? 'changed' : 'unknown' };

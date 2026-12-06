@@ -316,7 +316,7 @@ test('R12: rejections keep every session and leave no marker', { timeout: 90000 
     const user = await signedInUser(stack, email, proxy.url);
     id = user.id;
     const others = await otherSessions(stack, email, 2);
-    assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak');
+    assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak_length');
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(73), fastRetry), 'rejected_too_long');
     assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'rejected_same');
     assert.deepEqual(leftKeys(user.own.markers), [], 'no credential marker (or any other key but the reset cooldown) is left');

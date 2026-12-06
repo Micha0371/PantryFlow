@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { AuthApiError, AuthRetryableFetchError, AuthWeakPasswordError, AuthSessionMissingError } = require('@supabase/supabase-js');
+const { AuthApiError, AuthRetryableFetchError, AuthWeakPasswordError, AuthSessionMissingError, AuthUnknownError } = require('@supabase/supabase-js');
+const { createClient } = require('@supabase/supabase-js');
 const { load } = require('./helpers.cjs');
 
 // Package H1 / KAN-54 Task 3: updateRecoveredPassword, FinalSignOut and resumeFinalSignOut against fakes. Real Auth is covered by
@@ -64,34 +65,62 @@ test('a 200 and a proven global logout give changed; the marker is written first
 });
 
 test('confirmed rejections clear the marker and keep the session: no logout, no sign-out', async () => {
+  const weak = (...reasons) => new AuthWeakPasswordError('weak', 422, reasons);
   const cases = [
-    ['rejected_weak', new AuthWeakPasswordError('weak', 422, ['length'])],
-    ['rejected_too_long', apiError(400, 'validation_failed')],
-    ['rejected_same', apiError(422, 'same_password')],
+    ['rejected_weak_length', weak('length'), PASSWORD],
+    ['rejected_weak_length', weak('pwned', 'characters', 'length'), PASSWORD],
+    ['rejected_weak_pwned', weak('characters', 'pwned'), PASSWORD],
+    ['rejected_weak_characters', weak('characters'), PASSWORD],
+    ['rejected_weak', weak('something_new'), PASSWORD],
+    ['rejected_weak', weak(), PASSWORD],
+    ['rejected_too_long', apiError(400, 'validation_failed'), 'a'.repeat(73)],
+    ['rejected_too_long', apiError(400, 'validation_failed'), '\u00e4'.repeat(37)],
+    ['rejected_weak', apiError(400, 'validation_failed'), '\u00e4'.repeat(36)], // exactly 72 bytes: no too-long context
+    ['rejected_weak', apiError(400, 'validation_failed'), PASSWORD],
+    ['rejected_same', apiError(422, 'same_password'), PASSWORD],
+    ['rejected_rate_limited', apiError(429, 'over_request_rate_limit'), PASSWORD],
+    ['rejected_rate_limited', apiError(429, undefined), PASSWORD],
+    ['rejected_other', apiError(422, 'user_sso_managed'), PASSWORD],
+    ['rejected_other', apiError(400, 'current_password_required'), PASSWORD],
+    ['rejected_other', apiError(409, 'conflict'), PASSWORD],
   ];
-  for (const [expected, error] of cases) {
+  for (const [expected, error, password] of cases) {
     const f = fixture({ update: async () => ({ data: { user: null }, error }) });
-    assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), expected);
+    assert.equal(await f.service.updateRecoveredPassword(password, fast), expected);
     assert.equal(f.marker(), null);
+    assert.deepEqual(f.events, ['marker:dispatching', 'marker:cleared']);
     assert.equal(f.state.logoutCalls, 0);
     assert.deepEqual(f.state.signOuts, []);
   }
 });
 
-test('reauthentication_needed gives session_expired, removes the local session and clears the marker', async () => {
-  const f = fixture({ update: async () => ({ data: { user: null }, error: apiError(401, 'reauthentication_needed') }) });
-  assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
-  assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
-  assert.equal(f.marker(), null);
-  assert.equal(f.state.logoutCalls, 0);
+test('a dead session (reauthentication_needed, 401, 403, session_not_found) gives session_expired: marker cleared, local removal, no global logout', async () => {
+  const cases = [
+    apiError(400, 'reauthentication_needed'), // the status Auth v2.199.0 sends
+    apiError(422, 'reauthentication_needed'), // matched on the code alone
+    apiError(403, 'bad_jwt'),
+    apiError(403, 'user_banned'),
+    apiError(401, 'no_authorization'),
+    apiError(403, undefined),
+    new AuthSessionMissingError(),            // what auth-js makes of 403 session_not_found
+  ];
+  for (const error of cases) {
+    const f = fixture({ update: async () => ({ data: { user: null }, error }) });
+    assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), 'session_expired');
+    assert.deepEqual(f.events, ['marker:dispatching', 'marker:cleared', 'signout:local']);
+    assert.deepEqual(f.state.signOuts, [{ scope: 'local' }]);
+    assert.equal(f.state.logoutCalls, 0);
+    assert.equal(f.marker(), null);
+  }
 });
 
 test('no outcome other than a 200 is ever changed', async () => {
   const outcomes = [
     async () => ({ data: { user: null }, error: new AuthRetryableFetchError('network', 0) }),
     async () => ({ data: { user: null }, error: new AuthRetryableFetchError('server', 503) }),
-    async () => ({ data: { user: null }, error: apiError(403, 'session_not_found') }),
-    async () => ({ data: { user: null }, error: apiError(429, 'over_request_rate_limit') }),
+    async () => ({ data: { user: null }, error: apiError(400, undefined) }),            // a 4xx without a code names no rejection
+    async () => ({ data: { user: null }, error: apiError(408, 'request_timeout') }),    // a timeout says nothing about a commit
+    async () => ({ data: { user: null }, error: new AuthUnknownError('not json', new Error('x')) }),
     async () => { throw new Error('boom'); },
     async () => ({ data: { user: null }, error: null }), // no error and no user is no proof of a 200
     () => new Promise(() => {}), // never answers
@@ -291,3 +320,53 @@ test('RT-1: a refresh that leaves another account\'s session stored is checked a
   assert.equal(f.state.logoutCalls, 0);
   assert.equal(f.marker().phase, 'reauth_required');
 });
+
+// The errors here are produced by the real auth-js from Auth's own bodies, so the mapping sees what the library really throws.
+// (The 401 fixture this replaces kept a dead branch green for a status the server never sends.)
+const RAW_KEY = 'sb-raw-auth-token';
+const body = (status, payload) => () => new Response(JSON.stringify(payload), { status, headers: { 'content-type': 'application/json', 'x-supabase-api-version': '2024-01-01' } });
+function rawFixture(answer) {
+  const sessions = new Map([[RAW_KEY, JSON.stringify({ access_token: goodToken, refresh_token: 'fake-refresh', expires_at: farFuture(), expires_in: 3600,
+    token_type: 'bearer', user: { id: 'u1', email: 'a@example.test', aud: 'authenticated' } })]]);
+  const calls = []; const markers = new Map(); const state = { globalLogouts: 0 };
+  const network = async (url, init = {}) => {
+    const call = `${init.method ?? 'GET'} ${new URL(String(url)).pathname}`; calls.push(call);
+    if (call === 'PUT /auth/v1/user') return answer();
+    if (call === 'POST /auth/v1/logout') return new Response(null, { status: 204 });
+    return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+  };
+  const client = createClient('http://raw.invalid', 'anon', { global: { fetch: network },
+    auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce', storageKey: RAW_KEY,
+      storage: { getItem: async k => sessions.get(k) ?? null, setItem: (k, v) => { sessions.set(k, v); }, removeItem: k => { sessions.delete(k); } } } });
+  const lifecycle = load('lib/auth-lifecycle.ts', {
+    '@react-native-async-storage/async-storage': { getItem: async k => markers.get(k) ?? null, setItem: async (k, v) => { markers.set(k, v); }, removeItem: async k => { markers.delete(k); } },
+    './supabase-config': { supabaseConfig: () => ({ url: 'http://raw.invalid', anonKey: 'anon' }) },
+  });
+  const service = load('lib/password-recovery.ts', {
+    'expo-linking': { createURL: p => `pantryflowtest://${p}` }, './native-auth-crypto': { assertSecurePkce() {} }, './supabase': { supabase: client },
+    './email-confirmation': load('lib/email-confirmation.ts', { 'expo-linking': {}, './supabase': {}, './native-auth-crypto': {} }),
+    './auth-lifecycle': { ...lifecycle, rawLogout: async () => { state.globalLogouts++; return 'proven'; } },
+  });
+  return { service, client, calls, markers, state };
+}
+
+for (const [name, answer, expected, sessionKept, globalLogouts] of [
+  ['429 over_request_rate_limit', body(429, { code: 'over_request_rate_limit', message: 'Request rate limit reached' }), 'rejected_rate_limited', true, 0],
+  ['422 weak_password, reason length', body(422, { code: 'weak_password', message: 'x', weak_password: { reasons: ['length'] } }), 'rejected_weak_length', true, 0],
+  ['422 user_sso_managed', body(422, { code: 'user_sso_managed', message: 'x' }), 'rejected_other', true, 0],
+  ['400 reauthentication_needed', body(400, { code: 'reauthentication_needed', message: 'x' }), 'session_expired', false, 0],
+  ['403 session_not_found', body(403, { code: 'session_not_found', message: 'x' }), 'session_expired', false, 0],
+  ['403 bad_jwt', body(403, { code: 'bad_jwt', message: 'x' }), 'session_expired', false, 0],
+  ['429 as HTML (no JSON body)', () => new Response('<html>Too Many Requests</html>', { status: 429, headers: { 'content-type': 'text/html' } }), 'signed_out_unknown', false, 1],
+  ['400 without a code', body(400, { message: 'x' }), 'signed_out_unknown', false, 1],
+  ['503', body(503, { code: 'unexpected_failure', message: 'x' }), 'signed_out_unknown', false, 1],
+]) {
+  test(`raw Auth answer through auth-js: ${name} gives ${expected}`, async () => {
+    const f = rawFixture(answer);
+    assert.equal(await f.service.updateRecoveredPassword(PASSWORD, fast), expected);
+    assert.equal(!!(await f.client.auth.getSession()).data.session, sessionKept);
+    assert.equal(f.state.globalLogouts, globalLogouts);
+    if (sessionKept) assert.equal(f.calls.some(c => c.includes('/logout')), false);
+    assert.equal(f.markers.has(KEY), false);
+  });
+}
