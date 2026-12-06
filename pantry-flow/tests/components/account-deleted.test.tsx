@@ -12,10 +12,10 @@ jest.mock('@/lib/i18n', () => {
   const { de: german } = jest.requireActual('@/lib/i18n/de');
   return { useTranslation: () => ({ t: (key: string) => (mockLocale() === 'de' ? german : english)[key] ?? key }) };
 });
-let mockPhase = 'cleaned_up';
-let mockUser: { id: string } | null = null;
-const mockDeletion = { acknowledge: () => mockAcknowledge(), subscribe: () => () => undefined, snapshot: () => ({ phase: mockPhase, notice: null, version: 0 }) };
-jest.mock('@/lib/auth', () => ({ useAuth: () => ({ deletion: mockDeletion, user: mockUser }) }));
+const mockPhase = jest.fn<string, []>(() => 'cleaned_up');
+const mockUser = jest.fn<{ id: string } | null, []>(() => null);
+const mockDeletion = { acknowledge: () => mockAcknowledge(), subscribe: () => () => undefined, snapshot: () => ({ phase: mockPhase(), notice: null, version: 0 }) };
+jest.mock('@/lib/auth', () => ({ useAuth: () => ({ deletion: mockDeletion, user: mockUser() }) }));
 jest.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => { mockReplace(`redirect:${href}`); return null; },
   Stack: { Screen: () => null }, useRouter: () => ({ replace: (href: string) => mockReplace(href) }),
@@ -27,7 +27,7 @@ import AccountDeletedScreen from '../../app/account-deleted';
 import { en } from '../../lib/i18n/en';
 import { de } from '../../lib/i18n/de';
 
-beforeEach(() => { mockAcknowledge.mockReset(); mockReplace.mockReset(); mockAnnounce.mockReset(); mockLocale.mockReturnValue('en'); mockPhase = 'cleaned_up'; mockUser = null; });
+beforeEach(() => { mockAcknowledge.mockReset(); mockReplace.mockReset(); mockAnnounce.mockReset(); mockLocale.mockReturnValue('en'); mockPhase.mockReturnValue('cleaned_up'); mockUser.mockReturnValue(null); });
 
 test('says the account was deleted, announces it, and the button acknowledges and goes to sign-in', async () => {
   await render(<AccountDeletedScreen />);
@@ -48,19 +48,19 @@ test('the German screen shows German texts', async () => {
 });
 
 test('a deep link without a finished deletion never says the account was deleted: signed in goes to Settings, signed out to sign-in', async () => {
-  mockPhase = 'signed_in'; mockUser = { id: 'u1' };
+  mockPhase.mockReturnValue('signed_in'); mockUser.mockReturnValue({ id: 'u1' });
   const view = await render(<AccountDeletedScreen />);
   expect(screen.queryByText(en.deletion_done_title)).toBeNull();
   expect(screen.queryByTestId('account-deleted-continue')).toBeNull();
   expect(mockAnnounce).not.toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledWith('redirect:/(tabs)/settings');
-  mockReplace.mockReset(); mockUser = null;
+  mockReplace.mockReset(); mockUser.mockReturnValue(null);
   await view.rerender(<AccountDeletedScreen />);
   expect(mockReplace).toHaveBeenCalledWith('redirect:/(auth)/login');
 });
 
 test('the Deleted phase (the local sign-out has not finished) already shows the screen', async () => {
-  mockPhase = 'deleted';
+  mockPhase.mockReturnValue('deleted');
   await render(<AccountDeletedScreen />);
   expect(screen.getByText(en.deletion_done_title)).toBeTruthy();
 });

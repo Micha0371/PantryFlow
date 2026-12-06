@@ -341,9 +341,6 @@ const b64url = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 const sessionFor = userId => ({ access_token: `${b64url({ alg: 'none' })}.${b64url({ session_id: 's', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`,
   refresh_token: 'fake-refresh', user: { id: userId } });
 async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1', readFails = false }) {
-  const flagBefore = process.env.EXPO_PUBLIC_ACCOUNT_DELETION;
-  if (flag === null) delete process.env.EXPO_PUBLIC_ACCOUNT_DELETION; else process.env.EXPO_PUBLIC_ACCOUNT_DELETION = flag;
-  t.after(() => { if (flagBefore === undefined) delete process.env.EXPO_PUBLIC_ACCOUNT_DELETION; else process.env.EXPO_PUBLIC_ACCOUNT_DELETION = flagBefore; });
   const store = new Map();
   const storage = { store, getItem: async k => { if (readFails && k === DELETION_MARKER_KEY) throw new Error('storage down'); return store.has(k) ? store.get(k) : null; }, setItem: async (k, v) => { store.set(k, v); },
     removeItem: async k => { store.delete(k); }, getAllKeys: async () => [...store.keys()] };
@@ -363,7 +360,7 @@ async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1
   const boundary = authProviderBoundary();
   t.mock.method(globalThis, 'fetch', async (url, init) => { fetched.push({ url: String(url), headers: init.headers });
     const next = await status(); return { status: next.status, json: async () => next.body }; });
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary, './feature-flags': load('lib/feature-flags.ts'), './supabase': { supabase }, 'expo-linking': { createURL: p => p },
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary, './feature-flags': { accountDeletionEntryEnabled: () => flag === '1' }, './supabase': { supabase }, 'expo-linking': { createURL: p => p },
     './native-auth-crypto': { assertSecurePkce() {} }, './i18n': { useTranslation: () => ({ locale: 'en' }) },
     './profile-language': { setPendingLanguage: async () => {} }, './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
     '@react-native-async-storage/async-storage': storage });
