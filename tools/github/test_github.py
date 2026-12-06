@@ -226,14 +226,28 @@ class IntegrationTests(unittest.TestCase):
             with self.assertRaises(github.Failure):
                 github.execute(args("comment", kind="pr", number="1", input=str(file), apply=True), api, REPO)
 
-    def test_close_and_reopen_verify_kind_and_set_state(self):
-        api, http = client([IDENTITY, (200, {}, pull()), (200, {}, {**pull(), "state": "closed"})])
-        result = github.execute(args("close", kind="pr", number="1", apply=True), api, REPO)
-        self.assertEqual(result["state"], "closed")
-        self.assertEqual(http.calls[-1][3], {"state": "closed"})
-        api, _ = client([IDENTITY, (200, {}, issue(2, pull_request=True))])
-        with self.assertRaises(github.Failure):
-            github.execute(args("close", kind="issue", number="2", apply=True), api, REPO)
+    def test_close_and_reopen_are_not_commands(self):
+        for command in ("close", "reopen"):
+            with self.subTest(command=command), self.assertRaises(github.Failure):
+                github.parser().parse_args([command, "1"])
+
+    def test_comments_follow_pages_and_report_truncation(self):
+        def comment(i):
+            return {"id": i, "user": {"login": "Micha0371"}, "created_at": "2026-12-05T00:00:00Z", "body": "c"}
+        link = lambda n: {"Link": '<https://api.github.com/x?page=' + str(n) + '>; rel="next"'}
+        api, http = client([IDENTITY, (200, link(2), [comment(i) for i in range(100)]),
+                            (200, {}, [comment(i) for i in range(100, 103)])])
+        result = github.execute(args("comments", kind="pr", number="1", limit=2), api, REPO)
+        self.assertEqual([c["id"] for c in result["comments"]], [101, 102])
+        self.assertEqual(result["count"], 103)
+        self.assertIs(result["truncated"], False)
+        self.assertEqual(len(http.calls), 3)
+        self.assertIn("page=2", http.calls[2][1])
+        pages = [(200, link(n + 2), [comment(n)]) for n in range(github.COMMENT_PAGES)]
+        api, http = client([IDENTITY, *pages])
+        result = github.execute(args("comments", kind="pr", number="1", limit=2), api, REPO)
+        self.assertEqual(len(http.calls) - 1, github.COMMENT_PAGES)
+        self.assertIs(result["truncated"], True)
 
     def test_runs_are_read_only_and_validate_filters(self):
         run = {"id": 5, "name": "android", "workflow": {"name": "Android"}, "workflow_id": 12,
@@ -256,6 +270,12 @@ class IntegrationTests(unittest.TestCase):
         api, _ = client([IDENTITY])
         with self.assertRaises(github.Failure):
             github.execute(args("runs", workflow=None, branch="bad branch", status=None, limit=5, page=None), api, REPO)
+
+    def test_runs_next_page_read_once(self):
+        api, _ = client([IDENTITY, (200, {}, {"total_count": 0, "workflow_runs": []})])
+        with patch.object(github, "next_page", wraps=github.next_page) as counter:
+            github.execute(args("runs", workflow=None, branch=None, status=None, limit=5, page=None), api, REPO)
+        self.assertEqual(counter.call_count, 1)
 
     def test_response_and_error_redaction(self):
         api, _ = client([])

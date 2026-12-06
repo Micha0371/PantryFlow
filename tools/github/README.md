@@ -61,8 +61,6 @@ python tools/github/github.py runs [--workflow FILE] [--branch NAME] [--status S
 python tools/github/github.py create --kind pr|issue --input tools/github/create.local.json [--apply]
 python tools/github/github.py update NUMBER [--kind pr|issue] --input tools/github/change.local.json [--apply]
 python tools/github/github.py comment NUMBER [--kind pr|issue] --input tools/github/comment.local.json [--apply]
-python tools/github/github.py close NUMBER [--kind pr|issue] [--apply]
-python tools/github/github.py reopen NUMBER [--kind pr|issue] [--apply]
 ```
 
 `NUMBER` is a positive GitHub issue or pull request number, never a raw URL.
@@ -74,7 +72,7 @@ without label filtering. `comments` returns the newest comments among the first
 lists workflow runs; `--workflow` takes a workflow file name such as `tests.yml`,
 not a URL or numeric ID.
 
-Create/update/comment/close/reopen **preview by default**. Inspect the JSON preview
+Create/update/comment **preview by default**. Inspect the JSON preview
 and use `--apply` only when the user's task authorizes that mutation. Creating this
 integration does not authorize posting comments, opening pull requests, closing
 items or changing labels; each mutation needs the user's authorization. GitHub
@@ -171,7 +169,7 @@ without live GitHub credentials.
 
 Live read-only acceptance on 2026-12-05 verified the credential read, repository
 identity for `Micha0371/PantryFlow` (default branch `main`) and workflow-run
-listing. Remote create/update/comment/close behavior remains fixture-tested only
+listing. Remote create/update/comment behavior remains fixture-tested only
 until an owner-authorized operational check.
 
 References: [Windows credentials](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credreadw),

@@ -16,6 +16,7 @@ INPUT_DIR = HOME
 API = "https://api.github.com"
 # The only generic credential this tool may read. Its Password field holds the API token.
 CREDENTIAL_TARGET = "GitHub - https://api.github.com/Micha0371"
+COMMENT_PAGES = 10
 NUMBER = r"[1-9][0-9]{0,9}"
 BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}", flags=re.ASCII)
 
@@ -396,12 +397,21 @@ def get_item(args, gh):
 
 
 def list_comments(args, gh):
-    # GitHub returns issue comments in creation order; the newest `limit` of the first 100 are shown.
-    items, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number + "/comments?per_page=100")
-    if not isinstance(items, list):
-        raise Failure("Unexpected GitHub comment list response")
+    # GitHub returns issue comments in creation order; pages are followed up to COMMENT_PAGES
+    # and the newest `limit` of the comments read are shown.
+    items, page, truncated = [], "1", False
+    for read in range(COMMENT_PAGES):
+        batch, headers = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number
+                                 + "/comments?per_page=100&page=" + page)
+        if not isinstance(batch, list):
+            raise Failure("Unexpected GitHub comment list response")
+        items.extend(batch)
+        page = next_page(headers)
+        if page is None:
+            break
+        truncated = read == COMMENT_PAGES - 1
     selected = items[-args.limit:] if args.limit else items
-    return {"number": args.number, "count": len(items),
+    return {"number": args.number, "count": len(items), "truncated": truncated,
             "comments": [{"id": c.get("id") if isinstance(c.get("id"), int) else None,
                           "author": issue_author(c),
                           "created": c.get("created_at") if isinstance(c.get("created_at"), str) else None,
@@ -507,19 +517,6 @@ def update_item(args, gh, fields):
             "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
 
 
-def change_state(args, gh):
-    state = "closed" if args.command == "close" else "open"
-    route = "/repos/" + gh.repo + ("/pulls/" if args.kind == "pr" else "/issues/") + args.number
-    if not args.apply:
-        return {"preview": True, "operation": args.command, "kind": args.kind,
-                "number": args.number, "state": state}
-    result, _ = gh.call("PATCH", route, {"state": state})
-    if not isinstance(result, dict) or str(result.get("number")) != args.number or result.get("state") != state:
-        raise WriteOutcomeUnknown()
-    return {"changed": int(args.number), "kind": args.kind, "state": state,
-            "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
-
-
 def verify_kind(args, gh):
     """A mutation must address the object kind the caller named, not the other kind."""
     if args.kind == "pr":
@@ -566,13 +563,13 @@ def list_runs(args, gh):
              "event": r.get("event"), "branch": r.get("head_branch"), "sha": r.get("head_sha"),
              "created": r.get("created_at"), "updated": r.get("updated_at"), "url": r.get("html_url")}
             for r in result["workflow_runs"] if isinstance(r, dict)]
+    following = next_page(headers)
     return {"totalCount": result.get("total_count"), "runs": runs,
-            "nextPage": next_page(headers), "isLast": next_page(headers) is None}
+            "nextPage": following, "isLast": following is None}
 
 
 # Commands that read one item with no local payload after the kind check.
-READ_COMMANDS = {"get": get_item, "comments": list_comments,
-                 "close": change_state, "reopen": change_state}
+READ_COMMANDS = {"get": get_item, "comments": list_comments}
 
 
 def execute(args, gh, repo):
@@ -598,7 +595,7 @@ def execute(args, gh, repo):
         payload = comment_input(args.input)
     elif args.command == "update":
         payload = update_fields(args.kind, args.input)
-    if args.command in ("comment", "update", "close", "reopen"):
+    if args.command in ("comment", "update"):
         verify_kind(args, gh)
     if args.command == "comment":
         return add_comment(args, gh, payload)
@@ -619,13 +616,13 @@ def parser():
     listing.add_argument("--label")
     listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     listing.add_argument("--page", type=int, choices=range(1, 1001))
-    for name in ["get", "comments", "comment", "update", "close", "reopen"]:
+    for name in ["get", "comments", "comment", "update"]:
         command = sub.add_parser(name)
         command.add_argument("number", type=item_number)
         command.add_argument("--kind", choices=["pr", "issue"], default="pr")
         if name in ("comment", "update"):
             command.add_argument("--input", required=True)
-        if name in ("comment", "update", "close", "reopen"):
+        if name in ("comment", "update"):
             command.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
         if name == "comments":
             command.add_argument("--limit", type=int, choices=range(1, 51), default=10)

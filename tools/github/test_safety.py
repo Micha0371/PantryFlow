@@ -16,7 +16,6 @@ class SafetyTests(unittest.TestCase):
     def test_abbreviated_apply_is_not_authorization(self):
         commands = [["comment", "1", "--input", "fixture.local.json"],
                     ["update", "1", "--input", "fixture.local.json"],
-                    ["close", "1"],
                     ["create", "--kind", "issue", "--input", "fixture.local.json"]]
         for command in commands:
             for flag in ("--a", "--app", "--apply=true"):
@@ -58,8 +57,6 @@ class SafetyTests(unittest.TestCase):
                  [(200, {}, issue(1))]),
                 ("comment", {"kind": "pr", "number": "1", "input": str(file), "apply": False},
                  [(200, {}, pull())]),
-                ("close", {"kind": "pr", "number": "1", "apply": False},
-                 [(200, {}, pull())]),
             ]
             for command, kwargs, extra in previews:
                 file.write_text(json.dumps({"title": "Fixture", "body": "Text", "labels": ["p1"]}
@@ -68,19 +65,17 @@ class SafetyTests(unittest.TestCase):
                 result = github.execute(args(command, **kwargs), api, REPO)
                 self.assertTrue(result["preview"])
                 self.assertTrue(all(call[0] == "GET" for call in http.calls), command)
-            # Only commands that read an input file reject extra fields; close takes no file.
             for command, kwargs, extra in previews:
-                if command == "close":
-                    continue
                 file.write_text(json.dumps({"title": "Fixture", "body": "Text", "labels": ["p1"],
                                             "unexpected": True}), encoding="utf-8")
                 api, http = client([IDENTITY, *extra])
                 with self.subTest(command=command), self.assertRaises(github.Failure):
                     github.execute(args(command, **kwargs), api, REPO)
                 self.assertTrue(all(call[0] == "GET" for call in http.calls), command)
+            file.write_text(json.dumps({"body": "Text"}), encoding="utf-8")
             api, http = client([IDENTITY])
             with self.assertRaises(github.Failure):
-                github.execute(args("close", kind="pr", number="0", apply=False), api, REPO)
+                github.execute(args("comment", kind="pr", number="0", input=str(file), apply=False), api, REPO)
             self.assertTrue(all(call[0] == "GET" for call in http.calls))
 
     def test_unknown_write_outcomes_are_not_reported_as_safe_to_retry(self):
