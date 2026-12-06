@@ -307,7 +307,7 @@ class IntegrationTests(unittest.TestCase):
                                                   "url": "https://github.com/run/build"})
         self.assertEqual([call[1] for call in http.calls[1:]],
                          [github.API + "/repos/" + REPO + "/commits/" + "a" * 40 + "/check-runs?per_page=100",
-                          github.API + "/repos/" + REPO + "/commits/" + "a" * 40 + "/status"])
+                          github.API + "/repos/" + REPO + "/commits/" + "a" * 40 + "/status?per_page=100"])
 
     def test_checks_verdicts(self):
         ok = [self.check_run(str(n)) for n in range(3)]
@@ -359,13 +359,43 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual([call[1] for call in http.calls],
                          [github.API + base + "/check-runs?per_page=100",
                           github.API + base + "/check-runs?per_page=100&page=2",
-                          github.API + base + "/status"])
+                          github.API + base + "/status?per_page=100"])
         api, http = client([(200, link(n + 2), {"check_runs": [self.check_run(str(n))]})
                             for n in range(github.CHECK_PAGES)])
         with self.assertRaises(github.Failure) as caught:
             github.commit_checks(api, sha)
         self.assertEqual(str(caught.exception), "Too many check runs to judge; inspect them in GitHub")
         self.assertEqual(len(http.calls), github.CHECK_PAGES)
+
+    def test_checks_refuse_incomplete_reads_and_honour_combined_state(self):
+        sha = "a" * 40
+        status = {"context": "ci", "state": "success", "target_url": "u"}
+        api, _ = client([(200, {}, {"total_count": 1, "check_runs": []}),
+                         (200, {}, {"statuses": []})])
+        with self.assertRaises(github.Failure) as caught:
+            github.commit_checks(api, sha)
+        self.assertEqual(str(caught.exception), "Unexpected GitHub check response")
+        api, _ = client([(200, {}, {"total_count": 2, "check_runs": [self.check_run(), "junk"]}),
+                         (200, {}, {"total_count": 1, "state": "success", "statuses": [status]})])
+        self.assertEqual(github.commit_checks(api, sha)["counts"]["total"], 2)
+        api, _ = client([(200, {}, {"check_runs": []}),
+                         (200, {}, {"total_count": 3, "state": "success", "statuses": [status]})])
+        with self.assertRaises(github.Failure) as caught:
+            github.commit_checks(api, sha)
+        self.assertEqual(str(caught.exception), "Too many statuses to judge; inspect them in GitHub")
+        for state in ("failure", "error"):
+            with self.subTest(state=state):
+                api, _ = client([(200, {}, {"check_runs": [self.check_run()]}),
+                                 (200, {}, {"state": state, "statuses": []})])
+                self.assertEqual(github.commit_checks(api, sha)["verdict"], "failed")
+
+    def test_status_state_unknown_is_pending_and_target_url_maps_to_url(self):
+        statuses = [{"context": "a", "state": None, "target_url": "https://x/a"},
+                    {"context": "b", "state": "weird", "target_url": None}]
+        result = self.verdict([self.check_run()], statuses)
+        self.assertEqual(result["verdict"], "pending")
+        self.assertEqual(result["counts"]["pending"], 2)
+        self.assertEqual(result["statuses"][0], {"context": "a", "state": None, "url": "https://x/a"})
 
     def test_stability_key_changes_on_rerun_with_same_count(self):
         first = self.verdict([self.check_run("a"), self.check_run("b")])

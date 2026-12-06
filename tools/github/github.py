@@ -357,11 +357,12 @@ def text_or_none(value):
 def commit_checks(gh, sha):
     """Check runs and commit statuses of one commit, with a pending/failed/passed verdict."""
     base = "/repos/" + gh.repo + "/commits/" + sha
-    runs, route = [], base + "/check-runs?per_page=100"
+    runs, raw_runs, route = [], 0, base + "/check-runs?per_page=100"
     for read in range(CHECK_PAGES):
         result, headers = gh.call("GET", route)
         if not isinstance(result, dict) or not isinstance(result.get("check_runs"), list):
             raise Failure("Unexpected GitHub check response")
+        raw_runs += len(result["check_runs"])
         runs.extend(r for r in result["check_runs"] if isinstance(r, dict))
         page = next_page(headers)
         if page is None:
@@ -369,9 +370,15 @@ def commit_checks(gh, sha):
         if read == CHECK_PAGES - 1:
             raise Failure("Too many check runs to judge; inspect them in GitHub")
         route = base + "/check-runs?per_page=100&page=" + page
-    result, _ = gh.call("GET", base + "/status")
+    total = result.get("total_count")
+    if isinstance(total, int) and total > raw_runs:
+        raise Failure("Unexpected GitHub check response")
+    result, _ = gh.call("GET", base + "/status?per_page=100")
     if not isinstance(result, dict) or not isinstance(result.get("statuses"), list):
         raise Failure("Unexpected GitHub check response")
+    total = result.get("total_count")
+    if isinstance(total, int) and total > len(result["statuses"]):
+        raise Failure("Too many statuses to judge; inspect them in GitHub")
     check_runs = [{"name": text_or_none(r.get("name")), "status": text_or_none(r.get("status")),
                    "conclusion": text_or_none(r.get("conclusion")),
                    "app": text_or_none(r["app"].get("slug")) if isinstance(r.get("app"), dict) else None,
@@ -388,7 +395,8 @@ def commit_checks(gh, sha):
         outcomes.append("failed" if status["state"] in ("failure", "error")
                         else "passed" if status["state"] == "success" else "pending")
     counts = {"total": len(outcomes), **{name: outcomes.count(name) for name in ("pending", "failed", "passed")}}
-    verdict = "failed" if counts["failed"] else "pending" if counts["pending"] or not outcomes else "passed"
+    # The combined state is a second signal; a failing combined state is never overridden.
+    verdict = "failed" if counts["failed"] or result.get("state") in ("failure", "error") else "pending" if counts["pending"] or not outcomes else "passed"
     return {"sha": sha, "verdict": verdict, "counts": counts, "checkRuns": check_runs, "statuses": statuses}
 
 
