@@ -304,6 +304,35 @@ class MergeTests(unittest.TestCase):
         self.assertIsInstance(error, github.TransientFailure)
         self.assertEqual(len(http.puts("/update-branch")), 1)
 
+    def test_merge_pending_interlude_resets_stability(self):
+        pending = [run(status="in_progress", conclusion=None)]
+        with redirect_stderr(io.StringIO()):
+            result, http, sleeps = merge(routes(runs=[[run()], pending, [run()], [run()]]))
+        self.assertEqual(result["merged"], 1)
+        self.assertEqual(sleeps, [POLL] * 3)
+        self.assertEqual(len(http.puts("/merge")), 1)
+
+    def test_merge_refuses_non_update_head_after_update(self):
+        other = "9" * 40
+        table = routes(S, behind=1)
+        table[("GET", PR)] = [ok(pull_at(S)), ok(pull_at(S)), ok(pull_at(other))]
+        table[("GET", "/repos/" + REPO + "/commits/" + other)] = [
+            ok(update_commit(other, S, committer={"login": "Micha0371"}))]
+        http, _, _, _ = self.fails(table, "Pull request head changed to an unreviewed commit; nothing was merged")
+        self.assertEqual(len(http.puts("/update-branch")), 1)
+        self.assertEqual(http.puts("/merge"), [])
+
+    def test_merge_stability_resets_when_head_accepted(self):
+        table = update_routes()
+        table[("GET", PR)] = [ok(pull_at(S))] * 3 + [ok(pull_at(U))]
+        table.update(compare(S, 0))
+        table[("GET", "/repos/" + REPO + "/compare/main..." + S)] = [ok({"behind_by": 0}), ok({"behind_by": 1})]
+        with redirect_stderr(io.StringIO()):
+            result, http, sleeps = merge(table)
+        self.assertEqual(result["head"], U)
+        self.assertEqual(sleeps, [POLL, github.HEAD_POLL_SECONDS, github.HEAD_POLL_SECONDS, POLL])
+        self.assertEqual(http.puts("/merge"), [("PUT", PR + "/merge", {"sha": U, "merge_method": "merge"})])
+
     def test_merge_preview_reports_next_step_without_writes(self):
         pending = [[run(status="queued", conclusion=None)]]
         other = "9" * 40

@@ -651,6 +651,8 @@ class MergeRun:
             raise Failure("Checks failed on " + short + " (" + str(checks["counts"]["failed"])
                           + " failing); nothing was merged")
         if checks["verdict"] == "pending":
+            # Stable means two consecutive identical passed reads.
+            self.stable = None
             self.gh.progress("waiting for checks", head=short, pending=checks["counts"]["pending"])
         else:
             key = stability_key(checks)
