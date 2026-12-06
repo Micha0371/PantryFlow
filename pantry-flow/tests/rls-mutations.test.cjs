@@ -116,3 +116,22 @@ test('reset-based mutation campaign requires exact explicit consent before any t
   assert.equal(fs.readFileSync(sentinel, 'utf8'), lockContents);
   assert.deepEqual(fs.readdirSync(dir), ['must-not-touch.lock']);
 });
+
+test('after a reset the campaign waits until PostgREST answers from the database again (KAN-219)', () => {
+  const { waitForRest, restAnswered } = require('../scripts/check-rls-mutations.cjs');
+  // PGRST001 answers 503 while PostgREST reconnects; any answer below 500 came from the database.
+  assert.equal(restAnswered('503'), false);
+  assert.equal(restAnswered('none'), false);
+  assert.equal(restAnswered(''), false);
+  for (const status of ['200', '401', '404']) assert.equal(restAnswered(status), true);
+
+  const answers = [{ ok: false, detail: 'HTTP 503' }, { ok: false, detail: 'HTTP 503' }, { ok: true }];
+  const sleeps = [];
+  assert.equal(waitForRest(() => answers.shift(), { attempts: 5, intervalMs: 7, sleep: ms => sleeps.push(ms) }), 3);
+  assert.deepEqual(sleeps, [7, 7], 'sleeps only between failed probes, never after the answer');
+
+  let probes = 0;
+  assert.throws(() => waitForRest(() => { probes++; return { ok: false, detail: 'HTTP 503' }; }, { attempts: 4, sleep: () => {} }),
+    /did not reach the database again after the reset \(4 probes, last: HTTP 503\)/);
+  assert.equal(probes, 4);
+});
