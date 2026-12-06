@@ -11,6 +11,7 @@
 //  - Temporary credentials live in the deletion session's closure only; nothing here stores a token.
 //  - Only the status request (200 deleted / 200 not_deleted) is terminal. Offline, 5xx, session_not_found and a plain
 //    "the account still answers" are never terminal.
+import { boundedWait } from './auth-timeout';
 import type { DeletionSessionResult } from './deletion-session';
 
 export const DELETION_MARKER_KEY = 'pf.deletion.unknown';
@@ -119,7 +120,9 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
   async function cleanUp(): Promise<void> {
     epoch++;
     set('deleted');
-    try { await deps.localSignOut(); } catch { /* tolerated: the sessions are already gone server-side */ }
+    // Bounded: the SDK's sign-out request has no timeout of its own, and a hang here would leave Deleted behind for good. The SDK removes
+    // the local session before that request, so ending the wait loses nothing.
+    try { await boundedWait(deps.localSignOut()); } catch { /* tolerated: the sessions are already gone server-side */ }
     marker = null;
     try {
       for (const key of await deps.storage.getAllKeys()) {

@@ -93,10 +93,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           decodeClaims: token => JSON.parse(base64UrlToText(token.split('.')[1])) as { sub?: unknown; session_id?: unknown; exp?: unknown } });
       },
       // The server already removed the sessions: a local sign-out that errors still ends the local session.
+      // The wait for it is bounded by the service, so this may resolve long after: a session that was established in the meantime
+      // is not this one and stays.
       localSignOut: async () => {
+        const signingOut = sessionRef.current;
         try { await supabase.auth.signOut({ scope: 'local' }); } finally {
-          generation.current++;
-          if (mounted.current) { setSession(null); setError(null); setLoading(false); }
+          const newer = sessionRef.current !== null && sessionRef.current !== signingOut;
+          if (!newer) {
+            generation.current++;
+            if (mounted.current) { setSession(null); setError(null); setLoading(false); }
+          }
         }
       },
       resetProviders: () => { generation.current++; },

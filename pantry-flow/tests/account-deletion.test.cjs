@@ -340,7 +340,7 @@ const { authProviderBoundary } = require('./helpers.cjs');
 const b64url = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const sessionFor = userId => ({ access_token: `${b64url({ alg: 'none' })}.${b64url({ session_id: 's', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`,
   refresh_token: 'fake-refresh', user: { id: userId } });
-async function mountProvider(t, { userId = A, marker, status }) {
+async function mountProvider(t, { userId = A, marker, status, signOut }) {
   const store = new Map();
   const storage = { store, getItem: async k => (store.has(k) ? store.get(k) : null), setItem: async (k, v) => { store.set(k, v); },
     removeItem: async k => { store.delete(k); }, getAllKeys: async () => [...store.keys()] };
@@ -351,7 +351,11 @@ async function mountProvider(t, { userId = A, marker, status }) {
   const supabase = { auth: {
     getSession: async () => ({ data: { session: stored }, error: null }),
     onAuthStateChange: cb => { authListener = cb; return { data: { subscription: { unsubscribe() {} } } }; },
-    signOut: async options => { signOuts.push(options); stored = null; authListener?.('SIGNED_OUT', null); return { error: null }; },
+    signOut: async options => {
+      signOuts.push(options); stored = null; authListener?.('SIGNED_OUT', null);
+      if (signOut) await signOut();
+      return { error: null };
+    },
   } };
   const boundary = authProviderBoundary();
   t.mock.method(globalThis, 'fetch', async (url, init) => { fetched.push({ url: String(url), headers: init.headers });
@@ -364,7 +368,7 @@ async function mountProvider(t, { userId = A, marker, status }) {
   const seen = [];
   function Consumer() { value = useAuth(); seen.push(value.session ? value.deletionGate : 'nosession'); return null; }
   await act(async () => { renderer = create(React.createElement(AuthProvider, null, React.createElement(Consumer))); });
-  return { get value() { return value; }, seen, storage, signOuts, fetched, async settle() { await act(async () => { await flush(); }); },
+  return { get value() { return value; }, seen, storage, emit(event, next) { act(() => authListener(event, next)); }, signOuts, fetched, async settle() { await act(async () => { await flush(); }); },
     done() { act(() => renderer.unmount()); } };
 }
 const markerFor = user_id => ({ user_id, request: 'dispatching', at: '2026-12-06T10:00:00.000Z' });
@@ -417,16 +421,16 @@ test('AuthProvider: without a marker (or another account\'s) there is no status 
   }
 });
 
-test('AuthGate: unresolved deletion hides the views; the deletion screens opt in; the deleted state needs no block', () => {
+test('AuthGate: unresolved deletion hides the views; the deletion screens opt in; the deleted state needs no block once the session is gone', () => {
   const theme = load('lib/theme.ts');
-  const mount = (deletionGate, props = {}) => {
+  const mount = (deletionGate, props = {}, session = { user: { id: A } }) => {
     let mounted = 0;
     const { AuthGate } = load('components/AuthGate.tsx', {
       'react-native': { View: 'View', Text: 'Text', ActivityIndicator: 'Spinner', StyleSheet: { create: s => s } },
       'expo-router': { Redirect: 'Redirect' }, './Button': { Button: 'Button' },
       '@/hooks/useErrorAnnouncement': { useErrorAnnouncement: () => {} },
       '@/lib/theme': theme, '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
-      '@/lib/auth': { useAuth: () => ({ loading: false, error: null, session: { user: { id: A } }, credentialOp: null, recoverySession: false, retrySession: async () => {}, deletionGate }) },
+      '@/lib/auth': { useAuth: () => ({ loading: false, error: null, session, credentialOp: null, recoverySession: false, retrySession: async () => {}, deletionGate }) },
     });
     function Private() { mounted++; return React.createElement('Private'); }
     let renderer;
@@ -439,7 +443,9 @@ test('AuthGate: unresolved deletion hides the views; the deletion screens opt in
     assert.equal(mount(gate, { requireSession: true, allowDeletion: true }), 1, `${gate} with allowDeletion`);
   }
   assert.equal(mount('clear'), 1);
-  assert.equal(mount('deleted'), 1);
+  assert.equal(mount('deleted', {}, null), 1, 'the session is gone');
+  assert.equal(mount('deleted'), 0, 'a live session in the deleted state is blocked until the local sign-out ends');
+  assert.equal(mount('deleted', { allowDeletion: true }), 1);
 });
 
 // Task 5 (carry-over): an unresolved deletion leaves a spinner on every other route, so those routes send the user to the deletion
@@ -508,4 +514,53 @@ test('sign-out during fresh_auth: nothing was sent, no marker, and the state is 
   await h.service.resume();
   assert.equal(h.service.gateFor(A), 'clear');
   assert.equal(h.service.open(), true);
+});
+
+// Final review, Important 2: a paused server refuses at the ticket stage, which is where a paused server is met in practice.
+test('ticket-stage maintenance: stays in Confirming with the try-later notice, no sign-in, no marker, no request', async () => {
+  const h = build({ calls: { ticket: answer(503, 'maintenance'), request: answer(200, 'deleted') } });
+  await startConfirm(h);
+  await submit(h);
+  assert.equal(h.service.snapshot().phase, 'confirming');
+  assert.deepEqual(h.service.snapshot().notice, { kind: 'ticket_failed', code: 'maintenance' });
+  assert.deepEqual(h.paths(), ['ticket']);
+  assert.equal(h.state.sessions.length, 0, 'no temporary session, so no sign-in');
+  assert.equal(h.disk.store.has(DELETION_MARKER_KEY), false);
+  assert.equal(h.service.gateFor(A), 'clear');
+});
+
+// Final review, Important 3: the SDK's sign-out request has no timeout; a hang must not leave the service at Deleted.
+test('a local sign-out that never answers still ends in CleanedUp, with the keys removed', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const disk = install({ user_language: 'de', 'sb-auth': 'session', 'pf.x': '1' });
+  const h = build({ disk, calls: { ticket: answer(200, 'ticket', TICKET), request: answer(200, 'deleted') } });
+  h.deps.localSignOut = () => new Promise(() => {});
+  await startConfirm(h);
+  const running = submit(h);
+  await flush();
+  assert.equal(h.service.snapshot().phase, 'deleted');
+  t.mock.timers.tick(20000);
+  await running;
+  assert.equal(h.service.snapshot().phase, 'cleaned_up');
+  assert.deepEqual([...h.disk.store.keys()], ['user_language']);
+  h.service.acknowledge();
+  assert.equal(h.service.snapshot().phase, 'signed_in', 'not stuck');
+});
+
+test('AuthProvider: a local sign-out that answers late does not clear a session established after it', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hang = deferred();
+  const p = await mountProvider(t, { marker: markerFor(A), status: async () => ({ status: 200, body: { code: 'deleted' } }), signOut: () => hang.promise });
+  try {
+    await p.settle();
+    t.mock.timers.tick(20000);
+    await p.settle();
+    assert.equal(p.value.deletion.snapshot().phase, 'cleaned_up', 'the hung sign-out did not hold the deletion');
+    const newer = sessionFor(B);
+    p.emit('SIGNED_IN', newer);
+    assert.equal(p.value.session, newer);
+    hang.resolve();
+    await p.settle();
+    assert.equal(p.value.session, newer, 'the late sign-out left the newer session alone');
+  } finally { p.done(); }
 });

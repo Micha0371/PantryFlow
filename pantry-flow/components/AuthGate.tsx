@@ -13,7 +13,8 @@ import { Button } from './Button';
 // to the reset route, or to sign-in for a marker that waits for the user (`allowReauth` is the sign-in layout itself).
 // While an account deletion is being checked, reconciled or unresolved (package I-b, spec 5.2), nothing behind the gate renders either:
 // the household views would show an account that may already be gone. `allowDeletion` is for the deletion screens themselves, which
-// must stay reachable to offer "Check again". The deleted state needs no block: its session is gone, so `requireSession` redirects.
+// must stay reachable to offer "Check again". The deleted state needs no block once its session is gone (`requireSession` redirects);
+// a session that is still live in that state (the local sign-out has not finished) is blocked like any unresolved deletion.
 export function AuthGate({ children, requireSession = false, allowReauth = false, allowDeletion = false }: { children: ReactNode; requireSession?: boolean; allowReauth?: boolean; allowDeletion?: boolean }) {
   const { loading, error, session, retrySession, credentialOp, recoverySession, deletionGate } = useAuth();
   const { t } = useTranslation();
@@ -23,7 +24,7 @@ export function AuthGate({ children, requireSession = false, allowReauth = false
   const target = gateTarget(credentialOp, recoverySession);
   if (target === 'reset') return <Redirect href="/auth/reset" />;
   if (target === 'login' && !allowReauth) return <Redirect href="/(auth)/login" />;
-  const deletionBlocked = !!deletionGate && deletionGate !== 'clear' && deletionGate !== 'deleted' && !allowDeletion;
+  const deletionBlocked = !!deletionGate && deletionGate !== 'clear' && !(deletionGate === 'deleted' && !session) && !allowDeletion;
   // An Unknown or Reconciling deletion has its own screen ("Check again", the support contact); the other routes lead there. A gate that
   // is only 'checking' waits for the marker read.
   if (deletionBlocked && (deletionGate === 'unknown' || deletionGate === 'reconciling')) return <Redirect href="/delete-account" />;
