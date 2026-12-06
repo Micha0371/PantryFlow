@@ -3,8 +3,10 @@
 **Single writer only:** run one agent/operator's GitHub writes at a time. This CLI
 does not serialize concurrent writers, prevent lost updates or guarantee exactly-once
 creation. Never automatically retry an ambiguous write; inspect GitHub with `get`,
-`comments` or `runs` first. Pull requests are merged by the owner in the GitHub UI;
-this tool does not merge.
+`comments` or `runs` first. A pull request is merged only with the owner's
+explicit go naming that PR, through `github.py merge` pinned to the reviewed head
+and nothing else. Never read the GitHub credential or call the authenticated
+GitHub API outside `tools/github`.
 
 This Python CLI is development tooling, separate from the Expo app and Supabase.
 It needs Python 3.12+ and no third-party packages. Live requests require Windows
@@ -22,8 +24,8 @@ can remain as configured because the tool reads the credential blob:
 | `GitHub - https://api.github.com/Micha0371` | GitHub API token (classic or fine-grained) |
 
 The token's owner must be able to read the configured repository and its Actions
-runs; commenting, creating issues/PRs and closing need the matching write
-permissions/scopes. The tool accepts the token blob as written by `cmdkey`
+runs; commenting, creating issues/PRs, updating branches and merging need the
+matching write permissions/scopes. The tool accepts the token blob as written by `cmdkey`
 (UTF-16LE) and as raw ASCII/UTF-8 bytes, as some Windows credential tools store
 it. The tool never enumerates unrelated secrets, prints credential
 values or exports credentials to files, environment variables, child processes or
@@ -61,21 +63,28 @@ python tools/github/github.py runs [--workflow FILE] [--branch NAME] [--status S
 python tools/github/github.py create --kind pr|issue --input tools/github/create.local.json [--apply]
 python tools/github/github.py update NUMBER [--kind pr|issue] --input tools/github/change.local.json [--apply]
 python tools/github/github.py comment NUMBER [--kind pr|issue] --input tools/github/comment.local.json [--apply]
+python tools/github/github.py checks SHA
+python tools/github/github.py update-branch NUMBER --expected-sha SHA [--apply]
+python tools/github/github.py merge NUMBER --sha SHA [--timeout-minutes 1-120] [--apply]
 ```
 
 `NUMBER` is a positive GitHub issue or pull request number, never a raw URL.
 `--kind` defaults to `pr`; verify the intended kind explicitly. `list` returns
 items and `nextPage`/`isLast`; continue with `--page` using the returned page
 number. Label filtering is available for issues only; pull requests are listed
-without label filtering. `comments` returns the newest comments among the first
-100 (oldest first) with IDs, author, time and plain text. `runs` is read-only and
+without label filtering. `comments` reads up to 10 pages (1000 comments),
+returns the newest `--limit` of those (oldest first) with IDs, author, time and
+plain text, and reports `count` and `truncated` (true when more pages exist than
+were read). `runs` is read-only and
 lists workflow runs; `--workflow` takes a workflow file name such as `tests.yml`,
 not a URL or numeric ID.
 
-Create/update/comment **preview by default**. Inspect the JSON preview
-and use `--apply` only when the user's task authorizes that mutation. Creating this
-integration does not authorize posting comments, opening pull requests, closing
-items or changing labels; each mutation needs the user's authorization. GitHub
+Create/update/comment/update-branch/merge **preview by default**. Inspect the JSON
+preview and use `--apply` only when the user's task authorizes that mutation.
+Creating this integration does not authorize posting comments, opening pull
+requests, updating branches, merging or changing labels; each mutation needs the
+user's authorization. This tool has no close or reopen command; closing is done in
+the GitHub UI. GitHub
 permissions and token scopes still apply; `check` does not prove write permission.
 GitHub changes can trigger notifications, Actions workflows and branch protection.
 
@@ -125,6 +134,65 @@ invalid JSON each have their own fixed message. Output is ASCII-only JSON, with
 non-ASCII text as `\u` escapes, so it decodes correctly in any console code page
 (for example when piped into another program on Windows).
 
+## Checks, branch updates and merging
+
+`SHA` arguments must be a full 40-character lowercase commit SHA; anything else
+fails before any network read.
+
+**`checks SHA`** reads the commit's check runs (up to 5 pages of 100) and commit
+statuses and returns `verdict`, `counts`, `checkRuns` and `statuses`.
+
+- A check run is pending until its status is `completed`. Completed runs pass with
+  conclusion `success`, `skipped` or `neutral`; any other conclusion fails.
+- A status passes on `success`, fails on `failure` or `error`, and is otherwise
+  pending.
+- Verdict `failed`: any failed check, or the combined status is `failure` or
+  `error` (never overridden). Verdict `pending`: any pending check, or no checks
+  at all. Otherwise `passed`.
+- The tool refuses to judge when more than 5 pages of check runs exist, when a
+  `total_count` is larger than what was read, or when more than 100 statuses exist.
+
+**`update-branch NUMBER --expected-sha SHA`** needs an open, non-draft PR whose base
+is the default branch and whose head is exactly `--expected-sha`; otherwise it
+refuses. If the branch is not behind, it returns `upToDate` and writes nothing,
+even with `--apply`. If behind, the preview shows `behindBy`; `--apply` asks GitHub
+to merge the base into the branch, pinned to that head (`expected_head_sha`).
+
+**`merge NUMBER --sha SHA`** merges only the reviewed head `SHA`. Without `--apply`
+it is a read-only preview: `headAccepted`, `behindBy`, `verdict` and `next`, which
+is `refuse` (head not accepted or checks failed), `update-branch`, `wait-for-checks`
+or `merge`. With `--apply` it loops, in this order:
+
+1. If the PR is already merged at the accepted head, return `alreadyMerged`. Merged
+   at any other head is refused.
+2. Refuse a PR that is not open, is a draft, or whose base is not the default
+   branch.
+3. Accept the head. A head other than the accepted one is accepted only if it is an
+   update commit: committed by GitHub (`web-flow`), signature verified, first parent
+   is the accepted head, and the second parent is on the default branch (compare
+   status `identical` or `behind`). Anything else is refused as an unreviewed
+   commit. An accepted update commit becomes the new accepted head.
+4. If the branch is behind, request an update, then poll every 10 seconds, for up to
+   180 seconds, for the head to change. At most 3 updates; a fourth is refused.
+5. Read the checks. `failed` refuses, naming the failing checks in a progress line.
+   `pending` waits 60 seconds and clears stability.
+6. When the verdict is `passed`, the same passed read (same SHA, check names,
+   statuses and conclusions) must repeat on two consecutive polls, 60 seconds
+   apart. Any pending read, or a new head, resets this.
+7. Merge with `merge_method: merge` and `sha` pinned to the accepted head.
+
+`--timeout-minutes` (1-120, default 60) bounds the whole loop; on expiry nothing is
+merged. Five consecutive transient read failures (network, TLS, timeout) end the
+loop; a successful read resets the count. Constants: poll 60 s, head poll 10 s,
+head wait 180 s, 3 updates, 5 read failures, 5 check pages.
+
+Output: while `merge --apply` runs, progress is printed as JSON lines on stderr.
+The result is the only line on stdout. On failure the error object is the last line
+on stderr and the exit code is nonzero. Writes are never retried: a failed or
+unusable write response (including a merge response that is not `merged: true`
+with a commit SHA) returns `code: write_outcome_unknown`; inspect the PR with `get`
+before doing anything else.
+
 ## Failures and concurrency
 
 The CLI exits nonzero on failures. Authentication/permission/not-found failures
@@ -164,7 +232,10 @@ discovery fails the run.
 Fixture tests cover credential-target restrictions, host/repository boundaries,
 redirect and proxy avoidance, response and error redaction, repository identity,
 pagination, pull-request/issue kind checks, preview/apply payloads, mutation
-guards and safe process failures. GitHub Actions runs these on Windows and Ubuntu
+guards and safe process failures. They also cover `checks` verdicts and refusals,
+`update-branch` pinning and up-to-date handling, and the `merge` loop (head and
+update-commit acceptance, update limits, stability, timeouts and unknown write
+outcomes) with time faked, never real sleeping. GitHub Actions runs these on Windows and Ubuntu
 without live GitHub credentials.
 
 Live read-only acceptance on 2026-12-05 verified the credential read, repository
