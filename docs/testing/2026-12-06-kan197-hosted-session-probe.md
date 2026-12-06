@@ -29,7 +29,7 @@ node .superpowers\sdd\2026-12-06-kan197-plan-draft\probe-session-revocation.cjs 
 - **What it never prints:** the project URL, the key, the address, a password, a token, a response body or an error object.
 - **What it changes:** only the probe account. Its sessions are ended by design (A5b/A6 by reuse detection, B2 by global logout); the output shows the refusals, not a session list.
 - **Password:** B4 sent a wrong current password and was refused, so the password was not changed and no restore ran.
-- **Exit code:** not recorded. It is not a verdict; each line is compared with its expectation.
+- **Exit code:** 0 (a complete run), read by the owner with `$LASTEXITCODE` in the same PowerShell window right after the run. It is not a verdict; each line is compared with its expectation.
 
 ## Results
 
@@ -90,6 +90,8 @@ B4 PUT /user with the revoked token and a wrong current password: 403 session_no
 B4: refused, the password was not changed
 B5 refresh with the B1 refresh token: 400 refresh_token_not_found   expected 400
 done: compare each line with its expectation; record the output in docs/testing/<date>-kan197-hosted-session-probe.md
+PS C:\GitHub\own\PantryFlow> $LASTEXITCODE
+0
 ```
 
 ## Records updated
