@@ -53,6 +53,9 @@ export type AccountDeletionDeps = {
   // Resets the providers' in-memory household lists and drops late responses (the scope guard).
   resetProviders(): void;
   now(): number;
+  // False in a build without in-app deletion: no marker can exist that this build must honour, so none is read (a failed read would
+  // otherwise lock a user who never asked for a deletion). Omitted means enabled.
+  enabled?(): boolean;
 };
 export type DeletionSnapshot = { phase: DeletionPhase; notice: DeletionNotice | null; version: number };
 
@@ -147,7 +150,7 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     if ((checkedUser !== null && checkedUser !== main.userId && phase !== 'deleted') || phase === 'cleaned_up') {
       epoch++; reconcileRun = null; void revokeQuietly(); set('signed_in');
     }
-    await readMarker();
+    if (deps.enabled && !deps.enabled()) marker = null; else await readMarker();
     checkedUser = main.userId;
     if (deps.main()?.userId !== main.userId) return;
     if (markerBinds(main.userId) && phase !== 'dispatched' && phase !== 'fresh_auth' && phase !== 'reconciling') {

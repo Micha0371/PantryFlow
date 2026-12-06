@@ -13,6 +13,7 @@ import { setPendingLanguage } from './profile-language';
 import { createAccountDeletion, type AccountDeletion, type AccountDeletionDeps, type DeletionGate, type FunctionAnswer } from './account-deletion';
 import { createDeletionSession } from './deletion-session';
 import { supabaseConfig } from './supabase-config';
+import { accountDeletionEntryEnabled } from './feature-flags';
 
 interface AuthContextType {
   session: Session | null;
@@ -107,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       resetProviders: () => { generation.current++; },
       now: () => Date.now(),
+      enabled: accountDeletionEntryEnabled,
     };
     deletionRef.current = createAccountDeletion(deps);
   }

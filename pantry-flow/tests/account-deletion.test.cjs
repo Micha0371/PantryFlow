@@ -340,9 +340,12 @@ const { authProviderBoundary } = require('./helpers.cjs');
 const b64url = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const sessionFor = userId => ({ access_token: `${b64url({ alg: 'none' })}.${b64url({ session_id: 's', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`,
   refresh_token: 'fake-refresh', user: { id: userId } });
-async function mountProvider(t, { userId = A, marker, status, signOut }) {
+async function mountProvider(t, { userId = A, marker, status, signOut, flag = '1', readFails = false }) {
+  const flagBefore = process.env.EXPO_PUBLIC_ACCOUNT_DELETION;
+  if (flag === null) delete process.env.EXPO_PUBLIC_ACCOUNT_DELETION; else process.env.EXPO_PUBLIC_ACCOUNT_DELETION = flag;
+  t.after(() => { if (flagBefore === undefined) delete process.env.EXPO_PUBLIC_ACCOUNT_DELETION; else process.env.EXPO_PUBLIC_ACCOUNT_DELETION = flagBefore; });
   const store = new Map();
-  const storage = { store, getItem: async k => (store.has(k) ? store.get(k) : null), setItem: async (k, v) => { store.set(k, v); },
+  const storage = { store, getItem: async k => { if (readFails && k === DELETION_MARKER_KEY) throw new Error('storage down'); return store.has(k) ? store.get(k) : null; }, setItem: async (k, v) => { store.set(k, v); },
     removeItem: async k => { store.delete(k); }, getAllKeys: async () => [...store.keys()] };
   if (marker) storage.store.set(DELETION_MARKER_KEY, JSON.stringify(marker));
   storage.store.set('user_language', 'de');
@@ -360,7 +363,7 @@ async function mountProvider(t, { userId = A, marker, status, signOut }) {
   const boundary = authProviderBoundary();
   t.mock.method(globalThis, 'fetch', async (url, init) => { fetched.push({ url: String(url), headers: init.headers });
     const next = await status(); return { status: next.status, json: async () => next.body }; });
-  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary, './supabase': { supabase }, 'expo-linking': { createURL: p => p },
+  const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...boundary, './feature-flags': load('lib/feature-flags.ts'), './supabase': { supabase }, 'expo-linking': { createURL: p => p },
     './native-auth-crypto': { assertSecurePkce() {} }, './i18n': { useTranslation: () => ({ locale: 'en' }) },
     './profile-language': { setPendingLanguage: async () => {} }, './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) },
     '@react-native-async-storage/async-storage': storage });
@@ -563,4 +566,20 @@ test('AuthProvider: a local sign-out that answers late does not clear a session 
     await p.settle();
     assert.equal(p.value.session, newer, 'the late sign-out left the newer session alone');
   } finally { p.done(); }
+});
+
+// Final review, Minor 1: a build without in-app deletion never reads the marker, so a failing read cannot lock anybody.
+test('AuthProvider: with the deletion flag off the marker is not read and a failing storage read leaves the gate clear', async t => {
+  const p = await mountProvider(t, { marker: markerFor(A), status: async () => { throw new Error('must not be called'); }, flag: null });
+  try {
+    await p.settle();
+    assert.equal(p.value.deletionGate, 'clear');
+    assert.deepEqual(p.fetched, []);
+  } finally { p.done(); }
+  const failing = await mountProvider(t, { status: async () => { throw new Error('must not be called'); }, flag: null, readFails: true });
+  try {
+    await failing.settle();
+    assert.equal(failing.value.deletionGate, 'clear');
+    assert.deepEqual(failing.fetched, []);
+  } finally { failing.done(); }
 });
