@@ -227,7 +227,9 @@ describe('RecoveryPending', () => {
   });
 
   for (const [outcome, text] of [
-    ['rejected_weak', en.err_password_unusable], ['rejected_too_long', en.auth_password_too_long], ['rejected_same', en.reset_same_password],
+    ['rejected_weak', en.err_password_unusable], ['rejected_weak_length', en.err_password_length], ['rejected_weak_pwned', en.err_password_pwned],
+    ['rejected_weak_characters', en.err_password_characters], ['rejected_too_long', en.auth_password_too_long], ['rejected_same', en.reset_same_password],
+    ['rejected_rate_limited', en.err_password_rate_limit], ['rejected_other', en.err_password_not_changed],
   ] as const) {
     test(`${outcome} shows its message on the field, keeps the form and the typed value, and allows another try`, async () => {
       mockUpdate.mockResolvedValue(outcome);
@@ -237,6 +239,7 @@ describe('RecoveryPending', () => {
       expect(screen.getByText(text)).toBeTruthy();
       expect(field().props.value).toBe(PASSWORD);
       expect(mockReplace).not.toHaveBeenCalled();
+      expect(mockSignOutLocal).not.toHaveBeenCalled();
       await press('reset-submit');
       expect(mockUpdate).toHaveBeenCalledTimes(2);
     });

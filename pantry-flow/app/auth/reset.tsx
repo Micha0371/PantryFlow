@@ -14,7 +14,7 @@ import type { TranslationKey } from '@/lib/i18n/en';
 import { evaluateNewPassword } from '@/lib/password-policy';
 import {
   exchangeRecoveryLink, resumeFinalSignOut, resumeReauthCleanup, signOutLocal, updateRecoveredPassword,
-  type RecoveryExchangeResult,
+  type RecoveredPasswordResult, type RecoveryExchangeResult,
 } from '@/lib/password-recovery';
 import { armReauthDone } from '@/lib/reauth-notice';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
@@ -29,6 +29,18 @@ const LINK_PROBLEM: Partial<Record<RecoveryExchangeResult, TranslationKey>> = {
   missing_verifier: 'reset_link_other_device',
   invalid: 'reset_link_expired',
   unknown: 'reset_exchange_unknown',
+};
+
+// Every rejection that leaves the form open maps to one text on the password field (no sign-out, no marker change).
+const REJECTION_TEXT: Partial<Record<RecoveredPasswordResult, TranslationKey>> = {
+  rejected_weak: 'err_password_unusable',
+  rejected_weak_length: 'err_password_length',
+  rejected_weak_pwned: 'err_password_pwned',
+  rejected_weak_characters: 'err_password_characters',
+  rejected_too_long: 'auth_password_too_long',
+  rejected_same: 'reset_same_password',
+  rejected_rate_limited: 'err_password_rate_limit',
+  rejected_other: 'err_password_not_changed',
 };
 
 type Notice = 'changed' | 'unknown';
@@ -249,10 +261,9 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, cancelling, cance
     try {
       const outcome = await updateRecoveredPassword(password);
       if (!mounted.current) return;
+      const rejection = REJECTION_TEXT[outcome];
+      if (rejection) { setError(t(rejection)); return; }
       switch (outcome) {
-        case 'rejected_weak': setError(t('err_password_unusable')); break;
-        case 'rejected_too_long': setError(t('auth_password_too_long')); break;
-        case 'rejected_same': setError(t('reset_same_password')); break;
         case 'session_expired': onExpired(); break;
         case 'signed_out_changed': await refresh().catch(() => undefined); onDone('changed'); break;
         case 'signed_out_unknown': await refresh().catch(() => undefined); onDone('unknown'); break;

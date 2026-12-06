@@ -160,6 +160,8 @@ export const en = {
   err_password_pwned: 'This password has appeared in a data breach. Choose a different one.',
   err_password_characters: "This password doesn't meet the requirements.",
   err_password_unusable: "This password can't be used. Check the requirements above.",
+  err_password_rate_limit: 'Too many attempts. Wait a moment and try again.',
+  err_password_not_changed: 'Something went wrong. Your password was not changed.',
   err_load_items: 'Could not load items.',
   refresh_error_hint: 'Pull down to try again.',
   err_save_item: 'Could not save item.',

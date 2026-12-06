@@ -164,6 +164,8 @@ export const de: Record<TranslationKey, string> = {
   err_password_pwned: 'Dieses Passwort ist in einem Datenleck aufgetaucht. Wähle ein anderes.',
   err_password_characters: 'Dieses Passwort erfüllt die Anforderungen nicht.',
   err_password_unusable: 'Dieses Passwort kann nicht verwendet werden. Prüfe die Anforderungen oben.',
+  err_password_rate_limit: 'Zu viele Versuche. Bitte warte einen Moment.',
+  err_password_not_changed: 'Das ging schief. Dein Passwort wurde nicht geändert.',
   err_load_items: 'Artikel konnten nicht geladen werden.',
   refresh_error_hint: 'Zum Aktualisieren nach unten ziehen.',
   err_save_item: 'Artikel konnte nicht gespeichert werden.',

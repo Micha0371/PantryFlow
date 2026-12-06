@@ -102,6 +102,14 @@ const APPROVED = {
     "Your other devices are signed out. This device is signed in again.",
     "Deine anderen Geräte sind abgemeldet. Dieses Gerät ist neu angemeldet.",
   ],
+  err_password_rate_limit: [
+    "Too many attempts. Wait a moment and try again.",
+    "Zu viele Versuche. Bitte warte einen Moment.",
+  ],
+  err_password_not_changed: [
+    "Something went wrong. Your password was not changed.",
+    "Das ging schief. Dein Passwort wurde nicht geändert.",
+  ],
 };
 
 test('every approved recovery text is in the catalogues, word for word', () => {
@@ -109,7 +117,8 @@ test('every approved recovery text is in the catalogues, word for word', () => {
     assert.equal(en[key], english, `en.${key}`);
     assert.equal(de[key], german, `de.${key}`);
   }
-  assert.equal(Object.keys(APPROVED).length, 24);
+  assert.equal(Object.keys(APPROVED).length, 26);
+  for (const key of ['err_password_rate_limit', 'err_password_not_changed']) assert.ok([...de[key]].length <= [...en[key]].length, key);
 });
 
 test('the interpolated texts keep their placeholders, which the screens replace', () => {
