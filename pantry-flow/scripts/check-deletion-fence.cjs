@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
+const { dockerExecutable } = require('./executables.cjs');
 const { acquireRunLock, releaseRunLock, lockFile, isAlive } = require('./e2e-lock.cjs');
 const { validateTarget, validateDockerEnvironment } = require('./check-rls-mutations.cjs');
 const root = path.resolve(__dirname, '..');
@@ -24,9 +25,9 @@ function validateArguments(argv, env) {
 function command(exe, arguments_, input) {
   const result = spawnSync(exe, arguments_, { cwd: root, input, encoding: 'utf8', timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
   assert.ok(!result.error && result.status === 0, 'local command failed; output withheld');
-  return result.stdout.trim();
+  return String(result.stdout).trim();
 }
-const sql = input => command('docker', args, input);
+const sql = input => command(dockerExecutable(), args, input);
 async function until(predicate, label, timeout = 8000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) { if (predicate()) return; await sleep(30); }
@@ -34,7 +35,7 @@ async function until(predicate, label, timeout = 8000) {
 }
 function connection(input, label) {
   labels.add(label);
-  const p = spawn('docker', args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], timeout: 25000, killSignal: 'SIGKILL' });
+  const p = spawn(dockerExecutable(), args, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], timeout: 25000, killSignal: 'SIGKILL' });
   const state = { p, out: '', closed: false, code: null, failed: false };
   children.add(state);
   p.stdout.on('data', chunk => {
@@ -100,8 +101,8 @@ async function main(argv = process.argv.slice(2), env = process.env) {
   const fixtures = [];
   try {
     const status = JSON.parse(command(process.execPath, [path.join(root, 'node_modules/supabase/dist/supabase.js'), 'status', '-o', 'json']));
-    const endpoint = command('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
-    const labels_ = JSON.parse(command('docker', ['inspect', '--format', '{{json .Config.Labels}}', container]));
+    const endpoint = command(dockerExecutable(), ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
+    const labels_ = JSON.parse(command(dockerExecutable(), ['inspect', '--format', '{{json .Config.Labels}}', container]));
     const config = fs.readFileSync(path.join(root, 'supabase/config.toml'), 'utf8');
     // Validate the daemon/project/endpoints BEFORE the first SQL connection.
     validateTarget(config, status, endpoint, labels_, '17.0');

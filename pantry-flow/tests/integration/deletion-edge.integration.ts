@@ -4,6 +4,7 @@ import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
+import { dockerExecutable } from '../../scripts/executables.cjs';
 import { issuer, sinkPort } from '../../scripts/run-edge-local.cjs';
 import { recordOf } from '../../scripts/e2e-ledger-sink.cjs';
 import { localStack, localUrl, password, createTestUsers, removeTestUsersDeletionAware, runThenCleanup, type TestUser } from './local-stack';
@@ -320,7 +321,7 @@ test('D05/D12/D19: eligible delete through the function; every section 6 row is 
     assert.ok(accountDeleted.at - committed.at >= 2500, 'account_deleted followed the 3 s delayed outcome, so the worker outlived the response');
 
     // V01: the function's own log holds codes and durations only.
-    const logs = spawnSync('docker', ['logs', '--tail', '2000', 'supabase_edge_runtime_pantryflow-tests'], { encoding: 'utf8' });
+    const logs = spawnSync(dockerExecutable(), ['logs', '--tail', '2000', 'supabase_edge_runtime_pantryflow-tests'], { encoding: 'utf8' });
     const text = `${logs.stdout}${logs.stderr}`;
     for (const secret of [ownToken, refresh, email, password]) assert.ok(!text.includes(secret), 'no token, email or password in function logs');
     assert.ok(!/authorization/iu.test(text.split('\n').filter(line => line.startsWith('{')).join('\n')));
@@ -539,7 +540,7 @@ test('D27: parallel /status calls for one user, with that user\'s row held, do n
 
     // A direct session holds the noisy user's request row for ~9 s: their fence RPCs now block in the database.
     const marker = `ib3-d27-hold-${noisy.id}`;
-    const holder = spawn('docker', ['exec', '-i', 'supabase_db_pantryflow-tests', 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'ignore', 'ignore'] });
+    const holder = spawn(dockerExecutable(), ['exec', '-i', 'supabase_db_pantryflow-tests', 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-v', 'ON_ERROR_STOP=1'], { stdio: ['pipe', 'ignore', 'ignore'] });
     const holderExit = new Promise<void>(resolve => holder.on('close', () => resolve()));
     holder.stdin.end(`BEGIN;\nSELECT 1 /* ${marker} */ FROM public.account_deletion_requests WHERE user_id=${id(noisy.id)} FOR UPDATE;\nSELECT pg_sleep(9);\nCOMMIT;\n`);
     try {

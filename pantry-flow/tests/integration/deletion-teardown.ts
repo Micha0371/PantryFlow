@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { dockerExecutable } from '../../scripts/executables.cjs';
 import { assertLocalRunAllowed } from '../../scripts/run-local-db.cjs';
 
 // Test users that own an account_deletion_requests row cannot be removed with auth.admin.deleteUser:
@@ -16,7 +17,7 @@ export type RunSql = (sql: string) => string;
 // Local stack only (container name is the shared pantryflow-tests project); stdin avoids argv quoting.
 export const runLocalSql: RunSql = sql => {
   assertLocalRunAllowed();
-  const result = spawnSync('docker', psqlArgs, { input: sql, encoding: 'utf8', timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
+  const result = spawnSync(dockerExecutable(), psqlArgs, { input: sql, encoding: 'utf8', timeout: 30000, maxBuffer: 2 * 1024 * 1024 });
   if (result.error || result.status !== 0) throw new Error(`local SQL failed: ${(result.stderr || String(result.error)).trim().split('\n')[0]}`);
   return result.stdout.trim();
 };

@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { dockerExecutable, taskkillExecutable } = require('./executables.cjs');
 const root = path.resolve(__dirname, '..');
 
 const project = 'pantryflow-tests';
@@ -21,7 +22,7 @@ const issuer = 'http://127.0.0.1:54321/auth/v1';
 const startTimeoutMs = 180000;
 
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', timeout: 30000, ...options });
+const docker = (args, options = {}) => spawnSync(dockerExecutable(), args, { encoding: 'utf8', timeout: 30000, ...options });
 const redact = text => text.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/gu, '<jwt>');
 
 // Where the edge container reaches the test's ledger sink. Docker Desktop names the host; on Linux the
@@ -58,7 +59,7 @@ function captureDiagnostics() {
 }
 
 function killTree(pid) {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+  if (process.platform === 'win32') spawnSync(taskkillExecutable(), ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
   else { try { process.kill(-pid, 'SIGTERM'); } catch { /* already gone */ } }
 }
 
