@@ -84,6 +84,19 @@ async function expectKinds(user: TestUser, kinds: string[]) {
   assert.deepEqual(messages.map(message => message.key), [`intent-${generation}`, `outcome-${generation}`].slice(0, kinds.length));
 }
 
+// Order 1 (the holder's write is in first): the delete is observed blocked behind it, the holder commits, and the
+// delete answers with the refusal. The write stays uncommitted until the block is seen (the pre-check takes no locks).
+async function earlyWrite(stack: Stack, user: TestUser, write: string, expected: [number, string]) {
+  let run: Delete | undefined;
+  await withHolders([write], async ([holder]) => {
+    run = await startDelete(stack, user);
+    await blockedDelete(holder, run);
+    await holder.commit();
+    const reply = await run.reply;
+    assert.deepEqual([reply.status, reply.code], expected);
+  }, () => (run ? [run.reply] : []));
+}
+
 // Order 2 (the delete holds its locks first): H-commit parks it in the cascade, a second holder's write waits behind it.
 async function lateWrite(stack: Stack, user: TestUser, late: string, after: (late: Holder, reply: Reply) => Promise<void>) {
   let run: Delete | undefined;
@@ -102,15 +115,8 @@ test('D07a: a membership moved into the household while the delete waits on the 
   withUsers(2, 'del-d07a', async ([u, v], stack) => {
     await addData(u, 'u'); await addData(v, 'v');
     const [uBefore, vBefore] = [await graphOf(stack, u), await graphOf(stack, v)];
-    let run: Delete | undefined;
     try {
-      await withHolders([memberMove(v, u.household)], async ([holder]) => {
-        run = await startDelete(stack, u);
-        await blockedDelete(holder, run); // blocked on the household row: the holder's foreign-key check holds a share lock on it
-        await holder.commit();
-        const reply = await run.reply;
-        assert.deepEqual([reply.status, reply.code], [409, 'extra_members']);
-      }, () => (run ? [run.reply] : []));
+      await earlyWrite(stack, u, memberMove(v, u.household), [409, 'extra_members']);
       assert.equal(await graphOf(stack, u), uBefore, 'nothing of the user is deleted');
       const vAfter = parse(await graphOf(stack, v));
       const vWas = parse(vBefore);
@@ -140,15 +146,8 @@ test("D07c: the user's own membership moved away while the delete waits on the m
   withUsers(2, 'del-d07c', async ([u, v], stack) => {
     await addData(u, 'u'); await addData(v, 'v');
     const [uBefore, vBefore] = [await graphOf(stack, u), await graphOf(stack, v)];
-    let run: Delete | undefined;
     try {
-      await withHolders([memberMove(u, v.household)], async ([holder]) => {
-        run = await startDelete(stack, u);
-        await blockedDelete(holder, run);
-        await holder.commit();
-        const reply = await run.reply;
-        assert.deepEqual([reply.status, reply.code], [409, 'membership_mismatch']);
-      }, () => (run ? [run.reply] : []));
+      await earlyWrite(stack, u, memberMove(u, v.household), [409, 'membership_mismatch']);
       const [was, now] = [parse(uBefore), parse(await graphOf(stack, u))];
       assert.deepEqual(now.members, was.members.map(row => ({ ...row, household_id: v.household })), "U's graph differs only in its membership row");
       assert.deepEqual([now.profile, now.households, now.items, now.shopping], [was.profile, was.households, was.items, was.shopping]);
@@ -174,15 +173,8 @@ test('D08 owner change, both orders: the delete re-evaluates G1 after the wait (
     const [uBefore, vBefore] = [await graphOf(stack, u), await graphOf(stack, v)];
     const change = `UPDATE public.pantry_households SET owner_id=${id(v.id)} WHERE id=${id(u.household)}`;
     if (n === 1) {
-      let run: Delete | undefined;
       try {
-        await withHolders([`${change};`], async ([holder]) => {
-          run = await startDelete(stack, u);
-          await blockedDelete(holder, run);
-          await holder.commit();
-          const reply = await run.reply;
-          assert.deepEqual([reply.status, reply.code], [409, 'no_household']);
-        }, () => (run ? [run.reply] : []));
+        await earlyWrite(stack, u, `${change};`, [409, 'no_household']);
         const [was, now] = [parse(uBefore), parse(await graphOf(stack, u))];
         assert.deepEqual([now.profile, now.members, now.items, now.shopping], [was.profile, was.members, was.items, was.shopping], 'nothing of U is deleted');
       } finally {
@@ -208,15 +200,8 @@ test('D08 second household, both orders: multiple_households before the lock; 23
     const [uBefore, vBefore] = [await graphOf(stack, u), await graphOf(stack, v)];
     const insert = `INSERT INTO public.pantry_households(owner_id) VALUES(${id(u.id)})`;
     if (n === 1) {
-      let run: Delete | undefined;
       try {
-        await withHolders([`${insert};`], async ([holder]) => {
-          run = await startDelete(stack, u);
-          await blockedDelete(holder, run);
-          await holder.commit();
-          const reply = await run.reply;
-          assert.deepEqual([reply.status, reply.code], [409, 'multiple_households']);
-        }, () => (run ? [run.reply] : []));
+        await earlyWrite(stack, u, `${insert};`, [409, 'multiple_households']);
         assert.equal(sql(`SELECT count(*) FROM public.pantry_households WHERE owner_id=${id(u.id)};`), '2');
         const [was, now] = [parse(uBefore), parse(await graphOf(stack, u))];
         assert.deepEqual([now.profile, now.members, now.items, now.shopping], [was.profile, was.members, was.items, was.shopping], 'nothing of U is deleted');
@@ -242,15 +227,8 @@ test('D08 foreign attribution, both orders (pantry and shopping): foreign_attrib
       const insert = `INSERT INTO public.${table}(household_id,created_by,name) VALUES(${id(v.household)},${id(u.id)},'foreign')`;
       const key = table === 'pantry_items' ? 'items' : 'shopping';
       if (n === 1) {
-        let run: Delete | undefined;
         try {
-          await withHolders([`${insert};`], async ([holder]) => {
-            run = await startDelete(stack, u);
-            await blockedDelete(holder, run);
-            await holder.commit();
-            const reply = await run.reply;
-            assert.deepEqual([reply.status, reply.code], [409, 'foreign_attribution']);
-          }, () => (run ? [run.reply] : []));
+          await earlyWrite(stack, u, `${insert};`, [409, 'foreign_attribution']);
           const [was, now] = [parse(vBefore), parse(await graphOf(stack, v))];
           const added = now[key].filter(row => !was[key].some(old => old.id === row.id));
           assert.equal(added.length, 1, 'exactly the inserted row');
