@@ -2388,6 +2388,39 @@ test('keystrokes that land before the native selection still replace the restore
   } finally { act(() => renderer.unmount()); }
 });
 
+test('once the field reports the restored name selected, text that starts with it is kept (a paste)', async () => {
+  const d = deferred();
+  const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });
+  try {
+    act(() => input().props.onChangeText('Rice'));
+    act(() => { submit().props.onPress(); });
+    await act(async () => { d.reject(duplicate()); await d.promise.catch(() => {}); });
+    act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } }); });
+    act(() => { input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 4 } } }); });
+    act(() => input().props.onChangeText('Rice pudding'));
+    assert.equal(input().props.value, 'Rice pudding');
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('sending the restored name again ends it, and a held Enter during that save empties the field', async () => {
+  const gate = deferred();
+  let calls = 0;
+  const { renderer, input } = renderAdd({ addItem: async () => { if (calls++ === 0) throw duplicate(); await gate.promise; } });
+  try {
+    act(() => input().props.onChangeText('Bread'));
+    await act(async () => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.value, 'Bread');
+    // Sent again (pending), then a held Enter while that save runs: the field empties both times.
+    act(() => { input().props.onSubmitEditing(); });
+    act(() => input().props.onChangeText('Bread'));
+    act(() => { input().props.onSubmitEditing(); });
+    assert.equal(input().props.value, '');
+    act(() => input().props.onChangeText('Bread rolls'));
+    assert.equal(input().props.value, 'Bread rolls');
+    await act(async () => { gate.resolve(); await gate.promise; });
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('a tap into the restored name lets the next keystrokes add to it', async () => {
   const d = deferred();
   const { renderer, input, submit } = renderAdd({ addItem: () => d.promise });

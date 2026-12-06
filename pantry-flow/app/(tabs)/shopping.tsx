@@ -22,7 +22,7 @@ import { useFormError } from '@/hooks/useFormError';
 import { announce } from '@/lib/accessibility';
 import { CATEGORIES } from '@/lib/constants';
 import { shoppingCategoryOf } from '@/lib/shopping-category';
-import { typeOverRestoredName } from '@/lib/restored-name';
+import { restoredNameSelected, typeOverRestoredName } from '@/lib/restored-name';
 
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
 
@@ -72,7 +72,8 @@ function HouseholdShoppingScreen() {
   // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
   // keystroke replaces it instead of gluing on ("BreadJam"). The selection is controlled only until the next
   // keystroke or cursor move. Android applies it one update after the text, so the restored name also stays
-  // pending until a tap or an edit: keystrokes from that gap (CI "RiceSalt") replace it too.
+  // pending until the field reports it selected, a tap, a submit or an edit that drops it: keystrokes from that
+  // gap (CI "RiceSalt") replace it too.
   const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const restoredName = useRef<string | null>(null);
   useEffect(() => {
@@ -167,7 +168,6 @@ function HouseholdShoppingScreen() {
       if (held === undefined && submitted.trim() !== '') {
         queued.current.push({ text: submitted, filter: activeFilter });
         fieldText.current = '';
-        restoredName.current = null;
         setName('');
       }
       return;
@@ -469,7 +469,10 @@ function HouseholdShoppingScreen() {
           testID="shopping-add-input"
           value={name}
           selection={restoredSelection}
-          onSelectionChange={() => setRestoredSelection(undefined)}
+          onSelectionChange={({ nativeEvent: { selection } }) => {
+            setRestoredSelection(undefined);
+            if (restoredNameSelected(restoredName.current, selection)) restoredName.current = null;
+          }}
           onPressIn={() => { restoredName.current = null; }}
           // The tab stays mounted, so an add error must not outlive the text it was about.
           onChangeText={(typed) => {

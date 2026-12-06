@@ -794,6 +794,49 @@ test('keystrokes that land before the native selection still replace the restore
   } finally { h.cleanup(); }
 });
 
+test('once the field reports the restored name selected, text that starts with it is kept (a paste, a one-letter name)', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('a');
+    act(() => { h.submit(); });
+    await act(async () => { pending.reject({ code: '23505' }); });
+    // From here the native selection replaces the name by itself; a cursor move or a paste is the user's.
+    act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 1 } } }); });
+    h.type('a');
+    h.type('ab');
+    assert.equal(h.input().props.value, 'ab');
+  } finally { h.cleanup(); }
+});
+
+test('a selection report that is not the whole restored name keeps it pending', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Rice');
+    act(() => { h.submit(); });
+    await act(async () => { pending.reject({ code: '23505' }); });
+    // The text arrives before its selection: its own report must not end the guard.
+    act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } }); });
+    h.type('RiceS');
+    assert.equal(h.input().props.value, 'S');
+  } finally { h.cleanup(); }
+});
+
+test('a submit ends the pending restored name', async () => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  try {
+    h.type('Bread');
+    act(() => { h.submit(); });
+    await act(async () => { pending.reject({ code: '23505' }); });
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    h.type('Bread rolls');
+    assert.equal(h.input().props.value, 'Bread rolls');
+  } finally { h.cleanup(); }
+});
+
 test('a tap into the restored name lets the next keystrokes add to it', async () => {
   const h = await failWithTwoQueued(null);
   try {

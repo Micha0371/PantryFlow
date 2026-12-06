@@ -23,7 +23,7 @@ import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { announce } from '@/lib/accessibility';
 import { orderByUsage } from '@/lib/chip-order';
-import { typeOverRestoredName } from '@/lib/restored-name';
+import { restoredNameSelected, typeOverRestoredName } from '@/lib/restored-name';
 import {
   CATEGORIES,
   DEFAULT_CATEGORY,
@@ -65,7 +65,8 @@ function AddItemModalContent() {
   // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
   // keystroke replaces it instead of gluing on ("BreadJam"). The selection is controlled only until the next
   // keystroke or cursor move. Android applies it one update after the text, so the restored name also stays
-  // pending until a tap or an edit: keystrokes from that gap (CI "RiceSalt") replace it too.
+  // pending until the field reports it selected, a tap, a submit or an edit that drops it: keystrokes from that
+  // gap (CI "RiceSalt") replace it too.
   const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
   const restoredName = useRef<string | null>(null);
   const [savedName, setSavedName] = useState<string | null>(null);
@@ -188,7 +189,10 @@ function AddItemModalContent() {
             ref={nameInput}
             value={name}
             selection={restoredSelection}
-            onSelectionChange={() => setRestoredSelection(undefined)}
+            onSelectionChange={({ nativeEvent: { selection } }) => {
+              setRestoredSelection(undefined);
+              if (restoredNameSelected(restoredName.current, selection)) restoredName.current = null;
+            }}
             onPressIn={() => { restoredName.current = null; }}
             onChangeText={onNameChange}
             autoFocus
