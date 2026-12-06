@@ -12,14 +12,14 @@ const sessionOf = id => ({ access_token: `tok-${id}`, refresh_token: 'r', user: 
 const mountExtras = { './i18n': { useTranslation: () => ({ locale: 'en' }) }, './profile-language': { setPendingLanguage: async () => {} },
   'expo-linking': { createURL: () => 'pantryflow://auth/callback' }, './native-auth-crypto': { assertSecurePkce() {} } };
 
-function fixture({ saved = sessionOf('u1'), answer, signOutFails = false, getSessionAfterRestore } = {}) {
+function fixture({ saved = sessionOf('u1'), answer, signOutFails = false, signOutHangs = false, getSessionAfterRestore } = {}) {
   let current = saved, listener;
   const state = { signOuts: [], restoreCalls: 0 };
   const auth = {
     getSession: () => (state.restoreCalls++ === 0 ? Promise.resolve({ data: { session: current }, error: null })
       : getSessionAfterRestore ? getSessionAfterRestore() : Promise.resolve({ data: { session: current }, error: null })),
     onAuthStateChange: cb => { listener = cb; return { data: { subscription: { unsubscribe() {} } } }; },
-    signOut: async options => { state.signOuts.push(options); if (signOutFails) return { error: new Error('offline') }; current = null; return { error: null }; },
+    signOut: async options => { state.signOuts.push(options); if (signOutFails) return { error: new Error('offline') }; current = null; if (signOutHangs) await new Promise(() => {}); return { error: null }; },
   };
   const b = signOutBoundary(auth, { answer });
   const { AuthProvider, useAuth } = load('lib/auth.tsx', { ...b.stubs, ...mountExtras });
@@ -91,7 +91,7 @@ test('a credential marker blocks the sign-out: nothing is sent, nothing is remov
   const f = fixture();
   await f.storage.setItem(KEY, JSON.stringify(marker));
   await f.mount();
-  await act(async () => { await assert.rejects(f.value.signOut()); });
+  await act(async () => { await assert.rejects(f.value.signOut(), /credential operation is pending/); });
   assert.equal(f.logouts.length, 0);
   assert.deepEqual(f.state.signOuts, []);
   assert.equal(f.current.user.id, 'u1', 'the session is still stored');
@@ -101,14 +101,14 @@ test('a credential marker blocks the sign-out: nothing is sent, nothing is remov
 test('a removal the store does not confirm rejects instead of reporting a sign-out', async () => {
   const f = fixture({ signOutFails: true });
   await f.mount();
-  await act(async () => { await assert.rejects(f.value.signOut()); });
+  await act(async () => { await assert.rejects(f.value.signOut(), /did not remove the session/); });
   assert.equal(f.value.user.id, 'u1');
   f.dispose();
 });
 
 test('a stalled session read rejects and starts nothing (no logout, no SDK sign-out)', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
   const f = fixture({ getSessionAfterRestore: () => new Promise(() => {}) });
+  mock.timers.enable({ apis: ['setTimeout'] });
   try {
     await f.mount();
     let settled;
@@ -125,10 +125,30 @@ test('a stalled session read rejects and starts nothing (no logout, no SDK sign-
   } finally { f.dispose(); mock.timers.reset(); }
 });
 
-test('a late logout answer is waited for 20 s at most, then the session is still removed locally', async () => {
+// The SDK removes the stored session first and then sends the local logout request; a request that never answers is waited for 2 s
+// (LOCAL_FALLBACK_WAIT_MS) after an unproven global logout, not 20 s.
+test('the fallback waits 2 s for a hanging local logout request, then ends local', async () => {
+  const f = fixture({ answer: () => 'retry', signOutHangs: true });
   mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await f.mount();
+    let outcome;
+    await act(async () => { outcome = f.value.signOut().then(v => v, e => e.message); });
+    await act(async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); mock.timers.tick(1999); });
+    await act(async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); });
+    assert.deepEqual(f.state.signOuts, [{ scope: 'local' }], 'the local logout request is on the wire');
+    const early = await Promise.race([outcome, new Promise(resolve => setImmediate(() => resolve('pending')))]);
+    assert.equal(early, 'pending', 'still waiting at 1999 ms');
+    await act(async () => { mock.timers.tick(1); for (let i = 0; i < 5; i++) await new Promise(resolve => setImmediate(resolve)); });
+    assert.equal(await Promise.race([outcome, new Promise(resolve => setImmediate(() => resolve('pending')))]), 'local', 'ends local at 2000 ms');
+    assert.equal(f.value.session, null);
+  } finally { f.dispose(); mock.timers.reset(); }
+});
+
+test('a global logout that answers late with retry still ends signed out on this device only', async () => {
   const late = deferred();
   const f = fixture({ answer: () => late.promise });
+  mock.timers.enable({ apis: ['setTimeout'] });
   try {
     await f.mount();
     let outcome;

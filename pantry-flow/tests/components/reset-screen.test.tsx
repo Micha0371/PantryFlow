@@ -21,12 +21,13 @@ jest.mock('@/lib/password-recovery', () => ({
   resumeFinalSignOut: () => mockResumeFinal(),
   resumeReauthCleanup: () => mockResumeReauth(),
 }));
-const mockStall = { pending: false, listeners: new Set<() => void>() };
+const mockStallPending = jest.fn(() => false);
+const mockStall = { listeners: new Set<() => void>() };
 jest.mock('@/lib/auth-session', () => ({ sessionStall: {
-  pending: () => mockStall.pending,
+  pending: () => mockStallPending(),
   subscribe: (l: () => void) => { mockStall.listeners.add(l); return () => mockStall.listeners.delete(l); },
 } }));
-const setStall = (pending: boolean) => act(() => { mockStall.pending = pending; mockStall.listeners.forEach(l => l()); });
+const setStall = (pending: boolean) => act(() => { mockStallPending.mockReturnValue(pending); mockStall.listeners.forEach(l => l()); });
 jest.mock('@/lib/reauth-notice', () => ({ armReauthDone: () => mockArm() }));
 jest.mock('@/lib/auth', () => ({ useAuth: () => mockAuth() }));
 jest.mock('@/lib/accessibility', () => ({ announce: jest.fn(), announceError: (m: string) => mockAnnounceError(m) }));
@@ -61,7 +62,7 @@ const flush = async () => { await act(async () => { await Promise.resolve(); });
 beforeEach(() => {
   for (const mock of [mockExchange, mockUpdate, mockSignOutLocal, mockResumeFinal, mockResumeReauth, mockRefresh, mockReplace, mockAnnounceError, mockArm]) mock.mockReset();
   mockLocale.mockReturnValue('en');
-  mockStall.pending = false; mockStall.listeners.clear();
+  mockStallPending.mockReset(); mockStallPending.mockReturnValue(false); mockStall.listeners.clear();
   mockRefresh.mockResolvedValue(undefined);
   mockSignOutLocal.mockResolvedValue(undefined);
   mockResumeFinal.mockResolvedValue(null);
@@ -735,7 +736,7 @@ describe('ReauthRequired: a reset link with no session on the device (final revi
 
 describe('KAN-197 stalled sign-out', () => {
   test('a stall shows the stalled text with Retry enabled and never leaves the view', async () => {
-    mockStall.pending = true;
+    mockStallPending.mockReturnValue(true);
     mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'changed' }) });
     await render(<ResetPassword />);
     expect(screen.getByTestId('reset-stalled').props.children).toBe(en.signout_stalled);

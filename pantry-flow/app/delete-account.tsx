@@ -83,7 +83,14 @@ function DeleteAccountScreen() {
   // next sign-in of this user checks the status again. A token the server no longer accepts still ends the local session.
   const onSignOut = async () => {
     setSignOutError(false); setSigningOut(true);
-    try { const outcome = await signOut(); router.replace(outcome === 'local' ? { pathname: '/(auth)/login', params: { notice: 'signed_out_local' } } : '/(auth)/login'); } catch { setSignOutError(true); } finally { setSigningOut(false); }
+    try {
+      const outcome = await signOut();
+      router.replace(outcome === 'local' ? { pathname: '/(auth)/login', params: { notice: 'signed_out_local' } } : '/(auth)/login');
+    } catch {
+      setSignOutError(true);
+    } finally {
+      setSigningOut(false);
+    }
   };
   const shell = (children: React.ReactNode) => (
     <SafeAreaView style={styles.safe} edges={['bottom']}>
