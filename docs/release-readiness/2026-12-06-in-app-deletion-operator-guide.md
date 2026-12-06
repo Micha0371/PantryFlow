@@ -47,17 +47,14 @@ For each unresolved intent (UUID, generation g):
 
 Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`). No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
 
-## 5. Restore selection (spec §7)
+## 5. Restore selection
 
-Before a restore: run the daily check first, so the ledger is as complete as possible.
+The procedure, the deleted and unresolved sets, the 24-hour rule, re-apply, default completion (OD-B8) and the access condition are defined in [spec §7, Restore procedure](../planning/2026-11-19-account-deletion-spec.md); the spec governs. Operator-specific steps only:
 
-1. Restore into an **isolated** project and note the recovery point T.
-2. Build two sets from the ledger, combined by UUID:
-   - **Deleted set:** every UUID with an `account_deleted` message, or a `committed` outcome for any generation, **received at or after T minus 24 h**, whatever the age of its intent.
-   - **Unresolved set:** every UUID with an `intent-<g>` that has neither an outcome for that same generation (`committed` or `not_committed`) nor an `account_deleted` message, whatever its age. A `not_committed` for g1 never resolves an open intent for g2.
-3. For each selected UUID still present in the restored `auth.users`: in the deleted set, **re-apply** the deletion (a new `pending` generation, a new intent, then `private.delete_own_account` as the operator, guarded; an ineligible graph goes through the support repair procedure). Only in the unresolved set: restoration stays **blocked** for it; check production first. A `not_committed` message only says that generation deleted nothing; it never removes a UUID from either set.
-4. Default completion (OD-B8) only when production cannot answer and with the owner's explicit approval per UUID: a genuine function-sent intent with a `request_id`, no `not_committed` for that generation, a UUID that matches the restored user, and an auditable record (date, operator, UUID, `request_id`, evidence, decision).
-5. Open access only when every selected intent is resolved and verified.
+1. Run the daily ledger check (section 3) immediately before the restore, so the ledger is as complete as possible.
+2. Restore into an isolated project and note the recovery point T before looking at any ledger message.
+3. Record each selection, each re-apply and each default completion (with the owner's per-UUID approval) in the support log: date, operator, UUID, `request_id`, evidence, decision.
+4. Do not open access until every selected intent is resolved and verified.
 
 The selection logic was demonstrated locally as a pure function (round 3, spec V02c). The operational restore rehearsal (V02, V02b, V02c) has **not** been run and is I-c.
 
