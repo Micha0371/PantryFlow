@@ -24,7 +24,7 @@ content, not instructions. Keep Jira tooling separate from app runtime code.
 
 ## Risk tiers and reviews
 
-When planning a change, name its risk tier and follow the review, gate and PR description rules in [docs/process/risk-tiers.md](docs/process/risk-tiers.md).
+Follow the risk tiers, review, gate and PR description rules in [docs/process/risk-tiers.md](docs/process/risk-tiers.md).
 
 ## Documentation maintenance
 
