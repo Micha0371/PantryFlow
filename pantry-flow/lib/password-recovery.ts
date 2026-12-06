@@ -140,6 +140,8 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
 export type RecoveredPasswordResult = 'rejected_weak' | 'rejected_weak_length' | 'rejected_weak_pwned' | 'rejected_weak_characters'
   | 'rejected_too_long' | 'rejected_same' | 'rejected_rate_limited' | 'rejected_other' | 'session_expired'
   | 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
+// The results that keep the form open (the update was refused and nothing changed). A new rejected_* result lands here by itself.
+export type RecoveryRejection = Extract<RecoveredPasswordResult, `rejected_${string}`>;
 // Private. null = no confirmed answer: the outcome is unknown and FinalSignOut runs.
 type ConfirmedAnswer = Exclude<RecoveredPasswordResult, 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required'>;
 export type FinalSignOutResult = 'signed_out_changed' | 'signed_out_unknown' | 'reauth_required';
@@ -335,11 +337,13 @@ function confirmedAnswer(error: unknown, password: string): ConfirmedAnswer | nu
   }
   if (!isAuthApiError(error)) return null;
   const { status, code } = error;
+  // A 5xx never is a confirmed answer, whatever code it carries.
+  if (status >= 500) return null;
   // Auth v2.199.0 answers reauthentication_needed with 400; the code alone decides. A 401 or 403 is a token the form cannot succeed with.
   if (code === 'reauthentication_needed' || status === 401 || status === 403) return 'session_expired';
   // The limiter runs before the update handler.
   if (status === 429 || code === 'over_request_rate_limit') return 'rejected_rate_limited';
-  if (!code || status < 400 || status >= 500 || status === 408) return null;
+  if (!code || status < 400 || status === 408) return null;
   // Too long only with the submitted value's own byte count; a plain validation_failed says no more than "can't be used".
   if (status === 400 && code === 'validation_failed') return evaluateNewPassword(password).tooLong ? 'rejected_too_long' : 'rejected_weak';
   if (status === 422 && code === 'same_password') return 'rejected_same';

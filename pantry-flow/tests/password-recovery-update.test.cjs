@@ -122,6 +122,7 @@ test('no outcome other than a 200 is ever changed', async () => {
     async () => ({ data: { user: null }, error: apiError(408, 'request_timeout') }),    // a timeout says nothing about a commit
     async () => ({ data: { user: null }, error: new AuthWeakPasswordError('weak', 400, ['length']) }), // weak_password is a 422; any other status proves nothing
     async () => ({ data: { user: null }, error: apiError(500, 'unexpected_failure') }),
+    async () => ({ data: { user: null }, error: apiError(500, 'over_request_rate_limit') }), // a coded 5xx is never a confirmed answer
     async () => ({ data: { user: null }, error: apiError(302, 'x') }),
     async () => ({ data: { user: null }, error: new AuthUnknownError('not json', new Error('x')) }),
     async () => { throw new Error('boom'); },
@@ -333,7 +334,8 @@ function rawFixture(answer) {
     token_type: 'bearer', user: { id: 'u1', email: 'a@example.test', aud: 'authenticated' } })]]);
   const calls = []; const markers = new Map(); const state = { globalLogouts: 0 };
   const network = async (url, init = {}) => {
-    const call = `${init.method ?? 'GET'} ${new URL(String(url)).pathname}`; calls.push(call);
+    const target = new URL(String(url));
+    const call = `${init.method ?? 'GET'} ${target.pathname}`; calls.push(call + target.search);
     if (call === 'PUT /auth/v1/user') return answer();
     if (call === 'POST /auth/v1/logout') return new Response(null, { status: 204 });
     return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
@@ -360,6 +362,7 @@ for (const [name, answer, expected, sessionKept, globalLogouts] of [
   ['400 reauthentication_needed', body(400, { code: 'reauthentication_needed', message: 'x' }), 'session_expired', false, 0],
   ['403 session_not_found', body(403, { code: 'session_not_found', message: 'x' }), 'session_expired', false, 0],
   ['403 bad_jwt', body(403, { code: 'bad_jwt', message: 'x' }), 'session_expired', false, 0],
+  ['401 no_authorization', body(401, { code: 'no_authorization', message: 'x' }), 'session_expired', false, 0],
   ['429 as HTML (no JSON body)', () => new Response('<html>Too Many Requests</html>', { status: 429, headers: { 'content-type': 'text/html' } }), 'signed_out_unknown', false, 1],
   ['400 without a code', body(400, { message: 'x' }), 'signed_out_unknown', false, 1],
   ['503', body(503, { code: 'unexpected_failure', message: 'x' }), 'signed_out_unknown', false, 1],
@@ -370,6 +373,9 @@ for (const [name, answer, expected, sessionKept, globalLogouts] of [
     assert.equal(!!(await f.client.auth.getSession()).data.session, sessionKept);
     assert.equal(f.state.globalLogouts, globalLogouts);
     if (sessionKept) assert.equal(f.calls.some(c => c.includes('/logout')), false);
+    // A dead session is removed on this device only; no logout request of the SDK ever carries scope=global.
+    assert.equal(f.calls.some(c => c.includes('scope=global')), false);
+    if (expected === 'session_expired') assert.equal(f.calls.includes('POST /auth/v1/logout?scope=local'), true);
     assert.equal(f.markers.has(KEY), false);
   });
 }
