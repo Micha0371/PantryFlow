@@ -13,7 +13,7 @@ const STORAGE_KEY = 'sb-late-auth-token';
 
 // `streamBodyMs`: the PUT answers its headers at once and its body that much later (expo/fetch streams the body).
 // `blockUpdateRead`: an explicit barrier on the session read initiated by updateUser.
-function harness({ streamBodyMs = null, blockUpdateRead = false, updateMs = 50 } = {}) {
+function harness({ streamBodyMs = null, blockUpdateRead = false, updateMs = 50, sameAnswer = false } = {}) {
   const timeouts = load('lib/auth-timeout.ts');
   const { withRequestTimeouts } = timeouts;
   const store = new Map();
@@ -43,6 +43,7 @@ function harness({ streamBodyMs = null, blockUpdateRead = false, updateMs = 50 }
         answer.promise.then(resolve);
         init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
       });
+      if (sameAnswer) return new Response(JSON.stringify({ code: 'same_password', msg: 'same' }), { status: 422, headers: { 'content-type': 'application/json', 'x-supabase-api-version': '2024-01-01' } });
       return new Response(JSON.stringify({ id: 'u1', email: 'a@example.test', aud: 'authenticated' }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (u.includes('/auth/v1/logout')) return new Response(JSON.stringify({ error_code: 'session_not_found' }), { status: 403, headers: { 'content-type': 'application/json' } });
@@ -50,7 +51,7 @@ function harness({ streamBodyMs = null, blockUpdateRead = false, updateMs = 50 }
   };
   const client = createClient('http://late.invalid', 'anon', {
     auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce', storageKey: STORAGE_KEY,
-      storage: { getItem: async k => { if (blockUpdateRead && updateReading) { updateReading = false; readEntered.resolve(); await releaseRead.promise; } return store.get(k) ?? null; }, setItem: (k, v) => { store.set(k, v); }, removeItem: k => { store.delete(k); } } },
+      storage: { getItem: async k => { if (blockUpdateRead && updateReading) { updateReading = false; const held = store.get(k) ?? null; readEntered.resolve(); await releaseRead.promise; return held; } return store.get(k) ?? null; }, setItem: (k, v) => { store.set(k, v); }, removeItem: k => { store.delete(k); } } },
     global: { fetch: withRequestTimeouts(network, { updateMs }) },
   });
   const updateUser = client.auth.updateUser.bind(client.auth);
@@ -92,9 +93,10 @@ test('a PUT /user answer that arrives after the timeout does not bring the revok
 });
 
 test('the update request is aborted at the timeout, other auth routes are not', () => {
-  const { withRequestTimeouts } = load('lib/auth-timeout.ts');
+  const { withRequestTimeouts, openUserUpdateWindow } = load('lib/auth-timeout.ts');
   const seen = [];
   const timed = withRequestTimeouts(async (url, init) => { seen.push([String(url), init?.signal ?? null]); return new Response('{}'); }, { updateMs: 50 });
+  openUserUpdateWindow();
   return Promise.all([
     timed('http://x.invalid/auth/v1/user', { method: 'PUT' }),
     timed('http://x.invalid/auth/v1/user', { method: 'GET' }),
@@ -141,4 +143,61 @@ test('a PUT /user that starts late and is answered after boundedUpdate gave up i
   h.answer.resolve(); // deliberately before the independent request deadline
   await h.updateDone.promise;
   assert.equal((await h.client.auth.getSession()).data.session, null, 'the late answer must not save the session');
+});
+
+// KAN-197 U: an update the SDK had not sent when the screen's wait ended (its session read was held) is never sent afterwards.
+test('an update held in its session read past the deadline is never sent', async t => {
+  const h = harness({ blockUpdateRead: true, updateMs: 100 });
+  assert.ok((await h.client.auth.getSession()).data.session);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => { h.releaseRead.resolve(); h.answer.resolve(); });
+  const run = h.service.updateRecoveredPassword('Fake-Password-For-Tests-1!', { backoffMs: [1], updateTimeoutMs: 100 });
+  await h.readEntered.promise;
+  t.mock.timers.tick(200); // the screen's wait (100 + 100 grace) ends while the read is still held
+  assert.equal(await run, 'signed_out_unknown');
+  h.releaseRead.resolve();
+  h.answer.resolve(); // were a PUT sent, the server would answer it
+  await h.updateDone.promise.catch(() => undefined);
+  assert.equal(h.calls.some(c => c.startsWith('PUT')), false, 'no PUT /auth/v1/user was sent');
+  assert.equal((await h.client.auth.getSession()).data.session, null);
+});
+
+// The window is open only while boundedUpdate runs: after a 200, a 422 and a timeout a direct PUT is refused, and the next update still sends.
+for (const outcome of ['200', '422', 'timeout']) {
+  test(`the update window lets a normal update through and is closed after a ${outcome}`, async t => {
+    const timeouts = load('lib/auth-timeout.ts');
+    const calls = [];
+    const fetcher = async (url, init = {}) => {
+      calls.push(`${init.method ?? 'GET'} ${new URL(String(url)).pathname}`);
+      if (outcome === 'timeout') return new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+      if (outcome === '422') return new Response(JSON.stringify({ code: 'same_password', msg: 'same' }), { status: 422, headers: { 'content-type': 'application/json', 'x-supabase-api-version': '2024-01-01' } });
+      return new Response(JSON.stringify({ id: 'u1', email: 'a@example.test', aud: 'authenticated' }), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+    const timed = timeouts.withRequestTimeouts(fetcher, { updateMs: 50 });
+    const url = 'http://late.invalid/auth/v1/user';
+    // The module's own entry points drive the window the way boundedUpdate does.
+    timeouts.openUserUpdateWindow();
+    if (outcome === 'timeout') {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const pending = assert.rejects(timed(url, { method: 'PUT', body: '{}' }), { name: 'AbortError' });
+      t.mock.timers.tick(50);
+      await pending;
+    } else {
+      assert.equal((await timed(url, { method: 'PUT', body: '{}' })).status, Number(outcome));
+    }
+    timeouts.closeUserUpdateWindow();
+    const sent = calls.length;
+    await assert.rejects(timed(url, { method: 'PUT', body: '{}' }), { name: 'AbortError' });
+    assert.equal(calls.length, sent, 'a refused PUT never reaches the fetcher');
+  });
+}
+
+test('a second updateRecoveredPassword sends its PUT after a first one that was rejected', async () => {
+  const h = harness({ updateMs: 100, sameAnswer: true });
+  assert.ok((await h.client.auth.getSession()).data.session);
+  h.answer.resolve();
+  for (const n of [1, 2]) {
+    assert.equal(await h.service.updateRecoveredPassword('Fake-Password-For-Tests-1!', { backoffMs: [1], updateTimeoutMs: 1000 }), 'rejected_same');
+    assert.equal(h.calls.filter(c => c.startsWith('PUT')).length, n, 'each update sends its PUT');
+  }
 });

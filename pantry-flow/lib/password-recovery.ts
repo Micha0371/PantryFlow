@@ -10,7 +10,7 @@ import {
 } from './auth-lifecycle';
 import { evaluateNewPassword } from './password-policy';
 import { readStoredSession, refreshStored, removeLocalSession } from './auth-session';
-import { abortPendingUserUpdates, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
+import { closeUserUpdateWindow, openUserUpdateWindow, AUTH_FORM_TIMEOUT_MS, DATA_REQUEST_TIMEOUT_MS } from './auth-timeout';
 
 // Password recovery (package H1, spec 2026-11-19 sections 1, 3.1, 3.3, 3.4). Nothing here logs or stores a code, token or address.
 
@@ -281,6 +281,7 @@ const UPDATE_ABORT_GRACE_MS = 500;
 async function boundedUpdate(password: string, timeoutMs: number) {
   const wake: { cancel?: () => void } = {};
   try {
+    openUserUpdateWindow();
     return await Promise.race([
       supabase.auth.updateUser({ password }),
       sleep(timeoutMs + Math.min(UPDATE_ABORT_GRACE_MS, timeoutMs), wake).then(() => ({ data: { user: null }, error: new Error('update unanswered') as unknown })),
@@ -288,8 +289,8 @@ async function boundedUpdate(password: string, timeoutMs: number) {
   } finally {
     wake.cancel?.();
     // The request's own deadline runs from when the SDK sent it, which can be later than this wait's start (the SDK reads the session
-    // first). A request still open when the wait ends is ended here, before FinalSignOut removes the session.
-    abortPendingUserUpdates();
+    // first). Closing the window refuses a request the SDK reaches later and ends one still open, before FinalSignOut removes the session.
+    closeUserUpdateWindow();
   }
 }
 
@@ -325,8 +326,8 @@ function confirmedAnswer(error: unknown, password: string): ConfirmedAnswer | nu
 // written BEFORE the request, so a crash or a lost answer is an unknown outcome on restart. The call may stay unanswered for
 // `updateTimeoutMs`. The request itself is aborted at the same deadline by lib/auth-timeout.ts (body included), and boundedUpdate aborts
 // it when its own wait ends, so auth-js does not save an answer that arrives later (a saved one would bring the revoked recovery
-// session back). Remaining: the server's own late commit, and a request the SDK has not yet sent when the wait ends (the SDK stalled
-// in its session read for longer than the deadline plus grace); see spec 3.3 "Late commits".
+// session back). A request the SDK has not yet sent when the wait ends (its session read stalled) is refused by the send window and
+// never sent. Remaining: the server's own late commit of a request that was sent; see spec 3.3 "Late commits".
 export function updateRecoveredPassword(password: string, options: RecoveryUpdateOptions = {}): Promise<RecoveredPasswordResult> {
   return withAuthLock(async () => {
     if (await readCredentialOp()) throw new Error('A credential operation is already pending');
