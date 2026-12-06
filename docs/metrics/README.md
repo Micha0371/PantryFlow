@@ -31,7 +31,7 @@ File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per t
 - **Cycle time is not work time.** A PR open overnight is not eight hours of work; human effort and agent runtime are recorded separately for that reason.
 - **Human minutes come from the owner.** Git and Jira can't see thinking or review time. When the owner gives one figure for a package, it goes in the package row and the ticket rows stay empty.
 - **Tickets sharing a PR** have the same `cycle_done` (the merge). Their implementation window (first dispatch to approved review) goes into `notes`.
-- **Agent runtime** is measured from transcript timestamps: each subagent's working spans (first to last timestamp, minus waits between resumed rounds) plus the controller's turns that implement or fix (for example a script it writes or a CI fix). Where a review has no transcript, the time from dispatch to verdict is used.
+- **Agent runtime** is measured from transcript timestamps: each subagent's working spans (first to last timestamp, minus waits between resumed rounds) plus the controller's turns that implement or fix (for example a script it writes or a CI fix). Where a review has no transcript, the time from dispatch to verdict is used. Rows before KAN-197 summed subagent runtimes only, without the controller's work and without removing idle time between rounds, so they are not directly comparable with later rows.
 - **When:** the agent fills its fields after the merge and asks the owner for `human_effort_min`.
 - **Sample size:** start with 15–25 completed tickets with `calibration_sample = yes` for descriptive statistics. That is not enough for accurate forecasts per category.
 
