@@ -1,0 +1,133 @@
+'use strict';
+// Race tooling for the account-deletion gates: a second psql session ("holder") inside the local
+// Supabase DB container keeps a row or lock uncommitted, and callers wait until pg_blocking_pids
+// shows the real RPC blocked behind it. Provider/CLI stderr is captured but never printed, logged
+// or copied into an error message.
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
+const { randomBytes } = require('node:crypto');
+const { dockerExecutable } = require('./executables.cjs');
+
+const root = path.resolve(__dirname, '..');
+const container = 'supabase_db_pantryflow-tests';
+// Same list as check-deletion-fence.cjs.
+const psqlArgs = ['exec', '-i', container, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-At', '-v', 'ON_ERROR_STOP=1'];
+const HOLD_BUDGET_MS = 4000;
+const LABEL_PATTERN = /^pf_race_[0-9a-f]{32}$/;
+const ERROR_CAP = 64 * 1024;
+const POLL_MS = 50;
+const sleepReal = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+function assertLabel(label) {
+  if (typeof label !== 'string' || !LABEL_PATTERN.test(label)) throw new Error('invalid race label');
+  return label;
+}
+function assertPid(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) throw new Error('invalid backend pid');
+  return pid;
+}
+function holderSql(label, statements) {
+  assertLabel(label);
+  return "SET application_name='" + label + "'; BEGIN; SET LOCAL idle_in_transaction_session_timeout='15s'; " +
+    statements + " SELECT 'PF_HELD', pg_backend_pid();";
+}
+function defaultQuery(sql) {
+  const result = spawnSync(dockerExecutable(), psqlArgs, { cwd: root, input: sql, encoding: 'utf8', timeout: 20000, maxBuffer: 2 * 1024 * 1024 });
+  if (result.error || result.status !== 0) throw new Error('local query failed; output withheld');
+  return String(result.stdout).trim();
+}
+function blockedBehind(holderPid, query = defaultQuery) {
+  assertPid(holderPid);
+  const out = query('SELECT pid, query FROM pg_stat_activity WHERE pg_blocking_pids(pid) @> ARRAY[' + holderPid + ']::int[]');
+  const rows = [];
+  for (const line of String(out).split('\n')) {
+    const match = /^(\d+)\|(.*)$/.exec(line);
+    if (match) rows.push({ pid: Number(match[1]), query: match[2] });
+    else if (rows.length && line !== '') rows[rows.length - 1].query += '\n' + line;
+  }
+  return rows;
+}
+async function awaitBlocked({ holderPid, rpc, settled, ms = 6000, query = defaultQuery, sleep = sleepReal }) {
+  const start = Date.now();
+  for (let ticks = 0; ; ticks++) {
+    const hit = blockedBehind(holderPid, query).find(row => row.query.includes(rpc));
+    if (hit) return hit.pid;
+    if (settled()) throw new Error(rpc + ' returned without an observed block');
+    if (ticks * POLL_MS >= ms || Date.now() - start >= ms) throw new Error(rpc + ' was never blocked');
+    await sleep(POLL_MS);
+  }
+}
+function gate() {
+  let open;
+  const wait = new Promise(resolve => { open = resolve; });
+  return { wait, open: () => open() };
+}
+function cancelBackend(pid, query = defaultQuery) {
+  query('SELECT pg_cancel_backend(' + assertPid(pid) + ');');
+}
+function terminateLabelled(labels, query = defaultQuery) {
+  const names = labels.map(label => "'" + assertLabel(label) + "'").join(',');
+  if (!names) return;
+  query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name IN (' + names + ') AND pid<>pg_backend_pid();');
+}
+
+async function openHolder(statements, options = {}) {
+  const label = options.label ?? 'pf_race_' + randomBytes(16).toString('hex');
+  const verbosity = options.verbosity === 'verbose' ? 'verbose' : 'sqlstate';
+  const sql = holderSql(label, statements);
+  const run = options.run ?? spawn;
+  const child = run(dockerExecutable(), [...psqlArgs, '-v', 'VERBOSITY=' + verbosity], { cwd: root, stdio: ['pipe', 'pipe', 'pipe'], timeout: 25000, killSignal: 'SIGKILL' });
+  let out = '';
+  let err = '';
+  let closed = false;
+  let code = null;
+  const waiters = [];
+  child.stdout.on('data', chunk => { out += chunk.toString(); for (const w of waiters.splice(0)) w(); });
+  child.stderr.on('data', chunk => { if (err.length < ERROR_CAP) err = (err + chunk.toString()).slice(0, ERROR_CAP); });
+  child.stdin.on('error', () => {});
+  child.on('error', () => { closed = true; for (const w of waiters.splice(0)) w(); });
+  child.on('close', status => { closed = true; code = status; for (const w of waiters.splice(0)) w(); });
+  const sqlstates = () => [...err.matchAll(/ERROR:\s+([0-9A-Z]{5})(?![0-9A-Za-z])/g)].map(m => m[1]);
+  const until = (predicate, ms) => new Promise(resolve => {
+    if (predicate()) return resolve(true);
+    const timer = setTimeout(() => resolve(predicate()), ms);
+    const check = () => { if (predicate()) { clearTimeout(timer); resolve(true); } else waiters.push(check); };
+    waiters.push(check);
+  });
+  const fail = what => new Error('holder ' + label + ' ' + what + ' (sqlstates: ' + (sqlstates().join(',') || 'none') + ')');
+  const write = text => { if (!child.stdin.destroyed && !child.stdin.writableEnded) child.stdin.write(text); };
+  const finish = async text => {
+    if (!closed) {
+      write(text);
+      child.stdin.end();
+      if (!(await until(() => closed, 18000))) { child.kill('SIGKILL'); throw fail('did not close'); }
+    }
+  };
+  const marker = () => /PF_HELD\|(\d+)/.exec(out);
+  write(sql + '\n');
+  if (!(await until(() => marker() !== null || closed, 10000)) || !marker()) {
+    child.kill('SIGKILL');
+    throw fail('never reported the held marker');
+  }
+  return {
+    pid: Number(marker()[1]),
+    label,
+    output: () => out,
+    errors: () => err,
+    sqlstates,
+    send: text => write(text + '\n'),
+    async commit() {
+      await finish('COMMIT;\n');
+      if (code !== 0) throw fail('failed with exit code ' + code);
+      return out;
+    },
+    async rollback() { await finish('ROLLBACK;\n'); },
+    async kill() {
+      child.kill('SIGKILL');
+      try { terminateLabelled([label]); } catch { /* best effort: the container may already be gone */ }
+      await until(() => closed, 3000);
+    },
+  };
+}
+
+module.exports = { HOLD_BUDGET_MS, holderSql, openHolder, blockedBehind, awaitBlocked, gate, cancelBackend, terminateLabelled };
