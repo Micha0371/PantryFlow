@@ -3,8 +3,16 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { edgeEnvText, sinkHost, issuer } = require('../scripts/run-edge-local.cjs');
+const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
+const { load } = require('./helpers.cjs');
 
 const root = path.resolve(__dirname, '..');
+// The harness is a TypeScript module of the integration tests; its imports of the stack are inert stubs here.
+const loadHarness = () => load('tests/integration/deletion-harness.ts', {
+  'node:test': {}, '@supabase/supabase-js': { createClient: () => ({}) },
+  './local-stack': {}, './deletion-teardown': {}, '../../scripts/run-edge-local.cjs': { issuer: '', sinkPort: 0 }, '../../scripts/e2e-ledger-sink.cjs': {},
+  '../../scripts/executables.cjs': {}, '../../scripts/deletion-race-tools.cjs': require('../scripts/deletion-race-tools.cjs'),
+});
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 test('edge env file holds only non-hosted placeholders and the local issuer', () => {
@@ -32,9 +40,47 @@ test('the ledger sink host is the Docker Desktop name, the stack gateway on Linu
   assert.throws(() => sinkHost('linux', {}, () => ({ stdout: '' })), /PF_EDGE_SINK_HOST/u);
 });
 
-test('the Edge integration test is listed in test:integration and wrapped by the serve helper', () => {
+const RACE_FILE = 'tests/integration/deletion-races.integration.ts';
+const EDGE_FILE = 'tests/integration/deletion-edge.integration.ts';
+
+test('both deletion Edge files are in test:integration and the runner serves the function for either', () => {
   const { scripts } = JSON.parse(read('package.json'));
-  assert.ok(scripts['test:integration'].split(/\s+/u).includes('tests/integration/deletion-edge.integration.ts'));
-  assert.match(read('scripts/run-local-db.cjs'), /files\.includes\(edgeTest\)\s*\?\s*require\('\.\/run-edge-local\.cjs'\)\.withEdgeFunction/u);
+  const listed = scripts['test:integration'].split(/\s+/u);
+  assert.equal(listed.indexOf(RACE_FILE), listed.indexOf(EDGE_FILE) + 1, 'the race file follows the edge file');
+  assert.deepEqual(edgeTests, [EDGE_FILE, RACE_FILE]);
+  assert.match(read('scripts/run-local-db.cjs'), /files\.some\(file => edgeTests\.includes\(file\)\)/u);
   assert.match(read('supabase/config.toml'), /\[functions\.delete-account\]\s+verify_jwt = true/u);
+});
+
+test('the function is served when only the race file is selected', () => {
+  const calls = [];
+  const withEdgeFunction = run => { calls.push('served'); return run(); };
+  // A file outside the Edge list runs without serving; the injected stub is never called for it.
+  assert.equal(runIntegration([RACE_FILE], {}, { withEdgeFunction, runChild: () => 0 }), 0);
+  assert.deepEqual(calls, ['served']);
+  assert.equal(runIntegration(['tests/integration/behavior.integration.ts'], {}, { withEdgeFunction, runChild: () => 0 }), 0);
+  assert.deepEqual(calls, ['served']);
+});
+
+test('a sink park released later than 4 000 ms after the intent arrived fails the test', async () => {
+  let clock = 1000;
+  const { parkAtSink, sinkBehaviourOf } = loadHarness();
+  const user = '11111111-1111-4111-8111-111111111111';
+  const park = parkAtSink(user, () => clock);
+  const intent = { kind: 'intent', user };
+  const answered = sinkBehaviourOf(user)(intent);
+  assert.equal(await park.reached, intent);
+  clock += 4001;
+  assert.throws(() => park.release(), /^Error: sink park exceeded 4000 ms$/u);
+  assert.equal(await answered, 200, 'the held call is still answered, so no request hangs');
+  assert.equal(park.retries(), 0);
+  // Within the budget it releases quietly; a second intent counts as a retry.
+  const second = '22222222-2222-4222-8222-222222222222';
+  const quick = parkAtSink(second, () => clock);
+  const held = sinkBehaviourOf(second)({ kind: 'intent', user: second });
+  clock += 4000;
+  quick.release(503);
+  assert.equal(await held, 503);
+  await sinkBehaviourOf(second)({ kind: 'intent', user: second });
+  assert.equal(quick.retries(), 1);
 });

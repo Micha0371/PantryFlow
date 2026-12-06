@@ -44,12 +44,13 @@ function runDatabase(command, env) {
   return runChild([path.join(root, 'node_modules/supabase/dist/supabase.js'), ...args], env);
 }
 
-// The deletion Edge test needs the function served (KAN-58): started before and stopped after the run.
-const edgeTest = 'tests/integration/deletion-edge.integration.ts';
+// The deletion Edge test files need the function served (KAN-58, KAN-59): started before and stopped after the run.
+const edgeTests = ['tests/integration/deletion-edge.integration.ts', 'tests/integration/deletion-races.integration.ts'];
 
-function runIntegration(files, env) {
-  const run = () => runChild(['node_modules/tsx/dist/cli.mjs', '--test', '--test-randomize', `--test-timeout=${INTEGRATION_TEST_TIMEOUT_MS}`, '--test-concurrency=1', ...integrationFiles(files)], env);
-  return files.includes(edgeTest) ? require('./run-edge-local.cjs').withEdgeFunction(run) : run();
+// The injected functions exist for the unit test; by default the real runner and the lazily required serve helper are used.
+function runIntegration(files, env, { withEdgeFunction = run => require('./run-edge-local.cjs').withEdgeFunction(run), runChild: child = runChild } = {}) {
+  const run = () => child(['node_modules/tsx/dist/cli.mjs', '--test', '--test-randomize', `--test-timeout=${INTEGRATION_TEST_TIMEOUT_MS}`, '--test-concurrency=1', ...integrationFiles(files)], env);
+  return files.some(file => edgeTests.includes(file)) ? withEdgeFunction(run) : run();
 }
 
 function main() {
@@ -68,7 +69,7 @@ function main() {
   });
 }
 
-module.exports = { assertLocalRunAllowed, withLocalRunLock };
+module.exports = { assertLocalRunAllowed, withLocalRunLock, edgeTests, runIntegration };
 if (require.main === module) {
   try { main(); } catch {
     // An exception may carry process/environment details; child command diagnostics
