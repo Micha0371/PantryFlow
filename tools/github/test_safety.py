@@ -17,7 +17,8 @@ class SafetyTests(unittest.TestCase):
         commands = [["comment", "1", "--input", "fixture.local.json"],
                     ["update", "1", "--input", "fixture.local.json"],
                     ["create", "--kind", "issue", "--input", "fixture.local.json"],
-                    ["update-branch", "1", "--expected-sha", "a" * 40]]
+                    ["update-branch", "1", "--expected-sha", "a" * 40],
+                    ["merge", "1", "--sha", "a" * 40]]
         for command in commands:
             for flag in ("--a", "--app", "--apply=true"):
                 parser = github.parser()
@@ -25,6 +26,16 @@ class SafetyTests(unittest.TestCase):
                     parser.parse_args([*command, flag])
             self.assertFalse(github.parser().parse_args(command).apply)
             self.assertTrue(github.parser().parse_args([*command, "--apply"]).apply)
+
+    def test_merge_timeout_is_bounded(self):
+        command = ["merge", "1", "--sha", "a" * 40]
+        self.assertEqual(github.parser().parse_args(command).timeout_minutes, 60)
+        for value in ("1", "120"):
+            self.assertEqual(github.parser().parse_args([*command, "--timeout-minutes", value]).timeout_minutes,
+                             int(value))
+        for value in ("0", "121", "x"):
+            with self.subTest(value=value), self.assertRaises(github.Failure):
+                github.parser().parse_args([*command, "--timeout-minutes", value])
 
     def test_invalid_arguments_do_not_echo_secrets_or_read_credentials(self):
         output, errors = io.StringIO(), io.StringIO()

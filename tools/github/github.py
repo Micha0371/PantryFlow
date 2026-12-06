@@ -16,6 +16,11 @@ INPUT_DIR = HOME
 API = "https://api.github.com"
 # The only generic credential this tool may read. Its Password field holds the API token.
 CREDENTIAL_TARGET = "GitHub - https://api.github.com/Micha0371"
+POLL_SECONDS = 60
+HEAD_POLL_SECONDS = 10
+HEAD_WAIT_SECONDS = 180
+MAX_UPDATES = 3
+MAX_READ_FAILURES = 5
 CHECK_PAGES = 5
 COMMENT_PAGES = 10
 NUMBER = r"[1-9][0-9]{0,9}"
@@ -245,6 +250,9 @@ class GitHub:
         for value in sorted(set(self.sensitive), key=len, reverse=True):
             encoded = encoded.replace(json.dumps(value)[1:-1], "[REDACTED]")
         return encoded
+
+    def progress(self, message, **fields):
+        print(self.safe({"progress": message, **fields}), file=sys.stderr)
 
 
 def config():
@@ -538,6 +546,153 @@ def update_branch(args, gh, info):
     return {"updateRequested": int(args.number), "fromSha": head}
 
 
+def merge_head(args, gh, info, accepted):
+    """Read the PR for a merge. Returns (result, pull); result is set when it is already merged."""
+    pull = read_pull(gh, args.number)
+    head = pull["head"]["sha"]
+    if pull["merged"]:
+        if head == accepted:
+            return {"alreadyMerged": int(args.number), "head": accepted}, pull
+        raise Failure("Pull request was merged at a different head; nothing was merged by this command")
+    require_open_default_pull(pull, info)
+    if not is_hex_sha(head):
+        raise Failure("Unexpected GitHub pull request response")
+    return None, pull
+
+
+def failing_checks(checks):
+    names = [r["name"] for r in checks["checkRuns"]
+             if r["status"] == "completed" and r["conclusion"] not in ("success", "skipped", "neutral")]
+    return names + [s["context"] for s in checks["statuses"] if s["state"] in ("failure", "error")]
+
+
+class MergeRun:
+    """One apply-mode merge: state shared by the loop and its steps."""
+
+    def __init__(self, args, gh, info):
+        self.args, self.gh, self.info = args, gh, info
+        self.accepted = args.sha
+        self.updates = 0
+        self.stable = None
+        self.failures = 0
+        self.deadline = time.monotonic() + args.timeout_minutes * 60
+
+    def check_deadline(self):
+        if time.monotonic() >= self.deadline:
+            raise Failure("Timed out before the pull request was ready; nothing was merged (branch updates: "
+                          + str(self.updates) + ")")
+
+    def read_failed(self):
+        self.failures += 1
+        return self.failures >= MAX_READ_FAILURES
+
+    def run(self):
+        while True:
+            self.check_deadline()
+            try:
+                done = self.step()
+            except TransientFailure:
+                # Reads only: a write failure is WriteOutcomeUnknown and never lands here.
+                if self.read_failed():
+                    raise
+                time.sleep(POLL_SECONDS)
+                continue
+            if done is True:
+                return self.merge()
+            if done:
+                return done
+
+    def step(self):
+        """One pass of reads. Returns a final result, True when ready to merge, else None."""
+        gh, args = self.gh, self.args
+        result, pull = merge_head(args, gh, self.info, self.accepted)
+        if result:
+            return result
+        head, base_ref = pull["head"]["sha"], pull["base"]["ref"]
+        if head != self.accepted:
+            if not is_update_commit(gh, head, self.accepted, base_ref):
+                raise Failure("Pull request head changed to an unreviewed commit; nothing was merged")
+            self.accepted, self.stable = head, None
+        if behind_by(gh, base_ref, self.accepted) > 0:
+            self.update()
+            self.failures = 0
+            return None
+        checks = commit_checks(gh, self.accepted)
+        self.failures = 0
+        return self.judge(checks)
+
+    def update(self):
+        if self.updates == MAX_UPDATES:
+            raise Failure("The branch is still behind after " + str(MAX_UPDATES) + " updates; nothing was merged")
+        self.gh.progress("branch update requested", head=self.accepted[:7])
+        request_update(self.gh, self.args.number, self.accepted)
+        self.updates += 1
+        started = time.monotonic()
+        while True:
+            self.check_deadline()
+            if time.monotonic() - started >= HEAD_WAIT_SECONDS:
+                raise Failure("The pull request head did not change after the branch update; nothing was merged")
+            time.sleep(HEAD_POLL_SECONDS)
+            try:
+                head = read_pull(self.gh, self.args.number)["head"]["sha"]
+            except TransientFailure:
+                # Never restart the iteration here: that would update the same head twice.
+                if self.read_failed():
+                    raise
+                continue
+            self.failures = 0
+            if head != self.accepted:
+                return
+
+    def judge(self, checks):
+        short = self.accepted[:7]
+        if checks["verdict"] == "failed":
+            self.gh.progress("checks failed", head=short, failing=failing_checks(checks))
+            raise Failure("Checks failed on " + short + " (" + str(checks["counts"]["failed"])
+                          + " failing); nothing was merged")
+        if checks["verdict"] == "pending":
+            self.gh.progress("waiting for checks", head=short, pending=checks["counts"]["pending"])
+        else:
+            key = stability_key(checks)
+            if key == self.stable:
+                return True
+            self.stable = key
+            self.gh.progress("waiting for checks to stay stable", head=short)
+        time.sleep(POLL_SECONDS)
+        return None
+
+    def merge(self):
+        self.gh.progress("merging", head=self.accepted[:7])
+        result, _ = self.gh.call("PUT", "/repos/" + self.gh.repo + "/pulls/" + self.args.number + "/merge",
+                                 {"sha": self.accepted, "merge_method": "merge"})
+        if not isinstance(result, dict) or result.get("merged") is not True or not is_hex_sha(result.get("sha")):
+            raise WriteOutcomeUnknown()
+        return {"merged": int(self.args.number), "sha": result["sha"], "head": self.accepted,
+                "updates": self.updates}
+
+
+def merge_preview(args, gh, info):
+    result, pull = merge_head(args, gh, info, args.sha)
+    if result:
+        return result
+    head, base_ref = pull["head"]["sha"], pull["base"]["ref"]
+    preview = {"preview": True, "operation": "merge", "number": args.number, "head": head,
+               "headAccepted": head == args.sha or is_update_commit(gh, head, args.sha, base_ref)}
+    if not preview["headAccepted"]:
+        return {**preview, "behindBy": None, "verdict": None, "next": "refuse"}
+    behind = behind_by(gh, base_ref, head)
+    verdict = commit_checks(gh, head)["verdict"]
+    step = "update-branch" if behind else {"failed": "refuse", "pending": "wait-for-checks",
+                                           "passed": "merge"}[verdict]
+    return {**preview, "behindBy": behind, "verdict": verdict, "next": step}
+
+
+def merge_pull(args, gh, info):
+    if not args.apply:
+        return merge_preview(args, gh, info)
+    return MergeRun(args, gh, info).run()
+
+
 def get_item(args, gh):
     if args.kind == "pr":
         return read_pull(gh, args.number)
@@ -741,12 +896,16 @@ def execute(args, gh, repo):
         sha = commit_sha(args.sha)
         identity(gh)
         return commit_checks(gh, sha)
+    if args.command == "merge":
+        commit_sha(args.sha)
     info = identity(gh)
     if args.command == "list":
         return list_items(args, gh)
     if args.command == "create":
         return create_item(args, gh)
     item_number(args.number)
+    if args.command == "merge":
+        return merge_pull(args, gh, info)
     if args.command == "update-branch":
         return update_branch(args, gh, info)
     # Local input errors must not spend a request; parse the payload before the kind check.
@@ -802,6 +961,11 @@ def parser():
     updating.add_argument("number", type=item_number)
     updating.add_argument("--expected-sha", required=True, type=commit_sha)
     updating.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
+    merging = sub.add_parser("merge")
+    merging.add_argument("number", type=item_number)
+    merging.add_argument("--sha", required=True, type=commit_sha)
+    merging.add_argument("--timeout-minutes", type=int, choices=range(1, 121), default=60)
+    merging.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
     return p
 
 
