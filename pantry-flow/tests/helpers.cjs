@@ -87,7 +87,7 @@ exports.authProviderBoundary = () => ({
 // so step 1 throws), with rawLogout replaced by a counting stub. `answer(scope, token)` returns the LogoutResult (default 'proven').
 exports.signOutBoundary = (auth, { answer, boundary = exports.authProviderBoundary() } = {}) => {
   const storage = boundary['@react-native-async-storage/async-storage'];
-  const lifecycle = exports.load('lib/auth-lifecycle.ts', { '@react-native-async-storage/async-storage': storage, './supabase-config': { supabaseConfig: () => ({ url: 'http://x.invalid', anonKey: 'k' }) } });
+  const lifecycle = exports.load('lib/auth-lifecycle.ts', { '@react-native-async-storage/async-storage': storage, './supabase-config': { supabaseConfig: () => ({ url: 'https://x.invalid', anonKey: 'k' }) } });
   const logouts = [];
   const rawLogout = async (scope, accessToken) => { logouts.push({ scope, accessToken }); return answer ? answer(scope, accessToken) : 'proven'; };
   const session = exports.load('lib/auth-session.ts', { './supabase': { supabase: { auth } } });

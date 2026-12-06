@@ -41,7 +41,7 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
     }
     return json(500, {});
   };
-  const client = createClient('http://stall.invalid', 'anon', {
+  const client = createClient('https://stall.invalid', 'anon', {
     auth: { persistSession: true, autoRefreshToken: false, detectSessionInUrl: false, flowType: 'pkce', storageKey: STORAGE_KEY,
       storage: {
         getItem: async k => { if (failing) throw new Error("fake storage failure"); if (blocked) await storageRead.promise; return store.get(k) ?? null; },
@@ -59,7 +59,7 @@ async function stallHarness({ expiresIn = 3600, blockStorage = false, hangLogout
     '@react-native-async-storage/async-storage': {
       getItem: async k => markers.get(k) ?? null, setItem: async (k, v) => { markers.set(k, v); }, removeItem: async k => { markers.delete(k); },
     },
-    './supabase-config': { supabaseConfig: () => ({ url: 'http://stall.invalid', anonKey: 'anon' }) },
+    './supabase-config': { supabaseConfig: () => ({ url: 'https://stall.invalid', anonKey: 'anon' }) },
   });
   const session = load('lib/auth-session.ts', { './supabase': { supabase: client } });
   const fakeLifecycle = { ...lifecycle, rawLogout: async () => 'proven' };
