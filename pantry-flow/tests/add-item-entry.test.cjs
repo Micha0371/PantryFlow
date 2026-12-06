@@ -752,3 +752,136 @@ test('a queued save that fails after an earlier queued save succeeded stops ther
     assert.equal(h.input().props.value, 'eggs');
   } finally { h.cleanup(); }
 });
+
+// Saves `name`, runs `beforeFailure` while that save is pending, then fails it as a duplicate.
+const failAsDuplicate = async (name, beforeFailure) => {
+  const pending = deferred();
+  const h = setup({ addItem: () => pending.promise });
+  h.type(name);
+  act(() => { h.submit(); });
+  beforeFailure?.(h);
+  await act(async () => { pending.reject({ code: '23505' }); });
+  return h;
+};
+
+// UX-55 (usability 2026-12-05): a restored failed name is selected, so the next keystroke replaces it.
+test('a failed save with nothing typed since restores the name selected in the same render', async () => {
+  const h = await failAsDuplicate('Bread', saving => assert.equal(saving.input().props.selection, undefined));
+  try {
+    assert.equal(h.input().props.value, 'Bread');
+    assert.deepEqual(h.input().props.selection, { start: 0, end: 5 });
+    // The next keystroke (natively replacing the selection) hands the cursor back to the field.
+    h.type('Jam');
+    assert.equal(h.input().props.value, 'Jam');
+    assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
+
+// On Android the restored text reaches the field one native update before its selection (76 ms on a local
+// emulator, longer on CI): keystrokes in that gap arrive as "<restored><typed>" (CI "RiceSalt").
+test('keystrokes that land before the native selection still replace the restored name', async () => {
+  const h = await failAsDuplicate('Bread');
+  try {
+    h.type('BreadJ');
+    assert.equal(h.input().props.value, 'J');
+    // A second keystroke can reach native before the correction does.
+    h.type('BreadJa');
+    assert.equal(h.input().props.value, 'Ja');
+    h.type('Jam');
+    assert.equal(h.input().props.value, 'Jam');
+    // Once the field no longer starts with the restored name, typing is plain typing again.
+    h.type('Bread');
+    h.type('Bread rolls');
+    assert.equal(h.input().props.value, 'Bread rolls');
+  } finally { h.cleanup(); }
+});
+
+test('once the field reports the restored name selected, text that starts with it is kept (a paste, a one-letter name)', async () => {
+  const h = await failAsDuplicate('a');
+  try {
+    // From here the native selection replaces the name by itself; a cursor move or a paste is the user's.
+    act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 1 } } }); });
+    h.type('a');
+    h.type('ab');
+    assert.equal(h.input().props.value, 'ab');
+  } finally { h.cleanup(); }
+});
+
+test('a selection report that is not the whole restored name keeps it pending', async () => {
+  const h = await failAsDuplicate('Rice');
+  try {
+    // The text arrives before its selection: its own report must not end the guard.
+    act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 0 } } }); });
+    h.type('RiceS');
+    assert.equal(h.input().props.value, 'S');
+  } finally { h.cleanup(); }
+});
+
+test('a submit ends the pending restored name', async () => {
+  const h = await failAsDuplicate('Bread');
+  try {
+    act(() => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    h.type('Bread rolls');
+    assert.equal(h.input().props.value, 'Bread rolls');
+  } finally { h.cleanup(); }
+});
+
+test('a tap into the restored name lets the next keystrokes add to it', async () => {
+  const h = await failWithTwoQueued(null);
+  try {
+    assert.equal(h.input().props.value, 'bread');
+    act(() => { h.input().props.onPressIn(); });
+    h.type('bread rolls');
+    assert.equal(h.input().props.value, 'bread rolls');
+  } finally { h.cleanup(); }
+});
+
+test('a failure with unsent queued names and an empty field selects the restored failed name', async () => {
+  const h = await failWithTwoQueued(null);
+  try {
+    assert.equal(h.input().props.value, 'bread');
+    assert.deepEqual(h.input().props.selection, { start: 0, end: 5 });
+    // The native report of the applied selection (or a cursor move) releases control without changing the text.
+    act(() => { h.input().props.onSelectionChange({ nativeEvent: { selection: { start: 0, end: 5 } } }); });
+    assert.equal(h.input().props.value, 'bread');
+    assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
+
+test('a failure after typing on restores nothing and selects nothing', async () => {
+  const h = await failWithTwoQueued('rice');
+  try {
+    assert.equal(h.input().props.value, 'rice');
+    assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
+
+test('a failure with the user typing on (no queue) restores nothing and selects nothing', async () => {
+  const h = await failAsDuplicate('Bread', saving => saving.type('Jam'));
+  try {
+    assert.equal(h.input().props.value, 'Jam');
+    assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
+
+test('validation errors keep the typed text and select nothing', async () => {
+  const h = setup();
+  try {
+    await act(async () => { h.submit(); });
+    h.type('x'.repeat(pantryData.ITEM_NAME_MAX + 1));
+    await act(async () => { h.submit(); });
+    assert.equal(h.input().props.error, en.err_item_name_length);
+    assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
+
+test('a successful save selects nothing', async () => {
+  const h = setup();
+  try {
+    h.type('Bread');
+    await act(async () => { h.submit(); });
+    assert.equal(h.input().props.value, '');
+    assert.equal(h.input().props.selection, undefined);
+  } finally { h.cleanup(); }
+});
