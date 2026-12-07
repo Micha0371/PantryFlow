@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, finishStop } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission } = require('../scripts/run-edge-local.cjs');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -101,33 +101,94 @@ test('the publish-log command redacts the raw log into serve.log, prints nothing
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('stop publishes the redacted log and removes the exit fallback even when diagnostics capture throws', () => {
+const STEP_ORDER = ['capture', 'kill 42', 'wait 42', 'publish', 'unregister', 'rm', 'repause'];
+// Fakes for the six functions behind stop(); `overrides` replaces single steps.
+const fakeStopDeps = (calls, overrides = {}) => ({
+  captureDiagnostics: () => calls.push('capture'),
+  killTree: pid => calls.push(`kill ${pid}`),
+  waitForExit: pid => calls.push(`wait ${pid}`),
+  publishServeLog: () => calls.push('publish'),
+  removeContainer: () => calls.push('rm'),
+  repauseAdmission: () => calls.push('repause'),
+  ...overrides,
+});
+
+test('stop teardown runs all seven steps in order after a diagnostics error, publishes the redacted log and rethrows the first error', t => {
+  const stderr = t.mock.method(console, 'error', () => {});
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-edge-log-'));
   try {
     const raw = path.join(dir, 'serve.raw.log');
     const out = path.join(dir, 'serve.log');
     fs.writeFileSync(raw, `key ${KEY}\n`);
-    const steps = [];
+    const calls = [];
     const boom = new Error('capture failed');
-    assert.throws(() => finishStop({
-      capture: () => { throw boom; },
-      kill: () => steps.push('kill'),
-      publish: () => { steps.push('publish'); publishServeLog(raw, out); },
-      unregister: () => steps.push('unregister'),
-    }), error => error === boom);
-    assert.deepEqual(steps, ['publish', 'unregister']);
+    const deps = fakeStopDeps(calls, {
+      captureDiagnostics: () => { calls.push('capture'); throw boom; },
+      publishServeLog: () => { calls.push('publish'); publishServeLog(raw, out); },
+    });
+    assert.throws(() => teardown(stopSteps(42, () => calls.push('unregister'), deps)), error => error === boom);
+    assert.deepEqual(calls, STEP_ORDER);
     assert.equal(fs.readFileSync(out, 'utf8'), 'key <secret-key>\n');
-    // A publish error does not mask the original one, and the fallback is still removed.
-    const unregistered = [];
-    assert.throws(() => finishStop({
-      capture: () => { throw boom; }, kill: () => {}, publish: () => { throw new Error('publish failed'); }, unregister: () => unregistered.push(1),
-    }), error => error === boom);
-    assert.deepEqual(unregistered, [1]);
-    // On the normal path the order is capture, kill, publish, unregister.
-    const order = [];
-    finishStop({ capture: () => order.push('capture'), kill: () => order.push('kill'), publish: () => order.push('publish'), unregister: () => order.push('unregister') });
-    assert.deepEqual(order, ['capture', 'kill', 'publish', 'unregister']);
+    assert.equal(stderr.mock.callCount(), 0, 'the first error is rethrown, not also printed');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('stop teardown goes on after a publish error that follows a diagnostics error and reports it on stderr without its text', t => {
+  const stderr = t.mock.method(console, 'error', () => {});
+  const calls = [];
+  const boom = new Error('capture failed');
+  const deps = fakeStopDeps(calls, {
+    captureDiagnostics: () => { calls.push('capture'); throw boom; },
+    publishServeLog: () => { calls.push('publish'); throw Object.assign(new Error(`publish failed key ${KEY} line Serving functions`), { code: 'EACCES' }); },
+  });
+  assert.throws(() => teardown(stopSteps(42, () => calls.push('unregister'), deps)), error => error === boom);
+  assert.deepEqual(calls, STEP_ORDER);
+  const lines = stderr.mock.calls.map(call => call.arguments.join(' '));
+  assert.deepEqual(lines, ['Edge stop: publish serve.log also failed (EACCES)']);
+});
+
+test('stop teardown rethrows a publish error when nothing failed before it, after running the later steps', t => {
+  const stderr = t.mock.method(console, 'error', () => {});
+  const calls = [];
+  const publishError = new Error('publish failed');
+  const deps = fakeStopDeps(calls, { publishServeLog: () => { calls.push('publish'); throw publishError; } });
+  assert.throws(() => teardown(stopSteps(42, () => calls.push('unregister'), deps)), error => error === publishError);
+  assert.deepEqual(calls, STEP_ORDER);
+  assert.equal(stderr.mock.callCount(), 0);
+  // Without any error the same seven steps run and nothing is thrown or printed.
+  const clean = [];
+  assert.doesNotThrow(() => teardown(stopSteps(42, () => clean.push('unregister'), fakeStopDeps(clean))));
+  assert.deepEqual(clean, STEP_ORDER);
+  assert.equal(stderr.mock.callCount(), 0);
+});
+
+test('stop() is wired to the real teardown functions in that order', t => {
+  assert.equal(stopDeps.captureDiagnostics.name, 'captureDiagnostics');
+  assert.equal(stopDeps.killTree.name, 'killTree');
+  assert.equal(stopDeps.waitForExit, waitForExit);
+  assert.equal(stopDeps.publishServeLog, publishServeLog);
+  assert.equal(stopDeps.removeContainer.name, 'removeContainer');
+  assert.equal(stopDeps.repauseAdmission, repauseAdmission);
+  // stopSteps without deps calls through stopDeps: replace each entry there and check the order.
+  const calls = [];
+  for (const [name, fake] of Object.entries(fakeStopDeps(calls))) t.mock.method(stopDeps, name, fake);
+  teardown(stopSteps(42, () => calls.push('unregister')));
+  assert.deepEqual(calls, STEP_ORDER);
+  const source = read('scripts/run-edge-local.cjs');
+  assert.match(source, /^ {2}const stop = \(\) => teardown\(stopSteps\(child\.pid, unregisterExitPublish\)\);$/mu);
+  assert.match(source, /^const removeContainer = \(\) => \{ docker\(\['rm', '-f', container\]\); \};$/mu);
+});
+
+test('PF_EDGE_OUT_DIR moves only serve.log and serve.raw.log, never container.log or edge.env', () => {
+  const dir = path.join(os.tmpdir(), 'pf-edge-out-never-created');
+  const script = 'const m = require(process.argv[1]); console.log(JSON.stringify({ serveLog: m.serveLog, containerLog: m.containerLog, envFile: m.envFile }));';
+  const result = spawnSync(process.execPath, ['-e', script, path.join(root, 'scripts/run-edge-local.cjs')], { encoding: 'utf8', env: { ...process.env, PF_EDGE_OUT_DIR: dir } });
+  assert.equal(result.status, 0, result.stderr);
+  const paths = JSON.parse(result.stdout);
+  const edgeDir = path.join(root, '.verification/edge');
+  assert.equal(paths.serveLog, path.join(dir, 'serve.log'));
+  assert.equal(paths.containerLog, path.join(edgeDir, 'container.log'));
+  assert.equal(paths.envFile, path.join(edgeDir, 'edge.env'));
 });
 
 test('processAlive: EPERM means the process exists, ESRCH means it is gone', () => {

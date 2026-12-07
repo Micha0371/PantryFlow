@@ -12,11 +12,13 @@ const project = 'pantryflow-tests';
 const container = `supabase_edge_runtime_${project}`;
 const dbContainer = `supabase_db_${project}`;
 const network = `supabase_network_${project}`;
-// PF_EDGE_OUT_DIR moves the log files (tests use a temp dir); CI does not set it.
-const outDir = process.env.PF_EDGE_OUT_DIR || path.join(root, '.verification/edge');
+const outDir = path.join(root, '.verification/edge');
+// PF_EDGE_OUT_DIR moves only serve.log and serve.raw.log (tests use a temp dir); CI does not set it.
+// container.log and edge.env (which holds the local key) always stay under outDir.
+const logDir = process.env.PF_EDGE_OUT_DIR || outDir;
 // The serve child writes the raw log (never uploaded); serve.log only ever holds redact(raw), written by stop() and fail().
-const serveRawLog = path.join(outDir, 'serve.raw.log');
-const serveLog = path.join(outDir, 'serve.log');
+const serveRawLog = path.join(logDir, 'serve.raw.log');
+const serveLog = path.join(logDir, 'serve.log');
 const containerLog = path.join(outDir, 'container.log');
 const envFile = path.join(outDir, 'edge.env');
 const sinkPort = Number(process.env.PF_EDGE_SINK_PORT) || 54326;
@@ -82,14 +84,19 @@ function publishOnExit(rawFile = serveRawLog, outFile = serveLog) {
   return () => process.removeListener('exit', handler);
 }
 
-// The stop sequence: the redacted log is published (and only then the exit fallback removed) even when
-// an earlier step throws; the original error is never masked by a publish error.
-function finishStop({ capture, kill, publish, unregister }) {
+// Runs every [name, run] step even when an earlier one throws, then rethrows the first error. Each later
+// error gets one stderr line naming the step (and a plain error code), never its message, log text or a key.
+function teardown(steps) {
   let failed = false;
-  try { capture(); kill(); } catch (error) { failed = true; throw error; } finally {
-    try { publish(); } catch (error) { if (!failed) { unregister(); throw error; } }
-    unregister();
+  let first;
+  for (const [name, run] of steps) {
+    try { run(); } catch (error) {
+      if (!failed) { failed = true; first = error; continue; }
+      const code = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/u.test(error.code) ? ` (${error.code})` : '';
+      console.error(`Edge stop: ${name} also failed${code}`);
+    }
   }
+  if (failed) throw first;
 }
 
 // A bounded wait (default 2 s) for the process to be gone, so its final writes are in the raw log.
@@ -133,8 +140,28 @@ function setAdmission(paused, run = docker) {
 
 const repauseAdmission = () => setAdmission(true);
 
+const removeContainer = () => { docker(['rm', '-f', container]); };
+
+// The real functions behind stop(); tests pass fakes to stopSteps instead.
+const stopDeps = { captureDiagnostics, killTree, waitForExit, publishServeLog, removeContainer, repauseAdmission };
+
+// stop()'s teardown, in order: diagnostics before the container goes, the serve tree killed and given a bounded
+// wait so its last lines are in the raw log, the redacted log published, then the fallback, container and admission.
+function stopSteps(pid, unregister, deps = stopDeps) {
+  return [
+    ['capture diagnostics', () => deps.captureDiagnostics()],
+    ['kill the serve tree', () => { if (pid) deps.killTree(pid); }],
+    ['wait for the serve tree to exit', () => { if (pid) deps.waitForExit(pid); }],
+    ['publish serve.log', () => deps.publishServeLog()],
+    ['remove the exit fallback', () => unregister()],
+    ['remove the edge container', () => deps.removeContainer()],
+    ['re-pause admission', () => deps.repauseAdmission()],
+  ];
+}
+
 function startEdge() {
   fs.mkdirSync(outDir, { recursive: true });
+  fs.mkdirSync(logDir, { recursive: true });
   if (containerExists()) {
     throw new Error(`${container} already exists (a serve is running or was left behind); stop it with: node scripts/run-edge-local.cjs stop`);
   }
@@ -152,16 +179,7 @@ function startEdge() {
   child.on('exit', () => { exited = true; });
   child.unref();
   const unregisterExitPublish = publishOnExit();
-  const stop = () => {
-    finishStop({
-      capture: captureDiagnostics,
-      kill: () => { if (child.pid) { killTree(child.pid); waitForExit(child.pid); } },
-      publish: publishServeLog,
-      unregister: unregisterExitPublish,
-    });
-    docker(['rm', '-f', container]);
-    try { repauseAdmission(); } catch (error) { console.error(error.message); process.exitCode = 1; }
-  };
+  const stop = () => teardown(stopSteps(child.pid, unregisterExitPublish));
   const fail = message => {
     console.error(`${message}\n--- serve.log (tail) ---\n${lastLines(serveRawLog, 40)}`);
     stop();
@@ -193,7 +211,7 @@ function withEdgeFunction(work) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, finishStop, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
+module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];
