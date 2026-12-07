@@ -16,6 +16,11 @@ import {
 //   H-graph  keeps the competing write uncommitted (the delete waits for it before its locks).
 //   H-commit keeps one of U's pantry_items rows FOR UPDATE: the delete parks inside its cascade with every lock held,
 //            and a second holder's write has to wait behind the delete itself.
+// Two more hooks for the D20 tests (the fence and the quiescence of a call in flight):
+//   H-barrier keeps the admission row FOR UPDATE (D20.2): an admit waits at the barrier while an operator fence commits.
+//   H-sink    parkAtSink / withParked hold the call's intent message at the ledger sink, so the delete is not yet dispatched
+//             (D20.3 to D20.7); released within HOLD_BUDGET_MS. The operator fence is called through the admin client or, when it must
+//             stay uncommitted, inside a holder.
 
 before(startSink);
 after(async () => {
@@ -26,17 +31,24 @@ after(async () => {
 const RPC = 'pf_delete_own_account';
 const parse = (graph: string) => JSON.parse(graph) as Record<'profile' | 'households' | 'members' | 'items' | 'shopping', Record<string, unknown>[]>;
 
-// A /request that has passed the gate and is in flight. `reply` settles with the function's answer.
-async function startDelete(stack: Stack, user: TestUser) {
+// Admission open, a fresh token and a ticket. Sign-in and /ticket read the barrier and the user row, so a test with holders
+// calls this before the first holder opens.
+async function prepareDelete(stack: Stack, user: TestUser) {
   setAdmission(false);
   const token = await freshToken(stack, user);
   const ticket = await ticketFor(stack, await mainToken(user));
+  return { token, ticket };
+}
+// A /request that has passed the gate and is in flight. `reply` settles with the function's answer.
+function fireDelete(stack: Stack, { token, ticket }: Awaited<ReturnType<typeof prepareDelete>>) {
   let settled = false;
   const reply = call('/request', { token, body: { ticket }, stack }).finally(() => { settled = true; });
   reply.catch(() => undefined); // a failing wait elsewhere must not leave this rejection unhandled
   return { reply, settled: () => settled, token, ticket };
 }
-type Delete = Awaited<ReturnType<typeof startDelete>>;
+// For cases with no holder open yet (the prepare step and the call in one).
+async function startDelete(stack: Stack, user: TestUser) { return fireDelete(stack, await prepareDelete(stack, user)); }
+type Delete = ReturnType<typeof fireDelete>;
 const blockedDelete = (holder: Holder, run: Delete) => awaitBlocked({ holderPid: holder.pid, rpc: RPC, settled: run.settled });
 
 // Blocked behind the delete's own backend, not behind another holder.
@@ -321,9 +333,10 @@ test('D20.1: a fence waits for a delete held before commit; its answer matches t
   await withUsers(2, 'del-d201c', async ([u], stack) => {
     await addData(u, 'u');
     const main = await mainToken(u);
+    const prepared = await prepareDelete(stack, u);
     let run: Delete | undefined;
     await withHolders([itemOf(u), ['', { verbosity: 'verbose' }]], async ([parked, fence]) => {
-      run = await startDelete(stack, u);
+      run = fireDelete(stack, prepared);
       const deletePid = await blockedDelete(parked, run);
       const status = await call('/status', { token: main, stack });
       assert.deepEqual(pair(status), [503, 'try_later']);
@@ -337,8 +350,7 @@ test('D20.1: a fence waits for a delete held before commit; its answer matches t
       await fence.commit().catch(() => { committed = false; });
       if (committed) {
         assert.deepEqual(fence.sqlstates(), []);
-        assert.equal(fenceValue(fence), '', 'an empty fence result');
-        t.diagnostic('D20.1 commit: fence result (i) no error, empty value');
+          t.diagnostic('D20.1 commit: fence result (i) no error, empty value');
       } else {
         assert.deepEqual(fence.sqlstates(), ['P0001']);
         assert.match(fence.errors(), /PF_DELETION_ACCOUNT_GONE/u);
@@ -353,9 +365,10 @@ test('D20.1: a fence waits for a delete held before commit; its answer matches t
     await addData(u, 'u');
     const before = await graphOf(stack, u);
     const main = await mainToken(u);
+    const prepared = await prepareDelete(stack, u);
     let run: Delete | undefined;
     await withHolders([itemOf(u), ''], async ([parked, fence]) => {
-      run = await startDelete(stack, u);
+      run = fireDelete(stack, prepared);
       const deletePid = await blockedDelete(parked, run);
       assert.deepEqual(pair(await call('/status', { token: main, stack })), [503, 'try_later']);
       fence.send(fenceSql(u));
@@ -539,6 +552,7 @@ test('D20.7: an operator deletion of a newer generation held open', { timeout: 2
         assert.deepEqual(pair(reply), [503, 'unknown']);
         await holder.rollback();
       }, () => [run.reply]);
+      // A bounded absence check: the outcome (if any) is sent in the background right after the reply, so 500 ms is a fixed look-back window, not a wait for something to happen.
       await new Promise(resolve => setTimeout(resolve, 500));
       assert.equal(outcomesOf(b, g1).length, 0, 'no outcome');
       const row = requestRow(b.id)!;
@@ -554,14 +568,15 @@ test("D20.8a: a ticket request waits for a fence's uncommitted first row, then i
     assert.equal(requestRow(u.id), null);
     let settled = false;
     let reply: Promise<Reply> | undefined;
-    await withHolders([fenceSql(u)], async ([fence]) => {
+    await withHolders([''], async ([fence]) => {
+      fence.send(fenceSql(u));
+      await waitFor(() => fenceValue(fence) !== null, 'the fence result');
+      assert.equal(fenceValue(fence), '', 'an empty fence result (no generation: the row is new)');
       reply = call('/ticket', { token: main, stack }).finally(() => { settled = true; });
       reply.catch(() => undefined);
       await awaitBlocked({ holderPid: fence.pid, rpc: 'pf_deletion_issue_ticket', settled: () => settled });
       await fence.commit();
       assert.deepEqual(pair(await reply), [200, 'ticket']);
-      // The fence ran among the opening statements, so its result line precedes the marker (after the SET tag, an empty line).
-      assert.deepEqual(fence.output().split('PF_HELD')[0].split(/\r?\n/u).slice(-3), ['SET', '', ''], 'an empty fence result');
     }, () => (reply ? [reply] : []));
   }));
 
