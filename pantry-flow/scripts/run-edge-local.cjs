@@ -236,12 +236,33 @@ function withEdgeFunction(work, start = startEdge) {
   return status;
 }
 
+// The signal guard of the manual session: one SIGINT and one SIGTERM listener, removed by the function it returns.
+function signalGuard(proc = process) {
+  return onSignal => {
+    proc.on('SIGINT', onSignal);
+    proc.on('SIGTERM', onSignal);
+    return () => { proc.removeListener('SIGINT', onSignal); proc.removeListener('SIGTERM', onSignal); };
+  };
+}
+
 // The manual phone session (KAN-59): the function is served and admission opened for a person with a device, until Enter, SIGINT or SIGTERM.
-// Order: run lock, ledger sink, startEdge, then admission open (unless paused); edge.stop() re-pauses. Everything is injected so a
+// The guard is installed before the first awaited step (before the lock is taken): a signal at any point skips the remaining
+// startup steps and runs the cleanup. Order: run lock, ledger sink, startEdge, then admission open (unless paused); edge.stop() re-pauses. Everything is injected so a
 // test drives it; a killed session is cleaned up by: node scripts/run-edge-local.cjs stop. Fixture commands run during the session
 // need PANTRY_E2E_RUNNER_PID=<the printed pid>.
 async function runSession({ paused = false, lock, startSink, startEdge, setAdmission, readAdmission, wait, guard = () => () => {}, log = console.log }) {
-  const pid = lock.acquire();
+  let signalled = false;
+  let cleaning = false;
+  let interrupt;
+  const interrupted = new Promise(resolve => { interrupt = resolve; });
+  // Before cleanup a signal ends the session; during cleanup a repeated signal is ignored, so the re-pause always completes.
+  const release = guard(() => {
+    if (cleaning) { log('cleanup in progress; admission is re-paused before exit'); return; }
+    signalled = true;
+    interrupt('signal');
+  });
+  let pid;
+  try { pid = lock.acquire(); } catch (error) { release(); throw error; }
   let sink;
   let edge;
   let bodyError;
@@ -251,13 +272,16 @@ async function runSession({ paused = false, lock, startSink, startEdge, setAdmis
   try {
     log(`runner pid=${pid}`);
     sink = await startSink();
-    edge = startEdge();
-    if (!paused) setAdmission(false);
-    log(`manual session open (admission ${paused ? 'paused' : 'open'}); press Enter to end`);
-    await wait();
+    if (!signalled) edge = startEdge();
+    if (!signalled && !paused) setAdmission(false);
+    if (signalled) log('signal received before the session opened; cleaning up');
+    else {
+      log(`manual session open (admission ${paused ? 'paused' : 'open'}); press Enter to end`);
+      await Promise.race([wait(), interrupted]);
+    }
   } catch (error) { bodyError = error; }
-  // A repeated signal during cleanup is ignored, so the re-pause always completes; `stop` is the recovery path.
-  const release = guard(() => log('cleanup in progress; admission is re-paused before exit'));
+  // `stop` is the recovery path for a session killed without cleanup.
+  cleaning = true;
   // edge.stop() re-pauses; when startEdge never returned there is no edge, so the session re-pauses itself.
   if (edge) attempt('stop the edge', () => edge.stop()); else attempt('re-pause admission', () => setAdmission(true));
   if (sink) { try { await sink.close(); } catch { failed.push('close the sink'); } }
@@ -278,7 +302,7 @@ function readAdmission(run = docker) {
   return String(result.stdout ?? '').trim() === 't';
 }
 
-module.exports = { runSession, readAdmission, sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
+module.exports = { runSession, signalGuard, readAdmission, sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];
@@ -304,23 +328,14 @@ if (require.main === module) {
         acquire: () => { assertNoOtherRun(file, null, isAlive); acquireRunLock(file, process.pid, isAlive, root); return process.pid; },
         release: () => releaseRunLock(file, process.pid),
       };
-      // Resolves on Enter, SIGINT or SIGTERM (a closed stdin is not an Enter: the session then waits for a signal).
-      const wait = () => new Promise(resolve => {
-        const done = reason => { process.stdin.pause(); resolve(reason); };
-        process.once('SIGINT', () => done('SIGINT'));
-        process.once('SIGTERM', () => done('SIGTERM'));
-        process.stdin.once('data', () => done('enter'));
-      });
-      const guard = onRepeat => {
-        process.on('SIGINT', onRepeat);
-        process.on('SIGTERM', onRepeat);
-        return () => { process.removeListener('SIGINT', onRepeat); process.removeListener('SIGTERM', onRepeat); };
-      };
-      runSession({ paused: process.argv[3] === '--paused', lock, guard, startSink: () => startLedgerSink(sinkPort), startEdge, setAdmission, readAdmission, wait })
+      // Resolves on Enter (a closed stdin is not an Enter: the session then waits for a signal, which runSession's guard handles).
+      const wait = () => new Promise(resolve => process.stdin.once('data', () => resolve('enter')));
+      runSession({ paused: process.argv[3] === '--paused', lock, guard: signalGuard(), startSink: () => startLedgerSink(sinkPort), startEdge, setAdmission, readAdmission, wait })
         .then(code => { process.exitCode = code; }, error => {
           console.error(`Edge helper failed: ${redact(String(error.message))}`);
           process.exitCode = 1;
-        });
+        })
+        .finally(() => { process.stdin.removeAllListeners('data'); process.stdin.pause(); });
     } else throw new Error('Expected stop, publish-log, freshness or session [--paused]');
   } catch (error) {
     console.error(`Edge helper failed: ${redact(String(error.message))}`);

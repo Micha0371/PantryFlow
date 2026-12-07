@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction, runSession, signalGuard } = require('../scripts/run-edge-local.cjs');
+const { EventEmitter } = require('node:events');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -353,4 +354,75 @@ test('a park that nobody releases opens its gate after 4 000 ms and release() th
   timers.at(-1).run();
   assert.equal(await held, 503);
   assert.doesNotThrow(() => quick.release(503));
+});
+
+// ---- the manual phone session: a signal at any point re-pauses and leaves no listener behind (Task 12b, 11c signal guard) ----
+
+function sessionFixture({ signalIn, waitFor = 'enter' } = {}) {
+  const calls = [];
+  const proc = new EventEmitter();
+  const guard = signalGuard(proc);
+  const signal = () => proc.emit('SIGINT');
+  const deps = {
+    lock: { acquire: () => { calls.push('lock'); return 1; }, release: () => calls.push('unlock') },
+    startSink: async () => { calls.push('sink'); if (signalIn === 'sink') signal(); return { close: async () => { calls.push('sink-close'); } }; },
+    startEdge: () => { calls.push('edge'); if (signalIn === 'edge') signal(); return { stop: () => calls.push('edge-stop') }; },
+    setAdmission: value => calls.push(`admission:${value}`),
+    readAdmission: () => true,
+    wait: () => new Promise(resolve => { calls.push('wait'); if (signalIn === 'wait') signal(); else if (waitFor === 'enter') resolve('enter'); }),
+    guard, log: () => {},
+  };
+  const listeners = () => [proc.listenerCount('SIGINT'), proc.listenerCount('SIGTERM')];
+  return { deps, calls, proc, signal, listeners };
+}
+
+test('a signal while the sink starts re-pauses admission, closes the sink and never starts the function', async () => {
+  const { deps, calls, listeners } = sessionFixture({ signalIn: 'sink' });
+  assert.equal(await runSession(deps), 0);
+  assert.ok(!calls.includes('edge') && !calls.includes('admission:false') && !calls.includes('wait'), calls.join());
+  assert.ok(calls.includes('admission:true'), 're-paused by the session itself: no edge was started');
+  assert.ok(calls.includes('sink-close') && calls.includes('unlock'));
+  assert.deepEqual(listeners(), [0, 0]);
+});
+
+test('a signal while the function starts leaves admission closed, stops the edge and ends the session', async () => {
+  const { deps, calls, listeners } = sessionFixture({ signalIn: 'edge' });
+  assert.equal(await runSession(deps), 0);
+  assert.ok(!calls.includes('admission:false'), 'admission is never opened after a signal');
+  assert.ok(calls.indexOf('edge-stop') > calls.indexOf('edge') && calls.includes('sink-close') && calls.includes('unlock'));
+  assert.deepEqual(listeners(), [0, 0]);
+});
+
+test('a signal while waiting ends the wait even though the wait never settles', async () => {
+  const { deps, calls, listeners } = sessionFixture({ signalIn: 'wait' });
+  assert.equal(await runSession(deps), 0);
+  assert.ok(calls.includes('admission:false') && calls.includes('edge-stop') && calls.includes('unlock'));
+  assert.deepEqual(listeners(), [0, 0]);
+});
+
+test('the guard listens before the lock is taken and no listener remains after Enter, after a failure or after a refused lock', async () => {
+  const seen = [];
+  const early = sessionFixture();
+  early.deps.lock.acquire = () => { seen.push(early.listeners()); return 1; };
+  assert.equal(await runSession(early.deps), 0);
+  assert.deepEqual(seen, [[1, 1]], 'one SIGINT and one SIGTERM listener while the lock is taken');
+  assert.deepEqual(early.listeners(), [0, 0]);
+  const failing = sessionFixture();
+  failing.deps.startEdge = () => { throw new Error('serve failed'); };
+  await assert.rejects(runSession(failing.deps), /serve failed/u);
+  assert.deepEqual(failing.listeners(), [0, 0]);
+  const refused = sessionFixture();
+  refused.deps.lock.acquire = () => { throw new Error('another run holds the lock'); };
+  await assert.rejects(runSession(refused.deps), /another run/u);
+  assert.deepEqual(refused.listeners(), [0, 0]);
+});
+
+test('a repeated signal during cleanup does not start a second cleanup', async () => {
+  const { deps, calls, signal } = sessionFixture();
+  deps.startEdge = () => ({ stop: () => { signal(); signal(); calls.push('edge-stop'); } });
+  const logged = [];
+  deps.log = line => logged.push(line);
+  assert.equal(await runSession(deps), 0);
+  assert.equal(calls.filter(call => call === 'edge-stop').length, 1);
+  assert.ok(logged.includes('cleanup in progress; admission is re-paused before exit'));
 });

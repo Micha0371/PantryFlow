@@ -6,6 +6,7 @@ export function repauseAdmission(): void;
 export function startEdge(): { stop: () => void; sinkPort: number; diagnostics: () => void };
 export function admissionSql(paused: boolean): string;
 export function readAdmission(run?: (args: string[], options: { input: string }) => { status: number | null; stdout?: string }): boolean;
+export function signalGuard(proc?: { on: (event: string, listener: () => void) => unknown; removeListener: (event: string, listener: () => void) => unknown }): (onSignal: () => void) => () => void;
 export function runSession(options: {
   paused?: boolean;
   lock: { acquire: () => number; release: () => void };
