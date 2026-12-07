@@ -14,6 +14,8 @@ function guideBlock(text) {
   assert.ok(start >= 0, 'guide section 7 exists');
   const section = text.slice(start);
   const lines = section.split('\n');
+  const doStarts = lines.filter(line => /^\s*DO \$\$$/.test(line)).length;
+  assert.equal(doStarts, 1, 'guide section 7 has exactly one DO block');
   const from = lines.findIndex(line => /^\s*DO \$\$$/.test(line));
   assert.ok(from >= 0, 'guide section 7 has a DO block');
   const to = lines.findIndex((line, i) => i > from && /^\s*END \$\$;$/.test(line));
@@ -36,4 +38,68 @@ test("the operator guide's procedure equals the pgTAP helper's text", () => {
   const normalize = text => text.replace(/'<user id>'::uuid|'<g>'::uuid|%L::uuid/g, '<X>');
   assert.equal(normalize(guide), normalize(helper));
   assert.match(guide, /FOR UPDATE/);
+});
+
+// The surrounding procedure text: each item below once cost an unsafe or unreachable path in review.
+function section7() {
+  const text = read(guidePath);
+  const start = text.indexOf('## 7. External deletion request');
+  assert.ok(start >= 0, 'guide section 7 exists');
+  const end = text.indexOf('\n## ', start + 1);
+  return text.slice(start, end < 0 ? undefined : end);
+}
+
+function executionText() {
+  const text = section7();
+  const from = text.indexOf('\n### Execution\n');
+  const to = text.indexOf('\n### Locked-out user');
+  assert.ok(from >= 0 && to > from, 'Execution heading and the locked-out block exist');
+  return text.slice(from, to);
+}
+
+function step(n) {
+  const exec = executionText();
+  const at = exec.search(new RegExp(`^${n}\\. \\*\\*`, 'm'));
+  assert.ok(at >= 0, `execution step ${n} exists`);
+  const next = exec.slice(at + 1).search(new RegExp(`^${n + 1}\\. \\*\\*`, 'm'));
+  return next < 0 ? exec.slice(at) : exec.slice(at, at + 1 + next);
+}
+
+test('guide section 7 keeps the identity challenge C1 to C8 before Execution', () => {
+  const text = section7();
+  const challenge = text.indexOf('### Identity challenge');
+  const execution = text.indexOf('\n### Execution\n');
+  assert.ok(challenge >= 0 && execution > challenge, 'challenge comes before Execution');
+  for (let n = 1; n <= 8; n += 1) {
+    assert.ok(text.slice(challenge, execution).includes(`- **C${n}. `), `item C${n}`);
+  }
+});
+
+test('guide section 7 keeps the execution steps 1 to 9 in order', () => {
+  const titles = [...executionText().matchAll(/^(\d+)\. \*\*([^*]+)\*\*/gm)].map(m => `${m[1]}|${m[2].replace(/[.,:]+$/, '')}`);
+  assert.deepEqual(titles, [
+    '1|Read the state', '2|Fence, always', '3|Choose the generation', '4|Send the intent', '5|Run the transaction',
+    '6|If the transaction reports an error', '7|Verify in a new session', '8|Send the outcome', '9|Record',
+  ]);
+});
+
+test('guide section 7 keeps the account-gone path, the backend check and the commit gate', () => {
+  const s1 = step(1);
+  assert.match(s1, /SELECT count\(\*\) FROM auth\.users WHERE id='<user id>'::uuid;[^\n]*go to step 7/);
+  assert.ok(s1.indexOf('FROM auth.users') < s1.indexOf('FROM public.account_deletion_requests'), 'account read comes first');
+  assert.match(step(2), /PF_DELETION_ACCOUNT_GONE[^\n]*go to step 7/);
+  assert.match(step(2), /55P03/);
+  const s5 = step(5);
+  assert.match(s5, /statement by statement/);
+  assert.match(s5, /SET LOCAL application_name = 'pf-operator-<g>';/);
+  assert.match(s5, /READ COMMITTED/);
+  assert.match(s5, /```sql\n\s*COMMIT;\n\s*```/, 'COMMIT is its own statement');
+  assert.ok(!/must be 0\n\s*COMMIT;/.test(s5), 'COMMIT is not pasted with the checks');
+  const s6 = step(6);
+  assert.match(s6, /FROM pg_stat_activity/);
+  assert.match(s6, /application_name = 'pf-operator-<g>'/);
+  assert.match(s6, /pg_terminate_backend/);
+  assert.match(s6, /PF_DELETION_USE_FUNCTION/);
+  assert.match(step(7), /no `pf-operator-<g>` backend/);
+  assert.match(step(9), /`fenced` row remains/);
 });

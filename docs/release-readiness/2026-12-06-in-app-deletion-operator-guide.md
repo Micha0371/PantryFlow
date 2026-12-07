@@ -50,7 +50,7 @@ For each unresolved intent (UUID, generation g):
 5. If it exists with the same `pending` generation: fence it first (`public.pf_deletion_operator_fence(<user id>)`), then repeat steps 1 to 4.
 6. Record the action in the support log: date, operator, UUID, `request_id`, evidence, decision.
 
-Every send in this guide (here and in section 7) uses `node scripts/send-ledger-message.cjs` (Task 11d). It is run by the owner only, never by an agent, with the Task 16 env file. It cannot check that the file's from and to addresses equal the hosted secrets; a mismatch shows as a 409 within 24 hours, or as a second mail later. Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`); pass `--op <n>`. No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
+Every send in this guide (here and in section 7) uses `node scripts/send-ledger-message.cjs` (not yet written, Task 11d; the flags are provisional until then). It is run by the owner only, never by an agent, with the Task 16 env file. It cannot check that the file's from and to addresses equal the hosted secrets; a mismatch shows as a 409 within 24 hours, or as a second mail later. Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`); pass `--op <n>`. No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
 
 ## 5. Restore selection
 
@@ -89,24 +89,27 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
 
 ### Execution
 
-1. **Read the state** (read-only). Note `paused` as P.
+1. **Read the state** (read-only). Read the account first. Note `paused` as P.
 
    ```sql
+   SELECT count(*) FROM auth.users WHERE id='<user id>'::uuid;  -- 0: the account is already gone, go to step 7
    SELECT paused FROM public.account_deletion_admission WHERE id=1;
    SELECT state,request_id,started_at,attempts,attempts_window_start
     FROM public.account_deletion_requests WHERE user_id='<user id>'::uuid;
    SELECT private.deletion_eligibility('<user id>'::uuid); -- NULL = eligible; a preview, not the gate
    ```
 
-   A non-NULL eligibility code: stop here. Nothing was changed; the case goes to the support repair procedure and the owner.
+   With an account count of 0, do not read the eligibility code (it answers `no_household` for a deleted user) and go to step 7. Otherwise, a non-NULL eligibility code: stop here. Nothing was changed; the case goes to the support repair procedure and the owner.
 2. **Fence, always:** `SELECT public.pf_deletion_operator_fence('<user id>'::uuid);`. It creates the request row if the user has none. A returned UUID is a replaced `pending` generation: send `not_committed` for it (key `outcome-<returned id>`). The fence is needed for the ledger, not for locking, and it works while paused.
    - `PF_DELETION_ACCOUNT_GONE`: the account is already gone; go to step 7.
+   - SQLSTATE `55P03` (the fence's 5 s `lock_timeout`): repeat the fence once, then go to the owner.
 3. **Choose the generation:** `SELECT gen_random_uuid();`. Note it as g. It is used for the intent and for the transaction.
 4. **Send the intent** for g: `node scripts/send-ledger-message.cjs --kind intent --user <user id> --request <g>` (key and subject `intent-<g>`, body `{"user_id":"<user id>","request_id":"<g>","kind":"intent"}`, lower-case UUIDs). Confirm that it arrived in the ledger mailbox. No intent, no deletion.
-5. **Run the transaction.** Replace the two placeholders and nothing else.
+5. **Run the transaction.** Run it statement by statement in one session (psql, or the CLI `db query` path), never as one pasted script: the checks below must gate the commit. Use the owner's database role (the `private` functions are executable only by `service_role` and the owner) at the default READ COMMITTED (`deletion_require_read_committed` refuses any other level). Replace the two placeholders and nothing else. The `SET LOCAL` marks the backend so that step 6 can find it.
 
    ```sql
    BEGIN;
+   SET LOCAL application_name = 'pf-operator-<g>';
    DO $$
    DECLARE
     v_user uuid := '<user id>'::uuid;
@@ -124,16 +127,28 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
    END $$;
    SELECT paused FROM public.account_deletion_admission WHERE id=1;  -- must equal P
    SELECT count(*) FROM auth.users WHERE id='<user id>'::uuid;       -- must be 0
+   ```
+
+   Only after both checks read as required, as a separate statement:
+
+   ```sql
    COMMIT;
    ```
 
-   If either check differs, or any statement reports an error, run `ROLLBACK;` instead of `COMMIT;`. The pgTAP helper `pg_temp.deletion_operator_sql` in `account_deletion.test.sql` holds the same block, and a node test keeps the two in step.
-6. **If the transaction fails**, everything rolls back: the account, the request row (its earlier state and generation) and the barrier are unchanged.
+   If either check differs, or any statement reports an error, run `ROLLBACK;` instead. The pgTAP helper `pg_temp.deletion_operator_sql` in `account_deletion.test.sql` holds the same block, and a node test keeps the two in step.
+6. **If the transaction reports an error**, everything rolls back: the account, the request row (its earlier state and generation) and the barrier are unchanged. The `fenced` row stays, and dashboard deletion of that user is refused with `PF_DELETION_USE_FUNCTION` until the case is resolved.
    - `PF_DELETION_INELIGIBLE` (the detail names the reason): do not retry. Support repair procedure and owner.
    - `PF_DELETION_CALL_BUSY`: a call for this user was running at that moment. Wait a minute and repeat step 5 with the same g.
-   - `operator deletion: no request row for user`: the account is gone. Re-read step 1.
-   - Any other error, or a lost connection: do not repeat before step 7. This includes an editor timeout: the procedure sets no `lock_timeout`, so the barrier `FOR UPDATE` may wait behind in-flight `FOR SHARE` holders and end in a timeout. Verify in a new session (step 7).
-7. **Verify in a new session**, whatever the editor reported:
+   - `operator deletion: no request row for user`: the account is gone. Re-read the account count of step 1; with 0, go to step 7.
+   - Any other error, a lost connection or an editor timeout: do not repeat, and give no verdict yet. The procedure sets no `lock_timeout`, so the barrier `FOR UPDATE` may wait behind in-flight `FOR SHARE` holders, and a backend that waits keeps running after the client dropped and can still commit the deletion. First look for it in a new session:
+
+     ```sql
+     SELECT pid, state, xact_start, wait_event_type FROM pg_stat_activity
+      WHERE application_name = 'pf-operator-<g>';
+     ```
+
+     While a row is returned, wait, or end that backend with `SELECT pg_terminate_backend(<pid>);` (this needs the owner's role), and run the query again. Only when it returns no row, go to step 7.
+7. **Verify in a new session**, whatever the editor reported, and only when no `pf-operator-<g>` backend exists (step 6):
 
    ```sql
    SELECT paused FROM public.account_deletion_admission WHERE id=1;                              -- P
