@@ -57,7 +57,7 @@ The existing commitment to delete tester accounts if the app is not launched aft
 
 ### Pause and escalation
 
-Stop and contact support for data loss, another household's data, security warnings/findings or repeated crashes. We pause the round and new invitations on those conditions, or if reset/deletion support is not handled within the existing three-day commitment. The owner records the issue, informs affected testers and decides when it is safe to resume. Confusion/feature requests are recorded separately and authorize no new functionality.
+Stop and contact support for data loss, another household's data, security warnings/findings or repeated crashes. We pause the round and new invitations on those conditions, or if a reset or deletion request is not answered within three days. Deletion itself follows identity verification; this pause threshold counts the answer, not completed deletion. The owner records the issue, informs affected testers and decides when it is safe to resume. Confusion/feature requests are recorded separately and authorize no new functionality.
 
 ---
 
@@ -106,4 +106,4 @@ Die bestehende Zusage bleibt: Wird die App nach der Beta nicht veröffentlicht, 
 
 ### Pause und Eskalation
 
-Bei Datenverlust, fremden Haushaltsdaten, Sicherheitswarnungen/-befunden oder wiederholten Abstürzen: anhalten und den Support kontaktieren. Wir pausieren die Runde und weitere Einladungen bei diesen Bedingungen oder wenn Reset-/Löschsupport nicht innerhalb der bestehenden Drei-Tage-Zusage erledigt wird. Der Betreiber dokumentiert den Fall, informiert Betroffene und entscheidet über eine sichere Fortsetzung. Unklarheiten/Funktionswünsche werden getrennt erfasst und erlauben keine neue Funktion.
+Bei Datenverlust, fremden Haushaltsdaten, Sicherheitswarnungen/-befunden oder wiederholten Abstürzen: anhalten und den Support kontaktieren. Wir pausieren die Runde und weitere Einladungen bei diesen Bedingungen oder wenn eine Reset- oder Löschanfrage nicht innerhalb von drei Tagen beantwortet wird. Die Löschung selbst folgt der Identitätsprüfung; diese Pausenschwelle zählt die Antwort, nicht die abgeschlossene Löschung. Der Betreiber dokumentiert den Fall, informiert Betroffene und entscheidet über eine sichere Fortsetzung. Unklarheiten/Funktionswünsche werden getrennt erfasst und erlauben keine neue Funktion.

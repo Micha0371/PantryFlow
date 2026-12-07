@@ -1,165 +1,27 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
 import { dockerExecutable } from '../../scripts/executables.cjs';
-import { issuer, sinkPort } from '../../scripts/run-edge-local.cjs';
-import { recordOf } from '../../scripts/e2e-ledger-sink.cjs';
-import { localStack, localUrl, password, createTestUsers, removeTestUsersDeletionAware, runThenCleanup, type TestUser } from './local-stack';
-import { runLocalSql } from './deletion-teardown';
+import { issuer } from '../../scripts/run-edge-local.cjs';
+import { localUrl, password, runThenCleanup } from './local-stack';
+import {
+  addData, breakGraph, call, claimsOf, freshToken, graphOf, id, mainToken, messagesFor, requestRow, setAdmission, sinkAnswers, sql,
+  startSink, stopSink, ticketFor, userExists, uuidShape, waitFor, withUsers,
+} from './deletion-harness';
 
 // KAN-58 / D01-D27: the real gateway, Edge runtime, function, Auth and PostgREST. The run script
 // (scripts/run-edge-local.cjs, started by run-local-db.cjs) serves the function and re-pauses admission
 // at the end. Tests here open admission only for the cases that need it. Fixture users are removed
-// by exact id through the deletion-aware teardown, never by pattern.
+// by exact id through the deletion-aware teardown, never by pattern. The ledger sink and the helpers
+// live in deletion-harness.ts, shared with deletion-races.integration.ts.
 
-type Stack = ReturnType<typeof localStack>;
-type Sent = {
-  at: number; key: string; kind: string; user: string; request?: string; text: string;
-  idempotency?: string; authorization?: string; to: unknown; from: unknown; existedAtArrival: boolean | null;
-};
-type Reply = { status: number; code: string | undefined; body: Record<string, unknown>; ms: number; headers: Headers };
-
-// ---------------------------------------------------------------- ledger sink (a Resend look-alike)
-const sent: Sent[] = [];
-// Per-user behaviour: await something, then answer with a status. Keyed by user id, so tests stay independent.
-const sinkBehaviour = new Map<string, (message: Sent) => Promise<number> | number>();
-// Entries are keyed by the test's own fresh user id, so no test can see another's behaviour. Without a function the entry is removed.
-function sinkAnswers(user: string, behaviour?: (message: Sent) => Promise<number> | number) {
-  // independence-ok: entries are keyed by each test's own fresh user id and removed by that test; no test reads another's
-  if (behaviour) sinkBehaviour.set(user, behaviour); else sinkBehaviour.delete(user);
-}
-let sinkAdmin: Stack['admin'] | undefined;
-let sink: http.Server | undefined;
-
-async function onLedgerRequest(request: http.IncomingMessage, response: http.ServerResponse) {
-  const chunks: Buffer[] = [];
-  for await (const chunk of request) chunks.push(chunk as Buffer);
-  try {
-    const raw = Buffer.concat(chunks).toString('utf8');
-    const envelope = JSON.parse(raw) as { from: unknown; to: unknown; subject: string; text: string };
-    // The e2e runner's sink (scripts/e2e-ledger-sink.cjs) reads the same message through recordOf; sharing it keeps the two from drifting.
-    const payload = recordOf(raw);
-    if (!payload) throw new Error('not a ledger message');
-    // Whether the account still existed when the message arrived: proves intent precedes dispatch.
-    let existed: boolean | null = null;
-    if (sinkAdmin) {
-      const lookup = await sinkAdmin.auth.admin.getUserById(payload.user);
-      existed = lookup.error === null && lookup.data.user !== null;
-    }
-    const message: Sent = {
-      at: Date.now(), key: payload.key, kind: payload.kind, user: payload.user, request: payload.request ?? undefined, text: envelope.text,
-      idempotency: request.headers['idempotency-key'] as string | undefined, authorization: request.headers.authorization,
-      to: envelope.to, from: envelope.from, existedAtArrival: existed,
-    };
-    sent.push(message);
-    const status = await (sinkBehaviour.get(payload.user)?.(message) ?? 200);
-    response.writeHead(status, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 'local-sink' }));
-  } catch {
-    response.writeHead(400).end('{}');
-  }
-}
-
-before(async () => {
-  sinkAdmin = localStack().admin;
-  sink = http.createServer((request, response) => { void onLedgerRequest(request, response); });
-  await new Promise<void>((resolve, reject) => {
-    sink!.once('error', reject);
-    // Not loopback: the edge container reaches the host through the Docker gateway address, not 127.0.0.1.
-    sink!.listen(sinkPort, '0.0.0.0', resolve);
-  });
-});
+before(startSink);
 after(async () => {
-  await new Promise<void>(resolve => { if (sink) { sink.closeAllConnections(); sink.close(() => resolve()); } else resolve(); });
+  await stopSink();
   setAdmission(true); // the run script also re-pauses; belt and braces
 });
-
-// ---------------------------------------------------------------- helpers
-const sql = (text: string) => runLocalSql(text);
-const uuidShape = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
-const id = (value: string) => { assert.match(value, uuidShape); return `'${value}'::uuid`; };
-function setAdmission(paused: boolean) { sql(`UPDATE public.account_deletion_admission SET paused=${paused} WHERE id=1;`); }
-const requestRow = (user: string) => JSON.parse(sql(`SELECT coalesce((SELECT row_to_json(r) FROM public.account_deletion_requests r WHERE user_id=${id(user)}),'null'::json);`)) as
-  null | { state: string; request_id: string; ticket: string | null; attempts: number };
-const userExists = async (stack: Stack, user: string) => (await stack.admin.auth.admin.getUserById(user)).data.user !== null;
-const messagesFor = (user: string) => sent.filter(message => message.user === user);
-async function waitFor(predicate: () => boolean, what: string, ms = 15000) {
-  const deadline = Date.now() + ms;
-  while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
-    await delay(50);
-  }
-}
-
-async function call(route: string, options: { token?: string | null; authorization?: string; apikey?: string | null; body?: unknown; stack: Stack }): Promise<Reply> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (options.apikey !== null) headers.apikey = options.apikey ?? options.stack.key;
-  if (options.authorization !== undefined) headers.Authorization = options.authorization;
-  else if (options.token) headers.Authorization = `Bearer ${options.token}`;
-  const started = Date.now();
-  const response = await fetch(`${localUrl}/functions/v1/delete-account${route}`, {
-    method: 'POST', headers, body: options.body === undefined ? undefined : JSON.stringify(options.body), signal: AbortSignal.timeout(60000),
-  });
-  const text = await response.text();
-  let body: Record<string, unknown> = {};
-  try { body = JSON.parse(text) as Record<string, unknown>; } catch { /* a non-JSON gateway answer */ }
-  return { status: response.status, code: typeof body.code === 'string' ? body.code : undefined, body, ms: Date.now() - started, headers: response.headers };
-}
-
-const claimsOf = (token: string) => JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8')) as Record<string, unknown>;
-// A new password sign-in: a session whose amr entry is as fresh as it gets.
-async function freshToken(stack: Stack, user: TestUser) {
-  const login = await stack.client().auth.signInWithPassword({ email: user.email, password });
-  assert.equal(login.error, null);
-  return login.data.session!.access_token;
-}
-const mainToken = async (user: TestUser) => (await user.client.auth.getSession()).data.session!.access_token;
-
-async function withUsers(count: number, label: string, run: (users: TestUser[], stack: Stack) => Promise<void>) {
-  const stack = localStack();
-  const users = await createTestUsers(stack, count, label);
-  // Tests that open admission always leave it paused, also when they fail midway.
-  try { await runThenCleanup(() => run(users, stack), () => removeTestUsersDeletionAware(stack.admin, users)); } finally { setAdmission(true); }
-}
-
-// Everything about one user that the deletion contract says stays or goes (spec section 6), read with the admin client.
-async function graphOf(stack: Stack, user: TestUser) {
-  const rows = async (table: string, column: string, value: string) => (await stack.admin.from(table).select('*').eq(column, value).order('id', { ascending: true })).data;
-  return JSON.stringify({
-    profile: (await stack.admin.from('profiles').select('*').eq('id', user.id)).data,
-    households: await rows('pantry_households', 'owner_id', user.id),
-    members: (await stack.admin.from('pantry_household_members').select('*').eq('user_id', user.id)).data,
-    items: await rows('pantry_items', 'household_id', user.household),
-    shopping: await rows('pantry_shopping_items', 'household_id', user.household),
-  });
-}
-async function addData(user: TestUser, label: string) {
-  const item = await user.client.from('pantry_items').insert({ household_id: user.household, created_by: user.id, name: `${label} milk` }).select().single();
-  assert.equal(item.error, null);
-  const shop = await user.client.from('pantry_shopping_items').insert({ household_id: user.household, created_by: user.id, name: `${label} bread` }).select().single();
-  assert.equal(shop.error, null);
-}
-
-// G1: a second household owned by the user makes the graph ineligible. Restored by the returned function.
-async function breakGraph(stack: Stack, user: TestUser) {
-  const extra = await stack.admin.from('pantry_households').insert({ owner_id: user.id }).select('id').single();
-  assert.equal(extra.error, null);
-  const extraId = extra.data!.id as string;
-  return async () => {
-    const removed = await stack.admin.from('pantry_households').delete().eq('id', extraId);
-    assert.equal(removed.error, null);
-  };
-}
-
-const ticketFor = async (stack: Stack, token: string) => {
-  const reply = await call('/ticket', { token, stack });
-  assert.equal(reply.status, 200, `ticket answered ${reply.status} ${reply.code}`);
-  assert.equal(reply.code, 'ticket');
-  assert.match(String(reply.body.ticket), uuidShape);
-  return String(reply.body.ticket);
-};
 
 // ---------------------------------------------------------------- tests
 test('D18 shapes: real local tokens carry the claims auth.ts requires (iss, aud, role, is_anonymous false, session_id, ES256)', { timeout: 60000 }, () =>
@@ -237,7 +99,7 @@ test('D02/D18: a password session is fresh; recovery and magic-link sessions are
     assert.equal(requestRow(user.id), null);
   }));
 
-test('D05/D12/D19: eligible delete through the function; every section 6 row is gone; ledger order and background sends', { timeout: 120000 }, () =>
+test('D05/D12/D19: eligible delete through the function; every section 6 row is gone; ledger order and background sends', { timeout: 120000 }, t =>
   withUsers(2, 'del-d05', async ([own, other], stack) => {
     setAdmission(false);
     await addData(own, 'own');
@@ -290,9 +152,26 @@ test('D05/D12/D19: eligible delete through the function; every section 6 row is 
     assert.deepEqual([afterTicket.status, afterTicket.code], [401, 'unauthenticated']);
     const afterStatus = await call('/status', { token: ownToken, stack });
     assert.deepEqual([afterStatus.status, afterStatus.code], [200, 'deleted']);
-    const stalePantry = await createClient(localUrl, stack.key, { global: { headers: { Authorization: `Bearer ${ownToken}` } }, auth: { persistSession: false } })
-      .from('pantry_items').select('id');
-    assert.deepEqual(stalePantry.data ?? [], [], 'an old JWT reads no pantry rows');
+    await t.test('D12: an old access token of a deleted account reads and writes nothing', async () => {
+      const stale = createClient(localUrl, stack.key, { global: { headers: { Authorization: `Bearer ${ownToken}` } }, auth: { persistSession: false } });
+      for (const table of ['profiles', 'pantry_households', 'pantry_household_members', 'pantry_items', 'pantry_shopping_items']) {
+        const read = await stale.from(table).select('*');
+        assert.equal(read.error, null, `${table}: a select with the old token raises no error`);
+        assert.deepEqual(read.data, [], `${table}: a select with the old token returns no row`);
+      }
+      for (const table of ['pantry_items', 'pantry_shopping_items']) {
+        for (const [label, household] of [['the other account', other.household], ['the deleted household', own.household]]) {
+          const name = `stale-token-${table}-${label}`;
+          const write = await stale.from(table).insert({ household_id: household, created_by: own.id, name });
+          assert.ok(write.error, `${table}: an insert for ${label} with the old token is refused`);
+          assert.equal(write.error.code, '42501', `${table}: the refusal for ${label} is an insufficient-privilege error (${write.error.message})`);
+          assert.match(write.error.message, /row-level security/i, `${table}: the refusal for ${label} comes from the RLS policy, not a column privilege`);
+          const found = await stack.admin.from(table).select('id').eq('name', name);
+          assert.deepEqual(found.data, [], `${table}: the refused insert for ${label} wrote nothing`);
+        }
+      }
+      assert.equal(await graphOf(stack, other), otherBefore, 'the other account is unchanged byte for byte after the old-token writes');
+    });
 
     // D19: intent before dispatch (the account still existed when it arrived), then outcome, then account_deleted.
     const messages = () => messagesFor(own.id);

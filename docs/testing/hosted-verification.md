@@ -5,6 +5,16 @@ This is an owner-authorized development check, not CI. The supported target is
 stack for routine regressions. Hosted checks create temporary pantry rows and
 temporarily edit the two fixture profiles, then restore/delete only that work.
 
+## Database requirement
+
+The suite expects a database that carries migration 00008 (original table grants):
+anonymous requests must be refused by privilege (HTTP 401, code `42501`) and the
+shopping-item allowlist must be in place. A hosted project that still lacks 00008
+fails its anonymous check, because an anonymous read there answers `200 []`. Run
+the suite against hosted only after 00008 has been applied there. The same checks
+run against the local stack in
+`tests/integration/hosted-checks.integration.ts` (part of `npm run test:integration`).
+
 ## Prepare two confirmed fixtures
 
 1. Use two dedicated disposable accounts, each in its own household with exactly

@@ -77,3 +77,20 @@ With these decisions, beta line B4 is **conditionally accepted** (2026-11-29). I
 ## Amendment 2026-12-06 (I-b, owner decision OD-1): flow states, class 3 and R-2b
 
 The wording above, including the interim limit of item b, is kept as the dated record. Since then the owner decided (OD-1, 2026-12-05) on an orphan purge for the residual that deletion-time cleanup cannot cover: a scheduled job deletes `auth.flow_state` rows whose `user_id` no longer exists in `auth.users` ([spec errata 2026-12-06](../planning/2026-11-19-account-deletion-spec.md)). I-b implemented it **locally only** (`private.purge_orphan_flow_states()`, hourly pg_cron job when the extension is available, created when the migration is applied). Nothing is enabled on hosted until the migration is applied there; a missing job on hosted is a deploy-gate item in the [in-app deletion operator guide](2026-12-06-in-app-deletion-operator-guide.md). Until then the hosted retention of flow states is as stated above.
+
+## Amendment 2026-12-07 (I-c, owner review decisions): class 9, the deletion ledger, and the support-record split
+
+The earlier text stays as the dated record. Not legal advice; no period is invented here, and every open point is marked.
+
+**Class 9, deletion ledger** (new): the mails the `delete-account` function sends through Resend to the owner's ledger mailbox (`intent`, `committed`, `not_committed`, `account_deleted`). Contents: the user's UUID, the request id and the kind; no email address and no pantry content.
+
+| Question | Answer | Source |
+|---|---|---|
+| Removed by an account deletion? | No. The UUID stays by design: it is the restore boundary (spec §7). | spec §7 |
+| Retention in the mailbox | An intent and its outcome are kept for the longest backup or PITR retention plus 30 days after the outcome; with no backups that is 30 days. Unresolved intents are kept until resolved. The daily ledger check deletes the resolved pairs that are past this rule ([operator guide](2026-12-06-in-app-deletion-operator-guide.md) section 3). How long an `account_deleted` message is kept is not set by the spec: **[OPEN owner decision]**. | spec §7 "Retention"; guide §3 |
+| Resend's own copy | Resend keeps a copy of sent mail for 30 days. This is a provider claim read from public provider documentation by the independent review of 2026-12-07 (part C); not re-read here. The terms in force on the current plan are not yet checked. | review of 2026-12-07 |
+| Idempotency-key window | 24 hours (provider claim; the check is FV-B7 in I-c). This is not a retention period and is not listed as one. | spec §7; FV-B7 |
+| Legal basis for keeping a UUID after an erasure, and whether the privacy notice must name the ledger and the Resend copy | **[OPEN: legal question 2 of the review; not decided]** | review of 2026-12-07 |
+| Plan-change trigger | Enabling backups or point-in-time recovery changes the retention rule above and the statements "no backups", "logs for about one day" and the Sentry retention. Any plan change re-opens this document and the privacy notice. | review C-7 |
+
+**Class 6, support communications, split** (owner decisions, 2026-12-07): case records (the case mail thread and its structured row) are kept 90 days after closure, still subject to legal review and any legal hold. Operational notes (fenced-row and restore decisions) are a separate record and follow the ledger rule of class 9, so the 90-day deletion does not remove them. Both live in the support mailbox's Google Workspace (labelled threads, one owner-only Sheet with two tabs; see the operator guide, section 3). The Google Workspace data-processing terms for this use are an **[OPEN owner check]** (review legal question 6).
