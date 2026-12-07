@@ -350,7 +350,8 @@ test('D20.1: a fence waits for a delete held before commit; its answer matches t
       await fence.commit().catch(() => { committed = false; });
       if (committed) {
         assert.deepEqual(fence.sqlstates(), []);
-          t.diagnostic('D20.1 commit: fence result (i) no error, empty value');
+        assert.equal(fenceValue(fence), '', 'an empty fence result');
+        t.diagnostic('D20.1 commit: fence result (i) no error, empty value');
       } else {
         assert.deepEqual(fence.sqlstates(), ['P0001']);
         assert.match(fence.errors(), /PF_DELETION_ACCOUNT_GONE/u);
