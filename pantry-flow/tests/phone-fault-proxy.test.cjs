@@ -170,10 +170,10 @@ test('an unknown control is refused and changes nothing', async () => {
 
 // Hardening after SonarCloud (#89): the proxy forwards only Auth and data paths, and passes back only
 // the response headers the app reads; never a redirect or a cookie from upstream.
-test('only Auth and data paths are forwarded; any other path or a ".." segment is refused before the stack', async () => {
+test('only Auth, data and function paths are forwarded; any other path or a ".." segment is refused before the stack', async () => {
   const p = await start();
   try {
-    for (const url of ['/storage/v1/object/x', '/functions/v1/x', '/', '/rest/v1/../admin', '/auth/v1/..%2fadmin', '/rest/v2/pantry_items']) {
+    for (const url of ['/storage/v1/object/x', '/functions/v1/..%2fx', '/functions/v1/../x', '/functions/v2/x', '/', '/rest/v1/../admin', '/auth/v1/..%2fadmin', '/rest/v2/pantry_items']) {
       assert.equal((await p.send('GET', url)).status, 404, url);
     }
     assert.deepEqual(p.seen, [], 'nothing refused reached the stack');
@@ -192,5 +192,45 @@ test('only the listed response headers are passed back, never Location or Set-Co
     assert.equal(answer.headers['x-supabase-api-version'], '2024-01-01');
     assert.equal(answer.headers.location, undefined);
     assert.equal(answer.headers['set-cookie'], undefined);
+  } finally { p.stop(); }
+});
+
+const ticketCall = '/functions/v1/delete-account/ticket';
+
+test('function calls are forwarded', async () => {
+  const p = await start();
+  try {
+    const answer = await p.send('POST', ticketCall);
+    assert.equal(answer.status, 201);
+    assert.deepEqual(p.seen, [`POST ${ticketCall}`]);
+    assert.deepEqual((await p.state()).swallowedFunctions, [], 'nothing is swallowed without the switch');
+  } finally { p.stop(); }
+});
+
+test('swallow-function delivers the call upstream and leaves the client unanswered', async () => {
+  const p = await start();
+  try {
+    await p.send('GET', '/__test/swallow-function');
+    assert.equal(await p.send('POST', ticketCall), 'no answer', 'the app gets no answer');
+    assert.deepEqual(p.seen, [`POST ${ticketCall}`], 'the call reached the stack');
+    const s = await p.state();
+    assert.deepEqual(s.swallowedFunctions, [{ method: 'POST', function: 'delete-account/ticket', status: 201 }]);
+    assert.equal(s.swallowFunction, true);
+    assert.equal(s.held, 1);
+    assert.equal((await p.send('GET', pantryRead)).status, 200, 'data reads are still answered');
+    assert.equal((await p.send('POST', shoppingWrite)).status, 201, 'data writes are still answered');
+  } finally { p.stop(); }
+});
+
+test('restore answers function calls again', async () => {
+  const p = await start();
+  try {
+    await p.send('GET', '/__test/swallow-function');
+    assert.equal(await p.send('POST', ticketCall), 'no answer');
+    await p.send('GET', '/__test/restore');
+    const s = await p.state();
+    assert.equal(s.swallowFunction, false);
+    assert.deepEqual(s.swallowedFunctions, []);
+    assert.equal((await p.send('POST', ticketCall)).status, 201);
   } finally { p.stop(); }
 });
