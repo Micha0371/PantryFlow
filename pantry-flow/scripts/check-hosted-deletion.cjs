@@ -5,7 +5,7 @@
 //   --signing <LETTER>             JWKS and token algorithm; creates and ends one session
 //   --paused-smoke [<LETTER>]      paused-project smoke: /ticket only, never /status or /request (bare = S)
 //   --rpc-denied <LETTER>          the nine pf_deletion_* RPCs and the private schema are denied (all-zero UUIDs only)
-//   --window-delete <LETTER>       C, D or E only: deletes the account
+//   --window-delete <LETTER>       C, D or E only: deletes the account, then the old token must read and write nothing
 //   --window-mapping <LETTER>      C, D or E only: ends after /status, never deletes
 // Public (publishable or anon) key only; any other project URL or a secret key is refused. Output is
 // PASS/FAIL lines with status codes and a fixed list of codes; never a token, key, email or body.
@@ -48,6 +48,9 @@ function scrub(text) {
 }
 const knownCode = code => (typeof code !== 'string' ? 'none' : KNOWN_CODES.has(code) ? code : 'other');
 const is2xx = status => status >= 200 && status < 300;
+// The five app tables the old access token of a deleted account must read as empty, and the two it must not write.
+const STALE_READ_TABLES = ['profiles', 'pantry_households', 'pantry_household_members', 'pantry_items', 'pantry_shopping_items'];
+const STALE_WRITE_TABLES = ['pantry_items', 'pantry_shopping_items'];
 const verdict = ok => (ok ? 'PASS' : 'FAIL');
 
 // ----- classifiers (pure) -----
@@ -74,7 +77,8 @@ function classifySmoke(replies) {
   return { ok: problems.length === 0, problems };
 }
 
-// steps: [/ticket, fresh sign-in, /request, old token /ticket, refresh, password sign-in], each { status, code }.
+// steps: [/ticket, fresh sign-in, /request, old token /ticket, refresh, password sign-in, stale-token reads and writes],
+// each { status, code }; the last is { ok, problem }.
 function classifyWindow(steps) {
   const problems = [];
   const at = index => steps?.[index];
@@ -89,6 +93,8 @@ function classifyWindow(steps) {
   expect(3, 'old token ticket', s => s.status === 401);
   expect(4, 'refresh', s => s.status >= 400);
   expect(5, 'password sign-in', s => s.status === 400 && s.code === 'invalid_credentials');
+  if (!at(6)) problems.push('stale token: not run');
+  else if (at(6).ok !== true) problems.push(`stale token: ${at(6).problem ?? 'failed'}`);
   return { ok: problems.length === 0, problems };
 }
 
@@ -371,7 +377,8 @@ async function run(argv, deps) {
     const first = await signIn(args.letter);
     const token = first.data?.access_token;
     if (!is2xx(first.status) || typeof token !== 'string') { emit(`FAIL sign-in: ${first.status} ${first.code}`); return 1; }
-    emit(`user=${userOf(first)}`);
+    const userId = userOf(first);
+    emit(`user=${userId}`);
     const steps = [];
     const sessions = [token];
     let deletedNow = false;
@@ -384,6 +391,9 @@ async function run(argv, deps) {
       const freshToken = fresh.data?.access_token;
       if (!report('fresh-sign-in', fresh, is2xx(fresh.status) && typeof freshToken === 'string', false)) return summary('window-delete', classifyWindow(steps));
       sessions.push(freshToken);
+      // The household is read before the deletion so the stale-token insert can aim at it afterwards.
+      const members = await http(`/rest/v1/pantry_household_members?user_id=eq.${userId}&select=household_id`, { method: 'GET', token });
+      const household = typeof members.data?.[0]?.household_id === 'string' ? members.data[0].household_id : ZERO;
       const request = await ticketCall(freshToken, 'request', { ticket: ticket.data?.ticket });
       steps.push(reply(request));
       deletedNow = request.status === 200 && request.code === 'deleted';
@@ -397,11 +407,32 @@ async function run(argv, deps) {
       const again = await signIn(args.letter);
       steps.push(reply(again));
       report('password-sign-in', again, again.status === 400 && again.code === 'invalid_credentials', false);
+      steps.push(await staleToken(token, userId, household));
       return summary('window-delete', classifyWindow(steps));
     } finally {
       // A deleted account's sessions are gone; every other ending signs the sessions out.
       if (!deletedNow) for (const session of sessions) await signOut(session);
     }
+  }
+
+  // The T1 oracle of deletion-edge.integration.ts (D12) against the hosted project: the old access token of the
+  // deleted account reads nothing (no error, empty) from the five app tables, and an insert is refused by the RLS
+  // policy (42501 with a row-level-security message). Only table names and verdicts are printed, never the token.
+  async function staleToken(token, userId, household) {
+    const problems = [];
+    for (const table of STALE_READ_TABLES) {
+      const read = await http(`/rest/v1/${table}?select=*`, { method: 'GET', token });
+      const ok = is2xx(read.status) && Array.isArray(read.data) && read.data.length === 0;
+      emit(`${verdict(ok)} stale-token-read ${table}`);
+      if (!ok) problems.push(`read ${table}`);
+    }
+    for (const table of STALE_WRITE_TABLES) {
+      const write = await http(`/rest/v1/${table}`, { token, body: { household_id: household, created_by: userId, name: `stale-token-${table}` } });
+      const ok = !is2xx(write.status) && write.status !== 0 && write.code === '42501' && /row-level security/i.test(String(write.data?.message ?? ''));
+      emit(`${verdict(ok)} stale-token-insert ${table}`);
+      if (!ok) problems.push(`insert ${table}`);
+    }
+    return { ok: problems.length === 0, problem: problems.join(', ') };
   }
 
   async function windowMapping() {

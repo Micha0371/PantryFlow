@@ -296,12 +296,75 @@ test('every function call line carries ms', async () => {
 });
 
 test('the window delete passes only on ticket 200, deleted, 401 on the old token, a failed refresh and invalid_credentials', async () => {
-  const good = [{ status: 200, code: 'ticket' }, { status: 200 }, { status: 200, code: 'deleted' }, { status: 401 }, { status: 400 }, { status: 400, code: 'invalid_credentials' }];
+  const good = [{ status: 200, code: 'ticket' }, { status: 200 }, { status: 200, code: 'deleted' }, { status: 401 }, { status: 400 }, { status: 400, code: 'invalid_credentials' }, { ok: true }];
   assert.equal(classifyWindow(good).ok, true);
-  const variants = [[0, { status: 200, code: 'other' }], [2, { status: 200, code: 'not_deleted' }], [3, { status: 200 }], [4, { status: 200 }], [5, { status: 200 }], [5, { status: 400, code: 'other' }]];
+  const variants = [[0, { status: 200, code: 'other' }], [2, { status: 200, code: 'not_deleted' }], [3, { status: 200 }], [4, { status: 200 }], [5, { status: 200 }], [5, { status: 400, code: 'other' }], [6, { ok: false, problem: 'read pantry_items' }]];
   for (const [index, step] of variants) assert.equal(classifyWindow(good.map((s, at) => (at === index ? step : s))).ok, false, `step ${index}`);
   assert.equal(classifyWindow(good.slice(0, 3)).ok, false, 'a run that stops early is not a pass');
+  assert.equal(classifyWindow(good.slice(0, 6)).ok, false, 'a run without the stale-token step is not a pass');
   assert.equal((await drive(['--window-delete', 'S'])).code, 2, 'S can never be deleted');
+});
+
+// Fake backend for the stale-token step: once `deleted()`, reads are empty and inserts are refused by RLS.
+// options.readRows: tables that still return a row; options.insertStatus: a 2xx answer instead of the refusal.
+const STALE_TABLES = ['profiles', 'pantry_households', 'pantry_household_members', 'pantry_items', 'pantry_shopping_items'];
+const staleHandler = (deleted, options = {}) => call => {
+  if (!deleted() || !call.path.startsWith('/rest/v1/')) return undefined;
+  const table = call.path.slice('/rest/v1/'.length).split('?')[0];
+  if (call.method === 'POST') {
+    if (options.insertStatus) return json(options.insertStatus, [{ id: 'row' }]);
+    return json(401, { code: '42501', message: options.insertMessage ?? 'new row violates row-level security policy for table "' + table + '"' });
+  }
+  return json(200, options.readRows?.includes(table) ? [{ id: 'row' }] : []);
+};
+const windowRun = async (options, tokenValue = fakeJwt()) => {
+  const TICKET = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
+  let signedIn = 0;
+  const handler = call => {
+    if (call.path.includes('grant_type=password')) { signedIn++; return signedIn >= 3 ? json(400, GOTRUE_INVALID_REAL) : undefined; }
+    if (call.path.includes('grant_type=refresh_token')) return json(400, { code: 'refresh_token_not_found' });
+    if (call.path.startsWith('/functions/v1/')) {
+      const route = routeOf(call);
+      if (route === 'ticket') return signedIn >= 2 ? json(401, { code: 'unauthenticated' }) : json(200, { code: 'ticket', ticket: TICKET });
+      return json(200, { code: 'deleted' });
+    }
+    return staleHandler(() => signedIn >= 3, options)(call);
+  };
+  return drive(['--window-delete', 'C'], { handler, token: tokenValue });
+};
+
+test('after the deletion the old token reads the five tables empty and its inserts are refused by RLS, printing names and verdicts only', async () => {
+  const token = fakeJwt();
+  const result = await windowRun({}, token);
+  assert.equal(result.code, 0, result.lines.join('\n'));
+  for (const table of STALE_TABLES) assert.ok(result.lines.includes(`PASS stale-token-read ${table}`), table);
+  for (const table of ['pantry_items', 'pantry_shopping_items']) assert.ok(result.lines.includes(`PASS stale-token-insert ${table}`), table);
+  const old = result.calls.filter(call => call.path.startsWith('/rest/v1/') && call.headers.Authorization === `Bearer ${token}`);
+  assert.equal(old.filter(call => call.method === 'GET').length, 5 + 1, 'five table reads plus the household read before the deletion');
+  assert.equal(old.filter(call => call.method === 'POST').length, 2);
+  assert.ok(old.filter(call => call.method === 'POST').every(call => call.body.household_id === 'h' && call.body.created_by === USER_ID));
+  assert.ok(result.lines.every(line => !line.includes(token) && !JWT_SHAPE.test(line)), 'no token in the output');
+});
+
+test('a row returned to the old token fails the window delete and names the table', async () => {
+  const result = await windowRun({ readRows: ['pantry_items'] });
+  assert.equal(result.code, 1);
+  assert.ok(result.lines.includes('FAIL stale-token-read pantry_items'));
+  assert.ok(result.lines.includes('PASS stale-token-read profiles'));
+  assert.ok(result.lines.includes('FAIL window-delete: stale token: read pantry_items'));
+});
+
+test('a 2xx insert with the old token fails the window delete and names the table', async () => {
+  const result = await windowRun({ insertStatus: 201 });
+  assert.equal(result.code, 1);
+  assert.ok(result.lines.includes('FAIL stale-token-insert pantry_items'));
+  assert.ok(result.lines.includes('FAIL stale-token-insert pantry_shopping_items'));
+});
+
+test('an insert refused with 42501 by a privilege rather than by row-level security fails the window delete', async () => {
+  const result = await windowRun({ insertMessage: 'permission denied for table pantry_items' });
+  assert.equal(result.code, 1);
+  assert.ok(result.lines.includes('FAIL stale-token-insert pantry_items'));
 });
 
 test('the window delete signs out unless the account was deleted, and prints the user first', async () => {
@@ -309,6 +372,8 @@ test('the window delete signs out unless the account was deleted, and prints the
   let signedIn = 0;
   let GOTRUE_INVALID = GOTRUE_INVALID_REAL;
   const deleting = call => {
+    const stale = staleHandler(() => signedIn >= 3)(call);
+    if (stale) return stale;
     if (call.path.includes('grant_type=password')) { signedIn++; return signedIn >= 3 ? json(400, GOTRUE_INVALID) : undefined; }
     if (call.path.includes('grant_type=refresh_token')) return json(400, { code: 'refresh_token_not_found' });
     if (!call.path.startsWith('/functions/v1/')) return undefined;
