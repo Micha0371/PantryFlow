@@ -754,3 +754,30 @@ test('D22c: a pause waits for a delete in flight; the delete commits first and l
     assert.deepEqual([fence.error, fence.data], [null, pendingThird]);
     assert.equal(await userExists(stack, u.id), false);
   }));
+
+test('D19b: five requests whose intent the ledger refuses use up the daily limit; the sixth is 429 rate_limited and the account is intact', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d19b', async ([u], stack) => {
+    await addData(u, 'u');
+    setAdmission(false);
+    const token = await freshToken(stack, u); // one fresh window (300 s) covers all six rounds
+    const main = await mainToken(u);
+    const before = await graphOf(stack, u);
+    sinkAnswers(u.id, () => 400); // not transient: one intent per round (a 5xx would trigger transport retries)
+    try {
+      const replies: Array<[number, string | undefined]> = [];
+      for (let round = 1; round <= 6; round++) {
+        const ticket = await ticketFor(stack, main);
+        replies.push(pair(await call('/request', { token, body: { ticket }, stack })) as [number, string | undefined]);
+      }
+      assert.deepEqual(replies, [...Array(5).fill([503, 'try_later']), [429, 'rate_limited']]);
+      assert.equal(requestRow(u.id)!.attempts, 5);
+      assert.equal(await userExists(stack, u.id), true);
+      assert.equal(await graphOf(stack, u), before, 'the graph is unchanged');
+      await waitFor(() => messagesFor(u.id).length >= 10, 'the intent and outcome messages of five refused requests');
+      const kinds = messagesFor(u.id).map(message => message.kind);
+      assert.equal(kinds.filter(kind => kind === 'intent').length, 5);
+      assert.equal(kinds.filter(kind => kind === 'committed').length, 0);
+    } finally {
+      sinkAnswers(u.id);
+    }
+  }));
