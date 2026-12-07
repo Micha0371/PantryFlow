@@ -146,6 +146,7 @@ function installFake(options) {
     }
     if (!authorization) {
       if (options.anonymous === 'readable') return reply(200, []);
+      if (options.anonymous === 'gateway') return reply(401, { message: 'No API key found in request' });
       return reply(401, { code: '42501', message: 'permission denied' });
     }
     if (table === 'pantry_household_members') return reply(200, [{ household_id: `h-${user}` }]);
@@ -199,6 +200,14 @@ test('an anonymous read that answers 200 fails the anonymous check', async () =>
     assert.ok(check, 'the anonymous check ran');
     assert.equal(check.status, expected, anonymous);
   }
+});
+
+test('a gateway 401 without 42501 fails the anonymous check', async () => {
+  const outcome = await withFakeRunner({ anonymous: 'gateway' }, run => run());
+  const check = named(outcome, /anonymous requests are refused by privilege/);
+  assert.ok(check, 'the anonymous check ran');
+  assert.equal(check.status, 'failed');
+  assert.match(check.error, /expected code 42501/);
 });
 
 test('a 42501 on an allowlisted shopping write fails the shopping check by name', async () => {
