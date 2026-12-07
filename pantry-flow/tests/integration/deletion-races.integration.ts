@@ -606,3 +606,151 @@ test('D20.9: paused draining fences a pending row and every entry answers mainte
     setAdmission(false);
     assert.deepEqual(pair(await call('/ticket', { token: main, stack })), [200, 'ticket']);
   }));
+
+// ---------------------------------------------------------------- D21 and D22: eligibility at commit, and the pause barrier
+const moveUnchanged = async (stack: Stack, v: TestUser, vBefore: string, u: TestUser) => {
+  const vAfter = parse(await graphOf(stack, v));
+  const vWas = parse(vBefore);
+  assert.deepEqual([vAfter.profile, vAfter.households, vAfter.items, vAfter.shopping], [vWas.profile, vWas.households, vWas.items, vWas.shopping]);
+  assert.equal(sql(`SELECT household_id FROM public.pantry_household_members WHERE user_id=${id(v.id)};`), u.household, "V's membership row now names H");
+};
+
+test('D21: a delayed dispatch meets an eligibility change at commit (same generation): 409 with the code, not_committed, the other user intact', { timeout: 240000 }, async () => {
+  await withUsers(2, 'del-d21a', async ([u, v], stack) => {
+    await addData(u, 'u'); await addData(v, 'v');
+    const [uBefore, vBefore] = [await graphOf(stack, u), await graphOf(stack, v)];
+    try {
+      await withParked(stack, u, async (run, park) => {
+        // Inside the park only the holder open and the timer run (the 4000 ms bound leaves no room for more).
+        const arrived = messagesFor(u.id)[0].at;
+        await withHolders([memberMove(v, u.household)], async ([holder]) => {
+          await new Promise(resolve => setTimeout(resolve, Math.max(0, arrived + 3000 - Date.now())));
+          park.release();
+          await blockedDelete(holder, run);
+          await holder.commit();
+          assert.deepEqual(pair(await run.reply), [409, 'extra_members']);
+        }, () => [run.reply]);
+        assert.equal(park.retries(), 0);
+      });
+      await expectKinds(u, ['intent', 'not_committed']);
+      assert.equal(requestRow(u.id)!.state, 'fenced');
+      assert.equal(await graphOf(stack, u), uBefore, 'nothing of the user is deleted');
+      await moveUnchanged(stack, v, vBefore, u);
+    } finally {
+      sql(memberMove(v, v.household));
+    }
+  });
+  await withUsers(2, 'del-d21b', async ([u, v], stack) => {
+    await addData(u, 'u'); await addData(v, 'v');
+    try {
+      await withParked(stack, u, async (run, park) => {
+        sql(memberMove(v, u.household)); // committed while the intent is parked
+        park.release();
+        assert.deepEqual(pair(await run.reply), [409, 'extra_members'], 'pre-dispatch: the change committed before the dispatch is refused with the same code');
+        assert.equal(park.retries(), 0);
+      });
+      await expectKinds(u, ['intent', 'not_committed']);
+      assert.equal(requestRow(u.id)!.state, 'fenced');
+    } finally {
+      sql(memberMove(v, v.household));
+    }
+  });
+});
+
+test('D21 private core: a pending generation of any age is re-checked at commit', { timeout: 120000 }, () =>
+  withUsers(2, 'del-d21core', async ([u, v], stack) => {
+    await addData(u, 'u');
+    const before = await graphOf(stack, u);
+    setAdmission(false); // with admission paused the core raises PAUSED before the eligibility check
+    sql(`INSERT INTO public.account_deletion_requests(user_id,state,request_id,started_at) VALUES(${id(u.id)},'pending',gen_random_uuid(),clock_timestamp() - interval '2 days');`);
+    const g = requestRow(u.id)!.request_id;
+    try {
+      await withHolders([memberMove(v, u.household), ['', { verbosity: 'verbose' }]], async ([graph, core]) => {
+        core.send(`SELECT private.delete_own_account(${id(u.id)},${id(g)});`);
+        await awaitHolderBlocked(graph.pid, core);
+        await graph.commit();
+        await assert.rejects(core.commit());
+        assert.deepEqual(core.sqlstates(), ['P0001']);
+        assert.match(core.errors(), /PF_DELETION_INELIGIBLE/u);
+      });
+      assert.equal(await graphOf(stack, u), before, 'nothing is deleted');
+      assert.equal(await userExists(stack, u.id), true);
+      const row = requestRow(u.id)!;
+      assert.deepEqual([row.state, row.request_id], ['pending', g]);
+    } finally {
+      sql(memberMove(v, v.household));
+    }
+  }));
+
+const PAUSE = 'UPDATE public.account_deletion_admission SET paused=true WHERE id=1;';
+
+test('D22a: a pause waits for an admission parked after its barrier read; the admitted generation then fails PAUSED and is fenced', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d22a', async ([u], stack) => {
+    await addData(u, 'u');
+    const { token, ticket } = await prepareDelete(stack, u);
+    const before = await graphOf(stack, u);
+    const park = parkAtSink(u.id);
+    let settled = false;
+    let reply: Promise<Reply> | undefined;
+    try {
+      await withHolders([`SELECT 1 FROM public.account_deletion_requests WHERE user_id=${id(u.id)} FOR UPDATE;`, ''], async ([row, pause]) => {
+        reply = call('/request', { token, body: { ticket }, stack }).finally(() => { settled = true; });
+        reply.catch(() => undefined);
+        const admitPid = await awaitBlocked({ holderPid: row.pid, rpc: 'pf_deletion_admit', settled: () => settled });
+        pause.send(PAUSE);
+        await awaitHolderBlocked(admitPid, pause);
+        await row.commit();
+        const early = reply.then(answer => { throw new Error(`the call answered before the intent was held: ${answer.status} ${answer.code}`); });
+        early.catch(() => undefined);
+        await Promise.race([park.reached, early]);
+        await pause.commit();
+        park.release();
+        assert.deepEqual(pair(await reply), [503, 'maintenance']);
+      }, () => (reply ? [reply] : []));
+      assert.equal(await userExists(stack, u.id), true);
+      assert.equal(await graphOf(stack, u), before, 'byte-equal graph');
+      assert.equal(requestRow(u.id)!.state, 'fenced');
+      await expectKinds(u, ['intent', 'not_committed']);
+      assert.equal(park.retries(), 0);
+    } finally {
+      try { park.release(); } catch { /* already reported */ }
+      sinkAnswers(u.id);
+      if (reply) await Promise.allSettled([reply]);
+    }
+  }));
+
+test('D22b: an admission that reaches the barrier behind an uncommitted pause answers maintenance and changes nothing', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d22b', async ([u], stack) => {
+    setAdmission(false);
+    const token = await freshToken(stack, u);
+    const ticket = await ticketFor(stack, await mainToken(u));
+    const before = requestRow(u.id);
+    let settled = false;
+    let reply: Promise<Reply> | undefined;
+    await withHolders([PAUSE], async ([pause]) => {
+      reply = call('/request', { token, body: { ticket }, stack }).finally(() => { settled = true; });
+      reply.catch(() => undefined);
+      await awaitBlocked({ holderPid: pause.pid, rpc: 'pf_deletion_admit', settled: () => settled });
+      await pause.commit();
+      assert.deepEqual(pair(await reply), [503, 'maintenance']);
+    }, () => (reply ? [reply] : []));
+    assert.deepEqual(requestRow(u.id), before, 'ticket kept, attempts unchanged');
+    assert.deepEqual(messagesFor(u.id), [], 'no message is sent');
+  }));
+
+test('D22c: a pause waits for a delete in flight; the delete commits first and later calls answer maintenance', { timeout: 120000 }, () =>
+  withUsers(3, 'del-d22c', async ([u, second, third], stack) => {
+    await addData(u, 'u'); // without a row, itemOf locks nothing and the delete never parks
+    const mainSecond = await mainToken(second);
+    sql(`INSERT INTO public.account_deletion_requests(user_id,state,request_id,started_at) VALUES(${id(third.id)},'pending',gen_random_uuid(),now());`);
+    const pendingThird = requestRow(third.id)!.request_id;
+    await lateWrite(stack, u, PAUSE, async (pause, reply) => {
+      assert.deepEqual(pair(reply), [200, 'deleted']);
+      assert.equal(sql('SELECT paused FROM public.account_deletion_admission WHERE id=1;'), 'f', 'the reply arrived before the pause is committed');
+      await pause.commit();
+    });
+    assert.deepEqual(pair(await call('/ticket', { token: mainSecond, stack })), [503, 'maintenance']);
+    const fence = await fenceOf(third, stack);
+    assert.deepEqual([fence.error, fence.data], [null, pendingThird]);
+    assert.equal(await userExists(stack, u.id), false);
+  }));
