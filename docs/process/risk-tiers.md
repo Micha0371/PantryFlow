@@ -52,7 +52,7 @@ The [PR template](../../.github/pull_request_template.md) covers fields 2 and 3.
 
 KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after the first packages that use these tiers, the tiered process is reviewed and adjusted, and the changes are recorded here with their date.
 
-- **2026-12-07 (package I-c, KAN-59; owner decisions at Task 0):** the workflow rule and the credential and irreversible-action criterion were added under "Tiers", the L row points to the criterion, and the open question on credential-handling tooling was closed.
+- **2026-12-07 (package I-c, KAN-59; owner decisions at Task 0):** the workflow rule and the credential and irreversible-action criterion were added under "Tiers", "Who decides the tier" was edited, the L row points to the criterion, and the open question on credential-handling tooling was closed.
 
 ## Open questions
 
