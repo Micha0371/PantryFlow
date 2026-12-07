@@ -1,9 +1,9 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { awaitBlocked, blockedBehind, openHolder, type Holder } from '../../scripts/deletion-race-tools.cjs';
+import { awaitBlocked, blockedBehind, cancelBackend, openHolder, type Holder } from '../../scripts/deletion-race-tools.cjs';
 import type { TestUser } from './local-stack';
 import {
-  addData, call, freshToken, graphOf, id, mainToken, messagesFor, requestRow, setAdmission, sql, startSink, stopSink, ticketFor,
+  addData, call, expireLease, freshToken, graphOf, id, mainToken, messagesFor, parkAtSink, requestRow, setAdmission, sinkAnswers, sql, startSink, stopSink, ticketFor,
   userExists, waitFor, withUsers, type Reply, type Stack,
 } from './deletion-harness';
 
@@ -34,7 +34,7 @@ async function startDelete(stack: Stack, user: TestUser) {
   let settled = false;
   const reply = call('/request', { token, body: { ticket }, stack }).finally(() => { settled = true; });
   reply.catch(() => undefined); // a failing wait elsewhere must not leave this rejection unhandled
-  return { reply, settled: () => settled };
+  return { reply, settled: () => settled, token, ticket };
 }
 type Delete = Awaited<ReturnType<typeof startDelete>>;
 const blockedDelete = (holder: Holder, run: Delete) => awaitBlocked({ holderPid: holder.pid, rpc: RPC, settled: run.settled });
@@ -49,10 +49,11 @@ async function awaitHolderBlocked(deletePid: number, other: Holder, ms = 3000) {
 }
 
 // Opens the holders up front (an empty holder is an idle transaction) so the forced hold stays well under HOLD_BUDGET_MS.
-async function withHolders<T>(sets: string[], run: (holders: Holder[]) => Promise<T>, pending: () => Promise<unknown>[] = () => []) {
+type HolderSet = string | [string, { verbosity: 'verbose' }];
+async function withHolders<T>(sets: HolderSet[], run: (holders: Holder[]) => Promise<T>, pending: () => Promise<unknown>[] = () => []) {
   const holders: Holder[] = [];
   try {
-    for (const statements of sets) holders.push(await openHolder(statements));
+    for (const set of sets) holders.push(typeof set === 'string' ? await openHolder(set) : await openHolder(set[0], set[1]));
     return await run(holders);
   } finally {
     // Never leave a lock behind: a killed holder releases at once, and the delete then finishes or fails on its own.
@@ -288,4 +289,304 @@ test('D08 deadlock: exactly one side aborts and no partial state remains', { tim
       assert.equal(await userExists(stack, u.id), false);
     }
     assert.equal(await graphOf(stack, v), vBefore);
+  }));
+
+// ---------------------------------------------------------------- D20: the fence and the quiescence of a call in flight
+const fenceOf = (user: TestUser, stack: Stack) => stack.admin.rpc('pf_deletion_operator_fence', { p_user: user.id });
+const fenceSql = (user: TestUser) => `SELECT public.pf_deletion_operator_fence(${id(user.id)});`;
+// The lines a holder printed after its PF_HELD marker line; the first one is the result of the statement sent first.
+const afterMarker = (holder: Holder) => holder.output().replace(/^[\s\S]*?PF_HELD\|\d+\n?/u, '').split('\n');
+const fenceValue = (holder: Holder) => { const lines = afterMarker(holder); return lines.length >= 2 ? lines[0] : null; };
+const outcomesOf = (user: TestUser, generation: string) => messagesFor(user.id).filter(message => message.key === `outcome-${generation}`);
+
+// A /request parked at the ledger sink (the intent has arrived), the delete not yet dispatched. Tokens and ticket come first.
+async function withParked(stack: Stack, user: TestUser, body: (run: Delete, park: ReturnType<typeof parkAtSink>) => Promise<void>) {
+  const park = parkAtSink(user.id);
+  let run: Delete | undefined;
+  try {
+    run = await startDelete(stack, user);
+    const early = run.reply.then(reply => { throw new Error(`the call answered before the intent was held: ${reply.status} ${reply.code}`); });
+    early.catch(() => undefined);
+    await Promise.race([park.reached, early]);
+    await body(run, park);
+  } finally {
+    try { park.release(); } catch { /* the body reports its own budget overrun; the gate is open either way */ }
+    sinkAnswers(user.id);
+    if (run) await Promise.allSettled([run.reply]);
+  }
+}
+const pair = (reply: Reply) => [reply.status, reply.code];
+
+test('D20.1: a fence waits for a delete held before commit; its answer matches the database (commit and cancel)', { timeout: 240000 }, async t => {
+  await withUsers(2, 'del-d201c', async ([u], stack) => {
+    await addData(u, 'u');
+    const main = await mainToken(u);
+    let run: Delete | undefined;
+    await withHolders([itemOf(u), ['', { verbosity: 'verbose' }]], async ([parked, fence]) => {
+      run = await startDelete(stack, u);
+      const deletePid = await blockedDelete(parked, run);
+      const status = await call('/status', { token: main, stack });
+      assert.deepEqual(pair(status), [503, 'try_later']);
+      assert.ok(status.ms < 3000, `status answered at once (${status.ms} ms)`);
+      fence.send(fenceSql(u));
+      await awaitHolderBlocked(deletePid, fence);
+      await parked.commit();
+      const reply = await run.reply;
+      assert.deepEqual(pair(reply), [200, 'deleted']);
+      let committed = true;
+      await fence.commit().catch(() => { committed = false; });
+      if (committed) {
+        assert.deepEqual(fence.sqlstates(), []);
+        assert.equal(fenceValue(fence), '', 'an empty fence result');
+        t.diagnostic('D20.1 commit: fence result (i) no error, empty value');
+      } else {
+        assert.deepEqual(fence.sqlstates(), ['P0001']);
+        assert.match(fence.errors(), /PF_DELETION_ACCOUNT_GONE/u);
+        t.diagnostic('D20.1 commit: fence result (ii) PF_DELETION_ACCOUNT_GONE');
+      }
+      assert.equal(requestRow(u.id), null);
+      assert.equal(await userExists(stack, u.id), false);
+    }, () => (run ? [run.reply] : []));
+  });
+
+  await withUsers(2, 'del-d201x', async ([u], stack) => {
+    await addData(u, 'u');
+    const before = await graphOf(stack, u);
+    const main = await mainToken(u);
+    let run: Delete | undefined;
+    await withHolders([itemOf(u), ''], async ([parked, fence]) => {
+      run = await startDelete(stack, u);
+      const deletePid = await blockedDelete(parked, run);
+      assert.deepEqual(pair(await call('/status', { token: main, stack })), [503, 'try_later']);
+      fence.send(fenceSql(u));
+      await awaitHolderBlocked(deletePid, fence);
+      cancelBackend(deletePid);
+      await waitFor(() => fenceValue(fence) !== null, 'the fence result after the cancel');
+      const returned = fenceValue(fence)!;
+      await fence.commit(); // within the hold budget of the cancel
+      const reply = await run.reply;
+      await waitFor(() => messagesFor(u.id).length >= 2, 'the ledger messages');
+      const generation = messagesFor(u.id)[0].request!;
+      if (returned !== '') {
+        assert.equal(returned, generation, 'the fence returned the pending generation');
+        assert.deepEqual(pair(reply), [409, 'superseded']);
+        t.diagnostic('D20.1 cancel: the fence returned g, 409 superseded');
+      } else {
+        assert.deepEqual(pair(reply), [500, 'not_deleted']);
+        t.diagnostic('D20.1 cancel: the fence returned empty, 500 not_deleted');
+      }
+      assert.equal(await graphOf(stack, u), before, 'byte-equal graph');
+      assert.equal(requestRow(u.id)!.state, 'fenced');
+      await expectKinds(u, ['intent', 'not_committed']);
+      assert.equal(outcomesOf(u, generation).length, 1);
+    }, () => (run ? [run.reply] : []));
+  });
+});
+
+test('D20.2: a fence between ticket and admission refuses the admission with reauthenticate', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d202', async ([u], stack) => {
+    setAdmission(false);
+    const token = await freshToken(stack, u);
+    const ticket = await ticketFor(stack, await mainToken(u));
+    const attempts = requestRow(u.id)!.attempts;
+    let settled = false;
+    let reply: Promise<Reply> | undefined;
+    await withHolders([`SELECT 1 FROM public.account_deletion_admission WHERE id=1 FOR UPDATE;`], async ([barrier]) => {
+      reply = call('/request', { token, body: { ticket }, stack }).finally(() => { settled = true; });
+      reply.catch(() => undefined);
+      await awaitBlocked({ holderPid: barrier.pid, rpc: 'pf_deletion_admit', settled: () => settled });
+      assert.equal((await fenceOf(u, stack)).error, null);
+      await barrier.commit();
+      assert.deepEqual(pair(await reply), [401, 'reauthenticate']);
+    }, () => (reply ? [reply] : []));
+    assert.deepEqual(messagesFor(u.id), [], 'no intent is sent');
+    assert.equal(requestRow(u.id)!.attempts, attempts);
+  }));
+
+test('D20.3: a call parked before dispatch is refused STALE after an operator fence (409 superseded, not_committed)', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d203', async ([u], stack) => {
+    await withParked(stack, u, async (run, park) => {
+      const fence = await fenceOf(u, stack);
+      assert.equal(fence.error, null);
+      assert.match(String(fence.data), /^[0-9a-f-]{36}$/u);
+      park.release();
+      assert.deepEqual(pair(await run.reply), [409, 'superseded']);
+      await expectKinds(u, ['intent', 'not_committed']);
+      assert.equal(messagesFor(u.id)[0].request, fence.data);
+      assert.equal(park.retries(), 0);
+    });
+    assert.equal(await userExists(stack, u.id), true);
+  }));
+
+test('D20.3b/D20.10: after the lease expires a status call and a new generation proceed; the old call never dispatches and both resolvers send identical outcomes', { timeout: 240000 }, () =>
+  withUsers(2, 'del-d203b', async ([a, b], stack) => {
+    const mainA = await mainToken(a);
+    await withParked(stack, a, async (run, park) => {
+      expireLease(a.id);
+      assert.deepEqual(pair(await call('/status', { token: mainA, stack })), [200, 'not_deleted']);
+      park.release();
+      assert.deepEqual(pair(await run.reply), [409, 'superseded']);
+      const g1 = messagesFor(a.id)[0].request!;
+      await waitFor(() => outcomesOf(a, g1).length >= 2, 'both outcomes of g1');
+      const outcomes = outcomesOf(a, g1);
+      assert.equal(outcomes.length, 2);
+      assert.ok(outcomes.every(message => message.kind === 'not_committed'));
+      assert.equal(outcomes[0].text, outcomes[1].text);
+      assert.equal(outcomes[0].idempotency, outcomes[1].idempotency);
+      assert.equal(park.retries(), 0);
+    });
+    const mainB = await mainToken(b);
+    await withParked(stack, b, async (run, park) => {
+      expireLease(b.id);
+      assert.deepEqual(pair(await call('/status', { token: mainB, stack })), [200, 'not_deleted']);
+      const ticket = await ticketFor(stack, mainB);
+      assert.deepEqual(pair(await call('/request', { token: run.token, body: { ticket }, stack })), [200, 'deleted']);
+      park.release();
+      assert.deepEqual(pair(await run.reply), [200, 'deleted']);
+      await waitFor(() => messagesFor(b.id).filter(message => message.kind === 'account_deleted').length >= 2, 'both account-deleted messages');
+      const messages = messagesFor(b.id);
+      const intents = messages.filter(message => message.kind === 'intent');
+      assert.equal(intents.length, 2);
+      const [g1, g2] = intents.map(message => message.request!);
+      assert.notEqual(g1, g2);
+      assert.equal(messages.filter(message => message.kind === 'committed' && message.request === g1).length, 0, 'no committed for g1');
+      assert.equal(messages.filter(message => message.kind === 'committed' && message.request === g2).length, 1);
+      // The status call fenced g1 and sent its not_committed; the old call (FENCE_OWN: gone) sends none.
+      assert.deepEqual(outcomesOf(b, g1).map(message => message.kind), ['not_committed']);
+      const deleted = messages.filter(message => message.kind === 'account_deleted');
+      assert.ok(deleted.every(message => message.key.startsWith('account-deleted-')));
+      for (const message of deleted) { assert.equal(message.text, deleted[0].text); assert.equal(message.idempotency, deleted[0].idempotency); assert.equal(message.key, deleted[0].key); }
+      assert.equal(park.retries(), 1, "g2's intent counts as a retry of the parked one");
+    });
+    assert.equal(await userExists(stack, b.id), false);
+  }));
+
+test('D20.4: a ticket issued before a later fence commits is refused after it', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d204', async ([u], stack) => {
+    setAdmission(false);
+    const token = await freshToken(stack, u);
+    const main = await mainToken(u);
+    assert.equal((await fenceOf(u, stack)).error, null);
+    const ticket = await ticketFor(stack, main);
+    await withHolders([fenceSql(u)], async ([second]) => { await second.commit(); });
+    assert.deepEqual(pair(await call('/request', { token, body: { ticket }, stack })), [401, 'reauthenticate']);
+    assert.deepEqual(messagesFor(u.id), [], 'no intent is sent');
+  }));
+
+test('D20.5/D20.6: a consumed ticket is never admitted twice', { timeout: 240000 }, () =>
+  withUsers(2, 'del-d205', async ([a, b], stack) => {
+    await withParked(stack, a, async (run, park) => {
+      expireLease(a.id);
+      const again = () => call('/request', { token: run.token, body: { ticket: run.ticket }, stack });
+      assert.deepEqual(pair(await again()), [409, 'in_progress']);
+      assert.equal((await fenceOf(a, stack)).error, null);
+      assert.deepEqual(pair(await again()), [401, 'reauthenticate']);
+      park.release();
+      assert.deepEqual(pair(await run.reply), [409, 'superseded']);
+      assert.equal(requestRow(a.id)!.attempts, 1);
+      assert.equal(messagesFor(a.id).filter(message => message.kind === 'intent').length, 1);
+      assert.equal(park.retries(), 0);
+    });
+
+    setAdmission(false);
+    const token = await freshToken(stack, b);
+    const ticket = await ticketFor(stack, await mainToken(b));
+    const park = parkAtSink(b.id);
+    const calls = [0, 1].map(() => call('/request', { token, body: { ticket }, stack }));
+    calls.forEach(each => each.catch(() => undefined));
+    try {
+      // The winner stays parked at the sink, so the account exists while the loser is answered.
+      const first = await Promise.race(calls.map((each, index) => each.then(reply => ({ reply, index }))));
+      assert.ok(['try_later', 'in_progress', 'reauthenticate'].includes(first.reply.code ?? ''), `the loser answered ${first.reply.status} ${first.reply.code}`);
+      await park.reached; // the loser can answer before the winner has been admitted
+      assert.equal(requestRow(b.id)!.attempts, 1, 'read while the winner is parked');
+      park.release();
+      const winner = await calls[1 - first.index];
+      assert.deepEqual(pair(winner), [200, 'deleted']);
+      assert.equal(requestRow(b.id), null);
+      assert.equal(messagesFor(b.id).filter(message => message.kind === 'intent').length, 1);
+      assert.equal(park.retries(), 0);
+    } finally {
+      try { park.release(); } catch { /* already reported */ }
+      sinkAnswers(b.id);
+      await Promise.allSettled(calls);
+    }
+  }));
+
+test('D20.7: an operator deletion of a newer generation held open', { timeout: 240000 }, () =>
+  withUsers(2, 'del-d207', async ([a, b], stack) => {
+    const newer = (user: TestUser, g2: string) =>
+      `UPDATE public.account_deletion_requests SET state='pending', request_id=${id(g2)} WHERE user_id=${id(user.id)}; SELECT private.delete_own_account(${id(user.id)},${id(g2)});`;
+    // (a) the newer deletion commits within the budget
+    await withParked(stack, a, async (run, park) => {
+      const g1 = messagesFor(a.id)[0].request!;
+      await withHolders([newer(a, crypto.randomUUID())], async ([holder]) => {
+        park.release();
+        await awaitBlocked({ holderPid: holder.pid, rpc: 'pf_deletion_fence_own', settled: run.settled });
+        await holder.commit();
+        assert.deepEqual(pair(await run.reply), [200, 'deleted']);
+      }, () => [run.reply]);
+      await waitFor(() => messagesFor(a.id).some(message => message.kind === 'account_deleted'), 'the account_deleted message');
+      assert.equal(outcomesOf(a, g1).length, 0, 'no outcome for g1');
+      assert.equal(park.retries(), 0);
+    });
+    // (b) the newer deletion is held until the reply has arrived
+    await withParked(stack, b, async (run, park) => {
+      const g1 = messagesFor(b.id)[0].request!;
+      await withHolders([newer(b, crypto.randomUUID())], async ([holder]) => {
+        park.release();
+        const reply = await run.reply; // FENCE_OWN's 5 s lock timeout
+        assert.deepEqual(pair(reply), [503, 'unknown']);
+        await holder.rollback();
+      }, () => [run.reply]);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      assert.equal(outcomesOf(b, g1).length, 0, 'no outcome');
+      const row = requestRow(b.id)!;
+      assert.deepEqual([row.state, row.request_id], ['pending', g1]);
+      assert.equal(park.retries(), 0);
+    });
+  }));
+
+test("D20.8a: a ticket request waits for a fence's uncommitted first row, then is issued; the fence returned no generation", { timeout: 120000 }, () =>
+  withUsers(1, 'del-d208a', async ([u], stack) => {
+    setAdmission(false);
+    const main = await mainToken(u);
+    assert.equal(requestRow(u.id), null);
+    let settled = false;
+    let reply: Promise<Reply> | undefined;
+    await withHolders([fenceSql(u)], async ([fence]) => {
+      reply = call('/ticket', { token: main, stack }).finally(() => { settled = true; });
+      reply.catch(() => undefined);
+      await awaitBlocked({ holderPid: fence.pid, rpc: 'pf_deletion_issue_ticket', settled: () => settled });
+      await fence.commit();
+      assert.deepEqual(pair(await reply), [200, 'ticket']);
+      // The fence ran among the opening statements, so its result line precedes the marker (after the SET tag, an empty line).
+      assert.deepEqual(fence.output().split('PF_HELD')[0].split(/\r?\n/u).slice(-3), ['SET', '', ''], 'an empty fence result');
+    }, () => (reply ? [reply] : []));
+  }));
+
+test('D20.9: paused draining fences a pending row and every entry answers maintenance until resume', { timeout: 120000 }, () =>
+  withUsers(1, 'del-d209', async ([u], stack) => {
+    const token = await freshToken(stack, u);
+    const main = await mainToken(u);
+    sql(`INSERT INTO public.account_deletion_requests(user_id,state,request_id,started_at) VALUES(${id(u.id)},'pending',gen_random_uuid(),now());`);
+    const pending = requestRow(u.id)!.request_id;
+    setAdmission(true);
+    const fence = await fenceOf(u, stack);
+    assert.deepEqual([fence.error, fence.data], [null, pending]);
+    assert.deepEqual(pair(await call('/ticket', { token: main, stack })), [503, 'maintenance']);
+    assert.deepEqual(pair(await call('/request', { token, body: { ticket: crypto.randomUUID() }, stack })), [503, 'maintenance']);
+    const claim = await stack.admin.rpc('pf_deletion_call_claim', { p_user: u.id });
+    assert.equal(claim.error, null);
+    assert.equal(claim.data[0].kind, 'acquired');
+    const callId = claim.data[0].call_id as string;
+    try {
+      const refused = await stack.admin.rpc('pf_delete_own_account', { p_user: u.id, p_request: fence.data, p_call: callId });
+      assert.equal(refused.error?.message, 'PF_DELETION_PAUSED');
+    } finally {
+      const released = await stack.admin.rpc('pf_deletion_call_release', { p_user: u.id, p_call: callId });
+      assert.deepEqual([released.error, released.data], [null, 'released']);
+    }
+    setAdmission(false);
+    assert.deepEqual(pair(await call('/ticket', { token: main, stack })), [200, 'ticket']);
   }));
