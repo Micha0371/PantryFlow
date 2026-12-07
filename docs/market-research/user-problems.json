@@ -1,0 +1,266 @@
+[
+  {
+    "problem_id": "UP-01",
+    "problem": "Keeping inventory current costs effort",
+    "evidence_ids": [
+      "UE-013",
+      "UE-014",
+      "UE-017",
+      "UE-019"
+    ],
+    "source_ids": [
+      "S-007",
+      "S-014",
+      "S-029"
+    ],
+    "counterevidence": "UE-013 sustained barcode routine; some people value explicit records.",
+    "next_validation": "Compare upkeep after ordinary trips; unknown stock must remain unknown.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-02",
+    "problem": "List entry and reuse can be slower than remembering",
+    "evidence_ids": [
+      "UE-001",
+      "UE-007",
+      "UE-008",
+      "UE-018"
+    ],
+    "source_ids": [
+      "S-009",
+      "S-035"
+    ],
+    "counterevidence": "UE-001 still values sharing; UE-008 concerns long notes.",
+    "next_validation": "Measure 15-item entry and repeat preparation, including corrections.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-03",
+    "problem": "Missing or stale household stock can cause duplicate buying",
+    "evidence_ids": [
+      "UE-013",
+      "UE-017"
+    ],
+    "source_ids": [
+      "S-014"
+    ],
+    "counterevidence": "Duplicate-buy reduction is self-report, not measured saving.",
+    "next_validation": "Test incomplete stock without forcing inventory setup.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-04",
+    "problem": "Households need shared state they can trust",
+    "evidence_ids": [
+      "UE-005",
+      "UE-011",
+      "UE-012",
+      "UE-016"
+    ],
+    "source_ids": [
+      "S-001",
+      "S-026"
+    ],
+    "counterevidence": "Several positive sharing reports; old Watch problem does not establish current failure.",
+    "next_validation": "Measure convergence and conflicts later; first Android protocol is single operator.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-05",
+    "problem": "Store organization may not match the shopping route",
+    "evidence_ids": [
+      "UE-015"
+    ],
+    "source_ids": [
+      "S-003",
+      "S-006",
+      "S-030"
+    ],
+    "counterevidence": "Manual ordering may suffice; learned sorting not measured.",
+    "next_validation": "Count grouping mistakes, reorder effort and repeat-route corrections.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-06",
+    "problem": "Accidental actions are difficult to identify or undo",
+    "evidence_ids": [
+      "UE-002"
+    ],
+    "source_ids": [
+      "S-002",
+      "S-023",
+      "S-027"
+    ],
+    "counterevidence": "UE-002 says support advice resolved the problem.",
+    "next_validation": "Test recoverability and retained fields after deletion.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-07",
+    "problem": "Core actions must survive poor connectivity and readable-text settings",
+    "evidence_ids": [
+      "UE-008",
+      "UE-009"
+    ],
+    "source_ids": [
+      "S-002",
+      "S-003",
+      "S-035"
+    ],
+    "counterevidence": "No accessibility user study in seed; these reports are adjacent input issues.",
+    "next_validation": "Run offline/recovery and font/TalkBack scenarios; no compliance claim.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-08",
+    "problem": "Payment boundaries and entitlements can undermine trust",
+    "evidence_ids": [
+      "UE-003",
+      "UE-005",
+      "UE-006",
+      "UE-012"
+    ],
+    "source_ids": [
+      "S-002",
+      "S-019",
+      "S-020"
+    ],
+    "counterevidence": "Paid value is praised too; 2019 ad complaint is historical.",
+    "next_validation": "Verify offer/renewal/restore semantics by region without purchases in this pass.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-09",
+    "problem": "Purchase capture can shift rather than remove work",
+    "evidence_ids": [
+      "UE-014"
+    ],
+    "source_ids": [
+      "S-029",
+      "S-037"
+    ],
+    "counterevidence": "Receipt scanning may help whole-basket entry; reward context differs.",
+    "next_validation": "Compare correction effort and completeness, not scans alone.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-10",
+    "problem": "Useful financial advice may lack current prices",
+    "evidence_ids": [],
+    "source_ids": [
+      "S-009",
+      "S-022",
+      "S-039"
+    ],
+    "counterevidence": "Seed has no direct user report of incomplete-price guidance.",
+    "next_validation": "Brief-derived hypothesis: report coverage, currency/date and uncertainty; never count unknown price as zero.",
+    "status": "brief_and_provider_hypothesis_no_user_record",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-11",
+    "problem": "Broad feature sets can help or burden everyday work",
+    "evidence_ids": [
+      "UE-004",
+      "UE-005",
+      "UE-010",
+      "UE-012"
+    ],
+    "source_ids": [
+      "S-011",
+      "S-019"
+    ],
+    "counterevidence": "AnyList users report strong value from integrated planning.",
+    "next_validation": "Measure useful task completion and navigation cost, not feature totals.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-12",
+    "problem": "Products may be hard to find or identify consistently",
+    "evidence_ids": [
+      "UE-006",
+      "UE-018"
+    ],
+    "source_ids": [
+      "S-004",
+      "S-029"
+    ],
+    "counterevidence": "Scan and text are different lookup routes; no proven intentional restriction.",
+    "next_validation": "Test ambiguous names, variants, unknown identifiers and correction memory.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-13",
+    "problem": "Assistance may interrupt the task it should support",
+    "evidence_ids": [
+      "UE-001",
+      "UE-009",
+      "UE-015"
+    ],
+    "source_ids": [
+      "S-006",
+      "S-009"
+    ],
+    "counterevidence": "UE-015 appreciates restraint; AI capability alone is not the problem.",
+    "next_validation": "Count obstructed actions, dismissals and optionality.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-14",
+    "problem": "Estimated stock or freshness can look more certain than it is",
+    "evidence_ids": [
+      "UE-019"
+    ],
+    "source_ids": [
+      "S-007",
+      "S-029"
+    ],
+    "counterevidence": "Estimates can still be useful if limitations are clear.",
+    "next_validation": "Brief-derived uncertainty hypothesis; distinguish observed from estimated state.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  },
+  {
+    "problem_id": "UP-15",
+    "problem": "Learning may demand unnecessary accounts or household data",
+    "evidence_ids": [
+      "UE-015"
+    ],
+    "source_ids": [
+      "S-007",
+      "S-029",
+      "S-034"
+    ],
+    "counterevidence": "Guest use may lose backup/sharing benefits; policies are declarations.",
+    "next_validation": "Measure permissions refused and core task retained; inspect data flow separately.",
+    "status": "seed_supported_hypothesis",
+    "confidence": "Qualitative and purposive; not prevalence or priority estimate",
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+  }
+]

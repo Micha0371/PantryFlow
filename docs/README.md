@@ -12,6 +12,7 @@ Approved decisions and specifications define required behavior; code shows what 
 | AI-assisted usability scenarios A-K | [Agent runbook](../pantry-flow/scripts/usability/README.md) |
 | Behavior and regression contracts | [Coverage matrix](testing/coverage-matrix.md) |
 | Product decisions | [Slice 3 decision record](planning/2026-11-19-slice-3-decision-record.md), amended by the approved feature specs |
+| Market research and evidence | [Research baseline](market-research/README.md), including R-GEO-001 and R-BRAND-001 |
 | Password recovery contract | [Recovery specification](planning/2026-11-19-password-recovery-session-spec.md) |
 | Deletion contract | [Deletion specification](planning/2026-11-19-account-deletion-spec.md) and [approval summary](planning/2026-12-04-kan57-approval-summary.md) |
 | Deletion operations (local draft) | [In-app deletion operator guide](release-readiness/2026-12-06-in-app-deletion-operator-guide.md) |

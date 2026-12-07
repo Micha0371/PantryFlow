@@ -1,0 +1,630 @@
+[
+  {
+    "app_id": "APP-01",
+    "name": "Pantrist",
+    "relationship": "direct",
+    "developer": "Nico Lueg",
+    "identifiers": {
+      "android_package": "com.nicolueg.pantrist",
+      "apple_store_id": "1531156635",
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS",
+      "web",
+      "Wear OS",
+      "watchOS"
+    ],
+    "source_ids": [
+      "S-001",
+      "S-002",
+      "S-003",
+      "S-004",
+      "S-005"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Inventory, shared lists, minimum-stock restock, receipt/barcode input.",
+    "free_paid_boundary": "Free core; Premium ad removal/auto-reduce; shopping-only purchase reminders advertised.",
+    "pricing": {
+      "price_display": "amount unavailable; store checkout required",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Shopping history or minimum-stock records; receipt capture; learned aisle order advertised as paid.",
+    "privacy_characteristics": "Guest/local versus account/cloud; integrations use credentials/tokens.",
+    "release_evidence": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026; mismatch requires installed version.",
+    "user_strengths": "No fully captured independent review in seed corpus.",
+    "user_weaknesses": "No measured defect established.",
+    "limitations": "Store dates differ; exact price and Android entitlement unverified.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-02",
+    "name": "pon",
+    "relationship": "direct",
+    "developer": "Adrian Kuehlewind",
+    "identifiers": {
+      "android_package": null,
+      "apple_store_id": "962325912",
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "iPhone",
+      "iPad",
+      "Apple Watch"
+    ],
+    "source_ids": [
+      "S-006",
+      "S-007",
+      "S-008"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Learned shopping rhythm, estimated pantry, learned aisle order and sharing.",
+    "free_paid_boundary": "Provider says entirely free/no subscription; store IAP label needs support-purchase clarification.",
+    "pricing": {
+      "price_display": "Free advertised; optional IAP amount/type unknown",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Ordinary purchase history; on-device models; no exact inventory promised.",
+    "privacy_characteristics": "Local/iCloud learning claimed; shared-list server relay documented.",
+    "release_evidence": "S-007: 3.0 announced 2026-08-21; S-008: 3.6 shown 5d ago.",
+    "user_strengths": "UE-015: restrained permissions/account prompts and sorting praised.",
+    "user_weaknesses": "UE-016: historical Watch sync complaint.",
+    "limitations": "Android announced as in development; no Android availability claim.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-03",
+    "name": "Listonic",
+    "relationship": "direct",
+    "developer": "Listonic sp. z o.o.",
+    "identifiers": {
+      "android_package": "com.l",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS",
+      "web",
+      "Apple Watch (paid)"
+    ],
+    "source_ids": [
+      "S-009",
+      "S-010"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Shared shopping, frequent-item suggestions, voice/AI input and totals.",
+    "free_paid_boundary": "Free sharing/voice/AI; Premium removes ads and includes Watch.",
+    "pricing": {
+      "price_display": "Exact amount/interval unavailable",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Purchase history supports suggestions; totals require entered prices.",
+    "privacy_characteristics": "Ads and declared location/activity/ID sharing; account/data flows need policy review.",
+    "release_evidence": "S-010: Play updated 2026-11-29.",
+    "user_strengths": "UE-001/002 value sharing/core list; UE-002 reports support resolution.",
+    "user_weaknesses": "UE-001 intrusive AI; UE-002 deletion; UE-003 old paid-ad complaint.",
+    "limitations": "100% free store wording versus optional Premium; exact paid boundaries need installed check.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-04",
+    "name": "KitchenPal",
+    "relationship": "direct",
+    "developer": "iCuisto Pte Ltd",
+    "identifiers": {
+      "android_package": "fr.icuisto.icuisto",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS (provider identity page)"
+    ],
+    "source_ids": [
+      "S-011",
+      "S-012",
+      "S-013"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Pantry, shared shopping, recipes, quantities/expiry and barcode capture.",
+    "free_paid_boundary": "Free core; paid unlimited scans, planning/export/customization per listing.",
+    "pricing": {
+      "price_display": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (search excerpt only)",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Inventory and quantities for pantry-matched recipes; input via text/voice/barcode.",
+    "privacy_characteristics": "Diet/health and personal data declared; sharing needs cloud-data review.",
+    "release_evidence": "S-011: Play updated 2026-11-22.",
+    "user_strengths": "UE-004/005 praise pantry; UE-005 support and sharing.",
+    "user_weaknesses": "UE-004 recipe friction; UE-006 inconsistent product lookup.",
+    "limitations": "FAQ direct retrieval failed; currency code, storefront and scan limits unresolved.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-05",
+    "name": "Pantry Check",
+    "relationship": "direct",
+    "developer": "Sunroom Labs LLC",
+    "identifiers": {
+      "android_package": null,
+      "apple_store_id": "966702368",
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "iPhone",
+      "iPad"
+    ],
+    "source_ids": [
+      "S-014",
+      "S-015",
+      "S-016"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Cloud inventory, barcode, expiry, usage-linked shopping and totals.",
+    "free_paid_boundary": "200 inventory spaces free; additional paid storage.",
+    "pricing": {
+      "price_display": "Current amounts shown in app only",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Initial inventory plus finishing/quantity corrections; cloud product catalog.",
+    "privacy_characteristics": "Cloud records; overview suggests same-account partner access, needing access-control clarification.",
+    "release_evidence": "S-016: 2.9.3 Nov 23 (year not explicit).",
+    "user_strengths": "UE-013: barcode routine and locations useful.",
+    "user_weaknesses": "No current defect reproduced; no negative report collected here.",
+    "limitations": "No verified Android; non-renewal terms require current checkout confirmation.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-06",
+    "name": "Bring!",
+    "relationship": "direct",
+    "developer": "Bring! Labs AG",
+    "identifiers": {
+      "android_package": "ch.publisheria.bring",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS",
+      "Wear OS"
+    ],
+    "source_ids": [
+      "S-017",
+      "S-018"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Shared visual shopping lists, shopping organization.",
+    "free_paid_boundary": "Free core; Play declares ads/IAP; current paid boundary not established.",
+    "pricing": {
+      "price_display": "No verified paid amount/interval",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "List inputs and sharing; learning/data dependency detail not established.",
+    "privacy_characteristics": "Advertising and declared location/activity sharing.",
+    "release_evidence": "S-017: Play updated 2026-11-18.",
+    "user_strengths": "No independent user record captured; testimonials not counted.",
+    "user_weaknesses": "Not assessed.",
+    "limitations": "IAP meaning and full privacy policy require follow-up.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-07",
+    "name": "AnyList",
+    "relationship": "direct",
+    "developer": "Purple Cover Inc.",
+    "identifiers": {
+      "android_package": "com.purplecover.anylist",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS",
+      "web (Complete)",
+      "Mac (Complete)",
+      "Apple Watch (Complete)"
+    ],
+    "source_ids": [
+      "S-019",
+      "S-020",
+      "S-021"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Shared lists, reusable favorites, recipes and meal planning.",
+    "free_paid_boundary": "Free core list sharing; Complete desktop/planning/prices/store features.",
+    "pricing": {
+      "price_display": "$9.99/year individual; $14.99/year household",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Recipe/list inputs; user-entered prices; reusable products.",
+    "privacy_characteristics": "Account sync; store declares financial/personal collection.",
+    "release_evidence": "S-021: Play 2026-11-09; notes 3.0.4.",
+    "user_strengths": "UE-010–012: planning/sharing/customization and perceived paid value.",
+    "user_weaknesses": "Seed has no unfavorable report; selection gap.",
+    "limitations": "Comparison-table icons lost in extraction; do not infer tiers from blanks.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-08",
+    "name": "NoWaste",
+    "relationship": "direct",
+    "developer": "KH Creations ApS",
+    "identifiers": {
+      "android_package": "com.khcreations.nowaste",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS",
+      "web (Pro)"
+    ],
+    "source_ids": [
+      "S-022",
+      "S-023"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Inventory, expiry, receipt/photo/barcode capture, shopping/recipes.",
+    "free_paid_boundary": "Free 500 items/5 lists; Pro prices/import/web and household access.",
+    "pricing": {
+      "price_display": "$9.99/year or $44.99 once",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Inventory updates and input scans; prediction quality unmeasured.",
+    "privacy_characteristics": "Store declares no encryption; scope unverified, not proof of network behavior.",
+    "release_evidence": "S-023: Play updated 2026-11-28.",
+    "user_strengths": "No independent user record; selected website reviews excluded.",
+    "user_weaknesses": "No measured defect; encryption declaration warrants follow-up.",
+    "limitations": "Dollar currency/region not explicit; policy/transport scope needs check.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-09",
+    "name": "Out of Milk",
+    "relationship": "direct",
+    "developer": "InMarket Media LLC",
+    "identifiers": {
+      "android_package": "com.capigami.outofmilk",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "web"
+    ],
+    "source_ids": [
+      "S-024",
+      "S-025"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Shopping/pantry/to-do, history reuse, per-store lists and totals.",
+    "free_paid_boundary": "Free creation/sync/sharing; Android ads; paid offer not established.",
+    "pricing": {
+      "price_display": "No verified paid amount/interval",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Manual pantry; barcode/history; totals depend on prices.",
+    "privacy_characteristics": "Declares location/personal sharing; ad model.",
+    "release_evidence": "S-025: Play updated 2026-11-24.",
+    "user_strengths": "No independently captured review; vendor endorsements excluded.",
+    "user_weaknesses": "Not assessed.",
+    "limitations": "Current iOS availability and Premium claims elsewhere unverified.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-10",
+    "name": "OurGroceries",
+    "relationship": "direct",
+    "developer": "OurGroceries Inc.",
+    "identifiers": {
+      "android_package": null,
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS",
+      "web",
+      "Apple Watch",
+      "Alexa"
+    ],
+    "source_ids": [
+      "S-026",
+      "S-027",
+      "S-028"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Shared lists, categories, photos/notes/barcodes and recipe ingredients.",
+    "free_paid_boundary": "Free with ads; paid ad removal across devices on account.",
+    "pricing": {
+      "price_display": "Amount/interval unavailable",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Ordinary list history/input; no full inventory required for lists.",
+    "privacy_characteristics": "Account used for shared lists; third-party assistant/account linkage.",
+    "release_evidence": "Release history not retrieved; official download minimums are not release evidence.",
+    "user_strengths": "No independent review; selected endorsements excluded.",
+    "user_weaknesses": "FAQ documents accidental cross-off and voice/account troubleshooting, not incidence.",
+    "limitations": "Package/iOS IDs, current price, release and policy remain gaps.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-11",
+    "name": "Fango",
+    "relationship": "direct",
+    "developer": "Unresolved legal developer identity",
+    "identifiers": {
+      "android_package": null,
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android (provider)",
+      "iOS (provider)"
+    ],
+    "source_ids": [
+      "S-029"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Receipt-derived inventory, expiry, correction memory and shopping suggestions.",
+    "free_paid_boundary": "All-feature one-month trial; then monthly/yearly subscription.",
+    "pricing": {
+      "price_display": "Country-specific price in app; amount unavailable",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Receipt purchase/date/price data; local suggestions; manual alternatives.",
+    "privacy_characteristics": "No account claimed; receipt content sent to Anthropic per FAQ; household code sharing.",
+    "release_evidence": "Release history not retrieved.",
+    "user_strengths": "No independent user evidence captured.",
+    "user_weaknesses": "No measured performance.",
+    "limitations": "Store redirect unavailable; legal identity, identifiers and local terms unresolved.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-12",
+    "name": "Running Low",
+    "relationship": "direct",
+    "developer": "Johan Patrik Svedehag",
+    "identifiers": {
+      "android_package": null,
+      "apple_store_id": "6826835518",
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "iPhone",
+      "iPad"
+    ],
+    "source_ids": [
+      "S-030"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Store ordering, favorites/history, dictation and family list.",
+    "free_paid_boundary": "Free in indexed PL listing; no paid offer verified.",
+    "pricing": {
+      "price_display": "0 advertised; paid boundary unknown",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Previous items; per-store order configured by user, not proven learned.",
+    "privacy_characteristics": "iCloud sharing; developer declares no collection; not audited.",
+    "release_evidence": "No release history retrieved; requires iOS 17+ per excerpt.",
+    "user_strengths": "No independent user evidence captured.",
+    "user_weaknesses": "Not assessed.",
+    "limitations": "Search excerpt only; Android unverified; direct page access failed.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-13",
+    "name": "SeePantry",
+    "relationship": "direct",
+    "developer": "Allpath Enterprises LLC",
+    "identifiers": {
+      "android_package": "com.seepantry.app",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "iOS (guide)"
+    ],
+    "source_ids": [
+      "S-031",
+      "S-032",
+      "S-033",
+      "S-034"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Receipt/photo/voice/barcode inventory, price memory and restock prediction.",
+    "free_paid_boundary": "Free 200 items/5 AI scans; Pro intelligence; Family shared kitchen/list.",
+    "pricing": {
+      "price_display": "Monthly/yearly plans; amount unavailable",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Purchase/scan history, estimated portions/expiry; may be incomplete.",
+    "privacy_characteristics": "AI photo processing policy; store sharing disclosure needs scope reconciliation.",
+    "release_evidence": "S-033: Play updated 2026-11-28.",
+    "user_strengths": "No independent user evidence captured.",
+    "user_weaknesses": "No measured defects; inconsistent guide wording.",
+    "limitations": "Guide paid scan/shared-list claims differ from plans; do not silently select one.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-14",
+    "name": "Google Keep",
+    "relationship": "substitute",
+    "developer": "Google LLC",
+    "identifiers": {
+      "android_package": "com.google.android.keep",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android",
+      "web",
+      "Wear OS"
+    ],
+    "source_ids": [
+      "S-035"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Shared notes/checklists, voice/photo capture, labels and reminders.",
+    "free_paid_boundary": "No paid feature offer established from listing; base app freely installable.",
+    "pricing": {
+      "price_display": "No app-specific subscription documented in retrieved source",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Manual checklists; no pantry required. Specialized inventory/forecast not established.",
+    "privacy_characteristics": "Google account sync; personal/location collection declared.",
+    "release_evidence": "S-035: Play updated 2026-12-02.",
+    "user_strengths": "Long use reported in UE-007, but seed sample mainly complaints.",
+    "user_weaknesses": "UE-007–009 input lag/autocorrect/AI intrusion reports.",
+    "limitations": "iOS identifier/support not checked; complaints are unreplicated.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "APP-15",
+    "name": "Apple Reminders",
+    "relationship": "substitute",
+    "developer": "Apple Inc.",
+    "identifiers": {
+      "android_package": null,
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "iPhone (verified support page)"
+    ],
+    "source_ids": [
+      "S-036"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Grocery categories; manual corrections remembered.",
+    "free_paid_boundary": "Included Reminders functionality; paid feature boundary not assessed.",
+    "pricing": {
+      "price_display": "No separate grocery price documented",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Item text and category corrections; iCloud required for Groceries.",
+    "privacy_characteristics": "iCloud Reminders prerequisite; cloud settings matter.",
+    "release_evidence": "Grocery support states iOS 17+; no current release-history audit.",
+    "user_strengths": "No independent user record captured.",
+    "user_weaknesses": "Not assessed.",
+    "limitations": "Other Apple platforms/store IDs not verified; no native Android claim.",
+    "measured_performance": "not_run"
+  },
+  {
+    "app_id": "ADJ-01",
+    "name": "YouGov Shopper",
+    "relationship": "adjacent_purchase_data",
+    "developer": "YouGov PLC",
+    "identifiers": {
+      "android_package": "com.gfk.consumerscan",
+      "apple_store_id": null,
+      "unknown_note": "null = not verified; not evidence of absence"
+    },
+    "platforms": [
+      "Android"
+    ],
+    "source_ids": [
+      "S-037",
+      "S-039",
+      "S-040"
+    ],
+    "claim_type": "documented provider claims; user reports separately identified",
+    "functionality": "Panelist barcode/non-barcode purchase entry and receipt submission.",
+    "free_paid_boundary": "Panel participation/rewards; not a consumer inventory competitor.",
+    "pricing": {
+      "price_display": "No consumer subscription comparison applicable",
+      "currency_code": null,
+      "region": null,
+      "billing_interval": "as written in price_display; otherwise unknown",
+      "verified_on": "2026-12-07",
+      "verification": "public documentation only; no local checkout or purchase",
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+    },
+    "data_requirements": "Registered panelist contribution; purchase capture requires effort/rewards.",
+    "privacy_characteristics": "Financial/personal collection and personal-data sharing declared.",
+    "release_evidence": "S-037: Play updated 2026-10-16.",
+    "user_strengths": "UE-014: respondent says operation improved.",
+    "user_weaknesses": "UE-014: scanning/receipt effort poorly rewarded.",
+    "limitations": "Rewards are not consumer willingness to pay; country projects differ.",
+    "measured_performance": "not_run"
+  }
+]

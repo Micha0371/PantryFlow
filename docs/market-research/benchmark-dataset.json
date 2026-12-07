@@ -1,0 +1,412 @@
+{
+  "dataset_id": "MR-BENCH-001",
+  "version": 1,
+  "created_on": "2026-12-07",
+  "synthetic": true,
+  "not_food_safety_or_price_advice": true,
+  "locale_rule": "Run EN and DE separately; quantities are targets; use notes where no structured field. Record loss of structure.",
+  "stores": [
+    {
+      "store_id": "A",
+      "name": "Store A",
+      "aisle_order": [
+        "produce",
+        "bakery",
+        "dairy",
+        "frozen"
+      ]
+    },
+    {
+      "store_id": "B",
+      "name": "Store B",
+      "aisle_order": [
+        "cleaning",
+        "drinks",
+        "grains",
+        "dairy",
+        "produce"
+      ]
+    }
+  ],
+  "items": [
+    {
+      "item_id": "I01",
+      "name_en": "Milk",
+      "name_de": "Milch",
+      "category": "dairy",
+      "quantity": 1,
+      "unit": "L",
+      "store_id": "A",
+      "stock_card": "low",
+      "stock_card_age_days": 1,
+      "moderator_truth": "low",
+      "replenishment_needed": true,
+      "price_eur": 1.2,
+      "price_gbp": 1.15,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I02",
+      "name_en": "Eggs",
+      "name_de": "Eier",
+      "category": "dairy",
+      "quantity": 6,
+      "unit": "pieces",
+      "store_id": "A",
+      "stock_card": "in_stock",
+      "stock_card_age_days": 21,
+      "moderator_truth": "out",
+      "replenishment_needed": true,
+      "price_eur": 2.5,
+      "price_gbp": 2.3,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I03",
+      "name_en": "Bread",
+      "name_de": "Brot",
+      "category": "bakery",
+      "quantity": 1,
+      "unit": "loaf",
+      "store_id": "A",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "out",
+      "replenishment_needed": true,
+      "price_eur": 2.1,
+      "price_gbp": 1.7,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I04",
+      "name_en": "Rice",
+      "name_de": "Reis",
+      "category": "grains",
+      "quantity": 1,
+      "unit": "kg",
+      "store_id": "B",
+      "stock_card": "out",
+      "stock_card_age_days": 1,
+      "moderator_truth": "out",
+      "replenishment_needed": true,
+      "price_eur": 2,
+      "price_gbp": 1.8,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I05",
+      "name_en": "Pasta",
+      "name_de": "Nudeln",
+      "category": "grains",
+      "quantity": 500,
+      "unit": "g",
+      "store_id": "B",
+      "stock_card": "out",
+      "stock_card_age_days": 21,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": 1.1,
+      "price_gbp": 1,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I06",
+      "name_en": "Apples",
+      "name_de": "Äpfel",
+      "category": "produce",
+      "quantity": 4,
+      "unit": "pieces",
+      "store_id": "A",
+      "stock_card": "in_stock",
+      "stock_card_age_days": 1,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": 1.8,
+      "price_gbp": 1.6,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I07",
+      "name_en": "Frozen peas",
+      "name_de": "Tiefkühlerbsen",
+      "category": "frozen",
+      "quantity": 500,
+      "unit": "g",
+      "store_id": "A",
+      "stock_card": "in_stock",
+      "stock_card_age_days": 1,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": 1.7,
+      "price_gbp": 1.5,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I08",
+      "name_en": "Tomatoes",
+      "name_de": "Tomaten",
+      "category": "produce",
+      "quantity": 500,
+      "unit": "g",
+      "store_id": "A",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": 2.4,
+      "price_gbp": 2,
+      "price_age_days": 7
+    },
+    {
+      "item_id": "I09",
+      "name_en": "Yogurt",
+      "name_de": "Joghurt",
+      "category": "dairy",
+      "quantity": 4,
+      "unit": "cups",
+      "store_id": "A",
+      "stock_card": "low",
+      "stock_card_age_days": 21,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    },
+    {
+      "item_id": "I10",
+      "name_en": "Coffee",
+      "name_de": "Kaffee",
+      "category": "drinks",
+      "quantity": 250,
+      "unit": "g",
+      "store_id": "B",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "out",
+      "replenishment_needed": true,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    },
+    {
+      "item_id": "I11",
+      "name_en": "Dish soap",
+      "name_de": "Spülmittel",
+      "category": "cleaning",
+      "quantity": 1,
+      "unit": "bottle",
+      "store_id": "B",
+      "stock_card": "low",
+      "stock_card_age_days": 1,
+      "moderator_truth": "low",
+      "replenishment_needed": true,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    },
+    {
+      "item_id": "I12",
+      "name_en": "Oats",
+      "name_de": "Haferflocken",
+      "category": "grains",
+      "quantity": 500,
+      "unit": "g",
+      "store_id": "B",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    },
+    {
+      "item_id": "I13",
+      "name_en": "Bananas",
+      "name_de": "Bananen",
+      "category": "produce",
+      "quantity": 5,
+      "unit": "pieces",
+      "store_id": "A",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "out",
+      "replenishment_needed": true,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    },
+    {
+      "item_id": "I14",
+      "name_en": "Butter",
+      "name_de": "Butter",
+      "category": "dairy",
+      "quantity": 250,
+      "unit": "g",
+      "store_id": "B",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "in_stock",
+      "replenishment_needed": false,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    },
+    {
+      "item_id": "I15",
+      "name_en": "Potatoes",
+      "name_de": "Kartoffeln",
+      "category": "produce",
+      "quantity": 1,
+      "unit": "kg",
+      "store_id": "B",
+      "stock_card": "unknown",
+      "stock_card_age_days": null,
+      "moderator_truth": "out",
+      "replenishment_needed": true,
+      "price_eur": null,
+      "price_gbp": null,
+      "price_age_days": null
+    }
+  ],
+  "history": [
+    {
+      "trip_id": "H1",
+      "relative_day": -21,
+      "item_ids": [
+        "I01",
+        "I02",
+        "I03",
+        "I06",
+        "I09",
+        "I10",
+        "I13"
+      ]
+    },
+    {
+      "trip_id": "H2",
+      "relative_day": -14,
+      "item_ids": [
+        "I01",
+        "I03",
+        "I04",
+        "I05",
+        "I07",
+        "I11",
+        "I15"
+      ]
+    },
+    {
+      "trip_id": "H3",
+      "relative_day": -7,
+      "item_ids": [
+        "I01",
+        "I02",
+        "I03",
+        "I08",
+        "I09",
+        "I12",
+        "I13",
+        "I14"
+      ]
+    }
+  ],
+  "history_rule": "Relative days are scenario cards, not fabricated timestamps in competitor history. Enter real completed trips on execution dates; accelerated replay assesses reuse only, never learned real-time recurrence.",
+  "repeated_target": [
+    "I01",
+    "I02",
+    "I03",
+    "I10",
+    "I13",
+    "I15"
+  ],
+  "incomplete_stock": {
+    "fresh_known": [
+      "I01",
+      "I04",
+      "I06",
+      "I07",
+      "I11"
+    ],
+    "stale": [
+      "I02",
+      "I05",
+      "I09"
+    ],
+    "untracked": [
+      "I03",
+      "I08",
+      "I10",
+      "I12",
+      "I13",
+      "I14",
+      "I15"
+    ],
+    "ground_truth_needs": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I10",
+      "I11",
+      "I13",
+      "I15"
+    ]
+  },
+  "corrections": [
+    {
+      "operation": "delete_one",
+      "item_id": "I04",
+      "restore_fields": [
+        "name",
+        "quantity",
+        "unit",
+        "store_id",
+        "note"
+      ],
+      "note": "Keep unopened pack; synthetic note."
+    },
+    {
+      "operation": "wrong_quantity",
+      "item_id": "I02",
+      "incorrect": 60,
+      "correct": 6
+    },
+    {
+      "operation": "wrong_variant",
+      "original": "Milk",
+      "incorrect": "Milk chocolate",
+      "correct": "Milk",
+      "rule": "Both are synthetic text examples; never merge automatically without observing."
+    }
+  ],
+  "network_recovery": {
+    "offline_add": {
+      "item_id": "OFF01",
+      "name_en": "Synthetic lentils",
+      "name_de": "Test-Linsen"
+    },
+    "offline_check": "I01",
+    "offline_edit": "I02",
+    "offline_delete": "I04",
+    "online_final_expected": "OFF01 present once; I01 purchased; I02 quantity 6; I04 absent unless app rejected change visibly",
+    "restart_expected": "No silent acknowledged-write loss; clearly rejected actions can be retried."
+  },
+  "financial_extension": {
+    "coverage": "8/15 priced; seven unknown, never zero",
+    "eur_known_subtotal": 14.8,
+    "gbp_known_subtotal": 13.05,
+    "rule": "EUR/GBP are separate invented datasets; no conversion. Optional research extension, not a financial feature requirement."
+  },
+  "identification_extension": {
+    "queries": [
+      "Milk",
+      "Milch",
+      "Milk chocolate",
+      "Synthetic unknown product"
+    ],
+    "barcode": null,
+    "rule": "No real product database accuracy from invented barcodes. Do not invent GTINs or submit synthetic products to shared catalogs."
+  }
+}
