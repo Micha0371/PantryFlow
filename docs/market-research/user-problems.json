@@ -21,7 +21,7 @@
   },
   {
     "problem_id": "UP-02",
-    "problem": "List entry and reuse can be slower than remembering",
+    "problem": "List entry, editing and reuse can impose interaction effort",
     "evidence_ids": [
       "UE-001",
       "UE-007",
@@ -34,9 +34,12 @@
     ],
     "counterevidence": "UE-001 still values sharing; UE-008 concerns long notes.",
     "next_validation": "Measure 15-item entry and repeat preparation, including corrections.",
-    "status": "seed_supported_hypothesis",
+    "status": "adjacent_user_signal_and_inferred_requirement",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "observed_user_signal": "Reports of autocorrect failure, long-note lag, obstructive prompts and spreadsheet search/scroll; no measured comparison with remembering.",
+    "inferred_design_requirement": "Reduce repeat entry and repair effort; test rather than assume faster-than-memory performance.",
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
   },
   {
     "problem_id": "UP-03",
@@ -109,7 +112,7 @@
   },
   {
     "problem_id": "UP-07",
-    "problem": "Core actions must survive poor connectivity and readable-text settings",
+    "problem": "Connectivity resilience and readable controls are design requirements with adjacent user signals",
     "evidence_ids": [
       "UE-008",
       "UE-009"
@@ -121,9 +124,12 @@
     ],
     "counterevidence": "No accessibility user study in seed; these reports are adjacent input issues.",
     "next_validation": "Run offline/recovery and font/TalkBack scenarios; no compliance claim.",
-    "status": "seed_supported_hypothesis",
+    "status": "adjacent_user_signal_and_inferred_requirement",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "observed_user_signal": "UE-008/009 concern lag and obstructed input, not observed offline durability or large-text/TalkBack failures.",
+    "inferred_design_requirement": "Assess offline rejection/recovery and readable/assistive controls separately; provider fixes are not user-study results.",
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
   },
   {
     "problem_id": "UP-08",
@@ -232,7 +238,7 @@
   },
   {
     "problem_id": "UP-14",
-    "problem": "Estimated stock or freshness can look more certain than it is",
+    "problem": "Uncertain inventory motivates testing how estimates are communicated",
     "evidence_ids": [
       "UE-019"
     ],
@@ -242,13 +248,16 @@
     ],
     "counterevidence": "Estimates can still be useful if limitations are clear.",
     "next_validation": "Brief-derived uncertainty hypothesis; distinguish observed from estimated state.",
-    "status": "seed_supported_hypothesis",
+    "status": "adjacent_user_signal_and_inferred_requirement",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "observed_user_signal": "UE-019 questions manual deductions and keeping stock realistic; it does not report being misled by a predictive estimate.",
+    "inferred_design_requirement": "Distinguish observations, age and estimates; false-certainty risk is a brief-derived design hypothesis.",
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
   },
   {
     "problem_id": "UP-15",
-    "problem": "Learning may demand unnecessary accounts or household data",
+    "problem": "Account and data minimization are design hypotheses supported by praise for restraint",
     "evidence_ids": [
       "UE-015"
     ],
@@ -259,8 +268,11 @@
     ],
     "counterevidence": "Guest use may lose backup/sharing benefits; policies are declarations.",
     "next_validation": "Measure permissions refused and core task retained; inspect data flow separately.",
-    "status": "seed_supported_hypothesis",
+    "status": "adjacent_user_signal_and_inferred_requirement",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "observed_user_signal": "UE-015 historically praises restrained registration/location prompts; no measured learning-data necessity or refusal outcome.",
+    "inferred_design_requirement": "Test necessity and refusal consequences before concluding accounts or data are unnecessary.",
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
   }
 ]

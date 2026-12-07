@@ -1,6 +1,6 @@
 {
   "dataset_id": "MR-BENCH-001",
-  "version": 1,
+  "version": 2,
   "created_on": "2026-12-07",
   "synthetic": true,
   "not_food_safety_or_price_advice": true,
@@ -356,42 +356,74 @@
   },
   "corrections": [
     {
-      "operation": "delete_one",
-      "item_id": "I04",
-      "restore_fields": [
-        "name",
-        "quantity",
-        "unit",
-        "store_id",
-        "note"
-      ],
-      "note": "Keep unopened pack; synthetic note."
+      "operation": "delete_restore",
+      "entry_id": "C-RICE"
     },
     {
-      "operation": "wrong_quantity",
-      "item_id": "I02",
-      "incorrect": 60,
-      "correct": 6
+      "operation": "wrong_quantity_then_correct",
+      "entry_id": "C-EGGS"
     },
     {
-      "operation": "wrong_variant",
-      "original": "Milk",
-      "incorrect": "Milk chocolate",
-      "correct": "Milk",
-      "rule": "Both are synthetic text examples; never merge automatically without observing."
+      "operation": "wrong_variant_then_correct",
+      "entry_id": "C-MILK"
     }
   ],
   "network_recovery": {
+    "initial_open_ids": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05",
+      "I06",
+      "I07",
+      "I08",
+      "I09",
+      "I10",
+      "I11",
+      "I12",
+      "I13",
+      "I14",
+      "I15"
+    ],
     "offline_add": {
       "item_id": "OFF01",
       "name_en": "Synthetic lentils",
       "name_de": "Test-Linsen"
     },
     "offline_check": "I01",
-    "offline_edit": "I02",
+    "offline_edit": {
+      "item_id": "I02",
+      "field": "quantity",
+      "initial": 6,
+      "target": 12,
+      "unit": "pieces"
+    },
     "offline_delete": "I04",
-    "online_final_expected": "OFF01 present once; I01 purchased; I02 quantity 6; I04 absent unless app rejected change visibly",
-    "restart_expected": "No silent acknowledged-write loss; clearly rejected actions can be retried."
+    "online_final_expected": {
+      "present_once": "OFF01",
+      "checked": "I01",
+      "quantity": {
+        "item_id": "I02",
+        "value": 12
+      },
+      "absent": "I04"
+    },
+    "checkpoints": [
+      "offline_immediate",
+      "offline_relaunch",
+      "online_reconnected_60_seconds",
+      "online_second_restart"
+    ],
+    "operation_outcomes": [
+      "persisted_queued",
+      "rejected_truthfully",
+      "pending",
+      "lost_acknowledged",
+      "duplicated",
+      "not_run"
+    ],
+    "retry_rule": "Record offline rejection and unchanged state before any online retry. A separate explicit retry must reach target once; retry success is not queued persistence."
   },
   "financial_extension": {
     "coverage": "8/15 priced; seven unknown, never zero",
@@ -408,5 +440,346 @@
     ],
     "barcode": null,
     "rule": "No real product database accuracy from invented barcodes. Do not invent GTINs or submit synthetic products to shared catalogs."
+  },
+  "price_rule": "Each non-null price is the total for the entire listed quantity/unit, not a per-piece or per-weight-unit price. No multiplication or currency conversion.",
+  "repeat_preparation": {
+    "target_ids": [
+      "I01",
+      "I02",
+      "I03",
+      "I10",
+      "I13",
+      "I15"
+    ],
+    "manual_control_history": [],
+    "reuse_history_trip_ids": [
+      "H1",
+      "H2",
+      "H3"
+    ],
+    "start_open_ids": [],
+    "start_pantry_ids": [],
+    "retained_completed_ids": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I05",
+      "I06",
+      "I07",
+      "I08",
+      "I09",
+      "I10",
+      "I11",
+      "I12",
+      "I13",
+      "I14",
+      "I15"
+    ],
+    "end_open_ids": [
+      "I01",
+      "I02",
+      "I03",
+      "I10",
+      "I13",
+      "I15"
+    ],
+    "control_order": [
+      "manual",
+      "reuse"
+    ],
+    "next_block_order": [
+      "reuse",
+      "manual"
+    ],
+    "time_limit_seconds_per_arm": 300
+  },
+  "recommendation_diagnostic": {
+    "history": [],
+    "history_mode": "cold_start_no_purchase_history",
+    "open_list_ids": [],
+    "observations": [
+      {
+        "item_id": "I01",
+        "state": "low",
+        "age_days": 1
+      },
+      {
+        "item_id": "I02",
+        "state": "in_stock",
+        "age_days": 21
+      },
+      {
+        "item_id": "I03",
+        "state": "unknown",
+        "age_days": null
+      },
+      {
+        "item_id": "I04",
+        "state": "out",
+        "age_days": 1
+      },
+      {
+        "item_id": "I05",
+        "state": "out",
+        "age_days": 21
+      },
+      {
+        "item_id": "I06",
+        "state": "in_stock",
+        "age_days": 1
+      },
+      {
+        "item_id": "I07",
+        "state": "in_stock",
+        "age_days": 1
+      },
+      {
+        "item_id": "I08",
+        "state": "unknown",
+        "age_days": null
+      },
+      {
+        "item_id": "I09",
+        "state": "low",
+        "age_days": 21
+      },
+      {
+        "item_id": "I10",
+        "state": "unknown",
+        "age_days": null
+      },
+      {
+        "item_id": "I11",
+        "state": "low",
+        "age_days": 1
+      },
+      {
+        "item_id": "I12",
+        "state": "unknown",
+        "age_days": null
+      },
+      {
+        "item_id": "I13",
+        "state": "unknown",
+        "age_days": null
+      },
+      {
+        "item_id": "I14",
+        "state": "unknown",
+        "age_days": null
+      },
+      {
+        "item_id": "I15",
+        "state": "unknown",
+        "age_days": null
+      }
+    ],
+    "fresh_max_age_days": 1,
+    "scorable_ids": [
+      "I01",
+      "I04",
+      "I06",
+      "I07",
+      "I11"
+    ],
+    "expected_positive_ids": [
+      "I01",
+      "I04",
+      "I11"
+    ],
+    "unscorable_ids": [
+      "I02",
+      "I05",
+      "I09",
+      "I03",
+      "I08",
+      "I10",
+      "I12",
+      "I13",
+      "I14",
+      "I15"
+    ],
+    "observation_window_seconds": 60,
+    "invocations": 1,
+    "manual_target_ids": [
+      "I01",
+      "I02",
+      "I03",
+      "I04",
+      "I10",
+      "I11",
+      "I13",
+      "I15"
+    ],
+    "scoring_rule": "Only fresh observed low/out versus fresh in_stock is identifiable. Hidden moderator_truth and replenishment_needed are not app inputs. Stale/unknown cases cannot be scored for inferred need."
+  },
+  "multi_store": {
+    "original_aisle_orders": {
+      "A": [
+        "produce",
+        "bakery",
+        "dairy",
+        "frozen"
+      ],
+      "B": [
+        "cleaning",
+        "drinks",
+        "grains",
+        "dairy",
+        "produce"
+      ]
+    },
+    "changed_aisle_orders": {
+      "A": [
+        "frozen",
+        "dairy",
+        "bakery",
+        "produce"
+      ],
+      "B": [
+        "produce",
+        "dairy",
+        "grains",
+        "drinks",
+        "cleaning"
+      ]
+    },
+    "trip_sequence": [
+      {
+        "trip_id": "T1",
+        "store_id": "A",
+        "purchased_ids": [
+          "I01",
+          "I02",
+          "I03",
+          "I06",
+          "I07",
+          "I08",
+          "I09",
+          "I13"
+        ],
+        "expected_completed_ids": [
+          "I01",
+          "I02",
+          "I03",
+          "I06",
+          "I07",
+          "I08",
+          "I09",
+          "I13"
+        ],
+        "expected_open_ids": [
+          "I04",
+          "I05",
+          "I10",
+          "I11",
+          "I12",
+          "I14",
+          "I15"
+        ]
+      },
+      {
+        "trip_id": "T2",
+        "store_id": "B",
+        "purchased_ids": [
+          "I04",
+          "I05",
+          "I10",
+          "I11",
+          "I12",
+          "I14",
+          "I15"
+        ],
+        "expected_completed_ids": [
+          "I01",
+          "I02",
+          "I03",
+          "I06",
+          "I07",
+          "I08",
+          "I09",
+          "I13",
+          "I04",
+          "I05",
+          "I10",
+          "I11",
+          "I12",
+          "I14",
+          "I15"
+        ],
+        "expected_open_ids": []
+      }
+    ],
+    "changed_order_routes_per_store": 3,
+    "observation_rule": "D1-D3 are accelerated ordering routes, not evidence of learned real-time purchase cadence. Fresh isolated arm starts with all 15 open again; retain only logged route history."
+  },
+  "correction_fixture": {
+    "entries": [
+      {
+        "entry_id": "C-RICE",
+        "name": "Rice",
+        "quantity": 1,
+        "unit": "kg",
+        "store_id": "B",
+        "category": "grains",
+        "note": "Keep unopened pack; synthetic note."
+      },
+      {
+        "entry_id": "C-EGGS",
+        "name": "Eggs",
+        "quantity": 6,
+        "unit": "pieces",
+        "store_id": "A",
+        "category": "dairy",
+        "note": "Synthetic six-pack."
+      },
+      {
+        "entry_id": "C-MILK",
+        "name": "Milk",
+        "quantity": 1,
+        "unit": "L",
+        "store_id": "A",
+        "category": "dairy",
+        "note": "Plain milk; synthetic."
+      },
+      {
+        "entry_id": "C-CHOC",
+        "name": "Milk chocolate",
+        "quantity": 100,
+        "unit": "g",
+        "store_id": "B",
+        "category": "sweets",
+        "note": "Separate chocolate; synthetic."
+      }
+    ],
+    "restore_entry_id": "C-RICE",
+    "restore_fields": [
+      "name",
+      "quantity",
+      "unit",
+      "store_id",
+      "category",
+      "note"
+    ],
+    "quantity_edit": {
+      "entry_id": "C-EGGS",
+      "initial": 6,
+      "wrong": 60,
+      "target": 6
+    },
+    "variant_edit": {
+      "entry_id": "C-MILK",
+      "initial": "Milk",
+      "wrong": "Milk chocolate",
+      "target": "Milk",
+      "preserve_other_entry_id": "C-CHOC"
+    },
+    "end_entry_ids": [
+      "C-RICE",
+      "C-EGGS",
+      "C-MILK",
+      "C-CHOC"
+    ]
   }
 }

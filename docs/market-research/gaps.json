@@ -6,8 +6,9 @@
     "evidence": "r-geo-001/README.md",
     "resolution": "Retrieve owner-held original with URLs/dates/method; map original IDs before deduplication.",
     "impact": "Blocks original corpus reconciliation and country decision.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-02",
@@ -16,8 +17,9 @@
     "evidence": "r-geo-001/README.md; current assignment",
     "resolution": "These may count different units/versions; neither count set is verified. Do not combine with this seed.",
     "impact": "Blocks claims of recovered historical evidence.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-03",
@@ -26,8 +28,9 @@
     "evidence": "current assignment",
     "resolution": "New UP IDs are audit synthesis; CE labels supplied in brief retained; no claim that previous rationale was recovered.",
     "impact": "Original crosswalk pending.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-04",
@@ -36,8 +39,9 @@
     "evidence": "docs/market-research.zip",
     "resolution": "ZIP has same kit filenames; brand text differs by line endings/length. Leave as dated export; extracted folder is maintained. New work not re-zipped.",
     "impact": "Do not count ZIP as extra research.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "resolved_by_disposition",
+    "assessed_on": "2026-12-07",
+    "disposition": "Duplicate export is not a second corpus; maintained folder is authoritative. Archive evidence is local/unversioned, not guaranteed available from Git."
   },
   {
     "gap_id": "GAP-05",
@@ -46,8 +50,9 @@
     "evidence": "memory/PRD.md; docs/A_PantryFlow_PRD.md Amendment 1; Slice 3 decision §1",
     "resolution": "Approved 2026-11-19 decision wins. Preserve history; do not reinstate cap.",
     "impact": "No roadmap change authorized.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "superseded",
+    "assessed_on": "2026-12-07",
+    "disposition": "Approved November 19 Free decision supersedes the historical cap; preserve dated source."
   },
   {
     "gap_id": "GAP-06",
@@ -56,8 +61,9 @@
     "evidence": "r-geo-001/README.md; docs/README.md",
     "resolution": "Re-select and preflight actual installed candidate before sessions; preserve original draft date.",
     "impact": "Blocks session execution, not document preparation.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-07",
@@ -66,8 +72,9 @@
     "evidence": "r-geo-001/results.csv; r-brand-001/evaluation.md",
     "resolution": "Resolve privacy/storage/recruitment readiness and rehearse before owner-authorized human study.",
     "impact": "No country/Premium/brand approval.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-08",
@@ -76,8 +83,9 @@
     "evidence": "user-evidence.json",
     "resolution": "Targets 150/30 remain 135/27 short. Adjacent YouGov review separately excluded. Seek negative/mixed AnyList and positive Keep plus other apps.",
     "impact": "Not representative; source-selection bias.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "accepted_limitation",
+    "assessed_on": "2026-12-07",
+    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-09",
@@ -86,8 +94,9 @@
     "evidence": "competitors.json; S-012; S-020; S-022",
     "resolution": "Do not turn $ into USD/EUR/GBP; verify localized offers and renewal terms without purchasing.",
     "impact": "Blocks pricing/monetization comparison completion.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-10",
@@ -96,8 +105,9 @@
     "evidence": "S-012; S-013; S-030",
     "resolution": "Search excerpts retained as partial verification; reopen official/store pages before substantive decisions.",
     "impact": "Not equivalent to full-page verification.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "accepted_limitation",
+    "assessed_on": "2026-12-07",
+    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-11",
@@ -106,8 +116,9 @@
     "evidence": "S-031; S-032; S-033",
     "resolution": "Plans/store agree limited Free scans; guide conflict unresolved; record installed entitlement later.",
     "impact": "Blocks confident detailed boundary claim.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-12",
@@ -116,8 +127,9 @@
     "evidence": "S-031; S-032",
     "resolution": "Distinguish public list links from shared kitchen/household access through device test or provider clarification.",
     "impact": "Do not flatten different sharing mechanisms.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-13",
@@ -126,8 +138,9 @@
     "evidence": "S-003; S-004",
     "resolution": "Pin installed version and channel; web documentation is not proof of Android rollout.",
     "impact": "Benchmark must use actually installed build.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-14",
@@ -136,8 +149,9 @@
     "evidence": "S-007; S-023; S-033; S-034",
     "resolution": "No network audit; no-collection/local/no-sharing labels have different scopes. NoWaste encryption declaration and SeePantry sharing need policy-level reconciliation.",
     "impact": "No privacy-superiority claim.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "accepted_limitation",
+    "assessed_on": "2026-12-07",
+    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-15",
@@ -146,8 +160,10 @@
     "evidence": "benchmark-results.json",
     "resolution": "Run frozen protocol later on owner-approved devices/accounts; paywalls remain blocked, not failed.",
     "impact": "No superiority or performance gate.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+    "remediation_note": "R1 corrects prepared methodology; benchmarks remain unexecuted and no performance evidence is created."
   },
   {
     "gap_id": "GAP-16",
@@ -156,8 +172,9 @@
     "evidence": "S-038; S-040",
     "resolution": "Do not infer national app adoption or inventory/AI demand from shopping behavior. Comparable UK demand/distribution data missing.",
     "impact": "Country choice HOLD.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-17",
@@ -166,8 +183,9 @@
     "evidence": "S-043; user-evidence.json",
     "resolution": "Retain null dates/ratings, locator and retrieval date; do not invent exact timestamps or infer stars from sentiment.",
     "impact": "Limits recency/stratification.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "accepted_limitation",
+    "assessed_on": "2026-12-07",
+    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-18",
@@ -176,8 +194,9 @@
     "evidence": "competitors.json",
     "resolution": "Verify official-linked identifiers before installation. No similarly named app substitution.",
     "impact": "Partial competitor baseline.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-19",
@@ -186,8 +205,9 @@
     "evidence": "docs/process/risk-tiers.md",
     "resolution": "Self-review and structural checks only; arrange required L review before PR handoff. No supported Sonnet model available here.",
     "impact": "No claim of process review completion.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "open",
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   },
   {
     "gap_id": "GAP-20",
@@ -196,8 +216,9 @@
     "evidence": "docs/A_PantryFlow_PRD.md §3; current assignment CE-13/17",
     "resolution": "Research hypothesis only; existing product scope remains in force. Any implementation needs separately approved design/plan.",
     "impact": "No roadmap amendment implied.",
-    "status": "open_except_explicitly_superseded_or_duplicate",
-    "assessed_on": "2026-12-07"
+    "status": "resolved_by_disposition",
+    "assessed_on": "2026-12-07",
+    "disposition": "Financial research remains a hypothesis outside approved implementation scope. No roadmap amendment; reopen only for a separately authorized scope decision."
   },
   {
     "gap_id": "GAP-21",
@@ -207,6 +228,7 @@
     "resolution": "Before sessions verify candidate flag, server availability and actual deletion/support route. No unrelated app-guide rewrite in this audit.",
     "impact": "Study readiness cannot be inferred from README alone.",
     "status": "open",
-    "assessed_on": "2026-12-07"
+    "assessed_on": "2026-12-07",
+    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
   }
 ]
