@@ -45,12 +45,12 @@ For each unresolved intent (UUID, generation g):
 
 1. Look the UUID up with `getUserById`.
 2. Read its request row, if one still exists.
-3. If the account is gone: send `account_deleted` for the UUID (`node scripts/send-ledger-message.cjs --kind account_deleted --user <uuid>`). The generation outcome stays absent unless g's own `committed` evidence exists.
-4. If the account exists and the row no longer carries g as `pending`: send `not_committed` for g (`node scripts/send-ledger-message.cjs --kind not_committed --user <uuid> --request <g>`; it was replaced while the row existed, or g was chosen by the operator and its transaction never ran).
+3. If the account is gone: send `account_deleted` for the UUID (`node scripts/send-ledger-message.cjs --kind account_deleted --user <uuid> --apply --env-file <file outside the repository>`). The generation outcome stays absent unless g's own `committed` evidence exists.
+4. If the account exists and the row no longer carries g as `pending`: send `not_committed` for g (`node scripts/send-ledger-message.cjs --kind not_committed --user <uuid> --request <g> --apply --env-file <file outside the repository>`; it was replaced while the row existed, or g was chosen by the operator and its transaction never ran).
 5. If it exists with the same `pending` generation: fence it first (`public.pf_deletion_operator_fence(<user id>)`), then repeat steps 1 to 4.
 6. Record the action in the support log: date, operator, UUID, `request_id`, evidence, decision.
 
-Every send in this guide (here and in section 7) uses `node scripts/send-ledger-message.cjs` (not yet written, Task 11d; the flags are provisional until then). It is run by the owner only, never by an agent, with the Task 16 env file. It cannot check that the file's from and to addresses equal the hosted secrets; a mismatch shows as a 409 within 24 hours, or as a second mail later. Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`); pass `--op <n>`. No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
+Every send in this guide (here and in section 7) uses `node scripts/send-ledger-message.cjs` (flags `--kind`, `--user`, `--request`, `--op`, `--apply` and `--env-file`). Without `--apply` it prints the key and body only and reads no env file; with `--apply --env-file <file outside the repository>` it sends once. It is run by the owner only, never by an agent, with the Task 16 env file. It cannot check that the file's from and to addresses equal the hosted secrets; a mismatch shows as a 409 within 24 hours, or as a second mail later. Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`); pass `--op <n>`. No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
 
 ## 5. Restore selection
 
@@ -104,7 +104,7 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
    - `PF_DELETION_ACCOUNT_GONE`: the account is already gone; go to step 7 (entry A).
    - SQLSTATE `55P03` (the fence's 5 s `lock_timeout`): repeat the fence once, then go to the owner.
 3. **Choose the generation:** `SELECT gen_random_uuid();`. Note it as g. It is used for the intent and for the transaction.
-4. **Send the intent** for g: `node scripts/send-ledger-message.cjs --kind intent --user <user id> --request <g>` (key and subject `intent-<g>`, body `{"user_id":"<user id>","request_id":"<g>","kind":"intent"}`, lower-case UUIDs). Confirm that it arrived in the ledger mailbox. No intent, no deletion.
+4. **Send the intent** for g: `node scripts/send-ledger-message.cjs --kind intent --user <user id> --request <g> --apply --env-file <file outside the repository>` (key and subject `intent-<g>`, body `{"user_id":"<user id>","request_id":"<g>","kind":"intent"}`, lower-case UUIDs). Confirm that it arrived in the ledger mailbox. No intent, no deletion.
 5. **Run the transaction.** Run it statement by statement in one session (psql, or the CLI `db query` path), never as one pasted script: the checks below must gate the commit. Use the owner's database role (the `private` functions are executable only by `service_role` and the owner) at the default READ COMMITTED (`deletion_require_read_committed` refuses any other level). Replace the two placeholders and nothing else. The `SET LOCAL` marks the backend so that step 6 can find it.
 
    ```sql
