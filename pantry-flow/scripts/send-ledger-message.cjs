@@ -10,6 +10,7 @@
 // second mail later).
 const nodeFs = require('node:fs');
 const path = require('node:path');
+const Module = require('node:module');
 const ts = require('typescript');
 
 const repoRoot = path.resolve(__dirname, '../..');
@@ -30,14 +31,17 @@ function loadSource(file, cache = new Map()) {
   const code = ts.transpileModule(nodeFs.readFileSync(file, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }, fileName: file,
   }).outputText;
-  const mod = { exports: {} };
+  const mod = new Module(file, module);
+  mod.filename = file;
+  mod.paths = Module._nodeModulePaths(path.dirname(file));
   cache.set(file, mod);
-  new Function('require', 'module', 'exports', code)(name => {
+  mod.require = name => {
     if (!name.startsWith('.')) return require(name);
     const target = path.resolve(path.dirname(file), name);
     const source = ['', '.ts'].map(ext => target + ext).find(candidate => candidate.endsWith('.ts') && nodeFs.existsSync(candidate));
     return source ? loadSource(source, cache) : require(target);
-  }, mod, mod.exports);
+  };
+  mod._compile(code, file);
   return mod.exports;
 }
 
@@ -166,5 +170,8 @@ async function run({ argv, fs = nodeFs, fetch: fetchImpl = fetch, log = console.
 module.exports = { run, FLAGS };
 
 if (require.main === module) {
-  run({ argv: process.argv.slice(2) }).then(code => { process.exitCode = code; });
+  run({ argv: process.argv.slice(2) }).then(code => { process.exitCode = code; }).catch(() => {
+    console.error('send-ledger-message failed: unexpected error; output withheld.');
+    process.exitCode = 1;
+  });
 }
