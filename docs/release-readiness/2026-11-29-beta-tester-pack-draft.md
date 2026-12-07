@@ -81,7 +81,7 @@ We pause the beta and stop new invitations on any of:
 - data visible across households;
 - a security finding;
 - repeated crashes in the same place;
-- a reset or deletion request not handled within 3 days.
+- a reset or deletion request not answered within 3 days (the deletion itself follows the identity check, so the stop criterion counts the answer).
 
 We tell testers when we pause and when we resume.
 

@@ -41,6 +41,27 @@ jobs:
           cache-dependency-path: pantry-flow/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run test:fast 2>&1 | tee fast-tests.log
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.1.4"
+      - name: Type-check the delete-account Edge entry files with the local runtime's Deno
+        run: deno check --no-lock --config supabase/functions/delete-account/deno.json supabase/functions/delete-account/index.ts supabase/functions/delete-account/adapter.ts
+      # Diagnostic only (KAN-59 C10): hints where Deno found the npm: packages. Never fails the job.
+      # The Deno npm cache segment "deno/npm/registry.npmjs.org" is general knowledge, not verified here.
+      - name: Report where Deno resolved the npm packages
+        run: |
+          info="$(deno info --no-lock --config supabase/functions/delete-account/deno.json supabase/functions/delete-account/index.ts 2>&1 || true)"
+          if grep -E 'node_modules' <<<"$info" | grep -qE 'supabase-js|jose'; then
+            echo "::notice::deno info: npm packages resolved from node_modules"
+          elif grep -qE 'deno/npm/registry\.npmjs\.org' <<<"$info"; then
+            echo "::notice::deno info: npm packages resolved from the Deno npm cache"
+          else
+            echo "::notice::deno info: source undetermined, read the raw lines below"
+          fi
+          sm="absent"; [ -d node_modules/@supabase/supabase-js ] && sm="present"
+          jo="absent"; [ -d node_modules/jose ] && jo="present"
+          echo "::notice::local node_modules available (not proof Deno used them): supabase-js ${sm}, jose ${jo}"
+          grep -E 'npm|node_modules' <<<"$info" | head -40 || true
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
@@ -61,7 +82,7 @@ jobs:
       - run: npm run test:isolated
   database:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       # CI-PORT-01: Linux gives outgoing connections ports 32768-60999, which include the fixed
       # local Supabase ports (supabase/config.toml, 54320-54329). Reserve them before anything
@@ -102,15 +123,21 @@ jobs:
       # run: it starts `supabase functions serve` against this stack, waits for "Serving functions", runs the tests,
       # then stops it, re-pauses deletion admission and writes .verification/edge/{serve,container}.log. A start failure
       # prints the serve log tail; a failed test run also prints the container log tail (both uploaded below).
+      # The deletion race mutant step serves the function once more, so the uploaded serve.log is then that step's.
       - run: npm run test:local 2>&1 | tee database-tests.log
       - name: Prove internal deletion fence waits and rolls back on timeout
         run: npm run test:deletion-fence
+      - name: Prove the deletion race tests detect a missing lock
+        run: npm run test:deletion-race-mutants -- --allow-reset
       - name: Prove bare-write RLS assertions detect permissive policies
         run: npm run test:rls-mutations -- --allow-reset
       - run: npm run e2e:cleanup
         if: always() && steps.stack.outcome == 'success'
       - run: npx --no-install supabase stop --no-backup
         if: always() && steps.stack.outcome == 'success'
+      - name: Publish the redacted Edge log
+        if: always()
+        run: node scripts/run-edge-local.cjs publish-log
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:

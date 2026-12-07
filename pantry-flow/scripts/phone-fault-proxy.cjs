@@ -5,24 +5,26 @@
 //   /__test/hang-reads?table=pantry_items   only that table's reads (the household read still answers)
 //   /__test/hang-writes     data writes get no answer and never reach the stack (not committed)
 //   /__test/swallow-writes  data writes reach the stack, the app gets no answer (committed, answer lost)
+//   /__test/swallow-function  function calls (/functions/v1/) reach the stack, the app gets no answer
 //   /__test/restore         everything answered again; held requests are dropped
-//   /__test/state           the switches, the held count and each swallowed write's stack status
-// Auth (/auth/v1/) is always forwarded, so sign-in and token refresh keep working. Only /auth/v1/ and
-// /rest/v1/ paths are forwarded, and only the response headers the app reads are passed back.
+//   /__test/state           the switches, the held count, each swallowed write's and function call's stack status
+// Auth (/auth/v1/) is always forwarded, so sign-in and token refresh keep working. Only /auth/v1/,
+// /rest/v1/ and /functions/v1/ paths are forwarded, and only the response headers the app reads are passed back.
 const http = require('node:http');
 // Port overrides exist only for the proxy's unit test; the phone session uses the defaults.
 const listenPort = Number(process.env.PANTRY_PROXY_PORT ?? 54329);
 const upstreamPort = Number(process.env.PANTRY_PROXY_UPSTREAM_PORT ?? 54321);
 const WRITES = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
-const modes = { hangReads: false, hangWrites: false, swallowWrites: false };
+const modes = { hangReads: false, hangWrites: false, swallowWrites: false, swallowFunction: false };
 const held = new Set();
 let swallowedWrites = [];
+let swallowedFunctions = [];
 
 const json = (res, status, value) => {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify(value));
 };
-const state = () => ({ ...modes, held: held.size, swallowedWrites });
+const state = () => ({ ...modes, held: held.size, swallowedWrites, swallowedFunctions });
 
 function hold(req, res) {
   held.add(res);
@@ -31,9 +33,9 @@ function hold(req, res) {
 
 const tableOf = url => url.slice('/rest/v1/'.length).split('?')[0];
 
-// Only Auth and data requests are forwarded, never with a ".." segment (also percent-encoded).
+// Only Auth, data and function requests are forwarded, never with a ".." segment (also percent-encoded).
 function forwardable(url) {
-  if (!/^\/(?:auth|rest)\/v1\//.test(url)) return false;
+  if (!/^\/(?:auth|rest|functions)\/v1\//.test(url)) return false;
   let route;
   try { route = decodeURIComponent(url.split('?')[0]); } catch { return false; }
   return !route.split('/').includes('..');
@@ -54,14 +56,19 @@ function control(req, res) {
   if (name === 'hang-reads') modes.hangReads = new URLSearchParams(query).get('table') || true;
   else if (name === 'hang-writes') { modes.hangWrites = true; modes.swallowWrites = false; }
   else if (name === 'swallow-writes') { modes.swallowWrites = true; modes.hangWrites = false; }
+  else if (name === 'swallow-function') modes.swallowFunction = true;
   else if (name === 'restore') {
     Object.keys(modes).forEach(key => { modes[key] = false; });
     for (const res of held) res.destroy();
     held.clear();
     swallowedWrites = [];
+    swallowedFunctions = [];
   } else if (name !== 'state') return json(res, 404, { message: `unknown control ${name}` });
   json(res, 200, state());
 }
+
+// Function calls record the route only (never a query, header or body).
+const functionOf = url => url.slice('/functions/v1/'.length).split('?')[0];
 
 function forward(req, res, body, swallow) {
   const upstream = http.request({ hostname: '127.0.0.1', port: upstreamPort, path: req.url, method: req.method,
@@ -72,7 +79,8 @@ function forward(req, res, body, swallow) {
     }
     // Committed or not, the stack's answer is recorded (table and status only) and never sent.
     response.resume();
-    swallowedWrites.push({ method: req.method, table: tableOf(req.url), status: response.statusCode });
+    if (req.url.startsWith('/functions/v1/')) swallowedFunctions.push({ method: req.method, function: functionOf(req.url), status: response.statusCode });
+    else swallowedWrites.push({ method: req.method, table: tableOf(req.url), status: response.statusCode });
   });
   upstream.on('error', () => { if (!swallow) { res.writeHead(502); res.end('Local Supabase unavailable'); } });
   upstream.end(body);
@@ -87,7 +95,7 @@ const server = http.createServer(async (req, res) => {
   if (data && write && modes.hangWrites) return hold(req, res);
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  const swallow = data && write && modes.swallowWrites;
+  const swallow = (data && write && modes.swallowWrites) || (req.url.startsWith('/functions/v1/') && modes.swallowFunction);
   if (swallow) hold(req, res);
   forward(req, res, Buffer.concat(chunks), swallow);
 });
