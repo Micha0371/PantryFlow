@@ -197,9 +197,8 @@ function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
 
 module.exports = { MUTANTS, validateArguments, mutantDefinition, functionDefinition, requireDetected, run, runDetector, main };
 if (require.main === module) {
-  try { process.exitCode = main(); } catch (error) {
-    const code = /^[A-Z0-9_]+$/u.test(error?.code) ? ` (${error.code})` : '';
-    console.error(`Deletion race mutant check failed: unexpected error${code}; command output withheld.`);
+  try { process.exitCode = main(); } catch {
+    console.error(`Deletion race mutant check failed: unexpected error; command output withheld.`);
     process.exitCode = 1;
   }
 }
