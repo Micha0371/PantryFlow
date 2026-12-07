@@ -7,7 +7,8 @@ import { createLedger } from './ledger.ts';
 const env = (name: string) => Deno.env.get(name) ?? '';
 const log = (fields: Record<string, unknown>) => console.log(JSON.stringify(fields));
 // Only the dedicated secret key is read; the platform's default service-role key is never used.
-const serviceKey = env('PF_SERVICE_SECRET_KEY');
+// Trimmed: Fetch strips whitespace from header values, so a padded key would never match the Bearer copy.
+const serviceKey = env('PF_SERVICE_SECRET_KEY').trim();
 const problem = serviceKeyProblem(serviceKey);
 
 if (problem !== null) {

@@ -71,3 +71,25 @@ test('index.ts builds the adapter once with the secret key when PF_SERVICE_SECRE
   assert.equal(adapterCalls.length, 1);
   assert.deepEqual(adapterCalls[0], { url: 'https://project.example', serviceKey: KEY, issuer: 'https://project.example/auth/v1' });
 });
+
+test('index.ts trims the service key: trailing whitespace or a newline reaches the adapter trimmed, an all-whitespace key is refused', async t => {
+  const previous = globalThis.Deno;
+  t.after(() => { globalThis.Deno = previous; });
+  for (const padded of [`${KEY} `, `${KEY}\n`, `\t${KEY}\r\n`]) {
+    const served = [];
+    globalThis.Deno = fakeDeno({ SUPABASE_URL: 'https://project.example', PF_SERVICE_SECRET_KEY: padded, PF_PUBLIC_AUTH_ISSUER: 'https://project.example/auth/v1' }, served);
+    const adapterCalls = loadIndex(served);
+    assert.equal(adapterCalls.length, 1);
+    // The exact trimmed key is what apikeyOnlyFetch compares against Fetch's whitespace-stripped Bearer header.
+    assert.equal(adapterCalls[0].serviceKey, KEY);
+  }
+  for (const blank of [' ', '\n', ' \t\r\n ']) {
+    const served = [];
+    globalThis.Deno = fakeDeno({ SUPABASE_URL: 'https://project.example', PF_SERVICE_SECRET_KEY: blank }, served);
+    const adapterCalls = loadIndex(served);
+    assert.equal(adapterCalls.length, 0);
+    const { response, logs } = await refusedRequest(served[0]);
+    assert.equal(response.status, 503);
+    assert.deepEqual(logs, [{ code: 'config_missing', ms: 0 }]);
+  }
+});
