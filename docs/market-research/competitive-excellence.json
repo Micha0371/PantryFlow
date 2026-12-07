@@ -1,0 +1,470 @@
+[
+  {
+    "ce_id": "CE-01",
+    "name": "Progressive learning",
+    "problem_ids": [
+      "UP-01",
+      "UP-02"
+    ],
+    "underlying_user_problem": "Keeping inventory current costs effort; List entry and reuse can be slower than remembering",
+    "supporting_evidence_ids": [
+      "UE-013",
+      "UE-014",
+      "UE-017",
+      "UE-019",
+      "UE-001",
+      "UE-007",
+      "UE-008",
+      "UE-018"
+    ],
+    "contradictory_or_limiting_evidence": "Manual routines can work (UE-013); provider learning accuracy unknown.",
+    "competitor_reference": {
+      "source_id": "S-007",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Learn useful recurrence from ordinary shopping; test cold start.",
+    "proposed_comparative_metric": "Relevant accepted suggestions / all suggestions at trips 1,3,6; corrections/trip.",
+    "technical_dependencies": "Local event history; sparse-data model; reset/opt-out",
+    "commercial_relevance_hypothesis": "Repeat use may improve usefulness without setup.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-02",
+    "name": "Low-maintenance inventory",
+    "problem_ids": [
+      "UP-01",
+      "UP-03"
+    ],
+    "underlying_user_problem": "Keeping inventory current costs effort; Missing or stale household stock can cause duplicate buying",
+    "supporting_evidence_ids": [
+      "UE-013",
+      "UE-014",
+      "UE-017",
+      "UE-019"
+    ],
+    "contradictory_or_limiting_evidence": "UE-013 values detailed inventory; selective and detailed use should coexist.",
+    "competitor_reference": {
+      "source_id": "S-007",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Selective tracking with ordinary purchase signals, no complete inventory prerequisite.",
+    "proposed_comparative_metric": "Maintenance seconds/trip at 0/partial/full stock; stale-state errors.",
+    "technical_dependencies": "Provenance; optional tracking; uncertainty",
+    "commercial_relevance_hypothesis": "Lower effort could widen usefulness.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-03",
+    "name": "Recommendation quality",
+    "problem_ids": [
+      "UP-03",
+      "UP-14"
+    ],
+    "underlying_user_problem": "Missing or stale household stock can cause duplicate buying; Estimated stock or freshness can look more certain than it is",
+    "supporting_evidence_ids": [
+      "UE-013",
+      "UE-017",
+      "UE-019"
+    ],
+    "contradictory_or_limiting_evidence": "No comparative accuracy evidence; no claim of leadership.",
+    "competitor_reference": {
+      "source_id": "S-005",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Evaluate useful replenishment under missing evidence.",
+    "proposed_comparative_metric": "Precision and recall against synthetic need labels; abstentions separately.",
+    "technical_dependencies": "History; confidence; explicit correction",
+    "commercial_relevance_hypothesis": "Relevance may support repeat use.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-04",
+    "name": "Shopping-list input efficiency",
+    "problem_ids": [
+      "UP-02"
+    ],
+    "underlying_user_problem": "List entry and reuse can be slower than remembering",
+    "supporting_evidence_ids": [
+      "UE-001",
+      "UE-007",
+      "UE-008",
+      "UE-018"
+    ],
+    "contradictory_or_limiting_evidence": "Voice/AI may add repair cost (UE-001/009).",
+    "competitor_reference": {
+      "source_id": "S-009",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Fast entry with quantities and correction.",
+    "proposed_comparative_metric": "B02 time, taps, typed chars, omissions/duplicates.",
+    "technical_dependencies": "Input parsing; keyboard; product memory",
+    "commercial_relevance_hypothesis": "Immediate Free value.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-05",
+    "name": "Household synchronization",
+    "problem_ids": [
+      "UP-04"
+    ],
+    "underlying_user_problem": "Households need shared state they can trust",
+    "supporting_evidence_ids": [
+      "UE-005",
+      "UE-011",
+      "UE-012",
+      "UE-016"
+    ],
+    "contradictory_or_limiting_evidence": "Positive UE-011; old UE-016 is not current failure.",
+    "competitor_reference": {
+      "source_id": "S-026",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Predictable shared state and visible conflict outcomes.",
+    "proposed_comparative_metric": "Second-device convergence p50/p95; lost/duplicate edits.",
+    "technical_dependencies": "Membership; offline queue; conflict semantics",
+    "commercial_relevance_hypothesis": "Coordination value may aid adoption.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-06",
+    "name": "Adaptive store ordering",
+    "problem_ids": [
+      "UP-05"
+    ],
+    "underlying_user_problem": "Store organization may not match the shopping route",
+    "supporting_evidence_ids": [
+      "UE-015"
+    ],
+    "contradictory_or_limiting_evidence": "Aisle layouts change; manual ordering may be sufficient.",
+    "competitor_reference": {
+      "source_id": "S-003",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Test learned ordering against user-controlled ordering.",
+    "proposed_comparative_metric": "Corrections and out-of-order items after repeated routes.",
+    "technical_dependencies": "Store identity; sequence history; manual override",
+    "commercial_relevance_hypothesis": "Could reduce shopping effort.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-07",
+    "name": "Error recovery",
+    "problem_ids": [
+      "UP-06",
+      "UP-07"
+    ],
+    "underlying_user_problem": "Accidental actions are difficult to identify or undo; Core actions must survive poor connectivity and readable-text settings",
+    "supporting_evidence_ids": [
+      "UE-002",
+      "UE-008",
+      "UE-009"
+    ],
+    "contradictory_or_limiting_evidence": "UE-002 reports resolution; compare current versions.",
+    "competitor_reference": {
+      "source_id": "S-002",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Reversible deletion and recoverable uncertain writes.",
+    "proposed_comparative_metric": "B06/B07 recovery time, lost fields, retries and duplicates.",
+    "technical_dependencies": "Undo state; idempotency; persistence",
+    "commercial_relevance_hypothesis": "Trust supports retention hypothesis.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-08",
+    "name": "Product memory",
+    "problem_ids": [
+      "UP-02",
+      "UP-12"
+    ],
+    "underlying_user_problem": "List entry and reuse can be slower than remembering; Products may be hard to find or identify consistently",
+    "supporting_evidence_ids": [
+      "UE-001",
+      "UE-007",
+      "UE-008",
+      "UE-018",
+      "UE-006"
+    ],
+    "contradictory_or_limiting_evidence": "Remembering the wrong variant can amplify mistakes.",
+    "competitor_reference": {
+      "source_id": "S-006",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Remember corrected variant, quantity and store.",
+    "proposed_comparative_metric": "Repeated entries needing retyping; wrong remembered variants.",
+    "technical_dependencies": "Normalized products; editable memory; aliases",
+    "commercial_relevance_hypothesis": "Less repeated work.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-09",
+    "name": "Cross-platform entitlement",
+    "problem_ids": [
+      "UP-08"
+    ],
+    "underlying_user_problem": "Payment boundaries and entitlements can undermine trust",
+    "supporting_evidence_ids": [
+      "UE-003",
+      "UE-005",
+      "UE-006",
+      "UE-012"
+    ],
+    "contradictory_or_limiting_evidence": "PantryFlow Free release has no paid entitlement to benchmark.",
+    "competitor_reference": {
+      "source_id": "S-027",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Clear account/store ownership and restoration.",
+    "proposed_comparative_metric": "Correct restored entitlements / eligible account-device combinations.",
+    "technical_dependencies": "Store receipts; account linkage; household rules",
+    "commercial_relevance_hypothesis": "Reduces payment distrust if paid offer later exists.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-10",
+    "name": "Accessibility",
+    "problem_ids": [
+      "UP-07"
+    ],
+    "underlying_user_problem": "Core actions must survive poor connectivity and readable-text settings",
+    "supporting_evidence_ids": [
+      "UE-008",
+      "UE-009"
+    ],
+    "contradictory_or_limiting_evidence": "Provider large-text fixes are not certification; no user study yet.",
+    "competitor_reference": {
+      "source_id": "S-003",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Readable actions and correct assistive labels.",
+    "proposed_comparative_metric": "B08 completion, clipping, focus failures; assisted counts.",
+    "technical_dependencies": "Native semantics; flexible layout; motion preferences",
+    "commercial_relevance_hypothesis": "Broader useful access.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-11",
+    "name": "Privacy-preserving learning",
+    "problem_ids": [
+      "UP-15"
+    ],
+    "underlying_user_problem": "Learning may demand unnecessary accounts or household data",
+    "supporting_evidence_ids": [
+      "UE-015"
+    ],
+    "contradictory_or_limiting_evidence": "Relay/cloud features still have data flows.",
+    "competitor_reference": {
+      "source_id": "S-007",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Minimize processing while keeping useful learning optional.",
+    "proposed_comparative_metric": "Core tasks after refusal; data categories/egress for defined workflow.",
+    "technical_dependencies": "Data minimization; local processing; deletion",
+    "commercial_relevance_hypothesis": "Trust may support adoption.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-12",
+    "name": "Purchase capture",
+    "problem_ids": [
+      "UP-09",
+      "UP-12"
+    ],
+    "underlying_user_problem": "Purchase capture can shift rather than remove work; Products may be hard to find or identify consistently",
+    "supporting_evidence_ids": [
+      "UE-014",
+      "UE-006",
+      "UE-018"
+    ],
+    "contradictory_or_limiting_evidence": "UE-014 shows effort may remain high.",
+    "competitor_reference": {
+      "source_id": "S-029",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Capture basket with review, correction and undo.",
+    "proposed_comparative_metric": "Correct line/quantity/price recall; repair seconds; duplicate receipts.",
+    "technical_dependencies": "OCR; product match; price/date parser; privacy",
+    "commercial_relevance_hypothesis": "May reduce maintenance.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-13",
+    "name": "Financial assistance",
+    "problem_ids": [
+      "UP-10"
+    ],
+    "underlying_user_problem": "Useful financial advice may lack current prices",
+    "supporting_evidence_ids": [],
+    "contradictory_or_limiting_evidence": "No direct financial-assistance user study.",
+    "competitor_reference": {
+      "source_id": "S-009",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Useful, understandable totals from available evidence.",
+    "proposed_comparative_metric": "Error on priced subset; coverage and manual price entries/trip.",
+    "technical_dependencies": "Amounts; currencies; normalized units",
+    "commercial_relevance_hypothesis": "Budget utility hypothesis.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-14",
+    "name": "Monetization transparency",
+    "problem_ids": [
+      "UP-08"
+    ],
+    "underlying_user_problem": "Payment boundaries and entitlements can undermine trust",
+    "supporting_evidence_ids": [
+      "UE-003",
+      "UE-005",
+      "UE-006",
+      "UE-012"
+    ],
+    "contradictory_or_limiting_evidence": "Positive paid reports cannot estimate conversion.",
+    "competitor_reference": {
+      "source_id": "S-020",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Preserve useful Free; make future paid limits/renewal explicit.",
+    "proposed_comparative_metric": "Offer comprehension and unexpected-paywall encounters.",
+    "technical_dependencies": "Entitlement design; localized offer; cancellation info",
+    "commercial_relevance_hypothesis": "Paid trust hypothesis; not authorization.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-15",
+    "name": "Progressive onboarding",
+    "problem_ids": [
+      "UP-01",
+      "UP-15"
+    ],
+    "underlying_user_problem": "Keeping inventory current costs effort; Learning may demand unnecessary accounts or household data",
+    "supporting_evidence_ids": [
+      "UE-013",
+      "UE-014",
+      "UE-017",
+      "UE-019",
+      "UE-015"
+    ],
+    "contradictory_or_limiting_evidence": "Some users prefer structured inventory setup.",
+    "competitor_reference": {
+      "source_id": "S-005",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Reach useful shopping before optional inventory setup.",
+    "proposed_comparative_metric": "B01 time to first useful action; required fields/permissions.",
+    "technical_dependencies": "Guest/account options; progressive disclosure",
+    "commercial_relevance_hypothesis": "Earlier value hypothesis.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-16",
+    "name": "Automation confidence",
+    "problem_ids": [
+      "UP-06",
+      "UP-14"
+    ],
+    "underlying_user_problem": "Accidental actions are difficult to identify or undo; Estimated stock or freshness can look more certain than it is",
+    "supporting_evidence_ids": [
+      "UE-002",
+      "UE-019"
+    ],
+    "contradictory_or_limiting_evidence": "No evidence that automation must always auto-apply.",
+    "competitor_reference": {
+      "source_id": "S-029",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Review and reverse automatic changes.",
+    "proposed_comparative_metric": "Wrong auto-actions; user ability/time to explain and undo.",
+    "technical_dependencies": "Confidence; provenance; undo; event log",
+    "commercial_relevance_hypothesis": "Predictability may improve trust.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-17",
+    "name": "Financial assistance with incomplete data",
+    "problem_ids": [
+      "UP-10"
+    ],
+    "underlying_user_problem": "Useful financial advice may lack current prices",
+    "supporting_evidence_ids": [],
+    "contradictory_or_limiting_evidence": "Competitor total is documented, incomplete-data behavior unmeasured.",
+    "competitor_reference": {
+      "source_id": "S-009",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Avoid complete price-maintenance prerequisite; expose partial coverage.",
+    "proposed_comparative_metric": "Useful subtotal with 8/15 prices; unknown-as-zero errors.",
+    "technical_dependencies": "Coverage; currency/date; interval estimate",
+    "commercial_relevance_hypothesis": "Potential value before full setup.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-18",
+    "name": "Information freshness and uncertainty",
+    "problem_ids": [
+      "UP-03",
+      "UP-14"
+    ],
+    "underlying_user_problem": "Missing or stale household stock can cause duplicate buying; Estimated stock or freshness can look more certain than it is",
+    "supporting_evidence_ids": [
+      "UE-013",
+      "UE-017",
+      "UE-019"
+    ],
+    "contradictory_or_limiting_evidence": "No current user evidence beyond inventory skepticism.",
+    "competitor_reference": {
+      "source_id": "S-007",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Explain observation age and distinguish estimate from fact.",
+    "proposed_comparative_metric": "Stale/missing items correctly marked; false certainty count.",
+    "technical_dependencies": "Timestamps; expiry of confidence; corrections",
+    "commercial_relevance_hypothesis": "Trust in recommendations hypothesis.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-19",
+    "name": "Non-intrusive intelligence",
+    "problem_ids": [
+      "UP-13"
+    ],
+    "underlying_user_problem": "Assistance may interrupt the task it should support",
+    "supporting_evidence_ids": [
+      "UE-001",
+      "UE-009",
+      "UE-015"
+    ],
+    "contradictory_or_limiting_evidence": "UE-001/009 complaints need current reproduction.",
+    "competitor_reference": {
+      "source_id": "S-006",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Keep assistance dismissible and out of entry path.",
+    "proposed_comparative_metric": "Obstructed actions, unsolicited prompts and opt-out persistence.",
+    "technical_dependencies": "Preferences; contextual UI; progressive assistance",
+    "commercial_relevance_hypothesis": "Useful Free experience may retain users.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  },
+  {
+    "ce_id": "CE-20",
+    "name": "Resilient product identification",
+    "problem_ids": [
+      "UP-12"
+    ],
+    "underlying_user_problem": "Products may be hard to find or identify consistently",
+    "supporting_evidence_ids": [
+      "UE-006",
+      "UE-018"
+    ],
+    "contradictory_or_limiting_evidence": "UE-006 suggests route mismatch; cause unverified.",
+    "competitor_reference": {
+      "source_id": "S-004",
+      "status": "Best available documented reference in this audit; not a measured strongest competitor."
+    },
+    "opportunity": "Graceful unknown-product fallback and correction memory.",
+    "proposed_comparative_metric": "Unknown/ambiguous match recovery; wrong merges; round-trip fields.",
+    "technical_dependencies": "Catalog provenance; local aliases; manual fallback",
+    "commercial_relevance_hypothesis": "Entry reliability hypothesis.",
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+  }
+]
