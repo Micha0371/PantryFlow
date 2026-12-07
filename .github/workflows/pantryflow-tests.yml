@@ -41,6 +41,21 @@ jobs:
           cache-dependency-path: pantry-flow/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run test:fast 2>&1 | tee fast-tests.log
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: "2.1.4"
+      - name: Type-check the delete-account Edge entry files with the local runtime's Deno
+        run: deno check --no-lock --config supabase/functions/delete-account/deno.json supabase/functions/delete-account/index.ts supabase/functions/delete-account/adapter.ts
+      # Diagnostic only (KAN-59 C10): names where Deno found the npm: packages. Never fails the job.
+      - name: Report where Deno resolved the npm packages
+        run: |
+          info="$(deno info --no-lock --config supabase/functions/delete-account/deno.json supabase/functions/delete-account/index.ts 2>&1 || true)"
+          if grep -q 'pantry-flow/node_modules' <<<"$info"; then
+            echo "::notice::deno check resolved the npm: packages from pantry-flow/node_modules"
+          else
+            echo "::notice::deno check resolved the npm: packages from the Deno cache (downloaded, not from pantry-flow/node_modules)"
+          fi
+          grep -E 'npm|node_modules' <<<"$info" | head -20 || true
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
