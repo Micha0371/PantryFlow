@@ -1,10 +1,10 @@
 'use strict';
 // Serves the delete-account Edge function on the running local stack (KAN-58) for the integration
 // tests. The caller already holds the shared run lock; nothing here resets or stops the stack.
-// Everything it writes sits under the ignored .verification/edge/ and holds dummy values only.
+// Everything it writes sits under the ignored .verification/edge/ and holds local-stack values (the local stack's shared default secret key, no project secret).
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const { dockerExecutable, taskkillExecutable } = require('./executables.cjs');
 const root = path.resolve(__dirname, '..');
 
@@ -13,6 +13,8 @@ const container = `supabase_edge_runtime_${project}`;
 const dbContainer = `supabase_db_${project}`;
 const network = `supabase_network_${project}`;
 const outDir = path.join(root, '.verification/edge');
+// The serve child writes the raw log (never uploaded); serve.log only ever holds redact(raw), written by stop() and fail().
+const serveRawLog = path.join(outDir, 'serve.raw.log');
 const serveLog = path.join(outDir, 'serve.log');
 const containerLog = path.join(outDir, 'container.log');
 const envFile = path.join(outDir, 'edge.env');
@@ -23,7 +25,7 @@ const startTimeoutMs = 180000;
 
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 const docker = (args, options = {}) => spawnSync(dockerExecutable(), args, { encoding: 'utf8', timeout: 30000, ...options });
-const redact = text => text.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/gu, '<jwt>');
+const redact = text => text.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/gu, '<jwt>').replace(/sb_secret_[\w-]+/gu, '<secret-key>');
 
 // Where the edge container reaches the test's ledger sink. Docker Desktop names the host; on Linux the
 // container is not given that name, so the bridge gateway of the stack network is used instead.
@@ -35,9 +37,12 @@ function sinkHost(platform = process.platform, env = process.env, inspect = () =
   return gateway;
 }
 
-// Non-hosted values only. The ledger key is a placeholder that no provider accepts.
-function edgeEnvText({ host, port = sinkPort, systemStore = false } = {}) {
+// Local-stack values only. The ledger key is a placeholder that no provider accepts; the service key is the
+// local CLI's shared default secret key. Messages never carry the key value.
+function edgeEnvText({ host, port = sinkPort, systemStore = false, secretKey } = {}) {
+  if (typeof secretKey !== 'string' || !secretKey.startsWith('sb_secret_')) throw new Error('edgeEnvText needs a local sb_secret_ service key');
   const lines = [
+    `PF_SERVICE_SECRET_KEY=${secretKey}`,
     `PF_PUBLIC_AUTH_ISSUER=${issuer}`,
     `PF_LEDGER_URL=http://${host}:${port}/emails`,
     'PF_LEDGER_API_KEY=local-sink-not-a-real-key',
@@ -46,6 +51,25 @@ function edgeEnvText({ host, port = sinkPort, systemStore = false } = {}) {
   ];
   if (systemStore) lines.push('DENO_TLS_CA_STORE=mozilla,system');
   return `${lines.join('\n')}\n`;
+}
+
+// The local stack's secret key, read in memory from `supabase status`; never printed or put on a command line.
+function localSecretKey() {
+  const launcher = path.join(root, 'node_modules/supabase/dist/supabase.js');
+  let status;
+  try {
+    status = JSON.parse(execFileSync(process.execPath, [launcher, 'status', '-o', 'json'], {
+      cwd: root, encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'],
+    }));
+  } catch { throw new Error('supabase status did not return JSON; is the local stack running?'); }
+  if (status?.API_URL !== 'http://127.0.0.1:54321') throw new Error('supabase status does not name the local API URL');
+  if (typeof status.SECRET_KEY !== 'string' || !status.SECRET_KEY.startsWith('sb_secret_')) throw new Error('supabase status has no sb_secret_ SECRET_KEY');
+  return status.SECRET_KEY;
+}
+
+// serve.log is written only from the raw log, redacted, so nothing unredacted can reach an uploaded file.
+function publishServeLog() {
+  try { fs.writeFileSync(serveLog, redact(fs.readFileSync(serveRawLog, 'utf8'))); } catch { /* no raw log yet */ }
 }
 
 function lastLines(file, count) {
@@ -84,9 +108,11 @@ function startEdge() {
     throw new Error(`${container} already exists (a serve is running or was left behind); stop it with: node scripts/run-edge-local.cjs stop`);
   }
   const caPem = process.env.PF_EDGE_CA_CERT ? fs.readFileSync(process.env.PF_EDGE_CA_CERT, 'utf8') : '';
-  fs.writeFileSync(envFile, edgeEnvText({ host: sinkHost(), systemStore: caPem !== '' }));
+  fs.writeFileSync(envFile, edgeEnvText({ host: sinkHost(), systemStore: caPem !== '', secretKey: localSecretKey() }));
+  // A stale log is never uploaded as the current one.
+  fs.writeFileSync(serveRawLog, '');
   fs.writeFileSync(serveLog, '');
-  const fd = fs.openSync(serveLog, 'a');
+  const fd = fs.openSync(serveRawLog, 'a');
   const launcher = path.join(root, 'node_modules/supabase/dist/supabase.js');
   const child = spawn(process.execPath, [launcher, 'functions', 'serve', '--env-file', envFile], {
     cwd: root, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true,
@@ -97,17 +123,18 @@ function startEdge() {
   const stop = () => {
     captureDiagnostics();
     if (child.pid) killTree(child.pid);
+    publishServeLog();
     docker(['rm', '-f', container]);
     try { repauseAdmission(); } catch (error) { console.error(error.message); process.exitCode = 1; }
   };
   const fail = message => {
-    console.error(`${message}\n--- serve.log (tail) ---\n${lastLines(serveLog, 40)}`);
+    console.error(`${message}\n--- serve.log (tail) ---\n${lastLines(serveRawLog, 40)}`);
     stop();
     throw new Error(message);
   };
   // The CLI prints this line once the container is up and routed; the worker itself boots on first use.
   const deadline = Date.now() + startTimeoutMs;
-  while (!/Serving functions on/u.test(fs.readFileSync(serveLog, 'utf8'))) {
+  while (!/Serving functions on/u.test(fs.readFileSync(serveRawLog, 'utf8'))) {
     if (exited) fail('supabase functions serve exited before it was ready');
     if (Date.now() > deadline) fail('supabase functions serve was not ready in time');
     sleepSync(500);
@@ -131,7 +158,7 @@ function withEdgeFunction(work) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
+module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];

@@ -454,6 +454,19 @@ test('logging: only request_id, code and ms are logged, and no token, email, use
   assert.equal(Object.hasOwn(early.logs.at(-1), 'request_id'), false);
 });
 
+test('refuseConfig: answers 503 try_later and logs exactly the config code with ms 0, never a key', async () => {
+  const { refuseConfig } = handler();
+  for (const problem of ['missing', 'not_secret_key']) {
+    const logs = [];
+    const response = refuseConfig(problem, entry => logs.push(entry));
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('Content-Type'), 'application/json');
+    assert.deepEqual(await response.json(), { code: 'try_later' });
+    assert.deepEqual(logs, [{ code: 'config_' + problem, ms: 0 }]);
+    assert.equal(JSON.stringify(logs).includes('sb_secret_'), false);
+  }
+});
+
 test('responses never reflect provider text, headers or ids', async () => {
   const w = world({ script: { pf_delete_own_account: fail('relation "secret_table" does not exist ' + SECRET_EMAIL, 'detail') } });
   const r = await call(w, '/request', { body: { ticket: TICKET } });

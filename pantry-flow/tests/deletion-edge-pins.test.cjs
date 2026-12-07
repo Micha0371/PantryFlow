@@ -17,3 +17,12 @@ test('the inline npm: versions in adapter.ts equal deno.json', () => {
   assert.ok(scanned.includes('index.ts') && scanned.includes('handler.ts'), 'scan list must include index.ts and handler.ts');
   for (const f of scanned) assert.deepEqual(specifiers(read(f)), [], `${f} has an npm: specifier`);
 });
+
+test('index.ts reads only the dedicated secret key and checks it before the adapter is built', () => {
+  const source = fs.readFileSync(path.join(DIR, 'index.ts'), 'utf8');
+  assert.equal(source.includes('SUPABASE_SERVICE_ROLE_KEY'), false);
+  assert.match(source, /env\('PF_SERVICE_SECRET_KEY'\)/u);
+  const check = source.indexOf('serviceKeyProblem(');
+  const build = source.indexOf('createAdapter(');
+  assert.ok(check > 0 && build > check, 'serviceKeyProblem( must be called before createAdapter(');
+});

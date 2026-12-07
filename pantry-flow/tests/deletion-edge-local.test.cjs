@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { edgeEnvText, sinkHost, issuer } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact } = require('../scripts/run-edge-local.cjs');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -15,10 +15,13 @@ const loadHarness = () => load('tests/integration/deletion-harness.ts', {
 });
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
-test('edge env file holds only non-hosted placeholders and the local issuer', () => {
-  const text = edgeEnvText({ host: 'host.docker.internal', port: 54326 });
+const KEY = 'sb_secret_fixture_not_a_real_key';
+
+test('edge env file holds only local-stack values: placeholders, the local issuer and the local secret key', () => {
+  const text = edgeEnvText({ host: 'host.docker.internal', port: 54326, secretKey: KEY });
   const entries = Object.fromEntries(text.trim().split('\n').map(line => line.split(/=(.*)/su).slice(0, 2)));
-  assert.deepEqual(Object.keys(entries).sort(), ['PF_LEDGER_API_KEY', 'PF_LEDGER_FROM', 'PF_LEDGER_TO', 'PF_LEDGER_URL', 'PF_PUBLIC_AUTH_ISSUER']);
+  assert.deepEqual(Object.keys(entries).sort(), ['PF_LEDGER_API_KEY', 'PF_LEDGER_FROM', 'PF_LEDGER_TO', 'PF_LEDGER_URL', 'PF_PUBLIC_AUTH_ISSUER', 'PF_SERVICE_SECRET_KEY']);
+  assert.equal(entries.PF_SERVICE_SECRET_KEY, KEY);
   assert.equal(entries.PF_PUBLIC_AUTH_ISSUER, issuer);
   assert.equal(entries.PF_LEDGER_URL, 'http://host.docker.internal:54326/emails');
   assert.doesNotMatch(text, /resend|re_[A-Za-z0-9]{8}|eyJ|supabase\.co/iu, 'no hosted URL, provider key or JWT');
@@ -28,7 +31,24 @@ test('edge env file holds only non-hosted placeholders and the local issuer', ()
 });
 
 test('edge env file adds the system CA store only when a local CA certificate is supplied', () => {
-  assert.match(edgeEnvText({ host: 'h', systemStore: true }), /^DENO_TLS_CA_STORE=mozilla,system$/mu);
+  assert.match(edgeEnvText({ host: 'h', systemStore: true, secretKey: KEY }), /^DENO_TLS_CA_STORE=mozilla,system$/mu);
+});
+
+test('edge env file refuses a missing or non-secret service key without echoing the value', () => {
+  for (const value of [undefined, '', 'eyJhbGciOi.payload.signature', 'sb_publishable_fixture_not_a_real_key']) {
+    assert.throws(() => edgeEnvText({ host: 'h', secretKey: value }), error => {
+      assert.match(error.message, /sb_secret_/u);
+      if (typeof value === 'string' && value !== '') assert.equal(error.message.includes(value), false);
+      return true;
+    });
+  }
+});
+
+test('redact masks a secret key and a JWT but leaves other text alone', () => {
+  const masked = redact(`x ${KEY} y sb_secret_abc-DEF_1 z eyJaaa.bbb.ccc plain`);
+  assert.equal(masked.includes('sb_secret_'), false);
+  assert.equal(masked.includes('eyJ'), false);
+  assert.equal(masked, 'x <secret-key> y <secret-key> z <jwt> plain');
 });
 
 test('the ledger sink host is the Docker Desktop name, the stack gateway on Linux, or an explicit override', () => {

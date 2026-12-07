@@ -6,6 +6,7 @@ import {
   type AccountResult, type EligibilityCode, type Lookup, type OwnFence, type Resolution, type RpcEnvelope,
 } from './protocol.ts';
 import type { LedgerMessage } from './protocol.ts';
+import type { ServiceKeyProblem } from './config.ts';
 
 export type Deps = AuthDeps & {
   rpc(name: string, args: Record<string, unknown>): Promise<RpcEnvelope>;
@@ -41,6 +42,12 @@ const ADMISSION: Record<string, Reply> = {
   PF_DELETION_ACCOUNT_GONE: reply(410, 'already_deleted'),
 };
 const TRY_LATER = reply(503, 'try_later');
+
+// The entry point serves only this when the service key is unusable: the cause is logged as a code, never the key.
+export function refuseConfig(problem: ServiceKeyProblem, log: Deps['log']): Response {
+  log({ code: 'config_' + problem, ms: 0 });
+  return new Response(JSON.stringify(TRY_LATER.body), { status: TRY_LATER.status, headers: { 'Content-Type': 'application/json' } });
+}
 
 async function readBody(request: Request): Promise<Record<string, unknown> | null> {
   const text = (await request.text()).trim();
