@@ -111,7 +111,7 @@ test('guide section 7 keeps the account-gone path, the backend check and the one
   assert.ok(!/^SELECT /m.test(sql), 'no separate gate statement outside the DO block');
   const s6 = step(6);
   assert.match(s6, /FROM pg_stat_activity/);
-  assert.match(s6, /application_name = 'pf-operator-' || '<g>'::uuid::text/);
+  assert.match(s6, /application_name = 'pf-operator-' \|\| '<g>'::uuid::text/);
   assert.match(s6, /pg_terminate_backend/);
   assert.match(s6, /PF_DELETION_USE_FUNCTION/);
   assert.match(step(7), /no `pf-operator-<g>` backend/);
