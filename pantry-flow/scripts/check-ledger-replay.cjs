@@ -89,6 +89,10 @@ async function runReplayCheck({ envFile, fetch: fetchImpl = fetch, log = console
   const first = await send('send 1 first', PROBE_TEXT);
   if (!is2xx(first.status)) { log('FAIL: the ledger does not accept'); return 1; }
   const repeat = await send('send 2 repeat', PROBE_TEXT);
+  if (!is2xx(repeat.status)) {
+    log(repeat.status === 409 && repeat.name === CONCURRENT ? 'no verdict: the repeat was still in flight; run again later' : 'FAIL: the repeat was not accepted');
+    return 1;
+  }
   const changed = await send('send 3 changed', CHANGED_TEXT);
   const verdict = classifyReplay([first, repeat, changed]);
   if (changed.status === 409 && changed.name === CONCURRENT) log('FAIL: no verdict, the changed send was still in flight after one retry');

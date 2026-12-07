@@ -106,6 +106,7 @@ test('a 409 concurrent_idempotent_requests on the repeat is retried once, not a 
   const twice = await run([ok(), concurrent, concurrent]);
   assert.notEqual(twice.code, 0, 'a second in-flight answer is no verdict and never loops');
   assert.deepEqual(twice.waits, [2000]);
+  assert.equal(twice.calls.length, 3);
 });
 
 test('a refused first send ends the run with "the ledger does not accept" and no second send', async () => {
@@ -176,4 +177,53 @@ test('session --paused never opens admission', async () => {
   assert.equal(await runSession(deps), 0);
   assert.ok(!calls.includes('admission:false'));
   assert.ok(lines.includes('manual session open (admission paused); press Enter to end'));
+});
+
+test('a repeat still in flight after its retry ends the run with no verdict and no third send', async () => {
+  const result = await run([ok(), concurrent, concurrent]);
+  assert.notEqual(result.code, 0);
+  assert.equal(result.calls.length, 3);
+  assert.ok(result.lines.includes('no verdict: the repeat was still in flight; run again later'));
+  const refused = await run([ok(), answer(500, { name: 'internal_server_error' })]);
+  assert.notEqual(refused.code, 0);
+  assert.equal(refused.calls.length, 2);
+  assert.ok(refused.lines.includes('FAIL: the repeat was not accepted'));
+});
+
+test('a repeated signal during cleanup is ignored until the re-pause is done', async () => {
+  const { deps, calls } = sessionDeps();
+  let repeat;
+  deps.guard = onRepeat => { repeat = onRepeat; calls.push('guard'); return () => calls.push('guard-release'); };
+  deps.startEdge = () => ({ stop: () => { repeat(); calls.push('edge-stop'); } });
+  assert.equal(await runSession(deps), 0);
+  assert.ok(calls.includes('log:cleanup in progress; admission is re-paused before exit'));
+  assert.ok(calls.indexOf('edge-stop') < calls.indexOf('guard-release') && calls.indexOf('guard') < calls.indexOf('edge-stop'));
+  assert.ok(calls.indexOf('guard-release') < calls.indexOf('log:admission paused: true'));
+});
+
+test('cleanup failures are reported by step name next to the body error, and an open read-back fails the session', async () => {
+  const stopThrows = sessionDeps();
+  stopThrows.deps.startEdge = () => ({ stop: () => { throw new Error('secret-text-1'); } });
+  stopThrows.deps.readAdmission = () => false;
+  stopThrows.deps.wait = async () => { throw new Error('body failed'); };
+  await assert.rejects(runSession(stopThrows.deps), /body failed/u);
+  assert.ok(stopThrows.lines.includes('cleanup failed: stop the edge'));
+  assert.ok(stopThrows.lines.includes('admission paused: false'));
+  assert.ok(stopThrows.lines.includes('FAIL: admission is open; run node scripts/run-edge-local.cjs stop'));
+  assert.ok(!stopThrows.lines.some(line => line.includes('secret-text-1')));
+
+  const noEdge = sessionDeps({ failEdge: true });
+  noEdge.deps.setAdmission = value => { noEdge.calls.push(`admission:${value}`); if (value) throw new Error('secret-text-2'); };
+  await assert.rejects(runSession(noEdge.deps), /serve failed/u);
+  assert.ok(noEdge.lines.includes('cleanup failed: re-pause admission'));
+  assert.ok(noEdge.lines.includes('admission paused: true'));
+
+  const open = sessionDeps();
+  open.deps.readAdmission = () => false;
+  assert.equal(await runSession(open.deps), 1);
+  assert.ok(open.lines.includes('FAIL: admission is open; run node scripts/run-edge-local.cjs stop'));
+
+  const stopOnly = sessionDeps();
+  stopOnly.deps.startEdge = () => ({ stop: () => { throw new Error('x'); } });
+  await assert.rejects(runSession(stopOnly.deps), /session cleanup failed/u);
 });

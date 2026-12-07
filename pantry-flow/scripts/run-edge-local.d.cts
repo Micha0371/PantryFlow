@@ -14,5 +14,6 @@ export function runSession(options: {
   setAdmission: (paused: boolean) => void;
   readAdmission: () => boolean;
   wait: () => Promise<unknown>;
+  guard?: (onRepeat: () => void) => () => void;
   log?: (line: string) => void;
 }): Promise<number>;

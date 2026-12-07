@@ -240,13 +240,14 @@ function withEdgeFunction(work, start = startEdge) {
 // Order: run lock, ledger sink, startEdge, then admission open (unless paused); edge.stop() re-pauses. Everything is injected so a
 // test drives it; a killed session is cleaned up by: node scripts/run-edge-local.cjs stop. Fixture commands run during the session
 // need PANTRY_E2E_RUNNER_PID=<the printed pid>.
-async function runSession({ paused = false, lock, startSink, startEdge, setAdmission, readAdmission, wait, log = console.log }) {
+async function runSession({ paused = false, lock, startSink, startEdge, setAdmission, readAdmission, wait, guard = () => () => {}, log = console.log }) {
   const pid = lock.acquire();
   let sink;
   let edge;
   let bodyError;
-  const errors = [];
-  const attempt = run => { try { return run(); } catch (error) { errors.push(error); return undefined; } };
+  const failed = [];
+  // A step name is reported, never the error text, which could carry a value.
+  const attempt = (name, run) => { try { return run(); } catch { failed.push(name); return undefined; } };
   try {
     log(`runner pid=${pid}`);
     sink = await startSink();
@@ -255,14 +256,19 @@ async function runSession({ paused = false, lock, startSink, startEdge, setAdmis
     log(`manual session open (admission ${paused ? 'paused' : 'open'}); press Enter to end`);
     await wait();
   } catch (error) { bodyError = error; }
+  // A repeated signal during cleanup is ignored, so the re-pause always completes; `stop` is the recovery path.
+  const release = guard(() => log('cleanup in progress; admission is re-paused before exit'));
   // edge.stop() re-pauses; when startEdge never returned there is no edge, so the session re-pauses itself.
-  if (edge) attempt(() => edge.stop()); else attempt(() => setAdmission(true));
-  if (sink) { try { await sink.close(); } catch (error) { errors.push(error); } }
-  const isPaused = attempt(() => readAdmission());
-  attempt(() => lock.release());
+  if (edge) attempt('stop the edge', () => edge.stop()); else attempt('re-pause admission', () => setAdmission(true));
+  if (sink) { try { await sink.close(); } catch { failed.push('close the sink'); } }
+  const isPaused = attempt('read admission', () => readAdmission());
+  attempt('release the lock', () => lock.release());
+  release();
+  if (typeof isPaused === 'boolean') log(`admission paused: ${isPaused}`);
+  if (isPaused === false) log('FAIL: admission is open; run node scripts/run-edge-local.cjs stop');
+  if (failed.length) log(`cleanup failed: ${failed.join(', ')}`);
   if (bodyError) throw bodyError;
-  if (errors.length) throw errors[0];
-  log(`admission paused: ${isPaused}`);
+  if (failed.length) throw new Error('session cleanup failed');
   return isPaused === true ? 0 : 1;
 }
 
@@ -305,7 +311,12 @@ if (require.main === module) {
         process.once('SIGTERM', () => done('SIGTERM'));
         process.stdin.once('data', () => done('enter'));
       });
-      runSession({ paused: process.argv[3] === '--paused', lock, startSink: () => startLedgerSink(sinkPort), startEdge, setAdmission, readAdmission, wait })
+      const guard = onRepeat => {
+        process.on('SIGINT', onRepeat);
+        process.on('SIGTERM', onRepeat);
+        return () => { process.removeListener('SIGINT', onRepeat); process.removeListener('SIGTERM', onRepeat); };
+      };
+      runSession({ paused: process.argv[3] === '--paused', lock, guard, startSink: () => startLedgerSink(sinkPort), startEdge, setAdmission, readAdmission, wait })
         .then(code => { process.exitCode = code; }, error => {
           console.error(`Edge helper failed: ${redact(String(error.message))}`);
           process.exitCode = 1;
