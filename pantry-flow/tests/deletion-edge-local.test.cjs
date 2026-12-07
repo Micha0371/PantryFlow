@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction } = require('../scripts/run-edge-local.cjs');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -160,6 +160,78 @@ test('stop teardown rethrows a publish error when nothing failed before it, afte
   assert.doesNotThrow(() => teardown(stopSteps(42, () => clean.push('unregister'), fakeStopDeps(clean))));
   assert.deepEqual(clean, STEP_ORDER);
   assert.equal(stderr.mock.callCount(), 0);
+});
+
+// A directory where serve.log belongs: a real write failure on Windows and POSIX (EISDIR or EPERM).
+const unwritableLogDir = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-edge-log-'));
+  fs.writeFileSync(path.join(dir, 'serve.raw.log'), `Serving functions\nkey ${KEY}\n`);
+  fs.mkdirSync(path.join(dir, 'serve.log'));
+  return dir;
+};
+
+test('publishServeLog throws when serve.log cannot be written and is quiet only when the raw log is missing', () => {
+  const dir = unwritableLogDir();
+  try {
+    const out = path.join(dir, 'serve.log');
+    assert.doesNotThrow(() => publishServeLog(path.join(dir, 'missing.raw.log'), out));
+    assert.throws(() => publishServeLog(path.join(dir, 'serve.raw.log'), out), error => /^E[A-Z]+$/u.test(error.code) && !error.message.includes(KEY));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('stop teardown rethrows a real publish write failure when nothing failed before it', t => {
+  const stderr = t.mock.method(console, 'error', () => {});
+  const dir = unwritableLogDir();
+  try {
+    const calls = [];
+    const deps = fakeStopDeps(calls, { publishServeLog: () => { calls.push('publish'); publishServeLog(path.join(dir, 'serve.raw.log'), path.join(dir, 'serve.log')); } });
+    assert.throws(() => teardown(stopSteps(42, () => calls.push('unregister'), deps)), error => /^E[A-Z]+$/u.test(error.code));
+    assert.deepEqual(calls, STEP_ORDER);
+    assert.equal(stderr.mock.callCount(), 0);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the publish-log command exits non-zero on a write failure with one stderr line and no log text', () => {
+  const dir = unwritableLogDir();
+  try {
+    const result = spawnSync(process.execPath, [path.join(root, 'scripts/run-edge-local.cjs'), 'publish-log'], { encoding: 'utf8', env: { ...process.env, PF_EDGE_OUT_DIR: dir } });
+    assert.notEqual(result.status, 0);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trimEnd().split(/\r?\n/u).length, 1, 'one stderr line');
+    assert.equal(result.stderr.includes(KEY) || result.stderr.includes('Serving functions'), false, 'no log text');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the exit-time publish never throws out of the exit event: a write failure gives one stderr line', () => {
+  const dir = unwritableLogDir();
+  try {
+    const script = 'const m = require(process.argv[1]); m.publishOnExit(process.argv[2], process.argv[3]); process.exit(0);';
+    const result = spawnSync(process.execPath, ['-e', script, path.join(root, 'scripts/run-edge-local.cjs'), path.join(dir, 'serve.raw.log'), path.join(dir, 'serve.log')], { encoding: 'utf8' });
+    assert.equal(result.status, 0, 'the exit code is untouched');
+    assert.match(result.stderr, /^Edge exit: publish serve\.log failed \(E[A-Z]+\)\r?\n$/u);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('withEdgeFunction still prints diagnostics on a non-zero status when stop() throws, and throws the stop error', t => {
+  t.mock.method(console, 'error', () => {});
+  const stopError = new Error('stop failed');
+  for (const [status, diagnosed] of [[1, 1], [0, 0]]) {
+    let diagnostics = 0;
+    const start = () => ({ stop: () => { throw stopError; }, diagnostics: () => { diagnostics += 1; } });
+    assert.throws(() => withEdgeFunction(() => status, start), error => error === stopError);
+    assert.equal(diagnostics, diagnosed, `status ${status}`);
+  }
+});
+
+test('withEdgeFunction keeps the work error when stop() also fails and reports the stop error as one line', t => {
+  const stderr = t.mock.method(console, 'error', () => {});
+  const workError = new Error('work failed');
+  let diagnostics = 0;
+  const deps = fakeStopDeps([], { publishServeLog: () => { throw Object.assign(new Error(`publish failed key ${KEY}`), { code: 'EACCES' }); } });
+  const start = () => ({ stop: () => teardown(stopSteps(42, () => {}, deps)), diagnostics: () => { diagnostics += 1; } });
+  assert.throws(() => withEdgeFunction(() => { throw workError; }, start), error => error === workError);
+  assert.equal(diagnostics, 1, 'a failed work counts as a non-zero status');
+  assert.deepEqual(stderr.mock.calls.map(call => call.arguments.join(' ')), ['Edge stop: publish serve.log failed (EACCES)']);
 });
 
 test('stop() is wired to the real teardown functions in that order', t => {

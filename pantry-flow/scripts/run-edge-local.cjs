@@ -70,19 +70,31 @@ function localSecretKey() {
   return status.SECRET_KEY;
 }
 
+// A plain error code for a one-line report (" (EISDIR)"), never the message, which may carry text or a path.
+const codeSuffix = error => (typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/u.test(error.code) ? ` (${error.code})` : '');
+
 // serve.log is written only from the raw log, redacted, so nothing unredacted can reach an uploaded file.
+// A missing raw log (no serve yet) is not an error; any other read or write failure is thrown.
 function publishServeLog(rawFile = serveRawLog, outFile = serveLog) {
-  try { fs.writeFileSync(outFile, redact(fs.readFileSync(rawFile, 'utf8'))); } catch { /* no raw log yet */ }
+  let raw;
+  try { raw = fs.readFileSync(rawFile, 'utf8'); } catch (error) { if (error?.code === 'ENOENT') return; throw error; }
+  fs.writeFileSync(outFile, redact(raw));
 }
 
 // Publishes the redacted log when the process ends without stop() (a crash or a plain exit), so the uploaded
 // artifact is not empty on the failures that matter. Synchronous, as an exit handler must be; returns the unregister.
-// A SIGKILL cannot be covered: serve.log then stays empty (never unredacted).
+// It never throws out of the exit event: a failure gets one stderr line. A SIGKILL cannot be covered: serve.log
+// then stays empty (never unredacted).
 function publishOnExit(rawFile = serveRawLog, outFile = serveLog) {
-  const handler = () => publishServeLog(rawFile, outFile);
+  const handler = () => {
+    try { publishServeLog(rawFile, outFile); } catch (error) { console.error(`Edge exit: publish serve.log failed${codeSuffix(error)}`); }
+  };
   process.on('exit', handler);
   return () => process.removeListener('exit', handler);
 }
+
+// The step whose error teardown rethrew, so a caller can name it in a one-line report.
+const failedStep = new WeakMap();
 
 // Runs every [name, run] step even when an earlier one throws, then rethrows the first error. Each later
 // error gets one stderr line naming the step (and a plain error code), never its message, log text or a key.
@@ -91,9 +103,12 @@ function teardown(steps) {
   let first;
   for (const [name, run] of steps) {
     try { run(); } catch (error) {
-      if (!failed) { failed = true; first = error; continue; }
-      const code = typeof error?.code === 'string' && /^[A-Z][A-Z0-9_]*$/u.test(error.code) ? ` (${error.code})` : '';
-      console.error(`Edge stop: ${name} also failed${code}`);
+      if (!failed) {
+        failed = true; first = error;
+        if (error !== null && typeof error === 'object') failedStep.set(error, name);
+        continue;
+      }
+      console.error(`Edge stop: ${name} also failed${codeSuffix(error)}`);
     }
   }
   if (failed) throw first;
@@ -200,14 +215,24 @@ function startEdge() {
   return { stop, sinkPort, diagnostics: () => console.error(`--- container.log (tail) ---\n${lastLines(containerLog, 60)}`) };
 }
 
-// Runs `work` with the function served; stops it and captures diagnostics on success and failure.
-function withEdgeFunction(work) {
-  const edge = startEdge();
+// Runs `work` with the function served; stops it and captures diagnostics on success and failure. Diagnostics
+// run on a non-zero status even when stop() throws. An error from `work` wins: a stop() error after it gets one
+// stderr line (step and code only); without one, the stop() error is thrown.
+function withEdgeFunction(work, start = startEdge) {
+  const edge = start();
   let status = 1;
-  try { status = work(); } finally {
-    edge.stop();
-    if (status !== 0) edge.diagnostics();
+  let workFailed = false;
+  let workError;
+  try { status = work(); } catch (error) { workFailed = true; workError = error; }
+  let stopFailed = false;
+  let stopError;
+  try { edge.stop(); } catch (error) { stopFailed = true; stopError = error; }
+  if (status !== 0) edge.diagnostics();
+  if (workFailed) {
+    if (stopFailed) console.error(`Edge stop: ${failedStep.get(stopError) ?? 'stop'} failed${codeSuffix(stopError)}`);
+    throw workError;
   }
+  if (stopFailed) throw stopError;
   return status;
 }
 
