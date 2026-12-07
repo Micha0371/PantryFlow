@@ -236,7 +236,43 @@ function withEdgeFunction(work, start = startEdge) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
+// The manual phone session (KAN-59): the function is served and admission opened for a person with a device, until Enter, SIGINT or SIGTERM.
+// Order: run lock, ledger sink, startEdge, then admission open (unless paused); edge.stop() re-pauses. Everything is injected so a
+// test drives it; a killed session is cleaned up by: node scripts/run-edge-local.cjs stop. Fixture commands run during the session
+// need PANTRY_E2E_RUNNER_PID=<the printed pid>.
+async function runSession({ paused = false, lock, startSink, startEdge, setAdmission, readAdmission, wait, log = console.log }) {
+  const pid = lock.acquire();
+  let sink;
+  let edge;
+  let bodyError;
+  const errors = [];
+  const attempt = run => { try { return run(); } catch (error) { errors.push(error); return undefined; } };
+  try {
+    log(`runner pid=${pid}`);
+    sink = await startSink();
+    edge = startEdge();
+    if (!paused) setAdmission(false);
+    log(`manual session open (admission ${paused ? 'paused' : 'open'}); press Enter to end`);
+    await wait();
+  } catch (error) { bodyError = error; }
+  // edge.stop() re-pauses; when startEdge never returned there is no edge, so the session re-pauses itself.
+  if (edge) attempt(() => edge.stop()); else attempt(() => setAdmission(true));
+  if (sink) { try { await sink.close(); } catch (error) { errors.push(error); } }
+  const isPaused = attempt(() => readAdmission());
+  attempt(() => lock.release());
+  if (bodyError) throw bodyError;
+  if (errors.length) throw errors[0];
+  log(`admission paused: ${isPaused}`);
+  return isPaused === true ? 0 : 1;
+}
+
+function readAdmission(run = docker) {
+  const result = run(['exec', '-i', dbContainer, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-tA', '-v', 'ON_ERROR_STOP=1'], { input: "SELECT CASE WHEN to_regclass('public.account_deletion_admission') IS NULL THEN true ELSE (SELECT paused FROM public.account_deletion_admission WHERE id=1) END;" });
+  if (result.status !== 0) throw new Error('could not read deletion admission');
+  return String(result.stdout ?? '').trim() === 't';
+}
+
+module.exports = { runSession, readAdmission, sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];
@@ -254,7 +290,27 @@ if (require.main === module) {
         const result = spawnSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/check-edge-freshness.ts'], { cwd: root, stdio: 'inherit', env });
         return result.status ?? 1;
       }));
-    } else throw new Error('Expected stop, publish-log or freshness');
+    } else if (command === 'session' && (process.argv.length === 3 || (process.argv.length === 4 && process.argv[3] === '--paused'))) {
+      const { lockFile, isAlive, acquireRunLock, releaseRunLock, assertNoOtherRun } = require('./e2e-lock.cjs');
+      const { startLedgerSink } = require('./e2e-ledger-sink.cjs');
+      const file = lockFile();
+      const lock = {
+        acquire: () => { assertNoOtherRun(file, null, isAlive); acquireRunLock(file, process.pid, isAlive, root); return process.pid; },
+        release: () => releaseRunLock(file, process.pid),
+      };
+      // Resolves on Enter, SIGINT or SIGTERM (a closed stdin is not an Enter: the session then waits for a signal).
+      const wait = () => new Promise(resolve => {
+        const done = reason => { process.stdin.pause(); resolve(reason); };
+        process.once('SIGINT', () => done('SIGINT'));
+        process.once('SIGTERM', () => done('SIGTERM'));
+        process.stdin.once('data', () => done('enter'));
+      });
+      runSession({ paused: process.argv[3] === '--paused', lock, startSink: () => startLedgerSink(sinkPort), startEdge, setAdmission, readAdmission, wait })
+        .then(code => { process.exitCode = code; }, error => {
+          console.error(`Edge helper failed: ${redact(String(error.message))}`);
+          process.exitCode = 1;
+        });
+    } else throw new Error('Expected stop, publish-log, freshness or session [--paused]');
   } catch (error) {
     console.error(`Edge helper failed: ${redact(String(error.message))}`);
     process.exitCode = 1;
