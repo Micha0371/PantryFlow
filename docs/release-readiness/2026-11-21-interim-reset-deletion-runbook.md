@@ -15,7 +15,7 @@ A request is acted on only when the requester has shown control of the account's
 
 A request from any other address gets the same confirmation mail to the registered address, never an action on the requester's word. No user data is sent in these mails beyond what the requester already knows.
 
-> **Note, 2026-12-07 (Task 10, KAN-59):** from the Edge deploy (Task 16) on, a real deletion request is verified by the identity challenge and executed by section 7 of the [operator guide](2026-12-06-in-app-deletion-operator-guide.md#7-external-deletion-request), not by a confirming reply (this covers "Verifying the requester" above for deletions) and not by the dashboard steps below. B4 step 4's confirmation wording stays in use. This history is kept; before Task 16, B4 applies as written. B3 is unchanged.
+> **Note, 2026-12-07 (Task 10, KAN-59):** from the Edge deploy (Task 16) on, a real deletion request is verified by the identity challenge and executed by section 7 of the [operator guide](2026-12-06-in-app-deletion-operator-guide.md#7-external-deletion-request), not by a confirming reply (this covers "Verifying the requester" above for deletions) and not by the dashboard steps below. B4 step 4's confirmation wording stays in use. This history is kept; before Task 16, B4 applies as written. From the Edge deploy on, a B3 deletion also runs section 7 of the operator guide: the identity challenge, then the execution steps (owner decision, 2026-12-07). Before Task 16, B3 applies as written.
 
 ## B4 — account deletion (interim)
 
@@ -24,7 +24,7 @@ A request from any other address gets the same confirmation mail to the register
 2. In the Supabase dashboard of the hosted project: Authentication → Users → find the user by the registered email → **Delete user**.
 3. The database's foreign-key cascades remove the user's profile, household membership, owned household and its pantry and shopping items. Today's beta has no shared households, so no other user's data is affected.
    - **Added 2026-11-26:** before confirming, check with a read-only count by the user's UUID that the user, profile, household and membership are gone; if any remains, do not confirm and tell the owner.
-4. Confirm the deletion to the registered address. State that the account, profile, household, pantry items and shopping list were deleted. Say that they cannot be restored, because the beta has no backups. Also say that some technical records stay for a time, such as sign-in records and records of the emails sent, and that the support correspondence is kept. *(Corrected 2026-11-26: the earlier text promised backup retention, but the plan has no backups.)* **[Owner and legal review: the exact wording, and whether to name each record.]**
+4. Confirm the deletion to the registered address. State that the account, profile, household, pantry items and shopping list were deleted. Say that they cannot be restored, because the beta has no backups. Also say that some technical records stay for a time, such as sign-in records and records of the emails sent, and that the support correspondence is kept. From the Edge deploy on (section 7 of the operator guide), the reply goes in the challenge thread and also names the deletion ledger record (the ledger mails for the account's UUID, kept under the ledger rule of guide section 3). *(Corrected 2026-11-26: the earlier text promised backup retention, but the plan has no backups.)* **[Owner and legal review: the exact wording, and whether to name each record.]**
 5. Record the date and the user UUID only (no email, no names) in the owner's support log.
 
 **Rehearsal (required before the beta; authorized by the owner on 2026-11-21):** create a disposable test account on the hosted project with an address the owner can receive, run steps 1–5 against it, and check that its rows are gone (a read-only query by the test account's UUID), then re-register with the same address (option A). Record the date and UUID only.
@@ -52,6 +52,8 @@ What does and does not remain after a deletion is listed in the [retention bound
 **Support records (owner, 2026-11-26):** the support thread and the minimal log (date, UUID, outcome) are to be kept for 90 days after the case is closed, then deleted. This is subject to legal review and any documented legal hold, so it is not applied yet.
 
 ## B3 — password reset (interim): option A decided (owner, 2026-11-21)
+
+Note, 2026-12-07: from the Edge deploy on, the deletion in option A runs operator guide section 7 (see the note above B4); re-registration is unchanged.
 
 The app has no recovery screen yet (KAN-42). A Supabase recovery email would open a link nothing in the app handles, so it is **not** an operational path. Three options:
 

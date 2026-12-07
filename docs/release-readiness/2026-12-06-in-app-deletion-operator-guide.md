@@ -6,8 +6,8 @@
 
 - Migration 00007 seeds `public.account_deletion_admission` with `paused = true`. While paused, issue-ticket, admission and the delete answer `PF_DELETION_PAUSED` (503 `maintenance` from the function). Fences and `/status` still work, because they skip the barrier.
 - The app entry in Settings appears only in a build made with `EXPO_PUBLIC_ACCOUNT_DELETION=1`. A release build without the flag shows no in-app deletion; the web link stays.
-- Only the owner lifts the initial pause, after the activation gate in the [lifecycle overview](../planning/2026-11-19-account-lifecycle-overview.md) §5 (every I-c post-deploy check passed, owner approval). A maintenance resume never activates self-service deletion. The operator procedure of section 7 is not a lift: it sets `paused = false` only inside its own transaction and restores the previous value before the commit, so no other session ever reads the barrier unpaused (owner decision 3, 2026-12-06).
-- Do not disable the `BEFORE DELETE` guard trigger and do not delete from `auth.users` for a user with a request row (dashboard, Admin API or SQL): the guard refuses with `PF_DELETION_USE_FUNCTION`. This dashboard path remains only for test fixtures and owner-approved test or legacy accounts; from the Edge deploy (Task 16) on, every real external deletion request runs section 7.
+- Only the owner lifts the initial pause, after the activation gate in the [lifecycle overview](../planning/2026-11-19-account-lifecycle-overview.md) §5 (every I-c post-deploy check passed, owner approval). The only exception is the I-c check window (overview §5): the owner lifts the pause for a named time on disposable accounts and re-pauses; that is not activation. A maintenance resume never activates self-service deletion. The operator procedure of section 7 is not a lift: it sets `paused = false` only inside its own transaction and restores the previous value before the commit, so no other session ever reads the barrier unpaused (owner decision 3, 2026-12-06).
+- Do not disable the `BEFORE DELETE` guard trigger and do not delete from `auth.users` for a user with a request row (dashboard, Admin API or SQL): the guard refuses with `PF_DELETION_USE_FUNCTION`. This dashboard path remains only for test fixtures and owner-approved test or legacy accounts; from the Edge deploy (Task 16) on, every real external deletion request runs section 7. If a real account without a request row was deleted outside the function (dashboard or Admin API, for example a legacy account approved by the owner), it still gets an `account_deleted` send for its UUID (section 4, step 3), because no function call sent one and the daily check cannot see the deletion otherwise.
 
 ### Deploy-gate checklist (every item before the owner lifts the pause)
 
@@ -15,29 +15,106 @@
 - [ ] **pg_cron on hosted (OD-1, orphan purge).** Where pg_cron is available, applying migration 00007 itself enables the extension and schedules the job at deploy; this is not a separate step. On hosted, a pg_cron install failure is only a WARNING in migration 00007: the migration still applies and **no purge job exists**. After the migration, confirm that the extension is installed and that exactly one job named `pf_purge_orphan_flow_states` exists with schedule `0 * * * *` and command `SELECT private.purge_orphan_flow_states()` (the pgTAP test "orphan purge is scheduled exactly once hourly when pg_cron is installed" is the local contract). If the extension or the job is missing, **do not activate**: enable pg_cron and re-run the schedule block of 00007, or get an owner decision for another disposition.
 - [ ] **Hosted PostgreSQL major version is 17 or higher.** Migration 00008 uses `has_table_privilege(..., 'MAINTAIN')`, which exists only from PostgreSQL 17; on an older major it aborts (safely). Check the version before applying.
 - [ ] **The hosted project signs with asymmetric keys.** The function's adapter accepts only ES256, RS256 and EdDSA (`adapter.ts`); on a project still using the HS256 shared secret every call answers 401. Confirm the signing keys and the JWKS before the deploy.
-- [ ] **The function's hosted secrets are set by name.** `PF_SERVICE_SECRET_KEY` (a dedicated `sb_secret_` key created for this function, so it can be revoked on its own; the function never reads `SUPABASE_SERVICE_ROLE_KEY`), `PF_PUBLIC_AUTH_ISSUER`, `PF_LEDGER_URL`, `PF_LEDGER_API_KEY`, `PF_LEDGER_FROM` and `PF_LEDGER_TO`; `SUPABASE_URL` is platform-provided. If `PF_SERVICE_SECRET_KEY` is missing or is not an `sb_secret_` key, the function answers every request 503 `try_later` and logs `config_missing` or `config_not_secret_key`. The service client sends the key in the `apikey` header only; the copy supabase-js adds as `Authorization: Bearer` is dropped in `adapter.ts`.
-- [ ] **`deno check` of `adapter.ts` and `index.ts`.** They run only in the real Edge runtime and are excluded from the app typecheck; run `deno check` on both before deploying. `deno.json` is an unused import map (the versions are pinned inline in `adapter.ts`) and there is no `deno.lock`: decide on a lock file and keep the two version lists identical.
+- [ ] **The function's hosted secrets are set by name.** `PF_SERVICE_SECRET_KEY` (a dedicated `sb_secret_` key created for this function, so it can be revoked on its own; the function never reads `SUPABASE_SERVICE_ROLE_KEY`), `PF_PUBLIC_AUTH_ISSUER`, `PF_LEDGER_API_KEY`, `PF_LEDGER_FROM` and `PF_LEDGER_TO`; `SUPABASE_URL` is platform-provided. `PF_LEDGER_URL` must be absent from the hosted secrets: unset, the function sends to the Resend API (`DEFAULT_LEDGER_URL` in `ledger.ts`), and a set value would send the intents and the Resend key elsewhere; the owner-run ledger scripts refuse an env file that sets it. If `PF_SERVICE_SECRET_KEY` is missing or is not an `sb_secret_` key, the function answers every request 503 `try_later` and logs `config_missing` or `config_not_secret_key`. The service client sends the key in the `apikey` header only; the copy supabase-js adds as `Authorization: Bearer` is dropped in `adapter.ts`.
+- [ ] **`deno check` of `adapter.ts` and `index.ts` is green in CI on the commit to deploy.** The two files run only in the real Edge runtime and are excluded from the app typecheck. The `fast` job of `.github/workflows/pantryflow-tests.yml` checks both with Deno 2.1.4 (`deno check --no-lock`, with `deno.json` as its config); confirm that step on the deploy commit instead of running it by hand. There is no `deno.lock`: the versions are pinned inline in `adapter.ts` and repeated in `deno.json`, and `pantry-flow/tests/deletion-edge-pins.test.cjs` keeps the two lists identical.
 - [ ] **Every real external deletion request from the Edge deploy on** is executed only by the procedure in section 7 (owner decision 3, 2026-12-06; the pgTAP cases "operator deletion while paused ..." are the local contract). `/status` creates a request row even while paused; for that user dashboard and Admin API deletion are refused (`PF_DELETION_USE_FUNCTION`) and `private.delete_own_account` is behind the barrier. The guard never expires (spec N1), a row is removed only by the committed deletion, and users with a request row are deleted only through the function, so do not remove the row and do not disable the guard trigger.
 - [ ] The Resend setup and FV-B7 (idempotency) are done and a test intent was accepted: no ledger acceptance, no deletion.
 - [ ] The other I-c post-deploy checks of the overview §5 have passed on disposable fixtures.
 - [ ] The daily ledger check (section 3) is set up and has a named person and place for the log.
+
+### Hosted rollout checklist (I-c Tasks 13 to 17)
+
+Each hosted step needs its own owner go, and none of them is activation. The barrier stays paused throughout, except inside the check window of Task 17. Every hosted CLI command carries `--remote=oiqteedkfwmcertgxqga --workdir <isolated>`; check the `Target:` line before trusting any output.
+
+- [ ] **Task 13, local pre-push.** PR 1 is merged and CI `database` is green on the exact `main` commit to push. The released-build write scan against the 00008 allowlist is clean. The isolated workdir holds exactly 00001–00008 from the committed blobs, with the SHA-256 of 00007 and 00008 recorded, no `.env`, no `SUPABASE_*` variables and nothing linked. The read-only SQL files and the `rollback-00008.sql` template are drafted. Local `paused` reads `t`. The one-file transaction of section 7 step 5 has run once through the local CLI target on fixtures (a success and an ineligible case); a CLI refusal is stop-and-report before Task 16. The disposable accounts S, N, C, D, E, A and B, and the section 7 rehearsal account X, are provisioned under their own go.
+- [ ] **Task 14, hosted reads (read-only).** The ledger shows 00001–00006 applied and 00007, 00008 pending; the PostgreSQL major is 17 or higher; the Auth version and the `auth.flow_state` privileges are re-read; pg_cron availability is recorded; the 00008 guard verdict reads `PASS`. The plan and backup state is read in the dashboard and still reads "Free, no backups, no point-in-time recovery"; anything else is stop-and-report (see "Backups and restores" below). The eligibility census is recorded: a count of users per eligibility code and of households with more than one member; a non-zero ineligible count is an owner decision before activation, not an abort of the push. `--accounts SNCDEAB --ids` prints seven `PASS` lines, and `--signing S` shows ES256, RS256 or EdDSA; its `iss` is recorded as the value for `PF_PUBLIC_AUTH_ISSUER`. The before-snapshots are taken, the push dry run lists exactly 00007 and 00008, and `rollback-00008.sql` is completed and hashed.
+- [ ] **Task 14b, emergency SQL.** `rollback-00008.sql` and `contain-guard.sql` are rehearsed on the local stack and reviewed; their hashes are recorded. Status on 2026-12-07: both are drafts, not yet rehearsed and not yet in the repository.
+- [ ] **Task 15, push.** 00007 and 00008 go in one push with one consent prompt, answered by the owner in person, never with `--yes`. The read-back shows the ledger 00001–00008, `account_deletion_admission` as `(1, true)`, the guard trigger, the grants, exactly one cron job and 0 request rows. `node scripts/verify-hosted.cjs --run` passes with A and B. The owner deletes N in the dashboard, and it succeeds.
+- [ ] **Task 16, secrets, deploy, paused smoke.** Section 7 with its identity challenge is on `main`. The secrets are set by name (item above) and `PF_LEDGER_URL` is absent. The function is deployed with `verify_jwt = true`, never with `--no-verify-jwt` and never with `--prune`. The paused smoke passes (below). Until one hosted run of section 7 has passed (Task 17), real requests keep the interim runbook B4 path.
+- [ ] **Task 17, check window.** The owner runs `node scripts/check-ledger-replay.cjs --env-file <file outside the repository>` first; the pause is not lifted unless its first send is accepted. The owner lifts the pause for a named time. `--window-delete C`, `--window-mapping D`, the refused dashboard deletion of D, `--window-delete D` and `--rpc-denied S` run inside the window. Also inside the window, the owner runs section 7 end to end on the disposable account X: identity challenge recorded as a fixture, fence, intent, the one-file step 5 through `db query --file`, the step 7 reads, the outcome and `account_deleted` sends. It passes when X is gone, the ledger mailbox holds `intent`, `committed` and `account-deleted` for X's generation, and `paused` equals its value before the run. Two read-only reads close the window: a count of `storage.objects`, and a stale-token read on the deleted fixture C (with C's access token kept from before its deletion, a select on the five app tables returns no rows and an insert is refused). The owner re-pauses at the hard clock time at the latest (rule below), `paused = true` is read back, and the ledger check of section 3 runs once without its one-hour filter. The result table lists every check as passed or as not run, with the reason.
+
+### Backups and restores
+
+- Hosted is on the Free plan with no backups and no point-in-time recovery (owner read FV-A1, 2026-11-21). Task 14 and the activation day re-read it.
+- A plan upgrade, point-in-time recovery or a scheduled `db dump` of production creates a restore path that the deletion design does not yet contain. Before any of them is enabled, the restore rehearsal (V02, V02b, V02c of the coverage matrix) has run and a written containment step exists: the first SQL after a restore deletes all sessions and bans the selected UUIDs before any traffic reaches the restored project. Section 5 forbids the in-place restore of production.
+
+### Preconditions outside the rollout (owner decisions, 2026-12-07)
+
+- A written per-member repair procedure, with its test, is a precondition of any feature that can create a second member of a household (an invitation or a join). Until then the single-member rule stands: an account in a household with another member is refused (`extra_members`) and goes to the owner.
+
+### Abort criteria for the hosted steps
+
+- **Task 14 (stop, report, no push):** the ledger differs; the major version is below 17; a `flow_state` privilege is missing; the guard verdict is not `PASS`; a before-snapshot `acl|` line has a grantor other than the object's owner; the dry run lists anything else; the `Target:` line is wrong; the Auth version differs from the recorded one in a way that touches the FK set; the plan or backup read shows anything but "Free, no backups, no point-in-time recovery". pg_cron unavailable and HS256 signing are owner decisions, not aborts: the first blocks activation, the second blocks Task 16.
+- **Task 15, 00007 fails:** its transaction rolled back. Stop. No retry, no `migration repair`.
+- **Task 15, 00007 applied and 00008 fails:** paused, old grants. 00007 is frozen; 00008 may still be corrected in place. The read-back for 00007 and the dashboard deletion of N still run. Then stop.
+- **`paused` reads anything but `true`:** the owner sends the re-pause statement named in the go at once. Then stop.
+- **The cron job is missing:** not a rollback. Activation is blocked until the schedule block is re-run or the owner decides another disposition.
+- **An authenticated operation in the 00008 allowlist (`SELECT`, `INSERT`, `UPDATE` or `DELETE` as granted at `00008:41-51`) fails with `42501`**, shown by a `verify-hosted` failure whose error reads `HTTP <status>: 42501 on <METHOD> <table>`, or by a tester report reproduced with the table and column:
+  - with the owner's go, the owner applies `rollback-00008.sql`, whose SHA-256 is recomputed and equals the Task 14b hash, with `node node_modules\supabase\dist\supabase.js db query --remote=oiqteedkfwmcertgxqga --workdir <isolated> --file <absolute path>` (no `--read-only`), answering the prompt in person;
+  - the evidence is the `acl-snapshot.sql` read-back against the before-snapshot, not the notice;
+  - if the CLI refuses the file or shows no prompt, stop; the dashboard editor is used only if the go pre-authorised it;
+  - a corrected grant set ships as 00009.
+- **Any other red `verify-hosted` check** is not a rollback trigger. Stop and report the check name and status.
+- **The dashboard deletion of N fails:** deletion support is broken for everyone. Stop; the barrier stays paused. The owner records the error text as shown. The reviewed `contain-guard.sql` is applied only with the owner's go naming it, only before the function is deployed, and only if the text or the Postgres log names the guard function or a `PF_DELETION_*` message. No trigger is dropped or disabled. Hosted has no backups, so there is no restore path.
+- **Task 16, the smoke answers outside its oracle** (below), or a request row exists outside the exemption: stop.
+- **Task 17 (re-pause at once, then report):** any step answers outside its oracle; an intent has no outcome in the mailbox after the run; the function log shows code `internal` or `release_failed`; a request row exists for a user outside C, D and E; a `deleted` answer whose rows still exist, or rows gone without a `committed` message; the section 7 run on X fails; the hard clock time is reached; a session cannot establish the state of the window. After an abort re-pause, read the request rows of C and D; a `pending` row is fenced (section 2 step 2, by the owner, under its own go) before any repair, and its intent is resolved as in section 4. A failed section 7 run on X leaves real requests on the interim runbook B4 path.
+- **Exempt request rows (Tasks 16 and 17):** only rows in state `fenced` whose UUID the owner reads from the support log as a section 7 case. A `pending` row is never exempt.
+
+### Paused smoke (`--paused-smoke S`) and the check-window re-pause rule
+
+**Smoke (Task 16).** From `pantry-flow/`: `node scripts/check-hosted-deletion.cjs --paused-smoke S`. It signs in as S and calls only `/ticket`, never `/status` or `/request`, so it creates no request row. The oracle is four lines:
+
+- `no-authorization`: 401;
+- `anon-bearer` (the public key as bearer): 401;
+- `tampered-token`: 401;
+- `authenticated-ticket`: exactly 503 `maintenance`.
+
+Then read back `paused = true` and 0 request rows outside the exemption above. A 401 or a 503 `try_later` on the authenticated ticket is read as in section 6 ("Reading a smoke 401 or 503"); a 401 with no function log line for the call means the gateway refused it before the function ran. Any 200 means the project is not paused: stop, read `paused`, and if it is not `true` the owner sends the re-pause statement named in the go.
+
+**Re-pause rule (Task 17).**
+
+- Before the window go is used, the owner confirms that the re-pause statement `UPDATE public.account_deletion_admission SET paused=true WHERE id=1;` is open and unsent in the dashboard SQL editor of this project. It is sent from there, after a look at the project name in the dashboard header; the CLI form named in the go is the fallback.
+- The hard clock time is written into the record at the un-pause (by default the un-pause time plus 45 minutes). At that time at the latest the owner re-pauses, whether or not every check is done, and `paused = true` is read back.
+- A session that starts or resumes while the record has no "re-paused" line does one thing first: it reads `paused`. If it reads `false` and the hard clock time has passed, or the state of the window is unclear, it asks the owner to send the pre-staged statement and reads back `true` before anything else.
 
 ## 2. Pause and drain (before maintenance that touches ownership, membership or attribution)
 
 1. `UPDATE public.account_deletion_admission SET paused = true`. This waits for in-flight admissions and calls; afterwards none can start.
 2. Fence every `pending` row in `public.account_deletion_requests` (per user, `public.pf_deletion_operator_fence(<user id>)`, service role). Fences are allowed while paused.
 3. Do the repair or maintenance.
-4. Resume with `paused = false` **only if the system was already activated**. Before activation the barrier stays paused.
+4. Resume with `paused = false` **only if the system was already activated**. Before activation the barrier stays paused. The only exception is the I-c check window (overview §5): the owner lifts the pause for a named time on disposable accounts and re-pauses; that is not activation.
 
 "No pending rows" alone is not proof, because the barrier also excludes not-yet-admitted requests.
+
+**Ledger outage: pause at once** (step 1 above). While paused, a refusal counts no attempt. While the ledger is down and the barrier is open, each try is admitted, counted and then refused, so five tries lock the user out. A 503 `try_later` wave with 429s in the Resend log is a ledger outage: pause at once. A quota 429 does not clear by retrying. Do not change `PF_LEDGER_FROM` or `PF_LEDGER_TO` within 24 h of a deletion.
 
 ## 3. Daily ledger check (during the beta) and always before a restore
 
 Owner decision OD-B5a (2026-12-04): **daily during the beta, and always before any restore**; revisit when deletions become frequent. The ledger is the set of messages the function sends through Resend to the owner mailbox (`intent`, `committed`, `not_committed`, `account_deleted`; spec §7). A deletion that commits and loses its outcome message leaves the intent **unresolved**; the function cannot finish that case itself, because the account no longer exists.
 
-1. List every `intent-<g>` message with no `outcome-<g>` for the same generation and no `account-deleted-<uuid>` for the user, older than one hour.
-2. Reconcile each one (section 4).
-3. Note the check in the support log (date, result, UUIDs touched). A check that was skipped is recorded as skipped.
+**Ledger mailbox.** The ledger mails go to a dedicated, labelled folder (for example "PantryFlow ledger") with a filter that never sends them to spam (owner decision, 2026-12-07; review B-3, B-4). The owner records these facts here; none is filled in yet:
+
+- Provider: [OWNER TO FILL: not recorded]
+- Two-factor authentication on the mailbox: [OWNER TO FILL: not recorded]
+- Who has access: [OWNER TO FILL: not recorded]
+- Spam and trash purge period: [OWNER TO FILL: not recorded]
+
+The check:
+
+1. Start from Resend's sent list, not from the mailbox. Every `intent-*` subject of the period must show as delivered. A message that Resend shows as bounced, suppressed or failed is a ledger gap: treat its generation as unresolved (section 4) and record the gap.
+2. Compare the sent list with the mailbox. A message that Resend shows as delivered but the mailbox lacks (filter, spam, deletion) is a ledger gap as well.
+3. List every `intent-<g>` message with no `outcome-<g>` for the same generation and no `account-deleted-<uuid>` for the user, older than one hour.
+4. Reconcile each one (section 4).
+5. Purge: delete the resolved intent and outcome pairs that are older than the retention rule of spec §7 (an intent and its outcome are kept for the longest backup or PITR retention plus 30 days after the outcome; with no backups that is 30 days). Unresolved intents are kept until resolved. The rule names only intents and outcomes: [OPEN owner decision: how long an `account-deleted` message is kept].
+6. Note the check in the support log, tab 2 (date, result, UUIDs touched, gaps, purged pairs). A check that was skipped is recorded as skipped.
+
+### Support log (owner decisions, 2026-12-07)
+
+The support log has two parts with different lifetimes. Both live in the support mailbox's Google Workspace.
+
+- **Case records.** Each case's mail thread carries one label (for example "PantryFlow deletion cases"). The structured part is one owner-only Google Sheet in the same Workspace, behind two-factor authentication. Tab 1 holds the case records: reference, receipt date, user UUID, code hash, sent and answered dates, outcome and closure date; never an address. A case's row and its labelled thread are deleted together 90 days after closure, at a monthly review. The 90 days are still subject to legal review.
+- **Operational notes.** Tab 2 holds the notes on fenced rows and restore decisions (sections 4, 5 and 7) and the daily ledger check. They are not case records and follow the ledger rule above, not the 90 days.
+- **Open owner check:** the Google Workspace data-processing terms for this use (review legal question 6) have not been checked: [OWNER OPEN ITEM].
 
 ## 4. Operator reconciliation of an unresolved intent (spec §7, V5-7)
 
@@ -56,10 +133,15 @@ Every send in this guide (here and in section 7) uses `node scripts/send-ledger-
 
 The procedure, the deleted and unresolved sets, the 24-hour rule, re-apply, default completion (OD-B8) and the access condition are defined in [spec §7, Restore procedure](../planning/2026-11-19-account-deletion-spec.md); the spec governs. Operator-specific steps only:
 
+**The dashboard's in-place restore is forbidden on production** (owner decision, 2026-12-07; review B-1). Only a restore into a new project is allowed. An in-place restore would bring a deleted identity back with its sessions before any reconciliation, and nothing technical stops it from signing in.
+
 1. Run the daily ledger check (section 3) immediately before the restore, so the ledger is as complete as possible.
 2. Restore into an isolated project and note the recovery point T before looking at any ledger message.
 3. Record each selection, each re-apply and each default completion (with the owner's per-UUID approval) in the support log: date, operator, UUID, `request_id`, evidence, decision.
-4. Do not open access until every selected intent is resolved and verified.
+4. Before any traffic reaches the restored project, run the written containment step: its first SQL deletes all sessions and bans the selected UUIDs. Status on 2026-12-07: the step is not yet written or rehearsed, so no restore is performed until it is (section 1, "Backups and restores").
+5. Do not open access until every selected intent is resolved and verified.
+
+**Loss rule (owner decision, 2026-12-07; review B-4).** If the ledger is incomplete for the window [T − 24 h, now] (a lost or purged mailbox, or a gap found by the comparison with Resend's sent list), use Resend's 30-day sent list for that window. For anything older than 30 days, access stays closed pending an owner decision.
 
 The selection logic was demonstrated locally as a pure function (round 3, spec V02c). The operational restore rehearsal (V02, V02b, V02c) has **not** been run and is I-c.
 
@@ -85,7 +167,14 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
 - **C5. Verify.** The requester returns the exact code. The operator recomputes the hash with the record's reference and UUID and compares. A sender address or a subject line alone is never accepted.
 - **C6. Single use.** A matching, unexpired, `open` code is set to `used` before the execution steps start. A mismatched, expired or already used code is rejected and recorded as such; a new challenge with a new code may be issued, and the old one is void.
 - **C7. Then** the steps of "Execution". The reply time is the period in the privacy notice (KAN-72).
-- **C8. Retention.** The record is kept 90 days after the case is closed (interim runbook `:50`; subject to legal review, not applied yet).
+- **C8. Retention.** The case record (the labelled mail thread and its row on tab 1 of the support log, section 3) is kept 90 days after the case is closed (interim runbook, "Support records (owner, 2026-11-26)"; subject to legal review, not applied yet). Operational notes (fenced-row and restore decisions) are not case records and follow the ledger rule of section 3.
+
+### Deadlines and notices
+
+- **Receipt.** The receipt date goes into the case record at intake (C1), before anything else.
+- **Period.** The case is completed, or answered with a reasoned reply, within the period in the privacy notice, subject to legal review. No number is stated here: [OWNER OPEN ITEM: the period comes from the privacy notice once the legal review has answered].
+- **No match.** If the lookup finds no account for the requester's address, the reply is neutral: it neither confirms nor denies that an account exists (wording subject to legal review).
+- **Closure.** A code that expires unanswered (C3, 7 days) closes the case as `expired`. The closure date starts the retention clock of C8. The requester may ask again and gets a new challenge.
 
 ### Execution
 
@@ -168,11 +257,11 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
    - **Entry A, account gone:** send only `account_deleted` for the UUID (key `account-deleted-<user id>`), as in section 4 step 3. No generation outcome (`committed` or `not_committed`) is sent. An intent for a g that was sent before stays unresolved by design.
    - **Entry B, account gone:** `committed` for g (key `outcome-<g>`) and `account_deleted` (key `account-deleted-<user id>`).
    - **Entry B, account still there:** `not_committed` for g (key `outcome-<g>`). A later attempt uses a new g and a new intent.
-9. **Record** in the support log (R-8): date, operator, UUID, `request_id` g (if step 3 ran), evidence (the step 7 reads), decision. If the account is still there, also record that the `fenced` row remains for that UUID. Then confirm to the account's address, as in the interim runbook B4 step 4.
+9. **Record** in the support log (R-8): date, operator, UUID, `request_id` g (if step 3 ran), evidence (the step 7 reads), decision; the case record goes on tab 1, an operational note on tab 2. If the account is still there, also record that the `fenced` row remains for that UUID. Then send the completion notice as a reply in the challenge thread (the registered address stays in that mail thread only), worded as in the interim runbook B4 step 4, and name the ledger record among the records that remain: the ledger mails for the UUID and g in the ledger mailbox (section 3).
 
 ### Locked-out user (5 admissions in 24 hours used up)
 
-- **Ledger outage: pause at once** (section 2, step 1). While paused, a refusal counts no attempt. While the ledger is down and the barrier is open, each try is admitted, counted and then refused, so five tries lock the user out.
+- **Ledger outage:** pause at once; the rule and its reason are in section 2 ("Ledger outage: pause at once").
 - The lock ends 24 hours after `attempts_window_start` (the first of the five admissions), not 24 hours after the last try.
 - Tell the user: nothing was deleted; the account and its data are unchanged; in-app deletion works again at the time above; or we delete the account for them on request by email to the support address, after the identity challenge.
 - If they choose the request by email: the identity challenge, then "Execution". The core does not use the admission limit.
