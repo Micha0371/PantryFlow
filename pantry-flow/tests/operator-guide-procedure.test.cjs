@@ -83,7 +83,7 @@ test('guide section 7 keeps the execution steps 1 to 9 in order', () => {
   ]);
 });
 
-test('guide section 7 keeps the account-gone path, the backend check and the commit gate', () => {
+test('guide section 7 keeps the account-gone path, the backend check and the one-statement file', () => {
   const s1 = step(1);
   assert.match(s1, /SELECT count\(\*\) FROM auth\.users WHERE id='<user id>'::uuid;[^\n]*go to step 7/);
   assert.ok(s1.indexOf('FROM auth.users') < s1.indexOf('FROM public.account_deletion_requests'), 'account read comes first');
@@ -111,7 +111,7 @@ test('guide section 7 keeps the account-gone path, the backend check and the com
   assert.ok(!/^SELECT /m.test(sql), 'no separate gate statement outside the DO block');
   const s6 = step(6);
   assert.match(s6, /FROM pg_stat_activity/);
-  assert.match(s6, /application_name = 'pf-operator-<g>'/);
+  assert.match(s6, /application_name = 'pf-operator-' || '<g>'::uuid::text/);
   assert.match(s6, /pg_terminate_backend/);
   assert.match(s6, /PF_DELETION_USE_FUNCTION/);
   assert.match(step(7), /no `pf-operator-<g>` backend/);

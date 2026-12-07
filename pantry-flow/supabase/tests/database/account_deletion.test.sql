@@ -552,8 +552,9 @@ SELECT is((SELECT count(*) FROM auth.users WHERE id=(SELECT user_id FROM deletio
 SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),false,'the barrier value is restored to its previous value, also when it was false');
 SELECT throws_ok(pg_temp.deletion_operator_sql('op_inel'),'P0001','PF_DELETION_INELIGIBLE','failed operator deletion with an open barrier still rolls back');
 SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),false,'failed operator deletion leaves an open barrier open');
--- One-file rule (guide section 7 step 5): the file is exactly one top-level DO statement (the CLI runs one
--- statement per file, as one implicit transaction), and the marker and the post-checks live inside the block,
+-- One-file rule (guide section 7 step 5): the file is exactly one top-level DO statement (locally the CLI refuses
+-- more than one statement per file; with --remote the file goes as one Management API query, handling of several
+-- statements unverified; one DO statement is one transaction on both paths), and the marker and the post-checks live inside the block,
 -- so a failed check rolls back the deletion, the barrier flip and the marker together. Each failing case
 -- must leave the graph, the request row and the barrier exactly as they were.
 CREATE TEMP TABLE deletion_op_snap AS SELECT f.label,
