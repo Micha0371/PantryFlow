@@ -83,7 +83,7 @@ test('guide section 7 keeps the execution steps 1 to 9 in order', () => {
   ]);
 });
 
-test('guide section 7 keeps the account-gone path, the backend check and the commit gate', () => {
+test('guide section 7 keeps the account-gone path, the backend check and the one-statement file', () => {
   const s1 = step(1);
   assert.match(s1, /SELECT count\(\*\) FROM auth\.users WHERE id='<user id>'::uuid;[^\n]*go to step 7/);
   assert.ok(s1.indexOf('FROM auth.users') < s1.indexOf('FROM public.account_deletion_requests'), 'account read comes first');
@@ -93,19 +93,25 @@ test('guide section 7 keeps the account-gone path, the backend check and the com
   assert.match(s5, /Run it as one file, never statement by statement/);
   assert.match(s5, /db query --remote=oiqteedkfwmcertgxqga --workdir <isolated> --file <absolute path>/);
   assert.ok(!s5.replace('(no `--read-only`)', '').includes('--read-only'), 'the run form is not read-only');
-  assert.match(s5, /SET LOCAL application_name = 'pf-operator-<g>';/);
   assert.match(s5, /READ COMMITTED/);
-  // One file: BEGIN; SET LOCAL; DO ... END $$; COMMIT; with both post-checks raising inside the block.
+  // One file, one statement: a single top-level DO ... END $$; with both post-checks raising inside the block.
   const sql = /```sql\n([\s\S]*?)```/.exec(s5)[1].replace(/^ {3}/gm, '');
-  assert.match(sql, /^BEGIN;\nSET LOCAL application_name = 'pf-operator-<g>';\nDO \$\$\n[\s\S]*\nEND \$\$;\nCOMMIT;\n$/, 'one BEGIN ... COMMIT file');
-  assert.equal((sql.match(/\bCOMMIT;/g) || []).length, 1);
+  assert.match(sql, /^DO \$\$\n[\s\S]*\nEND \$\$;\n$/, 'exactly one DO block and nothing after it but a newline');
+  assert.equal((sql.match(/\bEND \$\$;/g) || []).length, 1, 'exactly one END $$;');
+  assert.equal((sql.match(/\bDO \$\$/g) || []).length, 1, 'exactly one DO $$');
+  assert.ok(!/\bCOMMIT\b/.test(sql) && !/\bSET LOCAL\b/.test(sql), 'no COMMIT or SET LOCAL anywhere');
+  assert.ok(!/^BEGIN;/m.test(sql), 'no top-level BEGIN; statement');
+  const marker = "PERFORM pg_catalog.set_config('application_name', 'pf-operator-' || v_request::text, true);";
+  assert.ok(sql.includes(marker), 'the block sets the application_name marker');
+  assert.ok(sql.indexOf(marker) < sql.indexOf('FOR UPDATE'), 'the marker is set before the barrier FOR UPDATE read');
+  assert.ok(sql.indexOf(marker) > sql.indexOf('\nBEGIN\n'), 'the marker is inside the block');
   assert.match(sql, /IS DISTINCT FROM v_paused THEN\n\s*RAISE EXCEPTION/);
   assert.match(sql, /IF EXISTS \(SELECT 1 FROM auth\.users WHERE id=v_user\) THEN\n\s*RAISE EXCEPTION/);
   assert.ok(sql.indexOf('delete_own_account') < sql.indexOf('IS DISTINCT FROM v_paused'), 'the checks come after the delete');
   assert.ok(!/^SELECT /m.test(sql), 'no separate gate statement outside the DO block');
   const s6 = step(6);
   assert.match(s6, /FROM pg_stat_activity/);
-  assert.match(s6, /application_name = 'pf-operator-<g>'/);
+  assert.match(s6, /application_name = 'pf-operator-' \|\| '<g>'::uuid::text/);
   assert.match(s6, /pg_terminate_backend/);
   assert.match(s6, /PF_DELETION_USE_FUNCTION/);
   assert.match(step(7), /no `pf-operator-<g>` backend/);
