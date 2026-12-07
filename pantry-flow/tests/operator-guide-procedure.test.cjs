@@ -90,11 +90,19 @@ test('guide section 7 keeps the account-gone path, the backend check and the com
   assert.match(step(2), /PF_DELETION_ACCOUNT_GONE[^\n]*go to step 7/);
   assert.match(step(2), /55P03/);
   const s5 = step(5);
-  assert.match(s5, /statement by statement/);
+  assert.match(s5, /Run it as one file, never statement by statement/);
+  assert.match(s5, /db query --remote=oiqteedkfwmcertgxqga --workdir <isolated> --file <absolute path>/);
+  assert.ok(!s5.replace('(no `--read-only`)', '').includes('--read-only'), 'the run form is not read-only');
   assert.match(s5, /SET LOCAL application_name = 'pf-operator-<g>';/);
   assert.match(s5, /READ COMMITTED/);
-  assert.match(s5, /```sql\n\s*COMMIT;\n\s*```/, 'COMMIT is its own statement');
-  assert.ok(!/must be 0\n\s*COMMIT;/.test(s5), 'COMMIT is not pasted with the checks');
+  // One file: BEGIN; SET LOCAL; DO ... END $$; COMMIT; with both post-checks raising inside the block.
+  const sql = /```sql\n([\s\S]*?)```/.exec(s5)[1].replace(/^ {3}/gm, '');
+  assert.match(sql, /^BEGIN;\nSET LOCAL application_name = 'pf-operator-<g>';\nDO \$\$\n[\s\S]*\nEND \$\$;\nCOMMIT;\n$/, 'one BEGIN ... COMMIT file');
+  assert.equal((sql.match(/\bCOMMIT;/g) || []).length, 1);
+  assert.match(sql, /IS DISTINCT FROM v_paused THEN\n\s*RAISE EXCEPTION/);
+  assert.match(sql, /IF EXISTS \(SELECT 1 FROM auth\.users WHERE id=v_user\) THEN\n\s*RAISE EXCEPTION/);
+  assert.ok(sql.indexOf('delete_own_account') < sql.indexOf('IS DISTINCT FROM v_paused'), 'the checks come after the delete');
+  assert.ok(!/^SELECT /m.test(sql), 'no separate gate statement outside the DO block');
   const s6 = step(6);
   assert.match(s6, /FROM pg_stat_activity/);
   assert.match(s6, /application_name = 'pf-operator-<g>'/);

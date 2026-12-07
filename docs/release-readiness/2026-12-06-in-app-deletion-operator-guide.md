@@ -105,7 +105,7 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
    - SQLSTATE `55P03` (the fence's 5 s `lock_timeout`): repeat the fence once, then go to the owner.
 3. **Choose the generation:** `SELECT gen_random_uuid();`. Note it as g. It is used for the intent and for the transaction.
 4. **Send the intent** for g: `node scripts/send-ledger-message.cjs --kind intent --user <user id> --request <g> --apply --env-file <file outside the repository>` (key and subject `intent-<g>`, body `{"user_id":"<user id>","request_id":"<g>","kind":"intent"}`, lower-case UUIDs). Confirm that it arrived in the ledger mailbox. No intent, no deletion.
-5. **Run the transaction.** Run it statement by statement in one session (psql, or the CLI `db query` path), never as one pasted script: the checks below must gate the commit. Use the owner's database role (the `private` functions are executable only by `service_role` and the owner) at the default READ COMMITTED (`deletion_require_read_committed` refuses any other level). Replace the two placeholders and nothing else. The `SET LOCAL` marks the backend so that step 6 can find it.
+5. **Run the transaction.** Run it as one file, never statement by statement: `supabase db query` opens one connection per invocation, so a gate between separate statements cannot hold a transaction open. The checks are inside the block and raise, which aborts the transaction before the file's `COMMIT`. Save the block with both placeholders filled in as the file; the owner runs it with `node node_modules\supabase\dist\supabase.js db query --remote=oiqteedkfwmcertgxqga --workdir <isolated> --file <absolute path>` (no `--read-only`), answering the prompt in person; locally the same file runs through the local stack's psql. Use the owner's database role (the `private` functions are executable only by `service_role` and the owner) at the default READ COMMITTED (`deletion_require_read_committed` refuses any other level). Replace the two placeholders and nothing else. The `SET LOCAL` marks the backend so that step 6 can find it.
 
    ```sql
    BEGIN;
@@ -124,18 +124,19 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
     IF NOT FOUND THEN RAISE EXCEPTION 'operator deletion: no request row for user'; END IF;
     PERFORM private.delete_own_account(v_user,v_request);
     UPDATE public.account_deletion_admission SET paused=v_paused WHERE id=1;
+    IF (SELECT paused FROM public.account_deletion_admission WHERE id=1) IS DISTINCT FROM v_paused THEN
+     RAISE EXCEPTION 'operator deletion: barrier value differs from the value read at the start';
+    END IF;
+    IF EXISTS (SELECT 1 FROM auth.users WHERE id=v_user) THEN
+     RAISE EXCEPTION 'operator deletion: user still exists after the delete';
+    END IF;
    END $$;
-   SELECT paused FROM public.account_deletion_admission WHERE id=1;  -- must equal P
-   SELECT count(*) FROM auth.users WHERE id='<user id>'::uuid;       -- must be 0
-   ```
-
-   Only after both checks read as required, as a separate statement:
-
-   ```sql
    COMMIT;
    ```
 
-   If either check differs, or any statement reports an error, run `ROLLBACK;` instead. The pgTAP helper `pg_temp.deletion_operator_sql` in `account_deletion.test.sql` holds the same block, and a node test keeps the two in step.
+   Any `RAISE` aborts the transaction, so the `COMMIT` cannot commit a failed deletion. Afterwards, as reads and not as a gate (step 7 repeats them), `SELECT paused FROM public.account_deletion_admission WHERE id=1;` equals the value read in step 1, and `SELECT count(*) FROM auth.users WHERE id='<user id>'::uuid;` is 0.
+
+   The pgTAP helper `pg_temp.deletion_operator_sql` in `account_deletion.test.sql` holds the same block, and a node test keeps the two in step.
 6. **If the transaction reports an error**, everything rolls back: the account, the request row (its earlier state and generation) and the barrier are unchanged. The `fenced` row stays, and dashboard deletion of that user is refused with `PF_DELETION_USE_FUNCTION` until the case is resolved.
    - `PF_DELETION_INELIGIBLE` (the detail names the reason): do not retry. Support repair procedure and owner.
    - `PF_DELETION_CALL_BUSY`: a call for this user was running at that moment. Wait a minute and repeat step 5 with the same g.

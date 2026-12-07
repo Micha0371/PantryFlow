@@ -99,7 +99,7 @@ test('D02/D18: a password session is fresh; recovery and magic-link sessions are
     assert.equal(requestRow(user.id), null);
   }));
 
-test('D05/D12/D19: eligible delete through the function; every section 6 row is gone; ledger order and background sends', { timeout: 120000 }, () =>
+test('D05/D12/D19: eligible delete through the function; every section 6 row is gone; ledger order and background sends', { timeout: 120000 }, t =>
   withUsers(2, 'del-d05', async ([own, other], stack) => {
     setAdmission(false);
     await addData(own, 'own');
@@ -152,9 +152,24 @@ test('D05/D12/D19: eligible delete through the function; every section 6 row is 
     assert.deepEqual([afterTicket.status, afterTicket.code], [401, 'unauthenticated']);
     const afterStatus = await call('/status', { token: ownToken, stack });
     assert.deepEqual([afterStatus.status, afterStatus.code], [200, 'deleted']);
-    const stalePantry = await createClient(localUrl, stack.key, { global: { headers: { Authorization: `Bearer ${ownToken}` } }, auth: { persistSession: false } })
-      .from('pantry_items').select('id');
-    assert.deepEqual(stalePantry.data ?? [], [], 'an old JWT reads no pantry rows');
+    await t.test('D12: an old access token of a deleted account reads and writes nothing', async () => {
+      const stale = createClient(localUrl, stack.key, { global: { headers: { Authorization: `Bearer ${ownToken}` } }, auth: { persistSession: false } });
+      for (const table of ['profiles', 'pantry_households', 'pantry_household_members', 'pantry_items', 'pantry_shopping_items']) {
+        const read = await stale.from(table).select('*');
+        assert.equal(read.error, null, `${table}: a select with the old token raises no error`);
+        assert.deepEqual(read.data, [], `${table}: a select with the old token returns no row`);
+      }
+      for (const table of ['pantry_items', 'pantry_shopping_items']) {
+        for (const [label, household] of [['the other account', other.household], ['the deleted household', own.household]]) {
+          const name = `stale-token-${table}-${label}`;
+          const write = await stale.from(table).insert({ household_id: household, created_by: own.id, name });
+          assert.ok(write.error, `${table}: an insert for ${label} with the old token is refused`);
+          const found = await stack.admin.from(table).select('id').eq('name', name);
+          assert.deepEqual(found.data, [], `${table}: the refused insert for ${label} wrote nothing`);
+        }
+      }
+      assert.equal(await graphOf(stack, other), otherBefore, 'the other account is unchanged byte for byte after the old-token writes');
+    });
 
     // D19: intent before dispatch (the account still existed when it arrived), then outcome, then account_deleted.
     const messages = () => messagesFor(own.id);
