@@ -198,7 +198,8 @@ function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
 module.exports = { MUTANTS, validateArguments, mutantDefinition, functionDefinition, requireDetected, run, runDetector, main };
 if (require.main === module) {
   try { process.exitCode = main(); } catch (error) {
-    console.error(`Deletion race mutant check failed: ${String(error.message).replace(/sb_secret_[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<redacted>')}; command output withheld.`);
+    const code = /^[A-Z0-9_]+$/u.test(error?.code) ? ` (${error.code})` : '';
+    console.error(`Deletion race mutant check failed: unexpected error${code}; command output withheld.`);
     process.exitCode = 1;
   }
 }
