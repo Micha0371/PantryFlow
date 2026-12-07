@@ -46,16 +46,22 @@ jobs:
           deno-version: "2.1.4"
       - name: Type-check the delete-account Edge entry files with the local runtime's Deno
         run: deno check --no-lock --config supabase/functions/delete-account/deno.json supabase/functions/delete-account/index.ts supabase/functions/delete-account/adapter.ts
-      # Diagnostic only (KAN-59 C10): names where Deno found the npm: packages. Never fails the job.
+      # Diagnostic only (KAN-59 C10): hints where Deno found the npm: packages. Never fails the job.
+      # The Deno npm cache segment "deno/npm/registry.npmjs.org" is general knowledge, not verified here.
       - name: Report where Deno resolved the npm packages
         run: |
           info="$(deno info --no-lock --config supabase/functions/delete-account/deno.json supabase/functions/delete-account/index.ts 2>&1 || true)"
-          if grep -q 'pantry-flow/node_modules' <<<"$info"; then
-            echo "::notice::deno check resolved the npm: packages from pantry-flow/node_modules"
+          if grep -E 'node_modules' <<<"$info" | grep -qE 'supabase-js|jose'; then
+            echo "::notice::deno info: npm packages resolved from node_modules"
+          elif grep -qE 'deno/npm/registry\.npmjs\.org' <<<"$info"; then
+            echo "::notice::deno info: npm packages resolved from the Deno npm cache"
           else
-            echo "::notice::deno check resolved the npm: packages from the Deno cache (downloaded, not from pantry-flow/node_modules)"
+            echo "::notice::deno info: source undetermined, read the raw lines below"
           fi
-          grep -E 'npm|node_modules' <<<"$info" | head -20 || true
+          sm="absent"; [ -d node_modules/@supabase/supabase-js ] && sm="present"
+          jo="absent"; [ -d node_modules/jose ] && jo="present"
+          echo "::notice::local node_modules available (not proof Deno used them): supabase-js ${sm}, jose ${jo}"
+          grep -E 'npm|node_modules' <<<"$info" | head -40 || true
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         if: always()
         with:
