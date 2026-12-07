@@ -14,6 +14,8 @@ Start with the [baseline and gate assessment](baseline-2026-12-07.md). Existing 
 | [Benchmark protocol](benchmark-protocol.md) and [synthetic data](benchmark-dataset.json) | Eight Android workflows for four applications; no device results |
 | [Benchmark results](benchmark-results.json) | Empty until actual execution |
 | [Gaps and contradictions](gaps.json) | Missing originals, source conflicts, access and sampling limits |
+| [MR-08 engineering assessment](mr-08-engineering-feasibility-2026-12-07.md) | Read-only architecture findings, feasibility classes and future technical decisions at `0feb0f9` |
+| [BR-01 beta research readiness](br-01-beta-research-readiness-2026-12-07.md) | Readiness gaps, draft tester materials, manual measurement and proposed BR-G0–G3 at `0feb0f9` |
 
 ## Method and evidence rules
 
