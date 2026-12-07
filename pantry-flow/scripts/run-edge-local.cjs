@@ -82,7 +82,12 @@ function publishOnExit(rawFile = serveRawLog, outFile = serveLog) {
 }
 
 // A bounded wait (default 2 s) for the process to be gone, so its final writes are in the raw log.
-function waitForExit(pid, timeoutMs = 2000, alive = candidate => { try { process.kill(candidate, 0); return true; } catch { return false; } }) {
+// EPERM means the process exists but is not ours to signal; only ESRCH means it is gone.
+function processAlive(pid, kill = process.kill) {
+  try { kill(pid, 0); return true; } catch (error) { return error?.code === 'EPERM'; }
+}
+
+function waitForExit(pid, timeoutMs = 2000, alive = processAlive) {
   const deadline = Date.now() + timeoutMs;
   while (alive(pid) && Date.now() < deadline) sleepSync(50);
 }
@@ -137,10 +142,11 @@ function startEdge() {
   child.unref();
   const unregisterExitPublish = publishOnExit();
   const stop = () => {
-    captureDiagnostics();
-    if (child.pid) { killTree(child.pid); waitForExit(child.pid); }
-    publishServeLog();
-    unregisterExitPublish();
+    try {
+      captureDiagnostics();
+      if (child.pid) { killTree(child.pid); waitForExit(child.pid); }
+      publishServeLog();
+    } finally { unregisterExitPublish(); }
     docker(['rm', '-f', container]);
     try { repauseAdmission(); } catch (error) { console.error(error.message); process.exitCode = 1; }
   };
@@ -175,7 +181,7 @@ function withEdgeFunction(work) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
+module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];
@@ -183,6 +189,9 @@ if (require.main === module) {
     if (command === 'stop') {
       docker(['rm', '-f', container]);
       repauseAdmission();
+    } else if (command === 'publish-log' && process.argv.length === 3) {
+      // CI runs this after the test steps, also when a run was killed or cancelled and no exit handler fired.
+      publishServeLog();
     } else if (command === 'freshness' && process.argv.length === 3) {
       // Opt-in, outside CI: ~5.5 minutes of real time (Ruling P-2: no freshness override exists in the function).
       const { withLocalRunLock } = require('./run-local-db.cjs');
@@ -190,7 +199,7 @@ if (require.main === module) {
         const result = spawnSync(process.execPath, ['node_modules/tsx/dist/cli.mjs', 'scripts/check-edge-freshness.ts'], { cwd: root, stdio: 'inherit', env });
         return result.status ?? 1;
       }));
-    } else throw new Error('Expected stop or freshness');
+    } else throw new Error('Expected stop, publish-log or freshness');
   } catch (error) {
     console.error(`Edge helper failed: ${redact(String(error.message))}`);
     process.exitCode = 1;

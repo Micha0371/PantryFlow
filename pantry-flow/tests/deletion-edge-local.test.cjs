@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive } = require('../scripts/run-edge-local.cjs');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -81,6 +81,40 @@ test('publishServeLog rewrites the log from the raw file each time and tolerates
     publishServeLog(raw, out);
     assert.equal(fs.readFileSync(out, 'utf8'), 'a <secret-key>\nlate <secret-key>\n');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('the publish-log command redacts the raw log into serve.log, prints nothing from it and tolerates a missing raw log', () => {
+  const script = path.join(root, 'scripts/run-edge-local.cjs');
+  const edgeDir = path.join(root, '.verification/edge');
+  const raw = path.join(edgeDir, 'serve.raw.log');
+  const out = path.join(edgeDir, 'serve.log');
+  // The command works on the fixed .verification/edge paths, so the test runs it with those files moved aside and restored.
+  const saved = [raw, out].map(file => [file, fs.existsSync(file) ? fs.readFileSync(file) : null]);
+  fs.mkdirSync(edgeDir, { recursive: true });
+  try {
+    fs.rmSync(raw, { force: true });
+    fs.rmSync(out, { force: true });
+    const missing = spawnSync(process.execPath, [script, 'publish-log'], { encoding: 'utf8' });
+    assert.equal(missing.status, 0, missing.stderr);
+    fs.writeFileSync(raw, `Serving functions\nkey ${KEY} token eyJaaa.bbb.ccc\n`);
+    const result = spawnSync(process.execPath, [script, 'publish-log'], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(out, 'utf8'), 'Serving functions\nkey <secret-key> token <jwt>\n');
+    assert.equal(`${result.stdout}${result.stderr}`.includes('sb_secret_'), false);
+    assert.equal(result.stdout, '');
+    const wrong = spawnSync(process.execPath, [script, 'publish-log', 'extra'], { encoding: 'utf8' });
+    assert.notEqual(wrong.status, 0, 'extra arguments are refused');
+  } finally {
+    for (const [file, content] of saved) { if (content === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, content); }
+  }
+});
+
+test('processAlive: EPERM means the process exists, ESRCH means it is gone', () => {
+  const failing = code => () => { throw Object.assign(new Error('x'), { code }); };
+  assert.equal(processAlive(7, () => true), true);
+  assert.equal(processAlive(7, failing('EPERM')), true);
+  assert.equal(processAlive(7, failing('ESRCH')), false);
+  assert.equal(processAlive(7, () => { throw new Error('no code'); }), false);
 });
 
 test('waitForExit polls until the process is gone and gives up after the bound', () => {
