@@ -82,7 +82,7 @@ jobs:
       - run: npm run test:isolated
   database:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       # CI-PORT-01: Linux gives outgoing connections ports 32768-60999, which include the fixed
       # local Supabase ports (supabase/config.toml, 54320-54329). Reserve them before anything
@@ -123,9 +123,12 @@ jobs:
       # run: it starts `supabase functions serve` against this stack, waits for "Serving functions", runs the tests,
       # then stops it, re-pauses deletion admission and writes .verification/edge/{serve,container}.log. A start failure
       # prints the serve log tail; a failed test run also prints the container log tail (both uploaded below).
+      # The deletion race mutant step serves the function once more, so the uploaded serve.log is then that step's.
       - run: npm run test:local 2>&1 | tee database-tests.log
       - name: Prove internal deletion fence waits and rolls back on timeout
         run: npm run test:deletion-fence
+      - name: Prove the deletion race tests detect a missing lock
+        run: npm run test:deletion-race-mutants -- --allow-reset
       - name: Prove bare-write RLS assertions detect permissive policies
         run: npm run test:rls-mutations -- --allow-reset
       - run: npm run e2e:cleanup
