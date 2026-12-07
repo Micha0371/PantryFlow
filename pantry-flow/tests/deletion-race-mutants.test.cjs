@@ -304,3 +304,140 @@ test('an order-2 failure whose expected side is 200 deleted is not evidence', ()
   assert.throws(() => requireDetected(run(WRAPPED_TAP.replace("    +   'deleted'", "        'deleted'")), mutant), /evidence missing/);
   assert.throws(() => requireDetected(run(WRAPPED_TAP.replace('    +   200,', '        200,')), mutant), /evidence missing/);
 });
+
+// ---- control flow of run() and main(), driven with fakes (no database, no process, no lock) ----
+const { run: runCheck, runDetector, main } = require('../scripts/check-deletion-race-mutants.cjs');
+
+const DETECTED = {
+  '^D07a:': retitle(DIRECT_TAP, 'D07a: a title'),
+  '^D08 second household': WRAPPED_TAP,
+  '^D22b:': PLAIN_TAP,
+  '^D07c:': retitle(DIRECT_TAP, 'D07c: a title'),
+};
+const patternOf = args => args.find(arg => arg.startsWith('--test-name-pattern=')).slice('--test-name-pattern='.length);
+const detectedResult = args => ({ status: 1, signal: null, stdout: DETECTED[patternOf(args)], stderr: '' });
+
+// A fake database: one definition per function, 'orig' until a statement replaces it with other text. Every effect is logged.
+function rig({ spawn, failRestore = false, admission = 't' } = {}) {
+  const events = [];
+  const state = {};
+  const control = { failRestore };
+  const signatureOf = fn => MUTANTS.find(mutant => mutant.fn === fn).signature;
+  const sql = input => {
+    const target = /oid='([^']+)'::regprocedure/.exec(input);
+    if (input.includes('ROLLBACK;')) return state[target[1]] ?? 'orig'; // the dry run reproduces the installed snapshot
+    if (target) { events.push('snapshot'); return state[target[1]] ?? 'orig'; }
+    if (input.includes('paused FROM')) { events.push('paused'); return admission; }
+    const fn = /CREATE OR REPLACE FUNCTION ([\w.]+)\(/.exec(input)[1];
+    const original = input.includes(functionDefinition(migration, fn));
+    if (original && control.failRestore) throw new Error('database refused');
+    events.push(`${original ? 'restore' : 'install'}:${fn}`);
+    state[signatureOf(fn)] = original ? 'orig' : `mutated:${input.length}`;
+    return '';
+  };
+  const spawnFake = spawn ? (exe, args, options) => { events.push(`spawn:${patternOf(args)}`); return spawn(exe, args, options); }
+    : (exe, args) => { events.push(`spawn:${patternOf(args)}`); return detectedResult(args); };
+  const errors = [];
+  const logs = [];
+  const exits = [];
+  const listeners = new Map();
+  const signals = { once: (name, fn) => listeners.set(name, fn), removeListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name); } };
+  const deps = {
+    sql, validateStack: () => events.push('validate'), spawn: spawnFake, log: line => logs.push(line), error: line => errors.push(line),
+    startEdge: () => ({ stop: () => events.push('edge.stop') }), signals, exit: code => exits.push(code),
+    withLock: (work, env) => { events.push('lock'); return work({ ...env, PANTRY_E2E_RUNNER_PID: '4242' }); },
+  };
+  return { deps, events, errors, logs, exits, listeners, state, control };
+}
+const installs = events => events.filter(event => event.startsWith('install:'));
+
+test('a restore runs after every mutant, in order, and the final check follows the Edge stop', () => {
+  const { deps, events, logs } = rig();
+  assert.deepEqual(runCheck({ PANTRY_E2E_RUNNER_PID: '4242' }, deps), []);
+  const flow = events.filter(event => /^(install|restore|spawn|edge)/.test(event));
+  assert.deepEqual(flow, MUTANTS.flatMap(mutant => [`install:${mutant.fn}`, `spawn:${mutant.pattern}`, `restore:${mutant.fn}`]).concat('edge.stop'));
+  // two snapshot reads (one per function) and the admission read after the stop are the final check
+  assert.deepEqual(events.slice(events.indexOf('edge.stop') + 1), ['snapshot', 'snapshot', 'paused']);
+  assert.ok(logs.some(line => line.startsWith('final check:')));
+  assert.equal(logs.filter(line => line.startsWith('mutant ') && line.includes('detected by')).length, 4);
+});
+
+test('a killed child aborts the loop: no further mutant, restore and final check run, the exit is non-zero', () => {
+  let calls = 0;
+  const { deps, events, errors, state } = rig({
+    spawn: (exe, args) => { calls += 1; return calls === 2 ? { status: null, signal: 'SIGKILL', stdout: '', stderr: '' } : detectedResult(args); },
+  });
+  assert.equal(main(['--allow-reset'], {}, deps), 1);
+  assert.equal(installs(events).length, 2, 'the third mutant is never installed');
+  assert.equal(events.filter(event => event.startsWith('spawn:')).length, 2);
+  assert.deepEqual(events.filter(event => /^(install|restore|edge)/.test(event)),
+    [`install:${MUTANTS[0].fn}`, `restore:${MUTANTS[0].fn}`, `install:${MUTANTS[1].fn}`, `restore:${MUTANTS[1].fn}`, 'edge.stop']);
+  assert.ok(events.slice(events.indexOf('edge.stop')).includes('paused'), 'the final check ran');
+  assert.deepEqual(Object.values(state), ['orig'], 'the one touched function is back to the original');
+  assert.ok(errors.some(line => /killed/.test(line)));
+  assert.ok(errors.includes('After a killed run with a mutant applied, restore the stack with: npm run db:reset'));
+  // a spawn error (the timeout path) is treated the same way
+  const second = rig({ spawn: () => ({ status: 1, error: new Error('ETIMEDOUT'), signal: 'SIGKILL', stdout: '', stderr: '' }) });
+  assert.equal(main(['--allow-reset'], {}, second.deps), 1);
+  assert.equal(installs(second.events).length, 1);
+});
+
+test('a failed restore is reported, stops the loop and makes the exit non-zero', () => {
+  const { deps, events, errors } = rig({ failRestore: true });
+  assert.equal(main(['--allow-reset'], {}, deps), 1);
+  assert.ok(errors.some(line => /restore failed/.test(line)));
+  assert.equal(installs(events).length, 1, 'no second mutant after a failed restore');
+  assert.ok(events.includes('edge.stop'));
+});
+
+test('the run lock is taken before the target is validated, and bad arguments take neither', () => {
+  const { deps, events } = rig();
+  assert.equal(main(['--allow-reset'], {}, deps), 0);
+  assert.equal(events.indexOf('lock'), 0);
+  assert.ok(events.indexOf('validate') > events.indexOf('lock'));
+  const refused = rig();
+  assert.throws(() => main([], {}, refused.deps), /--allow-reset/);
+  assert.deepEqual(refused.events, []);
+});
+
+test('the child test process gets the runner pid, one test at a time, a 90 s timeout and SIGKILL', () => {
+  const seen = [];
+  const { deps } = rig({ spawn: (exe, args, options) => { seen.push({ exe, args, options }); return detectedResult(args); } });
+  assert.equal(main(['--allow-reset'], {}, deps), 0);
+  assert.equal(seen.length, 4);
+  for (const [index, { exe, args, options }] of seen.entries()) {
+    assert.equal(exe, process.execPath);
+    assert.equal(options.env.PANTRY_E2E_RUNNER_PID, '4242');
+    assert.equal(options.timeout, 90000);
+    assert.equal(options.killSignal, 'SIGKILL');
+    assert.ok(args.includes('--test-concurrency=1') && args.includes('--test-reporter=tap'));
+    assert.ok(args.includes(`--test-name-pattern=${MUTANTS[index].pattern}`));
+    assert.equal(args.at(-1), 'tests/integration/deletion-races.integration.ts');
+  }
+  let captured;
+  runDetector(MUTANTS[0], { A: '1' }, (exe, args, options) => { captured = options; return {}; });
+  assert.deepEqual([captured.timeout, captured.killSignal, captured.env.A], [90000, 'SIGKILL', '1']);
+});
+
+test('an interrupt while a mutant is installed restores the originals before exiting', () => {
+  let fired = false;
+  const rigged = rig({
+    spawn: (exe, args) => { if (!fired) { fired = true; rigged.listeners.get('SIGINT')(); } return detectedResult(args); }, // the signal arrives mid-run
+  });
+  let atExit;
+  rigged.deps.exit = code => { rigged.exits.push(code); atExit ??= rigged.events.filter(event => /^(install|restore)/.test(event)); };
+  runCheck({}, rigged.deps);
+  assert.equal(rigged.exits[0], 130);
+  assert.deepEqual(atExit, [`install:${MUTANTS[0].fn}`, `restore:${MUTANTS[0].fn}`], 'the handler restored before exiting');
+  assert.equal(rigged.listeners.size, 0, 'the handlers are removed when the run ends');
+});
+
+test('an interrupt whose restore fails names the recovery command and exits non-zero', () => {
+  let fired = false;
+  const rigged = rig({
+    spawn: (exe, args) => { if (!fired) { fired = true; rigged.control.failRestore = true; rigged.listeners.get('SIGTERM')(); } return detectedResult(args); },
+  });
+  runCheck({}, rigged.deps);
+  assert.equal(rigged.exits[0], 1);
+  assert.ok(rigged.errors.includes('After a killed run with a mutant applied, restore the stack with: npm run db:reset'));
+});

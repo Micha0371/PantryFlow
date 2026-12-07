@@ -93,28 +93,33 @@ function command(exe, args, input) {
   assert.ok(!result.error && result.status === 0, 'local command failed; output withheld');
   return String(result.stdout).trim();
 }
-const sql = input => command(dockerExecutable(), psqlArgs, input);
+const realSql = input => command(dockerExecutable(), psqlArgs, input);
 const snapshotSql = signature => `SELECT md5(pg_catalog.pg_get_functiondef(oid))||'|'||coalesce(proacl::text,'')||'|'||proowner::regrole::text FROM pg_catalog.pg_proc WHERE oid='${signature}'::regprocedure;`;
-const snapshot = signature => sql(snapshotSql(signature));
-const paused = () => sql('SELECT paused FROM public.account_deletion_admission WHERE id=1;');
 
-function validateStack() {
+function realValidateStack() {
   const launcher = path.join(root, 'node_modules/supabase/dist/supabase.js');
   const status = JSON.parse(command(process.execPath, [launcher, 'status', '-o', 'json']));
   const endpoint = command(dockerExecutable(), ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}']);
   const labels = JSON.parse(command(dockerExecutable(), ['inspect', '--format', '{{json .Config.Labels}}', container]));
-  validateTarget(fs.readFileSync(path.join(root, 'supabase/config.toml'), 'utf8'), status, endpoint, labels, sql('SHOW server_version;'));
+  validateTarget(fs.readFileSync(path.join(root, 'supabase/config.toml'), 'utf8'), status, endpoint, labels, realSql('SHOW server_version;'));
 }
 
-function runDetector(mutant, env) {
+function runDetector(mutant, env, spawn = spawnSync) {
   const args = ['node_modules/tsx/dist/cli.mjs', '--test', '--test-reporter=tap', '--test-concurrency=1', `--test-name-pattern=${mutant.pattern}`, raceFile];
-  return spawnSync(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 });
+  return spawn(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 });
 }
+
+const RESET_HINT = 'After a killed run with a mutant applied, restore the stack with: npm run db:reset';
 
 // Returns the list of problems (empty = the check passed). Throws only for argument/target problems before any change.
-function run(env, { startEdge = () => require('./run-edge-local.cjs').startEdge(), log = console.log } = {}) {
+// Every outside effect is injectable (tests drive the control flow with fakes); the defaults are the real ones.
+function run(env, deps = {}) {
+  const { sql = realSql, validateStack = realValidateStack, spawn = spawnSync, log = console.log, signals = process, exit = code => process.exit(code), error: printError = console.error,
+    startEdge = () => require('./run-edge-local.cjs').startEdge() } = deps;
   validateStack();
   const migration = fs.readFileSync(migrationFile, 'utf8');
+  const snapshot = signature => sql(snapshotSql(signature));
+  const paused = () => sql('SELECT paused FROM public.account_deletion_admission WHERE id=1;');
   const signatures = [...new Set(MUTANTS.map(mutant => mutant.signature))];
   const originals = Object.fromEntries(signatures.map(signature => [signature, snapshot(signature)]));
   const restoreSql = fn => `BEGIN; ${functionDefinition(migration, fn)} COMMIT;`;
@@ -129,13 +134,29 @@ function run(env, { startEdge = () => require('./run-edge-local.cjs').startEdge(
   assert.equal(paused(), 't', 'deletion admission must start paused');
   const edge = startEdge();
   let restoreFailed = false;
+  let installed = null; // the mutant whose definition may be in the database right now
+  const restore = mutant => {
+    sql(restoreSql(mutant.fn));
+    assert.equal(snapshot(mutant.signature), originals[mutant.signature], `${mutant.name}: restored definition differs from the original`);
+    installed = null;
+  };
+  // Ctrl-C or a termination request while a mutant is installed: restore the originals before exiting. The handler only runs
+  // when the event loop is free; the synchronous child run below blocks it, so on a developer machine the console's own
+  // interrupt reaches the child first and this restores right after it. If the restore cannot complete, say how to recover.
+  const onSignal = code => {
+    try { if (installed) restore(installed); } catch { printError(RESET_HINT); exit(1); return; }
+    exit(code);
+  };
+  const handlers = [['SIGINT', () => onSignal(130)], ['SIGTERM', () => onSignal(143)]];
+  for (const [signal, handler] of handlers) signals.once(signal, handler);
   try {
     for (const mutant of MUTANTS) {
       let killed = false;
       try {
+        installed = mutant;
         sql(`BEGIN; ${mutantDefinition(migration, mutant)} COMMIT;`);
         assert.notEqual(snapshot(mutant.signature), originals[mutant.signature], `${mutant.name}: the mutant must change the installed definition`);
-        const result = runDetector(mutant, env);
+        const result = runDetector(mutant, env, spawn);
         killed = result.status === null || Boolean(result.error);
         try {
           const counts = requireDetected(result, mutant);
@@ -146,14 +167,14 @@ function run(env, { startEdge = () => require('./run-edge-local.cjs').startEdge(
           problems.push(error.message);
         }
       } catch (error) { problems.push(error.message); }
-      try {
-        sql(restoreSql(mutant.fn));
-        assert.equal(snapshot(mutant.signature), originals[mutant.signature], `${mutant.name}: restored definition differs from the original`);
-      } catch (error) { restoreFailed = true; problems.push(`${mutant.name}: restore failed: ${error.message}`); }
+      try { restore(mutant); } catch (error) { restoreFailed = true; problems.push(`${mutant.name}: restore failed: ${error.message}`); }
+      // A killed child: spawnSync's SIGKILL reaches only the node child. A `tsx --test` grandchild may survive and keep
+      // running its test beside the restore and the final check below, so the loop stops here instead of starting another mutant.
       if (killed) { problems.push(`${mutant.name}: the test child was killed; aborting before the next mutant (a grandchild may still run)`); break; }
       if (restoreFailed) break;
     }
   } finally {
+    for (const [signal, handler] of handlers) signals.removeListener(signal, handler);
     try { edge.stop(); } catch (error) { problems.push(`stopping the Edge function failed: ${error.message}`); }
     // Fence admission again whatever happened, then prove the final state.
     try {
@@ -167,23 +188,27 @@ function run(env, { startEdge = () => require('./run-edge-local.cjs').startEdge(
   return problems;
 }
 
-function main(argv = process.argv.slice(2), env = process.env) {
+function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   validateArguments(argv, env);
   const { withLocalRunLock } = require('./run-local-db.cjs');
+  const { withLock = withLocalRunLock, error: printError = console.error, log = console.log } = deps;
   // The lock first (both precedents), then the target checks. The child inherits the lock through its runner pid.
-  return withLocalRunLock(childEnv => {
-    const problems = run(childEnv);
+  return withLock(childEnv => {
+    const { releaseRunLock, lockFile } = require('./e2e-lock.cjs');
+    // process.exit skips the lock wrapper's finally, so a signal exit releases the lock itself.
+    const exit = deps.exit ?? (code => { try { releaseRunLock(lockFile(env), process.pid); } finally { process.exit(code); } });
+    const problems = run(childEnv, { ...deps, exit });
     if (problems.length) {
-      for (const problem of problems) console.error(problem);
-      console.error('After a killed run with a mutant applied, restore the stack with: npm run db:reset');
+      for (const problem of problems) printError(problem);
+      printError(RESET_HINT);
       return 1;
     }
-    console.log('All four mutants detected; the original functions are restored and admission is paused.');
+    log('All four mutants detected; the original functions are restored and admission is paused.');
     return 0;
   }, env);
 }
 
-module.exports = { MUTANTS, validateArguments, mutantDefinition, functionDefinition, requireDetected };
+module.exports = { MUTANTS, validateArguments, mutantDefinition, functionDefinition, requireDetected, run, runDetector, main };
 if (require.main === module) {
   try { process.exitCode = main(); } catch (error) {
     console.error(`Deletion race mutant check failed: ${String(error.message).replace(/sb_secret_[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '<redacted>')}; command output withheld.`);
