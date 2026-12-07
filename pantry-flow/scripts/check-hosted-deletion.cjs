@@ -248,8 +248,10 @@ async function run(argv, deps) {
       const text = await response.text();
       try { data = text ? JSON.parse(text) : null; } catch { data = null; }
     } catch { status = 0; }
-    const raw = data && typeof data === 'object' ? (data.code ?? data.error_code) : undefined;
-    return { status, code: knownCode(typeof raw === 'number' ? String(raw) : raw), data, ms: now() - started };
+    // Same precedence as the app (lib/auth-lifecycle.ts): a string error_code, else a string code. GoTrue's
+    // numeric `code` (the HTTP status) is never a code.
+    const raw = data && typeof data === 'object' ? (typeof data.error_code === 'string' ? data.error_code : data.code) : undefined;
+    return { status, code: knownCode(raw), data, ms: now() - started };
   }
   const signIn = (letter) => {
     const [emailName, passwordName] = credentialNames(letter);

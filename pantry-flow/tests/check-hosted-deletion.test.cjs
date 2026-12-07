@@ -19,6 +19,7 @@ const baseEnv = () => ({ EXPO_PUBLIC_SUPABASE_URL: URL_OK, EXPO_PUBLIC_SUPABASE_
   PANTRY_DELETE_N_EMAIL: EMAIL, PANTRY_DELETE_N_PASSWORD: PASSWORD,
   PANTRY_TEST_A_EMAIL: 'a.fake@example.test', PANTRY_TEST_A_PASSWORD: 'fake-a-password',
   PANTRY_DELETE_A_EMAIL: 'wrong.a@example.test', PANTRY_DELETE_A_PASSWORD: 'wrong-a-password' });
+const GOTRUE_INVALID_REAL = { code: 400, error_code: 'invalid_credentials', msg: 'Invalid login credentials' };
 const json = (status, body) => ({ status, text: async () => (body === undefined ? '' : JSON.stringify(body)) });
 
 // handler(call) may return a reply, or undefined to fall through to the defaults.
@@ -306,8 +307,9 @@ test('the window delete passes only on ticket 200, deleted, 401 on the old token
 test('the window delete signs out unless the account was deleted, and prints the user first', async () => {
   const TICKET = '99999999-aaaa-4bbb-8ccc-dddddddddddd';
   let signedIn = 0;
+  let GOTRUE_INVALID = GOTRUE_INVALID_REAL;
   const deleting = call => {
-    if (call.path.includes('grant_type=password')) { signedIn++; return signedIn >= 3 ? json(400, { code: 'invalid_credentials' }) : undefined; }
+    if (call.path.includes('grant_type=password')) { signedIn++; return signedIn >= 3 ? json(400, GOTRUE_INVALID) : undefined; }
     if (call.path.includes('grant_type=refresh_token')) return json(400, { code: 'refresh_token_not_found' });
     if (!call.path.startsWith('/functions/v1/')) return undefined;
     const route = routeOf(call);
@@ -328,4 +330,14 @@ test('the window delete signs out unless the account was deleted, and prints the
 test('the script never creates accounts', () => {
   const source = require('node:fs').readFileSync(require.resolve('../scripts/check-hosted-deletion.cjs'), 'utf8');
   assert.doesNotMatch(source, /signup|create-test-accounts|verify-hosted/);
+});
+
+test('a failed sign-in line names the real GoTrue error_code, not the numeric code', async () => {
+  const real = await drive(['--paused-smoke', 'S'], { handler: call => (call.path.includes('grant_type=password') ? json(400, GOTRUE_INVALID_REAL) : undefined) });
+  assert.equal(real.code, 1);
+  assert.deepEqual(real.lines, ['FAIL sign-in: 400 invalid_credentials']);
+  const legacy = await drive(['--paused-smoke', 'S'], { handler: call => (call.path.includes('grant_type=password') ? json(400, { code: 'invalid_credentials' }) : undefined) });
+  assert.deepEqual(legacy.lines, ['FAIL sign-in: 400 invalid_credentials']);
+  const numericOnly = await drive(['--paused-smoke', 'S'], { handler: call => (call.path.includes('grant_type=password') ? json(400, { code: 400 }) : undefined) });
+  assert.deepEqual(numericOnly.lines, ['FAIL sign-in: 400 none'], 'a number is never a code');
 });
