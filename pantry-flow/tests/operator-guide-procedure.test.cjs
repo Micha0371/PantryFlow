@@ -103,3 +103,23 @@ test('guide section 7 keeps the account-gone path, the backend check and the com
   assert.match(step(7), /no `pf-operator-<g>` backend/);
   assert.match(step(9), /`fenced` row remains/);
 });
+
+test('guide section 7 sends only account_deleted when the account was already gone', () => {
+  const s6 = step(6);
+  assert.match(s6, /`fenced` row stays/);
+  assert.match(s6, /no request row[^\n]*go to step 7 \(entry A\)/);
+  assert.match(step(1), /go to step 7 \(entry A\)/);
+  assert.match(step(2), /PF_DELETION_ACCOUNT_GONE[^\n]*go to step 7 \(entry A\)/);
+  const s7 = step(7);
+  assert.match(s7, /\*\*Entry A: from step 1, step 2, or the "no request row" branch of step 6\*\*/);
+  assert.match(s7, /Skip the `pf-operator-<g>` backend check/);
+  assert.match(s7, /a request row or a profile remains, stop: send no message/);
+  const s8 = step(8);
+  const entryA = /- \*\*Entry A, account gone:\*\*[^\n]*/.exec(s8);
+  assert.ok(entryA, 'step 8 has an entry A line');
+  assert.match(entryA[0], /only `account_deleted`/);
+  assert.ok(!/outcome-<g>/.test(entryA[0]), 'entry A never sends a g-keyed outcome');
+  assert.match(entryA[0], /No generation outcome/);
+  assert.match(s8, /never invent a g/);
+  assert.match(s8, /Entry B, account gone:\*\* `committed` for g/);
+});

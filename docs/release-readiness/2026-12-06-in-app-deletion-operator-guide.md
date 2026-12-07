@@ -99,9 +99,9 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
    SELECT private.deletion_eligibility('<user id>'::uuid); -- NULL = eligible; a preview, not the gate
    ```
 
-   With an account count of 0, do not read the eligibility code (it answers `no_household` for a deleted user) and go to step 7. Otherwise, a non-NULL eligibility code: stop here. Nothing was changed; the case goes to the support repair procedure and the owner.
+   With an account count of 0, do not read the eligibility code (it answers `no_household` for a deleted user) and go to step 7 (entry A). Otherwise, a non-NULL eligibility code: stop here. Nothing was changed; the case goes to the support repair procedure and the owner.
 2. **Fence, always:** `SELECT public.pf_deletion_operator_fence('<user id>'::uuid);`. It creates the request row if the user has none. A returned UUID is a replaced `pending` generation: send `not_committed` for it (key `outcome-<returned id>`). The fence is needed for the ledger, not for locking, and it works while paused.
-   - `PF_DELETION_ACCOUNT_GONE`: the account is already gone; go to step 7.
+   - `PF_DELETION_ACCOUNT_GONE`: the account is already gone; go to step 7 (entry A).
    - SQLSTATE `55P03` (the fence's 5 s `lock_timeout`): repeat the fence once, then go to the owner.
 3. **Choose the generation:** `SELECT gen_random_uuid();`. Note it as g. It is used for the intent and for the transaction.
 4. **Send the intent** for g: `node scripts/send-ledger-message.cjs --kind intent --user <user id> --request <g>` (key and subject `intent-<g>`, body `{"user_id":"<user id>","request_id":"<g>","kind":"intent"}`, lower-case UUIDs). Confirm that it arrived in the ledger mailbox. No intent, no deletion.
@@ -139,7 +139,7 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
 6. **If the transaction reports an error**, everything rolls back: the account, the request row (its earlier state and generation) and the barrier are unchanged. The `fenced` row stays, and dashboard deletion of that user is refused with `PF_DELETION_USE_FUNCTION` until the case is resolved.
    - `PF_DELETION_INELIGIBLE` (the detail names the reason): do not retry. Support repair procedure and owner.
    - `PF_DELETION_CALL_BUSY`: a call for this user was running at that moment. Wait a minute and repeat step 5 with the same g.
-   - `operator deletion: no request row for user`: the account is gone. Re-read the account count of step 1; with 0, go to step 7.
+   - `operator deletion: no request row for user`: the account is gone. Re-read the account count of step 1; with 0, go to step 7 (entry A).
    - Any other error, a lost connection or an editor timeout: do not repeat, and give no verdict yet. The procedure sets no `lock_timeout`, so the barrier `FOR UPDATE` may wait behind in-flight `FOR SHARE` holders, and a backend that waits keeps running after the client dropped and can still commit the deletion. First look for it in a new session:
 
      ```sql
@@ -147,8 +147,10 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
       WHERE application_name = 'pf-operator-<g>';
      ```
 
-     While a row is returned, wait, or end that backend with `SELECT pg_terminate_backend(<pid>);` (this needs the owner's role), and run the query again. Only when it returns no row, go to step 7.
-7. **Verify in a new session**, whatever the editor reported, and only when no `pf-operator-<g>` backend exists (step 6):
+     While a row is returned, wait, or end that backend with `SELECT pg_terminate_backend(<pid>);` (this needs the owner's role), and run the query again. Only when it returns no row, go to step 7 (entry B).
+7. **Verify in a new session**, whatever the editor reported. There are two entries; use the one that matches how you got here.
+   - **Entry A: from step 1, step 2, or the "no request row" branch of step 6** (the account was already gone; no transaction of ours deleted it). There is no g for this verdict: step 3 may not have run, and a g chosen later belongs to no outcome. Skip the `pf-operator-<g>` backend check.
+   - **Entry B: from step 5 or any other branch of step 6.** Only when no `pf-operator-<g>` backend exists (step 6). g is the one from step 3.
 
    ```sql
    SELECT paused FROM public.account_deletion_admission WHERE id=1;                              -- P
@@ -160,11 +162,12 @@ Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.
     AND tgname='pf_guard_account_deletion' AND tgenabled='O';                                    -- 1
    ```
 
-   If `paused` is not P, set it to P at once and tell the owner.
-8. **Send the outcome**, decided by step 7, not by the editor message:
-   - account gone: `committed` for g (key `outcome-<g>`) and `account_deleted` (key `account-deleted-<user id>`);
-   - account still there: `not_committed` for g (key `outcome-<g>`). A later attempt uses a new g and a new intent.
-9. **Record** in the support log (R-8): date, operator, UUID, `request_id` g, evidence (the step 7 reads), decision. If the account is still there, also record that the `fenced` row remains for that UUID. Then confirm to the account's address, as in the interim runbook B4 step 4.
+   In entry A, P was not noted in step 1 if the account count there was 0; read `paused` here and note it. If `paused` is not P (entry B), set it to P at once and tell the owner. If the account is gone but a request row or a profile remains, stop: send no message and go to the owner with the counts.
+8. **Send the outcome**, decided by step 7, not by the editor message. A message keyed by g exists only when g was chosen in step 3; never invent a g.
+   - **Entry A, account gone:** send only `account_deleted` for the UUID (key `account-deleted-<user id>`), as in section 4 step 3. No generation outcome (`committed` or `not_committed`) is sent. An intent for a g that was sent before stays unresolved by design.
+   - **Entry B, account gone:** `committed` for g (key `outcome-<g>`) and `account_deleted` (key `account-deleted-<user id>`).
+   - **Entry B, account still there:** `not_committed` for g (key `outcome-<g>`). A later attempt uses a new g and a new intent.
+9. **Record** in the support log (R-8): date, operator, UUID, `request_id` g (if step 3 ran), evidence (the step 7 reads), decision. If the account is still there, also record that the `fenced` row remains for that UUID. Then confirm to the account's address, as in the interim runbook B4 step 4.
 
 ### Locked-out user (5 admissions in 24 hours used up)
 
