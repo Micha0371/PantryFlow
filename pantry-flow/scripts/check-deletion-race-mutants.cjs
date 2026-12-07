@@ -38,10 +38,28 @@ const MUTANTS = [
     detector: 'D07c', pattern: '^D07c:', evidence: REPLY_EVIDENCE },
 ];
 
+// Expected failures carry a constant hint key; the top-level catch prints only the fixed text for that key, never the
+// error's own message (it may carry local credentials or command output).
+const HINTS = {
+  usage: 'usage: node scripts/check-deletion-race-mutants.cjs --allow-reset (see docs/testing/README.md)',
+  stack: 'the local stack is not the expected Docker target; see docs/testing/README.md',
+  precheck: 'a pre-change check failed; the functions were not changed',
+};
+const hintFor = error => HINTS[Object.hasOwn(HINTS, error?.hint) ? error.hint : ''] ?? 'unexpected error';
+
+function withHint(hint, fn) {
+  try { return fn(); } catch (error) {
+    if (error !== null && typeof error === 'object' && !error.hint) error.hint = hint;
+    throw error;
+  }
+}
+
 function validateArguments(argv, env) {
-  assert.ok(argv.length === 1 && argv[0] === '--allow-reset', 'usage: check-deletion-race-mutants.cjs --allow-reset (it replaces function definitions on the disposable local stack)');
-  validateDockerEnvironment(env);
-  assert.ok(!env.PANTRY_E2E_LOCK_FILE, 'machine-wide lock override is forbidden');
+  withHint('usage', () => assert.ok(argv.length === 1 && argv[0] === '--allow-reset', 'usage: check-deletion-race-mutants.cjs --allow-reset (it replaces function definitions on the disposable local stack)'));
+  withHint('stack', () => {
+    validateDockerEnvironment(env);
+    assert.ok(!env.PANTRY_E2E_LOCK_FILE, 'machine-wide lock override is forbidden');
+  });
   return true;
 }
 
@@ -116,22 +134,24 @@ const RESET_HINT = 'After a run interrupted by Ctrl-C or killed with a mutant in
 function run(env, deps = {}) {
   const { sql = realSql, validateStack = realValidateStack, spawn = spawnSync, log = console.log,
     startEdge = () => require('./run-edge-local.cjs').startEdge() } = deps;
-  validateStack();
-  const migration = fs.readFileSync(migrationFile, 'utf8');
+  withHint('stack', validateStack);
+  const migration = withHint('precheck', () => fs.readFileSync(migrationFile, 'utf8'));
   const snapshot = signature => sql(snapshotSql(signature));
   const paused = () => sql('SELECT paused FROM public.account_deletion_admission WHERE id=1;');
   const signatures = [...new Set(MUTANTS.map(mutant => mutant.signature))];
-  const originals = Object.fromEntries(signatures.map(signature => [signature, snapshot(signature)]));
+  const originals = withHint('precheck', () => Object.fromEntries(signatures.map(signature => [signature, snapshot(signature)])));
   const restoreSql = fn => `BEGIN; ${functionDefinition(migration, fn)} COMMIT;`;
   const fns = Object.fromEntries(MUTANTS.map(mutant => [mutant.signature, mutant.fn]));
   const problems = [];
   // The restore, proven first: the migration text, replayed inside a rolled-back transaction, must reproduce the snapshot.
-  for (const signature of signatures) {
-    const dry = sql(`BEGIN; ${functionDefinition(migration, fns[signature])} ${snapshotSql(signature)} ROLLBACK;`);
-    assert.equal(dry, originals[signature], `dry-run restore of ${fns[signature]} does not reproduce the installed definition, ACL and owner`);
-  }
+  withHint('precheck', () => {
+    for (const signature of signatures) {
+      const dry = sql(`BEGIN; ${functionDefinition(migration, fns[signature])} ${snapshotSql(signature)} ROLLBACK;`);
+      assert.equal(dry, originals[signature], `dry-run restore of ${fns[signature]} does not reproduce the installed definition, ACL and owner`);
+    }
+  });
   log(`dry-run restore reproduces the definition, ACL and owner of ${signatures.length} functions`);
-  assert.equal(paused(), 't', 'deletion admission must start paused');
+  withHint('precheck', () => assert.equal(paused(), 't', 'deletion admission must start paused'));
   const edge = startEdge();
   let restoreFailed = false;
   const restore = mutant => {
@@ -197,8 +217,8 @@ function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
 
 module.exports = { MUTANTS, validateArguments, mutantDefinition, functionDefinition, requireDetected, run, runDetector, main };
 if (require.main === module) {
-  try { process.exitCode = main(); } catch {
-    console.error(`Deletion race mutant check failed: unexpected error; command output withheld.`);
+  try { process.exitCode = main(); } catch (error) {
+    console.error(`Deletion race mutant check failed: ${hintFor(error)}; command output withheld.`);
     process.exitCode = 1;
   }
 }

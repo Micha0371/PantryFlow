@@ -425,3 +425,12 @@ test('run() registers no SIGINT or SIGTERM listener, so Ctrl-C ends the process 
   assert.deepEqual(during, before, 'no listener while a child runs');
   assert.deepEqual(count(), before, 'none left behind');
 });
+
+test('the entry point with no arguments exits 1 with only the fixed usage hint, before any Docker or database call', () => {
+  const { spawnSync } = require('node:child_process');
+  const result = spawnSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'check-deletion-race-mutants.cjs')], { encoding: 'utf8', timeout: 30000 });
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr.trim(), 'Deletion race mutant check failed: usage: node scripts/check-deletion-race-mutants.cjs --allow-reset (see docs/testing/README.md); command output withheld.');
+  assert.ok(!/AssertionError|disposable local stack|\bat \S+ \(/.test(result.stderr), 'no error text or stack');
+});
