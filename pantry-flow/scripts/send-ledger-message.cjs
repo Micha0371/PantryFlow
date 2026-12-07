@@ -1,7 +1,7 @@
 'use strict';
 // Owner-run ledger send. Run by the owner only, never by an agent: with --apply it reads a secret file and sends real mail.
 //   node scripts/send-ledger-message.cjs --kind intent|committed|not_committed|account_deleted --user <uuid>
-//        [--request <uuid>] [--op <n>] [--apply --env-file <absolute path outside the repository>]
+//        [--request <uuid>] [--op <n>] [--apply --env-file <absolute path outside any git checkout>]
 // Without --apply it prints the key and body only: no env file is read and no network call is made.
 // With --apply it makes one send() call of the function's own createLedger (up to three HTTP attempts) and prints the
 // status of each attempt and a verdict. The file holds PF_LEDGER_API_KEY, PF_LEDGER_FROM and PF_LEDGER_TO (the file
@@ -18,7 +18,7 @@ const KINDS = ['intent', 'committed', 'not_committed', 'account_deleted'];
 const OUTCOME_KINDS = ['committed', 'not_committed'];
 const VALUE_FLAGS = ['--kind', '--user', '--request', '--op', '--env-file'];
 const FLAGS = [...VALUE_FLAGS, '--apply'];
-const USAGE = 'Usage: node scripts/send-ledger-message.cjs --kind intent|committed|not_committed|account_deleted --user <uuid> [--request <uuid>] [--op <n>] [--apply --env-file <absolute path outside the repository>]';
+const USAGE = 'Usage: node scripts/send-ledger-message.cjs --kind intent|committed|not_committed|account_deleted --user <uuid> [--request <uuid>] [--op <n>] [--apply --env-file <absolute path outside any git checkout>]';
 const CONFLICT = 'key already used with a different payload, or still in flight';
 
 // An error that the caller maps to the usage exit code.
@@ -99,7 +99,8 @@ function insideRepository(fs, file) {
 // True when the file sits under any directory that holds a `.git` entry (a directory, or a file in a worktree): any checkout, not only this one.
 function insideGitCheckout(fs, file) {
   let dir;
-  try { dir = path.dirname(realpath(fs, file)); } catch { dir = path.dirname(path.resolve(file)); }
+  // Fail closed: a path that cannot be resolved cannot be proven to sit outside a checkout.
+  try { dir = path.dirname(realpath(fs, file)); } catch (error) { throw new UsageError(`the env file path could not be resolved (${/^[A-Z0-9_]+$/u.test(error?.code) ? error.code : 'error'})`); }
   for (;;) {
     if (fs.existsSync(path.join(dir, '.git'))) return true;
     const parent = path.dirname(dir);
@@ -119,6 +120,8 @@ function loadConfig(fs, file) {
   let text;
   // Only the error code is printed: the path is the owner's, not a secret, but the output is status only.
   try { text = fs.readFileSync(file, 'utf8'); } catch (error) { throw new Error(`the env file could not be read (${/^[A-Z0-9_]+$/u.test(error?.code) ? error.code : 'error'})`); }
+  // Any assignment form (plain, exported, YAML-style) is refused on the raw text, before parsing.
+  if (/^\s*(export\s+)?PF_LEDGER_URL\s*[:=]/mu.test(text)) throw new Error('PF_LEDGER_URL must not be set; the only URL used is the function default');
   const values = parseEnv(text);
   if ('PF_LEDGER_URL' in values) throw new Error('PF_LEDGER_URL must not be set; the only URL used is the function default');
   for (const name of ['PF_LEDGER_API_KEY', 'PF_LEDGER_FROM', 'PF_LEDGER_TO']) {
@@ -137,7 +140,7 @@ async function run({ argv, fs = nodeFs, fetch: fetchImpl = fetch, log = console.
     log(`key: ${message.key}`);
     log(`body: ${message.body}`);
     if (!args['--apply']) {
-      log('dry run: nothing sent. Add --apply --env-file <file outside the repository> to send.');
+      log('dry run: nothing sent. Add --apply --env-file <file outside any git checkout> to send.');
       return 0;
     }
     const config = loadConfig(fs, args['--env-file']);

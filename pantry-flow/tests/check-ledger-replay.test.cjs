@@ -61,6 +61,18 @@ test('the replay check strips a leading export, so an exported PF_LEDGER_URL is 
   assert.equal(exported.code, 0, 'an exported file is parsed like a plain one');
 });
 
+test('the replay check refuses PF_LEDGER_URL in a YAML-style or exported line', async () => {
+  const lines = [`PF_LEDGER_API_KEY=${KEY}`, `PF_LEDGER_FROM=${FROM}`, `PF_LEDGER_TO=${TO}`];
+  for (const extra of ['PF_LEDGER_URL: https://other-provider.example/emails', '  PF_LEDGER_URL : x', 'export PF_LEDGER_URL=x']) {
+    await assert.rejects(run([], envFile([...lines, extra])), /PF_LEDGER_URL/u, extra);
+  }
+});
+
+test('the replay check fails closed when the env file path cannot be resolved', async () => {
+  const missing = path.join(tempDir(), 'secret-folder-name.env');
+  await assert.rejects(run([], missing), error => /^the env file path could not be resolved \(ENOENT\)$/u.test(error.message) && !error.message.includes('secret-folder-name'));
+});
+
 test('the replay check refuses an env file under any directory that holds .git, as a directory or a file', async () => {
   for (const kind of ['directory', 'file']) {
     const root = tempDir();

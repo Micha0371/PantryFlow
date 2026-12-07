@@ -17,7 +17,7 @@ const FROM = 'ledger-from@fake-sender.example';
 const TO = 'ledger-to@fake-inbox.example';
 const ENV = `PF_LEDGER_API_KEY=${KEY}\nPF_LEDGER_FROM=${FROM}\nPF_LEDGER_TO=${TO}\n`;
 
-function harness({ env = ENV, statuses = [200], gitAt = [], readError } = {}) {
+function harness({ env = ENV, statuses = [200], gitAt = [], readError, realpathError } = {}) {
   const lines = [];
   const reads = [];
   const calls = [];
@@ -28,7 +28,7 @@ function harness({ env = ENV, statuses = [200], gitAt = [], readError } = {}) {
     options: {
       log: line => lines.push(String(line)),
       sleep: async ms => { sleeps.push(ms); },
-      fs: { readFileSync: file => { reads.push(file); if (readError) throw readError; return env; }, realpathSync: file => file, existsSync: file => gitAt.includes(file) },
+      fs: { readFileSync: file => { reads.push(file); if (readError) throw readError; return env; }, realpathSync: file => { if (realpathError) throw realpathError; return file; }, existsSync: file => gitAt.includes(file) },
       fetch: async (url, init) => {
         calls.push({ url, init });
         const status = statuses[Math.min(next++, statuses.length - 1)];
@@ -49,6 +49,24 @@ test('the send strips a leading export, so an exported PF_LEDGER_URL is refused 
   assert.ok(withUrl.lines.some(line => line.includes('PF_LEDGER_URL')));
   const exported = harness({ env: ENV.split('\n').filter(Boolean).map(line => `export ${line}`).join('\n') });
   assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...exported.options }), 0, exported.lines.join('\n'));
+});
+
+test('the send refuses PF_LEDGER_URL in a YAML-style or exported line', async () => {
+  for (const extra of ['PF_LEDGER_URL: https://fake-host.example/emails', '  PF_LEDGER_URL : x', 'export PF_LEDGER_URL=x']) {
+    const h = harness({ env: `${ENV}${extra}
+` });
+    assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...h.options }), 1, extra);
+    assert.equal(h.calls.length, 0);
+    assert.ok(h.lines.some(line => line.includes('PF_LEDGER_URL')), extra);
+  }
+});
+
+test('the send fails closed when the env file path cannot be resolved, naming only the code', async () => {
+  const h = harness({ realpathError: Object.assign(new Error(`EPERM: ${OUTSIDE}`), { code: 'EPERM' }) });
+  assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...h.options }), 2);
+  assert.ok(h.lines.some(line => line.includes('could not be resolved (EPERM)')));
+  assert.ok(h.lines.every(line => !line.includes('owner-secrets')));
+  assert.equal(h.reads.length, 0);
 });
 
 test('the send refuses an env file under any directory that holds .git and reads nothing', async () => {

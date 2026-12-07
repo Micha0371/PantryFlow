@@ -1,6 +1,6 @@
 'use strict';
 // FV-B7: does the mail provider's Idempotency-Key replay behave as the deletion ledger relies on? Run by the owner only:
-//   node scripts/check-ledger-replay.cjs --env-file <absolute path outside the repository>
+//   node scripts/check-ledger-replay.cjs --env-file <absolute path outside any git checkout>
 // The file holds PF_LEDGER_API_KEY, PF_LEDGER_FROM and PF_LEDGER_TO. This sends three real messages under one key and prints
 // status codes and verdicts only: never the key, an address, a message id or a response body (those stay in memory).
 const fs = require('node:fs');
@@ -37,7 +37,8 @@ function insideRepository(file) {
 // True when the file sits under any directory that holds a `.git` entry (a directory, or a file in a worktree): any checkout, not only this one.
 function insideGitCheckout(file) {
   let dir;
-  try { dir = path.dirname(fs.realpathSync.native(file)); } catch { dir = path.dirname(path.resolve(file)); }
+  // Fail closed: a path that cannot be resolved cannot be proven to sit outside a checkout.
+  try { dir = path.dirname(fs.realpathSync.native(file)); } catch (error) { throw new Error(`the env file path could not be resolved (${/^[A-Z0-9_]+$/u.test(error?.code) ? error.code : 'error'})`); }
   for (;;) {
     if (fs.existsSync(path.join(dir, '.git'))) return true;
     const parent = path.dirname(dir);
@@ -54,6 +55,8 @@ function loadConfig(file) {
   let text;
   // Only the error code is printed: the path is the owner's, not a secret, but the output is status only.
   try { text = fs.readFileSync(file, 'utf8'); } catch (error) { throw new Error(`the env file could not be read (${/^[A-Z0-9_]+$/u.test(error?.code) ? error.code : 'error'})`); }
+  // Any assignment form (plain, exported, YAML-style) is refused on the raw text, before parsing.
+  if (/^\s*(export\s+)?PF_LEDGER_URL\s*[:=]/mu.test(text)) throw new Error(`PF_LEDGER_URL must not be set; the only URL used is ${providerUrl}`);
   const values = parseEnv(text);
   if ('PF_LEDGER_URL' in values) throw new Error(`PF_LEDGER_URL must not be set; the only URL used is ${providerUrl}`);
   for (const name of ['PF_LEDGER_API_KEY', 'PF_LEDGER_FROM', 'PF_LEDGER_TO']) {
@@ -124,7 +127,7 @@ if (require.main === module) {
   const args = process.argv.slice(2);
   const index = args.indexOf('--env-file');
   if (args.length !== 2 || index !== 0) {
-    console.error('Usage: node scripts/check-ledger-replay.cjs --env-file <absolute path outside the repository>');
+    console.error('Usage: node scripts/check-ledger-replay.cjs --env-file <absolute path outside any git checkout>');
     process.exitCode = 2;
   } else {
     runReplayCheck({ envFile: args[1] }).then(code => { process.exitCode = code; }, error => {
