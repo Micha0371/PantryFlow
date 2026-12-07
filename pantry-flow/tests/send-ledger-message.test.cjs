@@ -17,7 +17,7 @@ const FROM = 'ledger-from@fake-sender.example';
 const TO = 'ledger-to@fake-inbox.example';
 const ENV = `PF_LEDGER_API_KEY=${KEY}\nPF_LEDGER_FROM=${FROM}\nPF_LEDGER_TO=${TO}\n`;
 
-function harness({ env = ENV, statuses = [200] } = {}) {
+function harness({ env = ENV, statuses = [200], gitAt = [], readError } = {}) {
   const lines = [];
   const reads = [];
   const calls = [];
@@ -28,7 +28,7 @@ function harness({ env = ENV, statuses = [200] } = {}) {
     options: {
       log: line => lines.push(String(line)),
       sleep: async ms => { sleeps.push(ms); },
-      fs: { readFileSync: file => { reads.push(file); return env; }, realpathSync: file => file },
+      fs: { readFileSync: file => { reads.push(file); if (readError) throw readError; return env; }, realpathSync: file => file, existsSync: file => gitAt.includes(file) },
       fetch: async (url, init) => {
         calls.push({ url, init });
         const status = statuses[Math.min(next++, statuses.length - 1)];
@@ -38,7 +38,37 @@ function harness({ env = ENV, statuses = [200] } = {}) {
     },
   };
 }
+const argvFor = file => ['--kind', 'account_deleted', '--user', U, '--apply', '--env-file', file];
 const field = (lines, name) => lines.find(line => line.startsWith(`${name}: `))?.slice(name.length + 2);
+
+test('the send strips a leading export, so an exported PF_LEDGER_URL is refused and exported values still load', async () => {
+  const withUrl = harness({ env: `${ENV}export PF_LEDGER_URL=https://fake-host.example/emails
+` });
+  assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...withUrl.options }), 1);
+  assert.equal(withUrl.calls.length, 0);
+  assert.ok(withUrl.lines.some(line => line.includes('PF_LEDGER_URL')));
+  const exported = harness({ env: ENV.split('\n').filter(Boolean).map(line => `export ${line}`).join('\n') });
+  assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...exported.options }), 0, exported.lines.join('\n'));
+});
+
+test('the send refuses an env file under any directory that holds .git and reads nothing', async () => {
+  const dir = path.dirname(OUTSIDE);
+  for (const gitAt of [[path.join(dir, '.git')], [path.join(path.dirname(dir), '.git')], [path.join(path.parse(dir).root, '.git')]]) {
+    const h = harness({ gitAt });
+    assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...h.options }), 2, gitAt.join());
+    assert.equal(h.reads.length, 0);
+    assert.equal(h.calls.length, 0);
+    assert.ok(h.lines.some(line => /git checkout/u.test(line)));
+  }
+});
+
+test('the send prints only the error code when the env file cannot be read, never the path', async () => {
+  const h = harness({ readError: Object.assign(new Error(`ENOENT: no such file or directory, open '${OUTSIDE}'`), { code: 'ENOENT' }) });
+  assert.equal(await cli.run({ argv: argvFor(OUTSIDE), ...h.options }), 1);
+  assert.ok(h.lines.some(line => line.includes('ENOENT')));
+  assert.ok(h.lines.every(line => !line.includes('owner-secrets') && !line.includes('ledger.env')), h.lines.join('\n'));
+  assert.equal(h.calls.length, 0);
+});
 
 test('the dry run prints key and body and never calls fetch or reads a file', async () => {
   const h = harness();

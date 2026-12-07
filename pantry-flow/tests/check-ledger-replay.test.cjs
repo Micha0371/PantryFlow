@@ -53,6 +53,36 @@ test('the replay check refuses an env file inside the repository and any other p
   await assert.rejects(run([], envFile([`PF_LEDGER_API_KEY=${KEY}`, `PF_LEDGER_FROM=${FROM}`])), /PF_LEDGER_TO/u);
 });
 
+test('the replay check strips a leading export, so an exported PF_LEDGER_URL is refused and exported values still load', async () => {
+  const lines = [`PF_LEDGER_API_KEY=${KEY}`, `PF_LEDGER_FROM=${FROM}`, `PF_LEDGER_TO=${TO}`];
+  await assert.rejects(run([], envFile([...lines, 'export PF_LEDGER_URL=https://other-provider.example/emails'])), /PF_LEDGER_URL/u);
+  await assert.rejects(run([], envFile([...lines, 'export   PF_LEDGER_URL=https://api.resend.com/emails'])), /PF_LEDGER_URL/u);
+  const exported = await run([ok(), ok(), invalid], envFile(lines.map(line => `export ${line}`)));
+  assert.equal(exported.code, 0, 'an exported file is parsed like a plain one');
+});
+
+test('the replay check refuses an env file under any directory that holds .git, as a directory or a file', async () => {
+  for (const kind of ['directory', 'file']) {
+    const root = tempDir();
+    if (kind === 'directory') fs.mkdirSync(path.join(root, '.git')); else fs.writeFileSync(path.join(root, '.git'), 'gitdir: elsewhere\n');
+    const nested = path.join(root, 'a', 'b');
+    fs.mkdirSync(nested, { recursive: true });
+    const file = path.join(nested, 'ledger.env');
+    fs.writeFileSync(file, `PF_LEDGER_API_KEY=${KEY}
+PF_LEDGER_FROM=${FROM}
+PF_LEDGER_TO=${TO}
+`);
+    await assert.rejects(run([], file), /git checkout/u, kind);
+  }
+});
+
+test('the replay check prints only the error code when the env file cannot be read, never the path', async () => {
+  const dir = tempDir();
+  const missing = path.join(dir, 'secret-folder-name.env');
+  await assert.rejects(run([], missing), error => /ENOENT/u.test(error.message) && !error.message.includes(dir) && !error.message.includes('secret-folder-name'));
+  await assert.rejects(run([], dir), error => /^the env file could not be read \([A-Z]+\)$/u.test(error.message) && !error.message.includes(dir));
+});
+
 test('the replay passes only on accepted, same-id repeat and 409 invalid_idempotent_request', async () => {
   const good = classifyReplay([step(200, ID), step(200, ID), step(409, undefined, 'invalid_idempotent_request')]);
   assert.deepEqual(good, { ok: true, problems: [], observed: { first: 200, repeat: 200, changed: 409, sameId: true } });

@@ -18,7 +18,8 @@ const is2xx = status => status >= 200 && status < 300;
 function parseEnv(text) {
   const values = {};
   for (const raw of text.split(/\r?\n/u)) {
-    const line = raw.trim();
+    // A leading `export ` is stripped: the same file may be sourced by a shell, and `export PF_LEDGER_URL=...` must still be refused.
+    const line = raw.trim().replace(/^export\s+/u, '');
     if (!line || line.startsWith('#')) continue;
     const at = line.indexOf('=');
     if (at < 1) continue;
@@ -28,16 +29,32 @@ function parseEnv(text) {
 }
 
 function insideRepository(file) {
-  const resolve = value => { try { return fs.realpathSync(value); } catch { return path.resolve(value); } };
+  const resolve = value => { try { return fs.realpathSync.native(value); } catch { return path.resolve(value); } };
   const relative = path.relative(resolve(repoRoot), resolve(file));
   return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
+}
+
+// True when the file sits under any directory that holds a `.git` entry (a directory, or a file in a worktree): any checkout, not only this one.
+function insideGitCheckout(file) {
+  let dir;
+  try { dir = path.dirname(fs.realpathSync.native(file)); } catch { dir = path.dirname(path.resolve(file)); }
+  for (;;) {
+    if (fs.existsSync(path.join(dir, '.git'))) return true;
+    const parent = path.dirname(dir);
+    if (parent === dir) return false;
+    dir = parent;
+  }
 }
 
 // Errors name the variable or the rule, never a value.
 function loadConfig(file) {
   if (typeof file !== 'string' || !path.isAbsolute(file)) throw new Error('--env-file needs an absolute path');
   if (insideRepository(file)) throw new Error('the env file is inside the repository; keep it outside');
-  const values = parseEnv(fs.readFileSync(file, 'utf8'));
+  if (insideGitCheckout(file)) throw new Error('the env file is under a git checkout; keep it outside');
+  let text;
+  // Only the error code is printed: the path is the owner's, not a secret, but the output is status only.
+  try { text = fs.readFileSync(file, 'utf8'); } catch (error) { throw new Error(`the env file could not be read (${/^[A-Z0-9_]+$/u.test(error?.code) ? error.code : 'error'})`); }
+  const values = parseEnv(text);
   if ('PF_LEDGER_URL' in values) throw new Error(`PF_LEDGER_URL must not be set; the only URL used is ${providerUrl}`);
   for (const name of ['PF_LEDGER_API_KEY', 'PF_LEDGER_FROM', 'PF_LEDGER_TO']) {
     if (!values[name]) throw new Error(`${name} is missing in the env file`);
