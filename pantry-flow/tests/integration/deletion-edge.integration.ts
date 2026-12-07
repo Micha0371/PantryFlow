@@ -164,6 +164,8 @@ test('D05/D12/D19: eligible delete through the function; every section 6 row is 
           const name = `stale-token-${table}-${label}`;
           const write = await stale.from(table).insert({ household_id: household, created_by: own.id, name });
           assert.ok(write.error, `${table}: an insert for ${label} with the old token is refused`);
+          assert.equal(write.error.code, '42501', `${table}: the refusal for ${label} is an insufficient-privilege error (${write.error.message})`);
+          assert.match(write.error.message, /row-level security/i, `${table}: the refusal for ${label} comes from the RLS policy, not a column privilege`);
           const found = await stack.admin.from(table).select('id').eq('name', name);
           assert.deepEqual(found.data, [], `${table}: the refused insert for ${label} wrote nothing`);
         }
