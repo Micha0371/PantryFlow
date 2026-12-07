@@ -393,7 +393,7 @@ async function run(argv, deps) {
       sessions.push(freshToken);
       // The household is read before the deletion so the stale-token insert can aim at it afterwards.
       const members = await http(`/rest/v1/pantry_household_members?user_id=eq.${userId}&select=household_id`, { method: 'GET', token });
-      const household = typeof members.data?.[0]?.household_id === 'string' ? members.data[0].household_id : ZERO;
+      const household = typeof members.data?.[0]?.household_id === 'string' ? members.data[0].household_id : null;
       const request = await ticketCall(freshToken, 'request', { ticket: ticket.data?.ticket });
       steps.push(reply(request));
       deletedNow = request.status === 200 && request.code === 'deleted';
@@ -425,6 +425,12 @@ async function run(argv, deps) {
       const ok = is2xx(read.status) && Array.isArray(read.data) && read.data.length === 0;
       emit(`${verdict(ok)} stale-token-read ${table}`);
       if (!ok) problems.push(`read ${table}`);
+    }
+    // An insert aimed at no real household is refused by RLS for a live user too, so it would prove nothing.
+    if (typeof household !== 'string') {
+      emit('FAIL stale-token-household');
+      problems.push('household not read');
+      return { ok: false, problem: problems.join(', ') };
     }
     for (const table of STALE_WRITE_TABLES) {
       const write = await http(`/rest/v1/${table}`, { token, body: { household_id: household, created_by: userId, name: `stale-token-${table}` } });

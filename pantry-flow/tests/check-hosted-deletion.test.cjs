@@ -328,6 +328,7 @@ const windowRun = async (options, tokenValue = fakeJwt()) => {
       if (route === 'ticket') return signedIn >= 2 ? json(401, { code: 'unauthenticated' }) : json(200, { code: 'ticket', ticket: TICKET });
       return json(200, { code: 'deleted' });
     }
+    if (options.noHousehold && signedIn < 3 && call.path.startsWith('/rest/v1/pantry_household_members')) return json(200, []);
     return staleHandler(() => signedIn >= 3, options)(call);
   };
   return drive(['--window-delete', 'C'], { handler, token: tokenValue });
@@ -359,6 +360,15 @@ test('a 2xx insert with the old token fails the window delete and names the tabl
   assert.equal(result.code, 1);
   assert.ok(result.lines.includes('FAIL stale-token-insert pantry_items'));
   assert.ok(result.lines.includes('FAIL stale-token-insert pantry_shopping_items'));
+});
+
+test('with no household id read before the deletion the stale-token step fails and no insert is attempted', async () => {
+  const result = await windowRun({ noHousehold: true });
+  assert.equal(result.code, 1);
+  assert.ok(result.lines.includes('FAIL stale-token-household'));
+  assert.ok(result.lines.includes('FAIL window-delete: stale token: household not read'));
+  assert.equal(result.calls.filter(call => call.method === 'POST' && call.path.startsWith('/rest/v1/')).length, 0, 'no insert');
+  assert.ok(result.lines.every(line => !line.startsWith('PASS stale-token-insert')));
 });
 
 test('an insert refused with 42501 by a privilege rather than by row-level security fails the window delete', async () => {
