@@ -505,6 +505,8 @@ DECLARE
  v_request uuid := %L::uuid;
  v_paused boolean;
 BEGIN
+ -- Marker first, so step 6 finds this backend while it waits on any lock below.
+ PERFORM pg_catalog.set_config('application_name', 'pf-operator-' || v_request::text, true);
  -- Admission is flipped only inside this transaction and restored before it commits.
  SELECT paused INTO v_paused FROM public.account_deletion_admission WHERE id=1 FOR UPDATE;
  UPDATE public.account_deletion_admission SET paused=false WHERE id=1;
@@ -521,6 +523,8 @@ BEGIN
  END IF;
 END $$;$op$,user_id,request_id) FROM deletion_fixture WHERE label=who $f$;
 SELECT lives_ok(pg_temp.deletion_operator_sql('op_ok'),'operator deletion while paused commits the deletion and leaves the barrier paused');
+-- lives_ok runs the block in a subtransaction that was released, so the is_local marker lasts to the end of this test transaction.
+SELECT is(current_setting('application_name'),'pf-operator-'||(SELECT request_id::text FROM deletion_fixture WHERE label='op_ok'),'operator block sets the pf-operator-<g> marker');
 SELECT is((SELECT count(*) FROM auth.users WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion removed the Auth user');
 SELECT is((SELECT count(*) FROM public.account_deletion_requests WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion request row went by FK cascade');
 SELECT is((SELECT count(*) FROM private.account_deletion_call_slots WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion needs no lease and clears the live slot');
@@ -535,6 +539,8 @@ CREATE TEMP TABLE deletion_op_before AS SELECT
  FROM deletion_fixture f WHERE label='op_inel';
 ALTER TABLE deletion_op_before ALTER COLUMN auth_user SET NOT NULL,ALTER COLUMN request SET NOT NULL;
 SELECT throws_ok(pg_temp.deletion_operator_sql('op_inel'),'P0001','PF_DELETION_INELIGIBLE','operator deletion while paused that fails eligibility rolls back and leaves the barrier paused');
+-- throws_ok's subtransaction rolled back the failed block's marker (the earlier op_ok marker is what remains).
+SELECT isnt(current_setting('application_name'),'pf-operator-'||(SELECT request_id::text FROM deletion_fixture WHERE label='op_inel'),'failed operator block leaves no pf-operator-<g> marker of its own');
 SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true,'failed operator deletion leaves admission paused');
 SELECT is((SELECT to_jsonb(u) FROM auth.users u WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_inel')),(SELECT auth_user FROM deletion_op_before),'failed operator deletion keeps the Auth user');
 SELECT is((SELECT to_jsonb(r) FROM public.account_deletion_requests r WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_inel')),(SELECT request FROM deletion_op_before),'failed operator deletion keeps the fenced row, its generation and its counter');
@@ -546,8 +552,9 @@ SELECT is((SELECT count(*) FROM auth.users WHERE id=(SELECT user_id FROM deletio
 SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),false,'the barrier value is restored to its previous value, also when it was false');
 SELECT throws_ok(pg_temp.deletion_operator_sql('op_inel'),'P0001','PF_DELETION_INELIGIBLE','failed operator deletion with an open barrier still rolls back');
 SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),false,'failed operator deletion leaves an open barrier open');
--- One-file rule (guide section 7 step 5): the post-checks live inside the DO block, so a file
--- BEGIN; SET LOCAL ...; DO ...; COMMIT; cannot commit a deletion whose checks failed. Each failing case
+-- One-file rule (guide section 7 step 5): the file is exactly one top-level DO statement (the CLI runs one
+-- statement per file, as one implicit transaction), and the marker and the post-checks live inside the block,
+-- so a failed check rolls back the deletion, the barrier flip and the marker together. Each failing case
 -- must leave the graph, the request row and the barrier exactly as they were.
 CREATE TEMP TABLE deletion_op_snap AS SELECT f.label,
  (SELECT to_jsonb(u) FROM auth.users u WHERE id=f.user_id) AS auth_user,
