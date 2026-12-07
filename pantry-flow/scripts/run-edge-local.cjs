@@ -12,7 +12,8 @@ const project = 'pantryflow-tests';
 const container = `supabase_edge_runtime_${project}`;
 const dbContainer = `supabase_db_${project}`;
 const network = `supabase_network_${project}`;
-const outDir = path.join(root, '.verification/edge');
+// PF_EDGE_OUT_DIR moves the log files (tests use a temp dir); CI does not set it.
+const outDir = process.env.PF_EDGE_OUT_DIR || path.join(root, '.verification/edge');
 // The serve child writes the raw log (never uploaded); serve.log only ever holds redact(raw), written by stop() and fail().
 const serveRawLog = path.join(outDir, 'serve.raw.log');
 const serveLog = path.join(outDir, 'serve.log');
@@ -81,6 +82,16 @@ function publishOnExit(rawFile = serveRawLog, outFile = serveLog) {
   return () => process.removeListener('exit', handler);
 }
 
+// The stop sequence: the redacted log is published (and only then the exit fallback removed) even when
+// an earlier step throws; the original error is never masked by a publish error.
+function finishStop({ capture, kill, publish, unregister }) {
+  let failed = false;
+  try { capture(); kill(); } catch (error) { failed = true; throw error; } finally {
+    try { publish(); } catch (error) { if (!failed) { unregister(); throw error; } }
+    unregister();
+  }
+}
+
 // A bounded wait (default 2 s) for the process to be gone, so its final writes are in the raw log.
 // EPERM means the process exists but is not ours to signal; only ESRCH means it is gone.
 function processAlive(pid, kill = process.kill) {
@@ -142,11 +153,12 @@ function startEdge() {
   child.unref();
   const unregisterExitPublish = publishOnExit();
   const stop = () => {
-    try {
-      captureDiagnostics();
-      if (child.pid) { killTree(child.pid); waitForExit(child.pid); }
-      publishServeLog();
-    } finally { unregisterExitPublish(); }
+    finishStop({
+      capture: captureDiagnostics,
+      kill: () => { if (child.pid) { killTree(child.pid); waitForExit(child.pid); } },
+      publish: publishServeLog,
+      unregister: unregisterExitPublish,
+    });
     docker(['rm', '-f', container]);
     try { repauseAdmission(); } catch (error) { console.error(error.message); process.exitCode = 1; }
   };
@@ -181,7 +193,7 @@ function withEdgeFunction(work) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
+module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, finishStop, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];

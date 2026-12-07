@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, finishStop } = require('../scripts/run-edge-local.cjs');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -85,28 +85,49 @@ test('publishServeLog rewrites the log from the raw file each time and tolerates
 
 test('the publish-log command redacts the raw log into serve.log, prints nothing from it and tolerates a missing raw log', () => {
   const script = path.join(root, 'scripts/run-edge-local.cjs');
-  const edgeDir = path.join(root, '.verification/edge');
-  const raw = path.join(edgeDir, 'serve.raw.log');
-  const out = path.join(edgeDir, 'serve.log');
-  // The command works on the fixed .verification/edge paths, so the test runs it with those files moved aside and restored.
-  const saved = [raw, out].map(file => [file, fs.existsSync(file) ? fs.readFileSync(file) : null]);
-  fs.mkdirSync(edgeDir, { recursive: true });
+  // PF_EDGE_OUT_DIR points the command at a temp dir, so the real .verification/edge files are never touched.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-edge-out-'));
+  const run = (...extra) => spawnSync(process.execPath, [script, 'publish-log', ...extra], { encoding: 'utf8', env: { ...process.env, PF_EDGE_OUT_DIR: dir } });
   try {
-    fs.rmSync(raw, { force: true });
-    fs.rmSync(out, { force: true });
-    const missing = spawnSync(process.execPath, [script, 'publish-log'], { encoding: 'utf8' });
+    const missing = run();
     assert.equal(missing.status, 0, missing.stderr);
-    fs.writeFileSync(raw, `Serving functions\nkey ${KEY} token eyJaaa.bbb.ccc\n`);
-    const result = spawnSync(process.execPath, [script, 'publish-log'], { encoding: 'utf8' });
+    fs.writeFileSync(path.join(dir, 'serve.raw.log'), `Serving functions\nkey ${KEY} token eyJaaa.bbb.ccc\n`);
+    const result = run();
     assert.equal(result.status, 0, result.stderr);
-    assert.equal(fs.readFileSync(out, 'utf8'), 'Serving functions\nkey <secret-key> token <jwt>\n');
-    assert.equal(`${result.stdout}${result.stderr}`.includes('sb_secret_'), false);
+    assert.equal(fs.readFileSync(path.join(dir, 'serve.log'), 'utf8'), 'Serving functions\nkey <secret-key> token <jwt>\n');
     assert.equal(result.stdout, '');
-    const wrong = spawnSync(process.execPath, [script, 'publish-log', 'extra'], { encoding: 'utf8' });
-    assert.notEqual(wrong.status, 0, 'extra arguments are refused');
-  } finally {
-    for (const [file, content] of saved) { if (content === null) fs.rmSync(file, { force: true }); else fs.writeFileSync(file, content); }
-  }
+    assert.equal(result.stderr.includes('sb_secret_'), false);
+    assert.notEqual(run('extra').status, 0, 'extra arguments are refused');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('stop publishes the redacted log and removes the exit fallback even when diagnostics capture throws', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-edge-log-'));
+  try {
+    const raw = path.join(dir, 'serve.raw.log');
+    const out = path.join(dir, 'serve.log');
+    fs.writeFileSync(raw, `key ${KEY}\n`);
+    const steps = [];
+    const boom = new Error('capture failed');
+    assert.throws(() => finishStop({
+      capture: () => { throw boom; },
+      kill: () => steps.push('kill'),
+      publish: () => { steps.push('publish'); publishServeLog(raw, out); },
+      unregister: () => steps.push('unregister'),
+    }), error => error === boom);
+    assert.deepEqual(steps, ['publish', 'unregister']);
+    assert.equal(fs.readFileSync(out, 'utf8'), 'key <secret-key>\n');
+    // A publish error does not mask the original one, and the fallback is still removed.
+    const unregistered = [];
+    assert.throws(() => finishStop({
+      capture: () => { throw boom; }, kill: () => {}, publish: () => { throw new Error('publish failed'); }, unregister: () => unregistered.push(1),
+    }), error => error === boom);
+    assert.deepEqual(unregistered, [1]);
+    // On the normal path the order is capture, kill, publish, unregister.
+    const order = [];
+    finishStop({ capture: () => order.push('capture'), kill: () => order.push('kill'), publish: () => order.push('publish'), unregister: () => order.push('unregister') });
+    assert.deepEqual(order, ['capture', 'kill', 'publish', 'unregister']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('processAlive: EPERM means the process exists, ESRCH means it is gone', () => {
