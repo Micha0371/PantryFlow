@@ -68,8 +68,23 @@ function localSecretKey() {
 }
 
 // serve.log is written only from the raw log, redacted, so nothing unredacted can reach an uploaded file.
-function publishServeLog() {
-  try { fs.writeFileSync(serveLog, redact(fs.readFileSync(serveRawLog, 'utf8'))); } catch { /* no raw log yet */ }
+function publishServeLog(rawFile = serveRawLog, outFile = serveLog) {
+  try { fs.writeFileSync(outFile, redact(fs.readFileSync(rawFile, 'utf8'))); } catch { /* no raw log yet */ }
+}
+
+// Publishes the redacted log when the process ends without stop() (a crash or a plain exit), so the uploaded
+// artifact is not empty on the failures that matter. Synchronous, as an exit handler must be; returns the unregister.
+// A SIGKILL cannot be covered: serve.log then stays empty (never unredacted).
+function publishOnExit(rawFile = serveRawLog, outFile = serveLog) {
+  const handler = () => publishServeLog(rawFile, outFile);
+  process.on('exit', handler);
+  return () => process.removeListener('exit', handler);
+}
+
+// A bounded wait (default 2 s) for the process to be gone, so its final writes are in the raw log.
+function waitForExit(pid, timeoutMs = 2000, alive = candidate => { try { process.kill(candidate, 0); return true; } catch { return false; } }) {
+  const deadline = Date.now() + timeoutMs;
+  while (alive(pid) && Date.now() < deadline) sleepSync(50);
 }
 
 function lastLines(file, count) {
@@ -120,10 +135,12 @@ function startEdge() {
   let exited = false;
   child.on('exit', () => { exited = true; });
   child.unref();
+  const unregisterExitPublish = publishOnExit();
   const stop = () => {
     captureDiagnostics();
-    if (child.pid) killTree(child.pid);
+    if (child.pid) { killTree(child.pid); waitForExit(child.pid); }
     publishServeLog();
+    unregisterExitPublish();
     docker(['rm', '-f', container]);
     try { repauseAdmission(); } catch (error) { console.error(error.message); process.exitCode = 1; }
   };
@@ -158,7 +175,7 @@ function withEdgeFunction(work) {
   return status;
 }
 
-module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
+module.exports = { sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];

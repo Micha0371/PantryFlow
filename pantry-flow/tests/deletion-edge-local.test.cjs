@@ -1,8 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
-const { edgeEnvText, sinkHost, issuer, redact } = require('../scripts/run-edge-local.cjs');
+const { spawnSync } = require('node:child_process');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit } = require('../scripts/run-edge-local.cjs');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
@@ -49,6 +51,45 @@ test('redact masks a secret key and a JWT but leaves other text alone', () => {
   assert.equal(masked.includes('sb_secret_'), false);
   assert.equal(masked.includes('eyJ'), false);
   assert.equal(masked, 'x <secret-key> y <secret-key> z <jwt> plain');
+});
+
+test('a process that exits without stop() still leaves a redacted serve.log, never the raw text', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-edge-log-'));
+  try {
+    const raw = path.join(dir, 'serve.raw.log');
+    const out = path.join(dir, 'serve.log');
+    fs.writeFileSync(raw, `Serving functions\nkey ${KEY} token eyJaaa.bbb.ccc\nlast line\n`);
+    const script = "const m = require(process.argv[1]); m.publishOnExit(process.argv[2], process.argv[3]); process.exit(0);";
+    const result = spawnSync(process.execPath, ['-e', script, path.join(root, 'scripts/run-edge-local.cjs'), raw, out], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const published = fs.readFileSync(out, 'utf8');
+    assert.equal(published, 'Serving functions\nkey <secret-key> token <jwt>\nlast line\n');
+    assert.equal(published.includes('sb_secret_'), false);
+    assert.ok(fs.readFileSync(raw, 'utf8').includes(KEY), 'the raw file is untouched');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('publishServeLog rewrites the log from the raw file each time and tolerates a missing raw file', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-edge-log-'));
+  try {
+    const raw = path.join(dir, 'serve.raw.log');
+    const out = path.join(dir, 'serve.log');
+    assert.doesNotThrow(() => publishServeLog(raw, out));
+    fs.writeFileSync(raw, `a ${KEY}\n`);
+    publishServeLog(raw, out);
+    fs.appendFileSync(raw, `late ${KEY}\n`);
+    publishServeLog(raw, out);
+    assert.equal(fs.readFileSync(out, 'utf8'), 'a <secret-key>\nlate <secret-key>\n');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('waitForExit polls until the process is gone and gives up after the bound', () => {
+  let polls = 0;
+  waitForExit(1, 2000, () => ++polls < 3);
+  assert.equal(polls, 3);
+  const started = Date.now();
+  waitForExit(1, 120, () => true);
+  assert.ok(Date.now() - started >= 100 && Date.now() - started < 1500);
 });
 
 test('the ledger sink host is the Docker Desktop name, the stack gateway on Linux, or an explicit override', () => {
