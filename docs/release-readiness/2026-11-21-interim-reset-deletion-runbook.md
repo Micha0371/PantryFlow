@@ -15,6 +15,8 @@ A request is acted on only when the requester has shown control of the account's
 
 A request from any other address gets the same confirmation mail to the registered address, never an action on the requester's word. No user data is sent in these mails beyond what the requester already knows.
 
+> **Note, 2026-12-07 (Task 10, KAN-59):** from the Edge deploy (Task 16) on, a real deletion request is verified by the identity challenge and executed by section 7 of the [operator guide](2026-12-06-in-app-deletion-operator-guide.md#7-external-deletion-request), not by a confirming reply (this covers "Verifying the requester" above for deletions) and not by the dashboard steps below. B4 step 4's confirmation wording stays in use. This history is kept; before Task 16, B4 applies as written. B3 is unchanged.
+
 ## B4 — account deletion (interim)
 
 1. Verify the requester (above).

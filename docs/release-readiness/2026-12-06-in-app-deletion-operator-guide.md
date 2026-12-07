@@ -1,13 +1,13 @@
 # In-app account deletion: operator guide (KAN-58, KAN-59)
 
-**Status: local draft, 2026-12-06.** Written after package I-b, from the local implementation (migrations 00007 and 00008, the `delete-account` Edge function, the app flow). **No live qualification is claimed:** nothing here was run on the hosted project, no hosted deployment exists, and self-service deletion is **not activated**. Every hosted step below belongs to I-c (KAN-59 (verify deletion isolation and retention disclosures)) and needs its own owner authorization. The contract is the [deletion specification](../planning/2026-11-19-account-deletion-spec.md) (§4.3 pause-and-drain, §7 ledger and restore); this guide only orders the operator steps and links to it. The support-driven path for requests made outside the app stays in the [interim runbook](2026-11-21-interim-reset-deletion-runbook.md) until activation; spec §7 "External deletion requests" governs the in-protocol variant.
+**Status: local draft, 2026-12-06.** Written after package I-b, from the local implementation (migrations 00007 and 00008, the `delete-account` Edge function, the app flow). **No live qualification is claimed:** nothing here was run on the hosted project, no hosted deployment exists, and self-service deletion is **not activated**. Every hosted step below belongs to I-c (KAN-59 (verify deletion isolation and retention disclosures)) and needs its own owner authorization. The contract is the [deletion specification](../planning/2026-11-19-account-deletion-spec.md) (§4.3 pause-and-drain, §7 ledger and restore); this guide only orders the operator steps and links to it. The support-driven path for requests made outside the app stays in the [interim runbook](2026-11-21-interim-reset-deletion-runbook.md) until the function is deployed (Task 16); spec §7 "External deletion requests" governs the in-protocol variant.
 
 ## 1. Deploy paused; deploy is not activation
 
 - Migration 00007 seeds `public.account_deletion_admission` with `paused = true`. While paused, issue-ticket, admission and the delete answer `PF_DELETION_PAUSED` (503 `maintenance` from the function). Fences and `/status` still work, because they skip the barrier.
 - The app entry in Settings appears only in a build made with `EXPO_PUBLIC_ACCOUNT_DELETION=1`. A release build without the flag shows no in-app deletion; the web link stays.
-- Only the owner lifts the initial pause, after the activation gate in the [lifecycle overview](../planning/2026-11-19-account-lifecycle-overview.md) §5 (every I-c post-deploy check passed, owner approval). A maintenance resume never activates self-service deletion.
-- Do not disable the `BEFORE DELETE` guard trigger and do not delete from `auth.users` for a user with a request row (dashboard, Admin API or SQL): the guard refuses with `PF_DELETION_USE_FUNCTION`. A user without a request row deletes as before.
+- Only the owner lifts the initial pause, after the activation gate in the [lifecycle overview](../planning/2026-11-19-account-lifecycle-overview.md) §5 (every I-c post-deploy check passed, owner approval). A maintenance resume never activates self-service deletion. The operator procedure of section 7 is not a lift: it sets `paused = false` only inside its own transaction and restores the previous value before the commit, so no other session ever reads the barrier unpaused (owner decision 3, 2026-12-06).
+- Do not disable the `BEFORE DELETE` guard trigger and do not delete from `auth.users` for a user with a request row (dashboard, Admin API or SQL): the guard refuses with `PF_DELETION_USE_FUNCTION`. This dashboard path remains only for test fixtures and owner-approved test or legacy accounts; from the Edge deploy (Task 16) on, every real external deletion request runs section 7.
 
 ### Deploy-gate checklist (every item before the owner lifts the pause)
 
@@ -17,7 +17,7 @@
 - [ ] **The hosted project signs with asymmetric keys.** The function's adapter accepts only ES256, RS256 and EdDSA (`adapter.ts`); on a project still using the HS256 shared secret every call answers 401. Confirm the signing keys and the JWKS before the deploy.
 - [ ] **The function's hosted secrets are set by name.** `PF_SERVICE_SECRET_KEY` (a dedicated `sb_secret_` key created for this function, so it can be revoked on its own; the function never reads `SUPABASE_SERVICE_ROLE_KEY`), `PF_PUBLIC_AUTH_ISSUER`, `PF_LEDGER_URL`, `PF_LEDGER_API_KEY`, `PF_LEDGER_FROM` and `PF_LEDGER_TO`; `SUPABASE_URL` is platform-provided. If `PF_SERVICE_SECRET_KEY` is missing or is not an `sb_secret_` key, the function answers every request 503 `try_later` and logs `config_missing` or `config_not_secret_key`. The service client sends the key in the `apikey` header only; the copy supabase-js adds as `Authorization: Bearer` is dropped in `adapter.ts`.
 - [ ] **`deno check` of `adapter.ts` and `index.ts`.** They run only in the real Edge runtime and are excluded from the app typecheck; run `deno check` on both before deploying. `deno.json` is an unused import map (the versions are pinned inline in `adapter.ts`) and there is no `deno.lock`: decide on a lock file and keep the two version lists identical.
-- [ ] **An external deletion request for a user who has a request row while paused.** `/status` creates a request row even while paused; for that user dashboard and Admin API deletion are refused (`PF_DELETION_USE_FUNCTION`) and `private.delete_own_account` is behind the barrier. There is no approved procedure for this case: it needs an owner decision before activation. The guard never expires (spec N1), a row is removed only by the committed deletion, and users with a request row are deleted only through the function, so do not remove the row and do not disable the guard trigger.
+- [ ] **Every real external deletion request from the Edge deploy on** is executed only by the procedure in section 7 (owner decision 3, 2026-12-06; the pgTAP cases "operator deletion while paused ..." are the local contract). `/status` creates a request row even while paused; for that user dashboard and Admin API deletion are refused (`PF_DELETION_USE_FUNCTION`) and `private.delete_own_account` is behind the barrier. The guard never expires (spec N1), a row is removed only by the committed deletion, and users with a request row are deleted only through the function, so do not remove the row and do not disable the guard trigger.
 - [ ] The Resend setup and FV-B7 (idempotency) are done and a test intent was accepted: no ledger acceptance, no deletion.
 - [ ] The other I-c post-deploy checks of the overview §5 have passed on disposable fixtures.
 - [ ] The daily ledger check (section 3) is set up and has a named person and place for the log.
@@ -45,12 +45,12 @@ For each unresolved intent (UUID, generation g):
 
 1. Look the UUID up with `getUserById`.
 2. Read its request row, if one still exists.
-3. If the account is gone: send `account_deleted` for the UUID. The generation outcome stays absent unless g's own `committed` evidence exists.
-4. If the account exists and the row no longer carries g as `pending`: send `not_committed` for g (it was replaced while the row existed).
+3. If the account is gone: send `account_deleted` for the UUID (`node scripts/send-ledger-message.cjs --kind account_deleted --user <uuid>`). The generation outcome stays absent unless g's own `committed` evidence exists.
+4. If the account exists and the row no longer carries g as `pending`: send `not_committed` for g (`node scripts/send-ledger-message.cjs --kind not_committed --user <uuid> --request <g>`; it was replaced while the row existed, or g was chosen by the operator and its transaction never ran).
 5. If it exists with the same `pending` generation: fence it first (`public.pf_deletion_operator_fence(<user id>)`), then repeat steps 1 to 4.
 6. Record the action in the support log: date, operator, UUID, `request_id`, evidence, decision.
 
-Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`). No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
+Every send in this guide (here and in section 7) uses `node scripts/send-ledger-message.cjs` (Task 11d). It is run by the owner only, never by an agent, with the Task 16 env file. It cannot check that the file's from and to addresses equal the hosted secrets; a mismatch shows as a 409 within 24 hours, or as a second mail later. Later resolutions use distinct idempotency keys (`outcome-<request_id>-op-<n>`); pass `--op <n>`. No automatic completion is claimed for this case. A ticket that takes over an old pending generation sends `not_committed` for the replaced generation itself (`outcome-<previous>`); every other gap is operator work.
 
 ## 5. Restore selection
 
@@ -69,6 +69,95 @@ The selection logic was demonstrated locally as a pure function (round 3, spec V
 - Fixtures with a request row cannot be removed with an ordinary Auth Admin delete. Use the deletion-aware teardown (`removeTestUsersDeletionAware`, `pantry-flow/tests/integration/deletion-teardown.ts`) under the shared run lock. It briefly unpauses admission inside its own transaction and restores the paused value before commit. After every local edge or Maestro run the barrier must read paused again (`SELECT paused FROM public.account_deletion_admission`).
 - Reading a smoke 401 or 503 (only the function's own log carries `{request_id, code, ms}`): a 401 `unauthenticated` on every call can mean the token is rejected or that the gateway refused the secret key on `/auth/v1/user`. A 503 `try_later` with a `config_*` code in the function log is a missing or wrong-format `PF_SERVICE_SECRET_KEY`. A 503 `try_later` without `config_*` means missing grants or a refused key on PostgREST; tell them apart in the hosted API-gateway log (401 on `/rest/v1/rpc/...`) and the PostgREST log (403 or `42501`). If the gateway log shows the key refused with the `apikey`-only call, stop.
 - Local Edge runs need the `PF_EDGE_*` settings of `pantry-flow/scripts/run-edge-local.cjs`; none of them is a hosted value. No hosted key, service key or token belongs in a repository file.
+
+## 7. External deletion request
+
+Owner decision 3 (2026-12-06). From the Edge deploy (Task 16) on, every real external deletion request runs this section, whether or not the user has a request row. Before Task 16 the interim runbook B4 path stays as written. The dashboard path of section 1 remains only for test fixtures and owner-approved test or legacy accounts. The procedure also works when the barrier is not paused; it restores whatever value it found. It never removes a request row, never touches `pf_guard_account_deletion`, and does not change the attempt counter. Use the UUID only; no email address in SQL, ledger or log. Every ledger send below is run by the owner only (section 4).
+
+### Identity challenge (spec §7)
+
+Spec: [External deletion requests](../planning/2026-11-19-account-deletion-spec.md). The challenge comes first, before any step of "Execution".
+
+- **C1. Intake.** The request arrives at the support address. The operator looks up the UUID once by the account's email and assigns a support reference. From then on only the reference and the UUID are used.
+- **C2. Code.** The owner generates a random 128-bit code (26 base32 characters) on the owner's own machine, never in an agent session.
+- **C3. Record.** The support record holds: the reference, the UUID, `sha256("<reference>:<uuid>:<code>")` in hex, the issue time, the expiry (issue + 7 days) and the state (`open`, `used`, `expired`, `rejected`). It never holds the code or an address.
+- **C4. Send.** The challenge goes to the account's registered address as read from the account, never to a reply-to header or the requester's sender address.
+- **C5. Verify.** The requester returns the exact code. The operator recomputes the hash with the record's reference and UUID and compares. A sender address or a subject line alone is never accepted.
+- **C6. Single use.** A matching, unexpired, `open` code is set to `used` before the execution steps start. A mismatched, expired or already used code is rejected and recorded as such; a new challenge with a new code may be issued, and the old one is void.
+- **C7. Then** the steps of "Execution". The reply time is the period in the privacy notice (KAN-72).
+- **C8. Retention.** The record is kept 90 days after the case is closed (interim runbook `:50`; subject to legal review, not applied yet).
+
+### Execution
+
+1. **Read the state** (read-only). Note `paused` as P.
+
+   ```sql
+   SELECT paused FROM public.account_deletion_admission WHERE id=1;
+   SELECT state,request_id,started_at,attempts,attempts_window_start
+    FROM public.account_deletion_requests WHERE user_id='<user id>'::uuid;
+   SELECT private.deletion_eligibility('<user id>'::uuid); -- NULL = eligible; a preview, not the gate
+   ```
+
+   A non-NULL eligibility code: stop here. Nothing was changed; the case goes to the support repair procedure and the owner.
+2. **Fence, always:** `SELECT public.pf_deletion_operator_fence('<user id>'::uuid);`. It creates the request row if the user has none. A returned UUID is a replaced `pending` generation: send `not_committed` for it (key `outcome-<returned id>`). The fence is needed for the ledger, not for locking, and it works while paused.
+   - `PF_DELETION_ACCOUNT_GONE`: the account is already gone; go to step 7.
+3. **Choose the generation:** `SELECT gen_random_uuid();`. Note it as g. It is used for the intent and for the transaction.
+4. **Send the intent** for g: `node scripts/send-ledger-message.cjs --kind intent --user <user id> --request <g>` (key and subject `intent-<g>`, body `{"user_id":"<user id>","request_id":"<g>","kind":"intent"}`, lower-case UUIDs). Confirm that it arrived in the ledger mailbox. No intent, no deletion.
+5. **Run the transaction.** Replace the two placeholders and nothing else.
+
+   ```sql
+   BEGIN;
+   DO $$
+   DECLARE
+    v_user uuid := '<user id>'::uuid;
+    v_request uuid := '<g>'::uuid;
+    v_paused boolean;
+   BEGIN
+    -- Admission is flipped only inside this transaction and restored before it commits.
+    SELECT paused INTO v_paused FROM public.account_deletion_admission WHERE id=1 FOR UPDATE;
+    UPDATE public.account_deletion_admission SET paused=false WHERE id=1;
+    UPDATE public.account_deletion_requests SET state='pending',request_id=v_request,
+     started_at=pg_catalog.clock_timestamp(),ticket=NULL WHERE user_id=v_user;
+    IF NOT FOUND THEN RAISE EXCEPTION 'operator deletion: no request row for user'; END IF;
+    PERFORM private.delete_own_account(v_user,v_request);
+    UPDATE public.account_deletion_admission SET paused=v_paused WHERE id=1;
+   END $$;
+   SELECT paused FROM public.account_deletion_admission WHERE id=1;  -- must equal P
+   SELECT count(*) FROM auth.users WHERE id='<user id>'::uuid;       -- must be 0
+   COMMIT;
+   ```
+
+   If either check differs, or any statement reports an error, run `ROLLBACK;` instead of `COMMIT;`. The pgTAP helper `pg_temp.deletion_operator_sql` in `account_deletion.test.sql` holds the same block, and a node test keeps the two in step.
+6. **If the transaction fails**, everything rolls back: the account, the request row (its earlier state and generation) and the barrier are unchanged.
+   - `PF_DELETION_INELIGIBLE` (the detail names the reason): do not retry. Support repair procedure and owner.
+   - `PF_DELETION_CALL_BUSY`: a call for this user was running at that moment. Wait a minute and repeat step 5 with the same g.
+   - `operator deletion: no request row for user`: the account is gone. Re-read step 1.
+   - Any other error, or a lost connection: do not repeat before step 7. This includes an editor timeout: the procedure sets no `lock_timeout`, so the barrier `FOR UPDATE` may wait behind in-flight `FOR SHARE` holders and end in a timeout. Verify in a new session (step 7).
+7. **Verify in a new session**, whatever the editor reported:
+
+   ```sql
+   SELECT paused FROM public.account_deletion_admission WHERE id=1;                              -- P
+   SELECT count(*) FROM auth.users WHERE id='<user id>'::uuid;                                   -- 0 after a deletion
+   SELECT count(*) FROM public.account_deletion_requests WHERE user_id='<user id>'::uuid;        -- 0 (left by the cascade)
+   SELECT count(*) FROM public.profiles WHERE id='<user id>'::uuid;                              -- 0
+   SELECT count(*) FROM public.pantry_households WHERE owner_id='<user id>'::uuid;               -- 0
+   SELECT count(*) FROM pg_trigger WHERE tgrelid='auth.users'::regclass
+    AND tgname='pf_guard_account_deletion' AND tgenabled='O';                                    -- 1
+   ```
+
+   If `paused` is not P, set it to P at once and tell the owner.
+8. **Send the outcome**, decided by step 7, not by the editor message:
+   - account gone: `committed` for g (key `outcome-<g>`) and `account_deleted` (key `account-deleted-<user id>`);
+   - account still there: `not_committed` for g (key `outcome-<g>`). A later attempt uses a new g and a new intent.
+9. **Record** in the support log (R-8): date, operator, UUID, `request_id` g, evidence (the step 7 reads), decision. If the account is still there, also record that the `fenced` row remains for that UUID. Then confirm to the account's address, as in the interim runbook B4 step 4.
+
+### Locked-out user (5 admissions in 24 hours used up)
+
+- **Ledger outage: pause at once** (section 2, step 1). While paused, a refusal counts no attempt. While the ledger is down and the barrier is open, each try is admitted, counted and then refused, so five tries lock the user out.
+- The lock ends 24 hours after `attempts_window_start` (the first of the five admissions), not 24 hours after the last try.
+- Tell the user: nothing was deleted; the account and its data are unchanged; in-app deletion works again at the time above; or we delete the account for them on request by email to the support address, after the identity challenge.
+- If they choose the request by email: the identity challenge, then "Execution". The core does not use the admission limit.
+- Do not reset `attempts` or `attempts_window_start` by hand, do not remove the request row, do not disable the guard. A counter reset is not an approved operator action.
 
 ## Not claimed
 
