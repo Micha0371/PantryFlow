@@ -109,12 +109,12 @@ function runDetector(mutant, env, spawn = spawnSync) {
   return spawn(process.execPath, args, { cwd: root, env, encoding: 'utf8', timeout: CHILD_TIMEOUT_MS, killSignal: 'SIGKILL', maxBuffer: 16 * 1024 * 1024 });
 }
 
-const RESET_HINT = 'After a killed run with a mutant applied, restore the stack with: npm run db:reset';
+const RESET_HINT = 'After a run interrupted by Ctrl-C or killed with a mutant installed, restore the stack with: npm run db:reset';
 
 // Returns the list of problems (empty = the check passed). Throws only for argument/target problems before any change.
 // Every outside effect is injectable (tests drive the control flow with fakes); the defaults are the real ones.
 function run(env, deps = {}) {
-  const { sql = realSql, validateStack = realValidateStack, spawn = spawnSync, log = console.log, signals = process, exit = code => process.exit(code), error: printError = console.error,
+  const { sql = realSql, validateStack = realValidateStack, spawn = spawnSync, log = console.log,
     startEdge = () => require('./run-edge-local.cjs').startEdge() } = deps;
   validateStack();
   const migration = fs.readFileSync(migrationFile, 'utf8');
@@ -134,26 +134,17 @@ function run(env, deps = {}) {
   assert.equal(paused(), 't', 'deletion admission must start paused');
   const edge = startEdge();
   let restoreFailed = false;
-  let installed = null; // the mutant whose definition may be in the database right now
   const restore = mutant => {
     sql(restoreSql(mutant.fn));
     assert.equal(snapshot(mutant.signature), originals[mutant.signature], `${mutant.name}: restored definition differs from the original`);
-    installed = null;
   };
-  // Ctrl-C or a termination request while a mutant is installed: restore the originals before exiting. The handler only runs
-  // when the event loop is free; the synchronous child run below blocks it, so on a developer machine the console's own
-  // interrupt reaches the child first and this restores right after it. If the restore cannot complete, say how to recover.
-  const onSignal = code => {
-    try { if (installed) restore(installed); } catch { printError(RESET_HINT); exit(1); return; }
-    exit(code);
-  };
-  const handlers = [['SIGINT', () => onSignal(130)], ['SIGTERM', () => onSignal(143)]];
-  for (const [signal, handler] of handlers) signals.once(signal, handler);
+  // No SIGINT/SIGTERM listener on purpose: everything here is synchronous (spawnSync), so a listener could not run while a child
+  // is running and would only stop Node's default termination. A run interrupted or killed with a mutant installed is
+  // restored with `npm run db:reset` (CI stacks are disposable).
   try {
     for (const mutant of MUTANTS) {
       let killed = false;
       try {
-        installed = mutant;
         sql(`BEGIN; ${mutantDefinition(migration, mutant)} COMMIT;`);
         assert.notEqual(snapshot(mutant.signature), originals[mutant.signature], `${mutant.name}: the mutant must change the installed definition`);
         const result = runDetector(mutant, env, spawn);
@@ -174,7 +165,6 @@ function run(env, deps = {}) {
       if (restoreFailed) break;
     }
   } finally {
-    for (const [signal, handler] of handlers) signals.removeListener(signal, handler);
     try { edge.stop(); } catch (error) { problems.push(`stopping the Edge function failed: ${error.message}`); }
     // Fence admission again whatever happened, then prove the final state.
     try {
@@ -194,10 +184,7 @@ function main(argv = process.argv.slice(2), env = process.env, deps = {}) {
   const { withLock = withLocalRunLock, error: printError = console.error, log = console.log } = deps;
   // The lock first (both precedents), then the target checks. The child inherits the lock through its runner pid.
   return withLock(childEnv => {
-    const { releaseRunLock, lockFile } = require('./e2e-lock.cjs');
-    // process.exit skips the lock wrapper's finally, so a signal exit releases the lock itself.
-    const exit = deps.exit ?? (code => { try { releaseRunLock(lockFile(env), process.pid); } finally { process.exit(code); } });
-    const problems = run(childEnv, { ...deps, exit });
+    const problems = run(childEnv, deps);
     if (problems.length) {
       for (const problem of problems) printError(problem);
       printError(RESET_HINT);

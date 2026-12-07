@@ -339,15 +339,12 @@ function rig({ spawn, failRestore = false, admission = 't' } = {}) {
     : (exe, args) => { events.push(`spawn:${patternOf(args)}`); return detectedResult(args); };
   const errors = [];
   const logs = [];
-  const exits = [];
-  const listeners = new Map();
-  const signals = { once: (name, fn) => listeners.set(name, fn), removeListener: (name, fn) => { if (listeners.get(name) === fn) listeners.delete(name); } };
   const deps = {
     sql, validateStack: () => events.push('validate'), spawn: spawnFake, log: line => logs.push(line), error: line => errors.push(line),
-    startEdge: () => ({ stop: () => events.push('edge.stop') }), signals, exit: code => exits.push(code),
+    startEdge: () => ({ stop: () => events.push('edge.stop') }),
     withLock: (work, env) => { events.push('lock'); return work({ ...env, PANTRY_E2E_RUNNER_PID: '4242' }); },
   };
-  return { deps, events, errors, logs, exits, listeners, state, control };
+  return { deps, events, errors, logs, state, control };
 }
 const installs = events => events.filter(event => event.startsWith('install:'));
 
@@ -375,7 +372,7 @@ test('a killed child aborts the loop: no further mutant, restore and final check
   assert.ok(events.slice(events.indexOf('edge.stop')).includes('paused'), 'the final check ran');
   assert.deepEqual(Object.values(state), ['orig'], 'the one touched function is back to the original');
   assert.ok(errors.some(line => /killed/.test(line)));
-  assert.ok(errors.includes('After a killed run with a mutant applied, restore the stack with: npm run db:reset'));
+  assert.ok(errors.includes('After a run interrupted by Ctrl-C or killed with a mutant installed, restore the stack with: npm run db:reset'));
   // a spawn error (the timeout path) is treated the same way
   const second = rig({ spawn: () => ({ status: 1, error: new Error('ETIMEDOUT'), signal: 'SIGKILL', stdout: '', stderr: '' }) });
   assert.equal(main(['--allow-reset'], {}, second.deps), 1);
@@ -419,25 +416,12 @@ test('the child test process gets the runner pid, one test at a time, a 90 s tim
   assert.deepEqual([captured.timeout, captured.killSignal, captured.env.A], [90000, 'SIGKILL', '1']);
 });
 
-test('an interrupt while a mutant is installed restores the originals before exiting', () => {
-  let fired = false;
-  const rigged = rig({
-    spawn: (exe, args) => { if (!fired) { fired = true; rigged.listeners.get('SIGINT')(); } return detectedResult(args); }, // the signal arrives mid-run
-  });
-  let atExit;
-  rigged.deps.exit = code => { rigged.exits.push(code); atExit ??= rigged.events.filter(event => /^(install|restore)/.test(event)); };
-  runCheck({}, rigged.deps);
-  assert.equal(rigged.exits[0], 130);
-  assert.deepEqual(atExit, [`install:${MUTANTS[0].fn}`, `restore:${MUTANTS[0].fn}`], 'the handler restored before exiting');
-  assert.equal(rigged.listeners.size, 0, 'the handlers are removed when the run ends');
-});
-
-test('an interrupt whose restore fails names the recovery command and exits non-zero', () => {
-  let fired = false;
-  const rigged = rig({
-    spawn: (exe, args) => { if (!fired) { fired = true; rigged.control.failRestore = true; rigged.listeners.get('SIGTERM')(); } return detectedResult(args); },
-  });
-  runCheck({}, rigged.deps);
-  assert.equal(rigged.exits[0], 1);
-  assert.ok(rigged.errors.includes('After a killed run with a mutant applied, restore the stack with: npm run db:reset'));
+test('run() registers no SIGINT or SIGTERM listener, so Ctrl-C ends the process as Node does by default', () => {
+  const count = () => [process.listenerCount('SIGINT'), process.listenerCount('SIGTERM')];
+  const before = count();
+  let during;
+  const { deps } = rig({ spawn: (exe, args) => { during = count(); return detectedResult(args); } });
+  assert.deepEqual(runCheck({}, deps), []);
+  assert.deepEqual(during, before, 'no listener while a child runs');
+  assert.deepEqual(count(), before, 'none left behind');
 });
