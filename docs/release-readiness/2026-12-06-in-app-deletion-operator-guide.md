@@ -93,12 +93,12 @@ Then read back `paused = true` and 0 request rows outside the exemption above. A
 
 Owner decision OD-B5a (2026-12-04): **daily during the beta, and always before any restore**; revisit when deletions become frequent. The ledger is the set of messages the function sends through Resend to the owner mailbox (`intent`, `committed`, `not_committed`, `account_deleted`; spec §7). A deletion that commits and loses its outcome message leaves the intent **unresolved**; the function cannot finish that case itself, because the account no longer exists.
 
-**Ledger mailbox.** The ledger mails go to a dedicated, labelled folder (for example "PantryFlow ledger") with a filter that never sends them to spam (owner decision, 2026-12-07; review B-3, B-4). The owner recorded these facts on 2026-12-12; the purge period is still open:
+**Ledger mailbox.** The ledger mails go to a dedicated, labelled folder (for example "PantryFlow ledger") with a filter that never sends them to spam (owner decision, 2026-12-07; review B-3, B-4). The owner recorded these facts on 2026-12-12:
 
 - Provider: Google Workspace; the ledger mailbox is `contact@mwsoftworks.com` (owner, 2026-12-12).
 - Two-factor authentication on the mailbox: on (owner, 2026-12-12).
 - Who has access: the owner only (owner, 2026-12-12).
-- Spam and trash purge period: [OWNER TO FILL: not recorded]
+- Spam and trash purge period: 30 days (owner, 2026-12-12). The daily check therefore also deletes the purged ledger messages from the trash (item 5).
 
 The check:
 
@@ -106,7 +106,7 @@ The check:
 2. Compare the sent list with the mailbox: count the `intent-*` subjects in the mailbox from the same start time and record both numbers. A message that Resend shows as delivered but the mailbox lacks (filter, spam, deletion) is a ledger gap as well.
 3. List every `intent-<g>` message with no `outcome-<g>` for the same generation and no `account-deleted-<uuid>` for the user, older than one hour.
 4. Reconcile each one (section 4).
-5. Purge: delete the resolved intent and outcome pairs that are older than the retention rule of spec §7 (an intent and its outcome are kept for the longest backup or PITR retention plus 30 days after the outcome; with no backups that is 30 days). Unresolved intents are kept until resolved. An `account-deleted` message is kept 90 days after it arrived in the mailbox (owner decision, 2026-12-12), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it. When it is purged, an intent that only it resolves (one with no `outcome-<g>`) is purged with it, so that intent does not show as unresolved at item 3.
+5. Purge: delete the resolved intent and outcome pairs that are older than the retention rule of spec §7 (an intent and its outcome are kept for the longest backup or PITR retention plus 30 days after the outcome; with no backups that is 30 days). Unresolved intents are kept until resolved. An `account-deleted` message is kept 90 days after it arrived in the mailbox (owner decision, 2026-12-12), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it. When it is purged, an intent that only it resolves (one with no `outcome-<g>`) is purged with it, so that intent does not show as unresolved at item 3. Every message purged here is also deleted from the trash in the same check ("Delete forever"), so no stated period runs longer (owner decision, 2026-12-12).
 6. Note the check in the support log, tab 2 (date, result, UUIDs touched, gaps, purged pairs). A check that was skipped is recorded as skipped.
 
 ### Support log (owner decisions, 2026-12-07)
@@ -115,7 +115,7 @@ The support log has two parts with different lifetimes. Both live in the support
 
 - **Case records.** Each case's mail thread carries one label (for example "PantryFlow deletion cases"). The structured part is one owner-only Google Sheet in the same Workspace, behind two-factor authentication. Tab 1 holds the case records: reference, receipt date, user UUID, code hash, sent and answered dates, the operator generation g of each section 7 attempt, outcome and closure date; never an address. A case's row and its labelled thread are deleted together 90 days after closure, at a monthly review. The 90 days are still subject to legal review.
 - **Operational notes.** Tab 2 holds the notes on fenced rows and restore decisions (sections 4, 5 and 7) and the daily ledger check. They are not case records and follow the ledger rule above, not the 90 days.
-- **Open owner check:** the Google Workspace data-processing terms for this use (review legal question 6) have not been checked: [OWNER OPEN ITEM].
+- **Data-processing terms:** the owner has accepted the Google Workspace Cloud Data Processing Addendum (owner, 2026-12-12; review legal question 6). The contracting Google entity is still an owner check (B5 legal readiness).
 
 ## 4. Operator reconciliation of an unresolved intent (spec §7, V5-7)
 
