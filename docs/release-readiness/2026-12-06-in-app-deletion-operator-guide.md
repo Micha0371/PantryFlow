@@ -98,7 +98,7 @@ Owner decision OD-B5a (2026-12-04): **daily during the beta, and always before a
 - Provider: Google Workspace; the ledger mailbox is `contact@mwsoftworks.com` (owner, 2026-12-12).
 - Two-factor authentication on the mailbox: on (owner, 2026-12-12).
 - Who has access: the owner only (owner, 2026-12-12).
-- Spam and trash purge period: 30 days (owner, 2026-12-12). A ledger message deleted at the daily check stays in the trash for up to 30 more days.
+- Spam and trash purge period: 30 days (owner, 2026-12-12). The daily check therefore also deletes the purged ledger messages from the trash (item 5).
 
 The check:
 
@@ -106,7 +106,7 @@ The check:
 2. Compare the sent list with the mailbox: count the `intent-*` subjects in the mailbox from the same start time and record both numbers. A message that Resend shows as delivered but the mailbox lacks (filter, spam, deletion) is a ledger gap as well.
 3. List every `intent-<g>` message with no `outcome-<g>` for the same generation and no `account-deleted-<uuid>` for the user, older than one hour.
 4. Reconcile each one (section 4).
-5. Purge: delete the resolved intent and outcome pairs that are older than the retention rule of spec §7 (an intent and its outcome are kept for the longest backup or PITR retention plus 30 days after the outcome; with no backups that is 30 days). Unresolved intents are kept until resolved. An `account-deleted` message is kept 90 days after it arrived in the mailbox (owner decision, 2026-12-12), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it. When it is purged, an intent that only it resolves (one with no `outcome-<g>`) is purged with it, so that intent does not show as unresolved at item 3.
+5. Purge: delete the resolved intent and outcome pairs that are older than the retention rule of spec §7 (an intent and its outcome are kept for the longest backup or PITR retention plus 30 days after the outcome; with no backups that is 30 days). Unresolved intents are kept until resolved. An `account-deleted` message is kept 90 days after it arrived in the mailbox (owner decision, 2026-12-12), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it. When it is purged, an intent that only it resolves (one with no `outcome-<g>`) is purged with it, so that intent does not show as unresolved at item 3. Every message purged here is also deleted from the trash in the same check ("Delete forever"), so no stated period runs longer (owner decision, 2026-12-12).
 6. Note the check in the support log, tab 2 (date, result, UUIDs touched, gaps, purged pairs). A check that was skipped is recorded as skipped.
 
 ### Support log (owner decisions, 2026-12-07)
