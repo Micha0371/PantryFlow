@@ -2,7 +2,7 @@ const { spawnSync, fork } = require('node:child_process');
 const fs = require('node:fs');
 const { lockFile, isAlive, acquireRunLock, releaseRunLock } = require('./e2e-lock.cjs');
 const path = require('node:path');
-const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES } = require('./e2e-flows.cjs');
+const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES, FONT_CHANGE_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
 const { startEdge, setAdmission, repauseAdmission, sinkPort } = require('./run-edge-local.cjs');
 const root = path.resolve(__dirname, '..');
@@ -99,6 +99,11 @@ await new Promise((resolve, reject) => {
         maestroFlow(RECOVERY_FILES.request, { xml: 'recovery-request.xml', debug: 'recovery-request' });
         fixture('recovery-link');
         maestroFlow(RECOVERY_FILES.reset, { xml: 'recovery-reset.xml', debug: 'recovery-reset' }, { MAESTRO_RESET_URL: readRecovery().reset });
+      } else if (flow.name === 'font-scale-change') {
+        // One test: the font changes while the app stays open, so the check file must not relaunch it.
+        maestroFlow(FONT_CHANGE_FILES.open, { xml: 'font-scale-change-open.xml', debug: 'font-scale-change-open' });
+        run(adb, fontSteps.change);
+        maestroFlow(FONT_CHANGE_FILES.check, { xml: 'font-scale-change-check.xml', debug: 'font-scale-change-check' });
       } else {
         maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
       }

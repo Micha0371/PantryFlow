@@ -19,6 +19,8 @@ const FLOWS = [
   { name: 'account-deletion-paused', file: 'account-deletion-paused', xml: 'account-deletion-paused.xml', debug: 'account-deletion-paused', edge: 'paused' },
   // TEST-08 (KAN-192): the layout guards at Android font scale 2.0; the runner sets and restores the device font around this flow only.
   { name: 'large-font', file: 'large-font', xml: 'large-font.xml', debug: 'large-font', fontScale: 2 },
+  // KAN-270: the system font size changes while the app is open; the open file and the check file run as one test around that change.
+  { name: 'font-scale-change', file: 'font-scale-change-open', xml: 'font-scale-change-open.xml', debug: 'font-scale-change-open', fontScaleChange: 1.3 },
 ];
 
 // The Maestro files the confirmation flow runs as one unit (run-e2e.cjs starts them by these names).
@@ -27,15 +29,20 @@ const CONFIRMATION_FILES = { register: 'confirmation-register', complete: 'confi
 // The Maestro files the recovery flow runs as one unit, with the fixture step that reads the mail between them.
 const RECOVERY_FILES = { request: 'recovery-request', reset: 'recovery-reset' };
 
+// The Maestro files the font-change flow runs as one unit, with the adb font change between them (the check file must not relaunch the app).
+const FONT_CHANGE_FILES = { open: 'font-scale-change-open', check: 'font-scale-change-check' };
+
 // Every Maestro file the runner starts, each once.
 function flowFiles() {
-  return [...new Set([...FLOWS.map(flow => flow.file), ...Object.values(CONFIRMATION_FILES), ...Object.values(RECOVERY_FILES)])];
+  return [...new Set([...FLOWS.map(flow => flow.file), ...Object.values(CONFIRMATION_FILES), ...Object.values(RECOVERY_FILES), ...Object.values(FONT_CHANGE_FILES)])];
 }
 
 // Pure: the adb arguments that set the device font scale for a flow with a fontScale and put it back to 1.0; null for every other flow.
+// A fontScaleChange flow starts at 1.0, changes to that scale mid-flow (`change`) and restores 1.0.
 function fontScaleSteps(flow) {
-  if (flow.fontScale === undefined) return null;
   const put = value => ['shell', 'settings', 'put', 'system', 'font_scale', String(value)];
+  if (flow.fontScaleChange !== undefined) return { set: put('1.0'), change: put(flow.fontScaleChange), restore: put('1.0') };
+  if (flow.fontScale === undefined) return null;
   return { set: put(flow.fontScale), restore: put('1.0') };
 }
 
@@ -59,4 +66,4 @@ function selectFlows(argv) {
   }
   return chosen ? [chosen] : FLOWS;
 }
-module.exports = { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles, fontScaleSteps };
+module.exports = { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, FONT_CHANGE_FILES, selectFlows, flowFiles, fontScaleSteps };
