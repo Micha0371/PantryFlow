@@ -137,3 +137,68 @@ test('guide section 7 sends only account_deleted when the account was already go
   assert.match(s8, /never invent a g/);
   assert.match(s8, /Entry B, account gone:\*\* `committed` for g/);
 });
+
+// Safety rules added after the hosted section 7 run on X (2026-12-11, PR #204). Each pin fails when its rule is removed.
+function bullet(text, start) {
+  const at = text.indexOf(start);
+  assert.ok(at >= 0, `bullet "${start}" exists`);
+  const end = text.indexOf('\n', at);
+  return text.slice(at, end < 0 ? undefined : end);
+}
+
+test('guide section 7 checks the CLI version and SUPABASE_* before step 1', () => {
+  const exec = executionText();
+  const pre = exec.slice(0, exec.search(/^1\. \*\*/m));
+  assert.match(pre, /Before step 1, in the shell that runs every hosted command of this case/);
+  assert.match(pre, /the CLI version must read `3\.2\.0` \(`node node_modules\\supabase\\dist\\supabase\.js --version`\)/);
+  assert.match(pre, /no `SUPABASE_\*` variable may be set/);
+  assert.match(pre, /If either check fails, stop before step 1; nothing has changed/);
+});
+
+test('guide section 7 step 5 routes on the prompt and the Target: line', () => {
+  const s5 = step(5);
+  assert.match(s5, /`SUPABASE_YES` answers the prompt by itself/);
+  assert.match(s5, /not piped or redirected, and never with `--yes`/);
+  const prompt = bullet(s5, '- Before you answer the prompt');
+  assert.match(prompt, /read the project name in it\. On any other project answer No: nothing ran\. Go to step 7 \(entry B\); with the account still there, send `not_committed` for g\./);
+  assert.match(prompt, /After the command, check that the `Target:` line names `oiqteedkfwmcertgxqga`\. If it names another project, give no verdict and go to the owner\./);
+  assert.ok(prompt.indexOf('Before you answer') < prompt.indexOf('After the command'), 'the project check comes before the answer');
+});
+
+test('guide section 7 step 5 treats a run without a prompt as run', () => {
+  const noPrompt = bullet(step(5), '- The write path always shows a prompt.');
+  assert.match(noPrompt, /If no prompt appears and the command ends, treat it as run, unless it printed "Nothing was changed": give no verdict, do not repeat it, and go to step 7 \(entry B; step 6 first if the command did not end with exit code 0\)/);
+});
+
+test('guide section 7 step 6 sends "no request row" after a possibly-run step 5 to entry B first', () => {
+  const s6 = step(6);
+  const noRow = bullet(s6, '- `operator deletion: no request row for user`');
+  assert.match(noRow, /if an earlier run of step 5 with this g may have run \(no prompt, lost connection, timeout\), that run committed: go to step 7 \(entry B\) with this g\. Otherwise/);
+  assert.ok(noRow.indexOf('(entry B)') >= 0 && noRow.indexOf('(entry B)') < noRow.indexOf('(entry A)'), 'the entry B route is read before the entry A route');
+  assert.match(step(7), /\*\*Entry B: from step 5 or any other branch of step 6\*\*, including "no request row" after a step 5 that may have run/);
+});
+
+test('guide section 7 step 6 counts a "no row" lookup only after the one-row role read', () => {
+  const s6 = step(6);
+  assert.match(s6, /Only when it returns no row, go to step 7 \(entry B\)/);
+  assert.match(s6, /right after the lookup and in a separate run on the same path, read the role/);
+  const role = /```sql\n\s*SELECT current_user,[\s\S]*?```/.exec(s6);
+  assert.ok(role, 'step 6 has the role read');
+  assert.match(role[0], /rolsuper FROM pg_catalog\.pg_roles WHERE rolname = current_user\) AS super/);
+  assert.match(role[0], /pg_catalog\.pg_has_role\(current_user, 'pg_read_all_stats', 'USAGE'\) AS read_all_stats/);
+  assert.ok(s6.indexOf('FROM pg_stat_activity') < role.index, 'the role read follows the lookup');
+  assert.match(s6, /A "no row" from the lookup counts only when `current_user` here is `postgres`[^\n]*, or `super` or `read_all_stats` is true\. Otherwise stop and go to the owner\./);
+});
+
+test('guide section 7 step 6 routes PF_DELETION_INELIGIBLE to not_committed', () => {
+  const inelig = bullet(step(6), '- `PF_DELETION_INELIGIBLE`');
+  assert.match(inelig, /do not retry\. Go to step 7 \(entry B\) and send `not_committed` for g in step 8\./);
+});
+
+test('guide section 7 step 8 confirms each send and never resends', () => {
+  const s8 = step(8);
+  assert.match(s8, /After each send, confirm `verdict: accepted` and that the subject arrived in the ledger mailbox\./);
+  assert.match(s8, /If it is not there within three minutes, Resend's sent list decides: absent, bounced, suppressed or failed is a stop for the owner; sent or delivered but not in the mailbox is a ledger gap \(section 3\)\./);
+  assert.match(s8, /A refusal with no `attempt` line sent nothing\./);
+  assert.match(s8, /After an `attempt` line, do not run the send again: a second run is a resend; go to the owner\./);
+});
