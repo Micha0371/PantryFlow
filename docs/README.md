@@ -35,7 +35,7 @@ Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device quali
 - Keep task descriptions and progress in Jira. Link to tickets instead of copying their payloads, acceptance criteria or full backlog into Markdown/JSON.
 - Record a decision once. Link to it from plans and evidence; preserve the date and scope of historical observations instead of rewriting their original verdicts.
 - Keep reproducible test contracts and artifact/device/hosted evidence in Git. Meeting notes, stakeholder summaries and exploratory planning may live outside the repo; avoid maintaining copies in both places.
-- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Git history retains the originals. Existing owner approval, security and release gates still apply.
+- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Finished package and feature plans followed on 2026-12-12: each keeps a short pointer at its path, and decisions or evidence that no other document carried were first moved to the decision record, the coverage matrix or the testing README. Git history retains the originals. Existing owner approval, security and release gates still apply.
 
 ## Ticket check before implementation
 
