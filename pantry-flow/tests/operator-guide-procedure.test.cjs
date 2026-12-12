@@ -371,12 +371,12 @@ test('guide section 7 step 5 repeats or fences when nothing ran', () => {
 test('guide section 7 step 6 caps PF_DELETION_CALL_BUSY and bounds every other rolled-back error', () => {
   const s6 = step(6);
   const busy = bullet(s6, '- `PF_DELETION_CALL_BUSY`');
-  assert.match(busy, /at most 3 repeats, a minute apart\. If the third repeat fails too, go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner\./);
+  assert.match(busy, /Each repeat counts against the per-case cap of the next bullet\. When the cap is reached, go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner\./);
   const stale = bullet(s6, '- `PF_DELETION_STALE`');
   assert.match(stale, /`PF_DELETION_USE_FUNCTION`, SQLSTATE `40P01` and `57014` returned by step 5/);
-  assert.match(stale, /The cap is one counter per case: at most 3 attempts in total, a minute apart, counting the `PF_DELETION_CALL_BUSY` repeats with the same g and the new-g attempts together\. Between attempts of one sitting, note each attempt on tab 1 and send one "Nothing deleted" reply at the end of the sitting, not one per attempt\. After the cap, entry B with `not_committed` for g and the owner\. No unbounded loop\./);
+  assert.match(stale, /The cap is one counter per case: at most 3 runs of step 5 in total, the first run included, a minute apart, counting the `PF_DELETION_CALL_BUSY` repeats with the same g and the new-g attempts together\. Only the owner may allow a further run after the cap; record that on tab 1\. Between attempts of one sitting, note each attempt on tab 1 and send one "Nothing deleted" reply at the end of the sitting, not one per attempt\. After the cap, entry B with `not_committed` for g and the owner\. No unbounded loop\./);
   assert.match(stale, /\(these win over the "any other error" bullet below; for `57014` do the backend lookup below first\)/);
-  assert.match(s6, /The attempts that follow count against the same cap as the `PF_DELETION_STALE` bullet above \(at most 3 attempts per case, then the owner\)\./);
+  assert.match(s6, /The attempts that follow count against the same cap as the `PF_DELETION_STALE` bullet above \(at most 3 runs of step 5 per case, then the owner\)\./);
 });
 
 test('guide section 7 step 6 sends the block faults to the owner without a later attempt', () => {
