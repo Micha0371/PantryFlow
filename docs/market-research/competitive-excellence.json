@@ -6,7 +6,7 @@
       "UP-01",
       "UP-02"
     ],
-    "underlying_user_problem": "Keeping inventory current costs effort; List entry and reuse can be slower than remembering",
+    "underlying_user_problem": "Keeping inventory current costs effort; List entry, editing and reuse can impose interaction effort",
     "supporting_evidence_ids": [
       "UE-013",
       "UE-014",
@@ -26,7 +26,8 @@
     "proposed_comparative_metric": "Relevant accepted suggestions / all suggestions at trips 1,3,6; corrections/trip.",
     "technical_dependencies": "Local event history; sparse-data model; reset/opt-out",
     "commercial_relevance_hypothesis": "Repeat use may improve usefulness without setup.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-02",
@@ -60,7 +61,7 @@
       "UP-03",
       "UP-14"
     ],
-    "underlying_user_problem": "Missing or stale household stock can cause duplicate buying; Estimated stock or freshness can look more certain than it is",
+    "underlying_user_problem": "Missing or stale household stock can cause duplicate buying; Uncertain inventory motivates testing how estimates are communicated",
     "supporting_evidence_ids": [
       "UE-013",
       "UE-017",
@@ -72,23 +73,29 @@
       "status": "Best available documented reference in this audit; not a measured strongest competitor."
     },
     "opportunity": "Evaluate useful replenishment under missing evidence.",
-    "proposed_comparative_metric": "Precision and recall against synthetic need labels; abstentions separately.",
+    "proposed_comparative_metric": "B04 cold-start diagnostic: precision/recall on five fresh observable stock states only, abstention and coverage separately. No inferred-need scoring on ten stale/unknown items; no real-world recommendation-quality claim.",
     "technical_dependencies": "History; confidence; explicit correction",
     "commercial_relevance_hypothesis": "Relevance may support repeat use.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-04",
     "name": "Shopping-list input efficiency",
     "problem_ids": [
-      "UP-02"
+      "UP-02",
+      "UP-11"
     ],
-    "underlying_user_problem": "List entry and reuse can be slower than remembering",
+    "underlying_user_problem": "List entry, editing and reuse can impose interaction effort; Broad feature sets can help or burden everyday work",
     "supporting_evidence_ids": [
       "UE-001",
       "UE-007",
       "UE-008",
-      "UE-018"
+      "UE-018",
+      "UE-004",
+      "UE-005",
+      "UE-010",
+      "UE-012"
     ],
     "contradictory_or_limiting_evidence": "Voice/AI may add repair cost (UE-001/009).",
     "competitor_reference": {
@@ -99,7 +106,9 @@
     "proposed_comparative_metric": "B02 time, taps, typed chars, omissions/duplicates.",
     "technical_dependencies": "Input parsing; keyboard; product memory",
     "commercial_relevance_hypothesis": "Immediate Free value.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "integrated_workflow_outcome": "B03 reuse arm: six intended products once each with target quantities/units retained after reopening, no unwanted extras; report total entry plus correction effort against the matched manual arm. Test memory and input together, not feature count. No recipes or new product capability required.",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-05",
@@ -153,7 +162,7 @@
       "UP-06",
       "UP-07"
     ],
-    "underlying_user_problem": "Accidental actions are difficult to identify or undo; Core actions must survive poor connectivity and readable-text settings",
+    "underlying_user_problem": "Accidental actions are difficult to identify or undo; Connectivity resilience and readable controls are design requirements with adjacent user signals",
     "supporting_evidence_ids": [
       "UE-002",
       "UE-008",
@@ -168,22 +177,28 @@
     "proposed_comparative_metric": "B06/B07 recovery time, lost fields, retries and duplicates.",
     "technical_dependencies": "Undo state; idempotency; persistence",
     "commercial_relevance_hypothesis": "Trust supports retention hypothesis.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-08",
     "name": "Product memory",
     "problem_ids": [
       "UP-02",
-      "UP-12"
+      "UP-12",
+      "UP-11"
     ],
-    "underlying_user_problem": "List entry and reuse can be slower than remembering; Products may be hard to find or identify consistently",
+    "underlying_user_problem": "List entry, editing and reuse can impose interaction effort; Products may be hard to find or identify consistently; Broad feature sets can help or burden everyday work",
     "supporting_evidence_ids": [
       "UE-001",
       "UE-007",
       "UE-008",
       "UE-018",
-      "UE-006"
+      "UE-006",
+      "UE-004",
+      "UE-005",
+      "UE-010",
+      "UE-012"
     ],
     "contradictory_or_limiting_evidence": "Remembering the wrong variant can amplify mistakes.",
     "competitor_reference": {
@@ -194,7 +209,9 @@
     "proposed_comparative_metric": "Repeated entries needing retyping; wrong remembered variants.",
     "technical_dependencies": "Normalized products; editable memory; aliases",
     "commercial_relevance_hypothesis": "Less repeated work.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "integrated_workflow_outcome": "B03 reuse arm: six intended products once each with target quantities/units retained after reopening, no unwanted extras; report total entry plus correction effort against the matched manual arm. Test memory and input together, not feature count. No recipes or new product capability required.",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-09",
@@ -226,7 +243,7 @@
     "problem_ids": [
       "UP-07"
     ],
-    "underlying_user_problem": "Core actions must survive poor connectivity and readable-text settings",
+    "underlying_user_problem": "Connectivity resilience and readable controls are design requirements with adjacent user signals",
     "supporting_evidence_ids": [
       "UE-008",
       "UE-009"
@@ -240,7 +257,8 @@
     "proposed_comparative_metric": "B08 completion, clipping, focus failures; assisted counts.",
     "technical_dependencies": "Native semantics; flexible layout; motion preferences",
     "commercial_relevance_hypothesis": "Broader useful access.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-11",
@@ -248,7 +266,7 @@
     "problem_ids": [
       "UP-15"
     ],
-    "underlying_user_problem": "Learning may demand unnecessary accounts or household data",
+    "underlying_user_problem": "Account and data minimization are design hypotheses supported by praise for restraint",
     "supporting_evidence_ids": [
       "UE-015"
     ],
@@ -261,7 +279,8 @@
     "proposed_comparative_metric": "Core tasks after refusal; data categories/egress for defined workflow.",
     "technical_dependencies": "Data minimization; local processing; deletion",
     "commercial_relevance_hypothesis": "Trust may support adoption.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-12",
@@ -337,7 +356,7 @@
       "UP-01",
       "UP-15"
     ],
-    "underlying_user_problem": "Keeping inventory current costs effort; Learning may demand unnecessary accounts or household data",
+    "underlying_user_problem": "Keeping inventory current costs effort; Account and data minimization are design hypotheses supported by praise for restraint",
     "supporting_evidence_ids": [
       "UE-013",
       "UE-014",
@@ -354,7 +373,8 @@
     "proposed_comparative_metric": "B01 time to first useful action; required fields/permissions.",
     "technical_dependencies": "Guest/account options; progressive disclosure",
     "commercial_relevance_hypothesis": "Earlier value hypothesis.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-16",
@@ -363,7 +383,7 @@
       "UP-06",
       "UP-14"
     ],
-    "underlying_user_problem": "Accidental actions are difficult to identify or undo; Estimated stock or freshness can look more certain than it is",
+    "underlying_user_problem": "Accidental actions are difficult to identify or undo; Uncertain inventory motivates testing how estimates are communicated",
     "supporting_evidence_ids": [
       "UE-002",
       "UE-019"
@@ -377,7 +397,8 @@
     "proposed_comparative_metric": "Wrong auto-actions; user ability/time to explain and undo.",
     "technical_dependencies": "Confidence; provenance; undo; event log",
     "commercial_relevance_hypothesis": "Predictability may improve trust.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-17",
@@ -405,7 +426,7 @@
       "UP-03",
       "UP-14"
     ],
-    "underlying_user_problem": "Missing or stale household stock can cause duplicate buying; Estimated stock or freshness can look more certain than it is",
+    "underlying_user_problem": "Missing or stale household stock can cause duplicate buying; Uncertain inventory motivates testing how estimates are communicated",
     "supporting_evidence_ids": [
       "UE-013",
       "UE-017",
@@ -420,7 +441,8 @@
     "proposed_comparative_metric": "Stale/missing items correctly marked; false certainty count.",
     "technical_dependencies": "Timestamps; expiry of confidence; corrections",
     "commercial_relevance_hypothesis": "Trust in recommendations hypothesis.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
   },
   {
     "ce_id": "CE-19",
