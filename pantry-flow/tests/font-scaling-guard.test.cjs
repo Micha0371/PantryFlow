@@ -24,20 +24,34 @@ function sourceFiles(dir) {
   });
 }
 
+// A missing folder would scan nothing and pass vacuously, so the real-tree test checks these.
+const missingSourceDirs = root => SOURCE_DIRS.filter(dir => !fs.existsSync(path.join(root, dir)));
+const scannedFiles = root => SOURCE_DIRS.flatMap(dir => sourceFiles(path.join(root, dir)));
+
 function fontScalingProblems(root) {
   const problems = [];
-  for (const dir of SOURCE_DIRS) {
-    for (const file of sourceFiles(path.join(root, dir))) {
-      const text = fs.readFileSync(file, 'utf8');
-      const rel = path.relative(root, file).split(path.sep).join('/');
-      for (const [pattern, label] of FORBIDDEN) if (pattern.test(text)) problems.push(`${rel}: ${label}`);
-    }
+  for (const file of scannedFiles(root)) {
+    const text = fs.readFileSync(file, 'utf8');
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    for (const [pattern, label] of FORBIDDEN) if (pattern.test(text)) problems.push(`${rel}: ${label}`);
   }
   return problems;
 }
 
 test('app code never caps or turns off font scaling (KAN-62 standing rule)', () => {
+  assert.deepEqual(missingSourceDirs(appRoot), [], 'a scanned folder moved: update SOURCE_DIRS');
+  assert.ok(scannedFiles(appRoot).length > 0, 'the guard scanned no files');
   assert.deepEqual(fontScalingProblems(appRoot), []);
+});
+
+test('the guard notices missing folders and an empty scan', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-fontscale-empty-'));
+  try {
+    assert.deepEqual(missingSourceDirs(dir), SOURCE_DIRS);
+    assert.equal(scannedFiles(dir).length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the font-scaling guard reports each planted cap', () => {
