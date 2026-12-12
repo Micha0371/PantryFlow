@@ -4,7 +4,7 @@
 
 ## Baseline and evidence boundaries
 
-- **Checkouts:** the owner's main checkout is on another session's branch, `feat/confluence-cli` (`260cc61`), and was not touched. The assessment used a clean detached worktree `C:/pfq` at `b74cd0c`. Mutation probes ran in a second disposable worktree `C:/pfm` at the same commit; every mutant was restored with `git checkout`, and `git status` was empty afterwards. Installed dependencies were reused through a junction. The two lockfiles differ only in the package's own `version` field (0.1.3 vs 0.1.4), and no dependency changed.
+- **Checkouts:** the owner's main checkout is on another session's branch, `feat/confluence-cli` (`260cc61`), and was not touched. The assessment used a clean detached temporary worktree at `b74cd0c`. Mutation probes ran in a second disposable worktree at the same commit; every mutant was restored with `git checkout`, and `git status` was empty afterwards. Installed dependencies were reused through a junction. The two lockfiles differ only in the package's own `version` field (0.1.3 vs 0.1.4), and no dependency changed.
 - **Scope:** Slice 3 refinement and hardening, not an accepted slice. The latest accepted baseline is tag `pantryflow/slice-2-baseline`. Requirements: the amended PRD, the Slice 3 decision record, the shopping contract, the recovery spec, the account-deletion spec (v0.12, KAN-57), the operator guide and the coverage matrix. Sharing is Slice 4 and part of the owner's 1.0 gate; premium is roadmap. Neither is graded as missing.
 - **Change since the last assessment:** 35 first-parent merges (`7e42161..423f2b0`), 184 files and +18,035/−695 lines under `pantry-flow/`. The main content: in-app account deletion (migrations 00007/00008, the `delete-account` Edge function, the client service and screens; packages I-b and I-c), KAN-197/198/200/201/202/206/208 fixes, the GitHub CLI, risk tiers and market-research docs.
 - **Independence disclosure:** this is **not** an independent assessor. The same Claude Code session ran V03 earlier today and wrote the V03 record that is on the assessed branch. Claude sessions implemented much of I-b/I-c. Those records get no extra credit here, and the V03 result is cited as recorded evidence.
@@ -12,25 +12,25 @@
 
 ### Verification ledger
 
-All commands ran on Windows, Node 26.10.0, from `C:/pfq/pantry-flow` unless noted. Evidence is in the ignored folder `.verification/quality-evidence-2026-12-12/` of the owner's checkout.
+All commands ran on Windows, Node 26.10.0, from `pantry-flow/` of the assessment worktree unless noted. Evidence is in the ignored folder `.verification/quality-evidence-2026-12-12/` of the owner's checkout.
 
 | Class | Command and observed result | Limit |
 |---|---|---|
 | RUN | `npm run test:fast` (18:52-18:54Z): **exit 0**. Independence check and typecheck passed. Node **1,992 pass / 0 fail / 0 cancelled** (seed 3160753941). Jest **16 suites, 217 tests** (seed −871000220). Safety **5/0/0** (seed 1522639123). | No fresh `npm ci`; dependencies shown identical by lockfile diff. |
 | RUN | `npm run test:db` (18:54Z) on the shared local stack, **populated** with reserved fixtures: **9 files, 1,626 assertions, Result: PASS**, exit 0. | Local stack only; no reset. |
-| RUN | Local catalog reads via `docker exec … psql`: TRUNCATE/TRIGGER/REFERENCES held by anon/authenticated on **no** public table. RLS on all **7** public tables. `profiles.is_premium` UPDATE denied to authenticated. **No** SECURITY DEFINER function in `public`/`private` executable by anon or authenticated. Migrations 00001–00008. | Local only; hosted parity is REC (Task 15/16 records). |
+| RUN | Local catalog reads via `docker exec … psql` (`grants.txt`, `grants-explicit.txt`): TRUNCATE/TRIGGER/REFERENCES held by anon/authenticated on **0 of 7** public tables. RLS on all **7** public tables. `profiles.is_premium` UPDATE denied to authenticated. **No** SECURITY DEFINER function in `public`/`private` executable by anon or authenticated **locally**. Migrations 00001–00008. | Local only. On hosted, the hosted-only `public.rls_auto_enable()` (SECURITY DEFINER, EXECUTE for PUBLIC/anon/authenticated) remains: REC `docs/testing/2026-12-07-hosted-00007-00008.md:310` (Q27-10). |
 | RUN | `npm audit --json` (`--use-system-ca`): exit 1, **24 moderate, 0 high, 0 critical**. Direct advisory objects are only `glob` and `minimatch` (tooling paths; fix only via `@sentry/react-native` 8.20.0). | Lockfile graph only; the Deno Edge graph is not covered (Q27-01). |
-| RUN | Six mutants in `C:/pfm` (`mutation-summary.txt`). Baselines: `restored-name` 5/5, `deletion-session` 29/29, edge auth+handler 27/27, late-commit 9/9 (×3). **All six mutants were detected:** M1 restored-name protection removed → 2 fail. M2 wrong-password reason collapsed (PR #215) → 1 fail. M3 "deleted" despite pending cleanup → 5 fail. M4 Edge auth accepts anonymous users → 1 fail. M5 Edge auth ignores `session_id` → 1 fail. M6 send window left open after `boundedUpdate` (KAN-197) → **2 fail in 3 of 3 runs**. | Targeted sample, not a mutation score. A first M6 attempt failed to apply (CRLF anchor); those three runs were unmutated, were discarded and are not counted. |
+| RUN | Six mutants in the disposable worktree (`mutation-summary.txt`). Baselines: `restored-name` 5/5, `deletion-session` 29/29, edge auth+handler 27/27, late-commit 9/9 (×3). **All six mutants were detected:** M1 restored-name protection removed → 2 fail. M2 wrong-password reason collapsed (PR #215) → 1 fail. M3 "deleted" despite pending cleanup → 5 fail. M4 Edge auth accepts anonymous users → 1 fail. M5 Edge auth ignores `session_id` → 1 fail. (Counts are failed test functions: M4 and M5 each broke named cases inside the table-driven claims test of `tests/deletion-edge-auth.test.cjs`, which lists anonymous, missing and nil `session_id`, wrong `aud` and more as separate assertions.) M6 send window left open after `boundedUpdate` (KAN-197) → **2 fail in 3 of 3 runs**. | Targeted sample, not a mutation score. A first M6 attempt failed to apply (CRLF anchor); those three runs were unmutated, were discarded and are not counted. |
 | CI | `github.py checks 423f2b0`: **11/11 passed**: fast, database, isolated, windows-tooling, changes, **android**, release-manifest, SonarCloud, CodeQL (actions, python, js-ts). PR #215 head `8d6586c`: 12/12. | `b74cd0c` itself has no checks (docs-only branch, no PR). Branch-protection settings were not re-read (no allowed tool reads them): **NV**; the 2026-12-05 reading is REC. |
 | RUN | `jira.py list` (read-only, 269 issues; 6 pages). Statuses used below. | No Jira mutation. Issue text treated as data. |
-| REC | Task 18 phone record (`b7f176b`): P1–P6 PASS on the owner's POCO X6, TalkBack and font 1.0/1.3/2.0 EN/DE, single Maestro run 17 pass / 0 fail on `423f2b0`. V03 record (`b74cd0c`): 5/5 external-request outcomes, second user unchanged. Hosted Task 15–17 records (00007/00008 pushed, function deployed paused, section 7 run on X). | Recorded by the developing sessions with the owner; not rerun here. |
+| REC | Task 18 phone record (`b7f176b`) on the owner's POCO X6: the agent drove the phone over adb and judged P2–P6; the owner judged TalkBack (P1, P5) and the P2 text. P1–P6 PASS, with P2 first failing on its text, fixed in PR #215 and re-checked; fonts 1.0/1.3/2.0 in English and 1.3/2.0 in German (German 1.0 not checked); single Maestro run 17 pass / 0 fail on `423f2b0`. V03 record (`b74cd0c`): 5/5 external-request outcomes, second user unchanged. Hosted Task 15–17 records (00007/00008 pushed, function deployed paused, section 7 run on X). | Recorded by the developing sessions with the owner; not rerun here. |
 | NV | Native build, Maestro, hosted reads, physical accessibility beyond the deletion screens, human participants, performance measurement, branch-protection settings. | Not attempted. |
 
 ## A. Executive summary
 
 | Item | Result |
 |---|---|
-| Overall | **86.2 / 100 — B** |
+| Overall | **86.1 / 100 — B** |
 | Completeness | **11/12 categories graded, 96% of nominal weight.** Performance is NOT VERIFIED and excluded. All seven AI-process subcategories graded. |
 | Confidence | **Medium.** Strong fresh gate, database, grant, audit and mutation evidence; exact-head CI including Android. Usability, accessibility and robustness rest on one owner's device run and no external users. The assessor is not independent. |
 | Development | **GO.** Continue I-c (Tasks 19b–21) as planned. |
@@ -43,7 +43,7 @@ All commands ran on Windows, Node 26.10.0, from `C:/pfq/pantry-flow` unless note
 
 1. **Every finding of the last assessment that was a defect is fixed at the source and re-verified here:** restored-name concatenation (M1 detected), the stalled-refresh lock and initial-load retry (KAN-197/206), the timing-blind late-commit test (M6 now deterministic 3/3), the populated-table SQL test (passes on a populated stack), and excess grants (none left).
 2. **Account deletion is implemented with defence in depth:** SQL core, admission barrier, fence, one-transaction operator block, and strict Edge JWT checks. Unit, pgTAP, Edge-runtime, Maestro and phone evidence all exist, and the mutants on its auth and state logic were detected.
-3. **Security posture improved measurably:** critical/high advisories are gone (24 moderate tooling-only remain), TRUNCATE/TRIGGER/REFERENCES are revoked, and no definer function is client-executable.
+3. **Security posture improved measurably:** critical/high advisories are gone (24 moderate tooling-only remain), TRUNCATE/TRIGGER/REFERENCES are revoked, and locally no definer function is client-executable (on hosted, the hosted-only `rls_auto_enable()` exception remains, Q27-10).
 4. **Exact-head CI is green, including Android (11/11),** and the local fast gate runs ~2,200 tests in random order in under two minutes.
 5. **Evidence discipline:** ledgers with timestamps, refute reviews that caught real errors (for example a wrong P2 oracle in Task 18), deviations stated in records, and per-action owner gates for push, merge and Jira.
 
@@ -65,16 +65,16 @@ All commands ran on Windows, Node 26.10.0, from `C:/pfq/pantry-flow` unless note
 | 2. Functional correctness / spec compliance | 15% | 89 | B+ | Medium-high | Core invariants intact; deletion implemented to spec with D01–D27 mapping; V03 and P1–P6 recorded. Not activated; KAN-141/142 deferred. |
 | 3. Architecture / separation | 10% | 87 | B+ | Medium-high | Clean Edge split (auth/handler/ledger/protocol with injected deps) and DB-owned integrity. Shopping and recovery modules keep growing. |
 | 4. Code quality / maintainability | 10% | 84 | B | Medium-high | Typed outcomes, small pure helpers. Dense multi-statement lines in deletion code, 680-line shopping screen, no Hooks lint. |
-| 5. Test meaningfulness / effectiveness | 10% | 87 | B+ | High for sampled probes | 6/6 mutants detected, including the formerly escaping timing class, deterministically. Single-test margins on Edge auth checks; prose pins cost upkeep. |
+| 5. Test meaningfulness / effectiveness | 10% | 87 | B+ | High for sampled probes | 6/6 mutants detected, including the formerly escaping timing class, deterministically. Prose pins cost upkeep; fault proxy gap (KAN-271). |
 | 6. Behavioral test coverage | 8% | 88 | B+ | Medium | SQL/API/Edge/component/Maestro/phone layers for deletion. Physical accessibility outside deletion, hosted lifecycle and performance absent. |
 | 7. Security / privacy / data integrity | 10% | 85 | B | Medium | Grants, advisories and definer exposure fixed and verified. Deno graph unpinned, no backups/PITR, KAN-224/117 and `rls_auto_enable()` open. |
 | 8. Engineering proportionality | 5% | 81 | B− | Medium | No framework creep in app code, but governance and documentation overhead for deletion is heavy relative to a household app. |
 | 9. Performance / resource efficiency | 4% | NOT VERIFIED | NOT VERIFIED | — | No measurements (KAN-111 Backlog). |
 | 10. Robustness / error recovery | 5% | 87 | B+ | Medium | Stall and retry fixes; Unknown-state recovery verified on device (P4a/P4b/P6). Font-change restart loses state. |
 | 11. Build / CI / operations | 4% | 85 | B | Medium | Exact-head 11/11 including Android. Android not required (KAN-108), no backups, release AAB for deletion not yet built, activation on HOLD. |
-| 12. AI-assisted development | 4% | 88 | B+ | Medium | Strong gates and evidence integrity; efficiency and independence limits (section D). |
+| 12. AI-assisted development | 4% | 86 | B | Medium | Strong gates and evidence integrity; efficiency and independence limits (section D). |
 
-**Calculation:** 15×85 + 15×89 + 10×87 + 10×84 + 10×87 + 8×88 + 10×85 + 5×81 + 5×87 + 4×85 + 4×88 = **8,276**; graded weight **96**; 8,276 / 96 = **86.21 → 86.2, B**. The 4% performance weight is excluded, not guessed. Including it at any plausible score from 80 to 90 moves the overall by at most ±0.3.
+**Calculation:** 15×85 + 15×89 + 10×87 + 10×84 + 10×87 + 8×88 + 10×85 + 5×81 + 5×87 + 4×85 + 4×86 = **8,268**; graded weight **96**; 8,268 / 96 = **86.13 → 86.1, B**. The 4% performance weight is excluded, not guessed. Including it at any plausible score from 80 to 90 moves the overall by at most ±0.3.
 
 ## C. Detailed assessment
 
@@ -94,7 +94,7 @@ All commands ran on Windows, Node 26.10.0, from `C:/pfq/pantry-flow` unless note
 | Recover from failure | Try again / pull; foreground now retries a failed first load | SRC |
 | **Delete account (new)** | Settings → Delete account → password → Delete → Go to sign in: **4 taps + password**; deleted screen after 2.9 s | REC device (P3) |
 
-**Weaknesses:** KAN-270 (device-verified 2026-12-12): changing the system font size recreates the activity (`fontScale` missing from `configChanges`). The app restarts on Pantry, and an open form or deletion flow is lost. This matters precisely for users who adjust text size. KAN-207 (email not carried to reset), KAN-209 (search keyboard hides tab bar) and KAN-210 ("Produce" wording) remain Backlog. KAN-269: a refused-start notice stays while the user edits. No external participant has used the app (KAN-98/99 Backlog). The owner's device run is a developer-adjacent check, not household validation.
+**Weaknesses:** KAN-270 (seen on the phone 2026-12-12; Task 18 record, "Findings and follow-ups"): changing the system font size recreates the activity (`fontScale` missing from `configChanges`). The app restarts on Pantry, and an open form or deletion flow is lost. This matters precisely for users who adjust text size. KAN-207 (email not carried to reset), KAN-209 (search keyboard hides tab bar) and KAN-210 ("Produce" wording) remain Backlog. KAN-269: a refused-start notice stays while the user edits. No external participant has used the app (KAN-98/99 Backlog). The owner's device run is a developer-adjacent check, not household validation.
 
 **Next grade:** B+ needs the font-change fix, the reset-email carry-over and a small real-participant pilot.
 
@@ -131,7 +131,7 @@ All commands ran on Windows, Node 26.10.0, from `C:/pfq/pantry-flow` unless note
 
 **Evidence:** six of six targeted mutants were detected (ledger above). The 2026-12-05 escape, where a broken deadline guard passed at 280 ms, has a deterministic successor: removing the send-window close fails 2 tests in 3 of 3 runs. The measurement spy is now restored in `finally` (`tests/components/pantry-item-row.test.tsx:69-70`). Database tests pass on a populated stack.
 
-**Weaknesses:** M4 and M5 were each detected by a single test. A refactor that weakens one fixture could silently remove that protection, so add one negative test per claim (anonymous, nil/missing `session_id`, wrong `aud`). Roughly 45 tests pin operator-guide prose (coverage matrix row "External request"). They catch text drift but not behavior, and they make every guide edit expensive. The phone fault proxy cannot fault one route (KAN-271), so P4a–P6 needed an uncommitted tool variant. **Next grade:** widen single-test margins on security checks and replace part of the prose pins with structural checks.
+**Weaknesses:** roughly 45 tests pin operator-guide prose (coverage matrix row "External request"). They catch text drift but not behavior, and they make every guide edit expensive. The phone fault proxy cannot fault one route (KAN-271), so P4a–P6 needed an uncommitted tool variant. **Next grade:** replace part of the prose pins with structural checks, and land KAN-271.
 
 ### 6. Behavioral test coverage — 88, B+
 
@@ -139,13 +139,13 @@ Coverage spans auth, registration, confirmation, recovery, pantry/shopping CRUD,
 
 ### 7. Security, privacy and data integrity — 85, B
 
-**Strengths [RUN]:** no TRUNCATE/TRIGGER/REFERENCES for client roles (00008), RLS on all 7 tables, premium not client-updatable, no client-executable definer functions, audit free of high/critical. The Edge auth checks issuer, role, `aud`, expiry, `is_anonymous`, `sub` and `session_id` (`supabase/functions/delete-account/auth.ts:34-43`). Two of these were shown by mutants to be tested.
+**Strengths [RUN]:** no TRUNCATE/TRIGGER/REFERENCES for client roles (00008), RLS on all 7 tables, premium not client-updatable, no client-executable definer functions locally, audit free of high/critical. The Edge auth checks issuer, role, `aud`, expiry, `is_anonymous`, `sub` and `session_id` (`supabase/functions/delete-account/auth.ts:34-43`). Two of these were shown by mutants to be tested; each claim has its own named case in a table-driven test.
 
-**Weaknesses:** Q27-01 (Deno graph), Q27-02 (acceptance expires today), Q27-03 (no backups/PITR). KAN-224 (gateway JWT toggle, decide before activation), the `public.rls_auto_enable()` revoke-or-keep decision, and KAN-117 (session storage threat model) are open. **Next grade:** close Q27-01/02 and the two pre-activation decisions.
+**Weaknesses:** Q27-01 (Deno graph), Q27-02 (acceptance expires today), Q27-03 (no backups/PITR), Q27-10 (hosted-only `rls_auto_enable()` executable by client roles; a documented KAN-29 exception, decision open). KAN-224 (gateway JWT toggle, decide before activation), the `public.rls_auto_enable()` revoke-or-keep decision, and KAN-117 (session storage threat model) are open. **Next grade:** close Q27-01/02 and the two pre-activation decisions.
 
 ### 8. Engineering proportionality — 81, B−
 
-App code stays direct (no custom server, no generic framework). But the I-c package plan is 2,629 lines. The operator guide's section 7 needed several fix PRs (#204, #206, #207) and a readability follow-up (KAN-222). Effort records show 10 rework rounds for package I-b (`docs/metrics/ticket-effort.csv`). Docs grew from 158 files / 22,270 lines to 175 / 25,593 (`docs/*.md`), while app code grew from 94 to 104 files. Irreversible deletion and data-protection duties justify more rigor than CRUD, but not all of this volume. **Next grade:** finish I-c, then consolidate deletion knowledge into the guide plus one state diagram, and retire plan prose that duplicates it.
+App code stays direct (no custom server, no generic framework). But the I-c package plan is 2,629 lines (the untracked ledger file `.superpowers/sdd/2026-12-06-ic-plan/plan.md`). The operator guide's section 7 needed several fix PRs (#204, #206, #207) and a readability follow-up (KAN-222). Effort records show 10 rework rounds for package I-b (`docs/metrics/ticket-effort.csv`). Docs grew from 158 files / 22,270 lines to 175 / 25,593 (`docs/*.md`), while app code grew from 94 to 104 files. Irreversible deletion and data-protection duties justify more rigor than CRUD, but not all of this volume. **Next grade:** finish I-c, then consolidate deletion knowledge into the guide plus one state diagram, and retire plan prose that duplicates it.
 
 ### 9. Performance — NOT VERIFIED
 
@@ -159,7 +159,7 @@ KAN-197 bounds the stalled refresh with a send window and session-stall deadline
 
 Exact-head CI 11/11 including Android and release-manifest [CI]. Deno 2.1.4 `deno check --no-lock` of the Edge entry points runs in CI (`.github/workflows/pantryflow-tests.yml:44-48`) [SRC]. **Weaknesses:** Android E2E is not a required check (KAN-108). No hosted backups (Q27-03). The release AAB with the deletion entry is not built (Task 19b, owner hold). Activation is on HOLD. Branch-protection settings NV here.
 
-### 12. Quality of AI-assisted development — 88, B+ (see D)
+### 12. Quality of AI-assisted development — 86, B (see D)
 
 ## D. AI-assisted development scorecard
 
@@ -167,13 +167,13 @@ Exact-head CI 11/11 including Android and release-manifest [CI]. Deno 2.1.4 `den
 |---|---:|---|---|
 | 12.1 Specification adherence / scope | 89 | B+ | Owner decisions recorded and respected (dry-run sends, activation HOLD, AAB hold); no unapproved features found. |
 | 12.2 AI-generated code quality | 85 | B | Typed, testable Edge split; dense multi-statement lines; large screens. |
-| 12.3 AI-generated test quality | 87 | B+ | 6/6 mutants detected; prose-pin volume and single-test margins. |
+| 12.3 AI-generated test quality | 87 | B+ | 6/6 mutants detected; prose-pin volume. |
 | 12.4 Verification / evidence integrity | 89 | B+ | Timestamped ledgers; refute passes found real errors; records state deviations (including this session's own date-parse and probe-anchor mistakes). |
 | 12.5 Human oversight / governance | 88 | B+ | Per-action go for push, merge and Jira; merges pinned to the reviewed SHA. Independent review is still not enforced by protection (REC); this assessor is not independent. |
 | 12.6 Security / operational guardrails | 88 | B+ | Credential-holding CLIs; a guard hook blocked a hanging `python -` call during this assessment; secrets never printed. |
-| 12.7 Efficiency | 78 | C+ | 70 effort rows, mean rework 2.06 (max 16); I-b had 10 rework rounds. Review and documentation loops are heavy for the product size. Token/cost data NV. |
+| 12.7 Efficiency | 78 | C+ | 70 effort rows, mean rework 2.06 over the 67 rows with a count (max 16); I-b had 10 rework rounds. Review and documentation loops are heavy for the product size. Token/cost data NV. |
 
-Equal-weight mean 614 / 7 = **87.7 → 88**. Process conclusions rest on the repository, ledgers and metrics CSV. Model and tool attribution beyond those records is NV.
+Equal-weight mean 604 / 7 = **86.3 → 86**. Process conclusions rest on the repository, ledgers and metrics CSV. Model and tool attribution beyond those records is NV.
 
 ## E. Findings register
 
@@ -197,20 +197,21 @@ Equal-weight mean 614 / 7 = **87.7 → 88**. Process conclusions rest on the rep
 | ID | Title | Severity | Evidence | Impact | Correction / regression | Jira | Blocks |
 |---|---|---|---|---|---|---|---|
 | Q27-01 | Edge function's Deno graph: transitive packages unpinned, advisory disposition still "open for I-c" after hosted deploy | Medium | `docs/security/tooling-advisories.md:21`; no `deno.lock`; deployed paused (Task 16 REC) | Unaudited server dependencies resolve at boot; risk grows on activation | Advisory lookup for supabase-js 2.119.0 / jose 6.2.16 and transitives; decide on a lock; record. Regression: pins test plus Deno check | none found (I-c item) | Activation; not beta |
-| Q27-02 | Tooling-advisory acceptance (glob/minimatch) ends 2026-12-12 | Low | register line 3, line 16 | Acceptance lapses without review | Re-review and renew or remediate | KAN-211 lineage | Further beta distribution until renewed |
-| Q27-03 | Hosted project has no backups or PITR | Medium | spec `2026-11-19-account-deletion-spec.md:626` (R-4, Free plan) | Data loss without restore path; restore ledger untestable on hosted | Plan decision (paid plan or export routine) plus restore rehearsal | KAN-67 | Public release |
+| Q27-02 | Proposed tooling-advisory acceptance (glob/minimatch) ends 2026-12-12 | Low | register line 3, line 16 | Acceptance lapses without review | Re-review and renew or remediate | KAN-211 lineage | Further beta distribution until renewed |
+| Q27-03 | Hosted project has no backups or PITR | Medium | spec `2026-11-19-account-deletion-spec.md:626` (R-4, Free plan); re-read "Still true" on 2026-12-07 (`docs/testing/2026-12-07-hosted-00007-00008.md:148`) | Data loss without restore path; restore ledger untestable on hosted | Plan decision (paid plan or export routine) plus restore rehearsal | KAN-67 | Public release |
 | Q27-04 | Font-size change restarts the app, losing state | Medium | KAN-270, device-verified 2026-12-12 | Accessibility users lose open forms and flows | Add `fontScale` handling; regression: Maestro or device check with a scale change mid-form | KAN-270 | Public quality; not beta |
 | Q27-05 | Deletion built but not activated | High (public milestone) | KAN-59 In Arbeit; owner HOLD; Tasks 19b–21 | Public lifecycle incomplete | Follow the plan with its gates; KAN-224 and `rls_auto_enable()` decisions first | KAN-59, KAN-224 | Public release |
-| Q27-06 | Single-test kill margins on Edge auth checks; fault proxy cannot isolate one route | Low | M4/M5 one failure each; KAN-271 | A test edit could silently drop a security check | Add one negative test per claim; land KAN-271 | KAN-271 | None |
+| Q27-06 | Phone fault proxy cannot fault one function route | Low | KAN-271; Task 18 needed an uncommitted proxy variant for P4a–P6 | Device fault checks of deletion depend on a scratch tool | Add a route option to `scripts/phone-fault-proxy.cjs` | KAN-271 | None |
 | Q27-07 | Governance and documentation overhead | Low | 2,629-line plan; ~45 prose pins; I-b rework 10 | Slower change, review fatigue | Consolidate after I-c; prefer structural pins | KAN-222 | None |
 | Q27-08 | No external usability or physical accessibility validation (carried Q26-09) | Medium (evidence gap) | KAN-64/98/99 Backlog | Household value unproven | Small real-participant pilot | KAN-98/99/64 | Public claims |
 | Q27-09 | Android E2E not required; protection settings NV | Low | KAN-108 Backlog; REC 2026-12-05 | Green merge without native run possible | Make Android required for app changes | KAN-108 | None |
+| Q27-10 | Hosted-only `public.rls_auto_enable()` is SECURITY DEFINER and executable by PUBLIC/anon/authenticated | Low | `docs/testing/2026-12-07-hosted-00007-00008.md:310,627`; `docs/testing/hosted-baseline-adoption.md:47-48` (the `ensure_rls` event-trigger function; enables RLS on new tables) | No exploit shown; a definer routine reachable by client roles on hosted, outside the local test surface | Owner decision: revoke client EXECUTE or keep with a recorded reason | KAN-29 lineage | Activation decision list; not beta |
 
 ## F. Prioritized improvement plan
 
 1. **Security / correctness now:** Q27-02 renewal (today); Q27-01 disposition before activation; KAN-224 and `rls_auto_enable()` decisions before activation.
 2. **High-value usability:** KAN-270 font restart; KAN-207 email carry-over; KAN-209 tab bar; a small external pilot (KAN-98/99).
-3. **Tests:** widen Edge auth negatives (Q27-06); KAN-271 proxy option; Android required check (KAN-108).
+3. **Tests:** KAN-271 proxy option (Q27-06); Android required check (KAN-108).
 4. **Maintainability:** split dense deletion lines; extract one shopping responsibility when it is next changed; one deletion state diagram.
 5. **Defer:** performance tuning without KAN-111 data, iOS, premium, realtime/offline, generic HouseholdKit abstractions.
 6. **Over-engineering to avoid:** more prose pins, further plan expansion for I-c, repeated AI persona runs as a stand-in for real users.
@@ -223,9 +224,9 @@ Equal-weight mean 614 / 7 = **87.7 → 88**. Process conclusions rest on the rep
 | Codex 2026-11-18 | 85.7, B | performance excluded |
 | Claude 2026-11-30 | 85.0, B | performance excluded |
 | Codex 2026-12-05 (`7e42161`) | 85.3, B | performance excluded |
-| **This (`b74cd0c` / app `423f2b0`)** | **86.2, B** | performance excluded; assessor not independent |
+| **This (`b74cd0c` / app `423f2b0`)** | **86.1, B** | performance excluded; assessor not independent |
 
-**Improved:** every defect finding from 2026-12-05 is fixed and re-verified by a run or a mutant. Security +3 (grants, advisories). Tests +2 (deterministic sensitivity). Robustness +2. Deletion went from design to implementation. **Regressed / newly visible:** proportionality −3 (governance volume), the Deno graph gap after deploy, a font-change restart found on a device, and an expiring advisory acceptance. **Unchanged:** no human study, no performance baseline, iOS NV, Android not required, no backups. A 0.9-point rise is within assessor variance and is not a productivity metric.
+**Improved:** every defect finding from 2026-12-05 is fixed and re-verified by a run or a mutant. Security +3 (grants, advisories). Tests +2 (deterministic sensitivity). Robustness +2. Deletion went from design to implementation. **Regressed / newly visible:** proportionality −3 (governance volume), the Deno graph gap after deploy, a font-change restart found on a device, and an expiring advisory acceptance. **Unchanged:** no human study, no performance baseline, iOS NV, Android not required, no backups. A 0.8-point rise is within assessor variance and is not a productivity metric.
 
 ## H. Final verdict
 
