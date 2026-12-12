@@ -20,6 +20,7 @@ exports.load = (file, stubs = {}) => {
     // Pure module without native boundaries: the app's own timeout helpers run unstubbed, as the relative sibling imports do.
     '@/lib/feature-flags': () => exports.load('lib/feature-flags.ts'),
     '@/lib/auth-timeout': () => exports.load('lib/auth-timeout.ts'),
+    '@/lib/support': () => exports.load('lib/support.ts'),
     // Pure modules of the password-recovery gating and its one-shot notice (package H1).
     '@/lib/credential-gate': () => exports.load('lib/credential-gate.ts'),
     '@/lib/reauth-notice': () => exports.load('lib/reauth-notice.ts'),

@@ -15,9 +15,9 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { SettingsSection } from '@/components/SettingsSection';
 import { appVersionLabel } from '@/lib/app-version';
 import { accountDeletionEntryEnabled } from '@/lib/feature-flags';
+import { SUPPORT_EMAIL, supportMailto } from '@/lib/support';
 
-const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
-const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20beta`;
+const SUPPORT_MAILTO = supportMailto('PantryFlow beta');
 
 export default function SettingsScreen() {
   const { locale, setLocale, t } = useTranslation();

@@ -1,5 +1,5 @@
 import React from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, Linking, ScrollView } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // Package I-b / KAN-58: the deletion screen on top of the real state machine (lib/account-deletion.ts, proven by
@@ -206,6 +206,13 @@ test('Unknown after a send: the not-confirmed text, Check again and the support 
   expect(screen.getByTestId('delete-unknown').props.children).toBe(en.deletion_unknown);
   expect(screen.getByText('contact@mwsoftworks.com')).toBeTruthy();
   expect(screen.getByTestId('delete-support').props.accessibilityLabel).toBe(en.settings_contact_support);
+  const openURL = jest.spyOn(Linking, 'openURL').mockImplementation(async () => undefined as never);
+  try {
+    await press(screen.getByTestId('delete-support'));
+    expect(openURL).toHaveBeenCalledWith('mailto:contact@mwsoftworks.com?subject=PantryFlow%20account%20deletion');
+  } finally {
+    openURL.mockRestore();
+  }
   expect(screen.queryByTestId('delete-submit')).toBeNull();
   await press(screen.getByTestId('delete-check-again'));
   await flush();
@@ -246,18 +253,117 @@ test('entering without opening (a stale link) goes back to Settings', async () =
 });
 
 // Final review, Important 2: a paused server refuses at the ticket stage, which is where the screen meets it.
-test('a paused server (503 maintenance at the ticket) shows the try-later text on the field and the button is enabled again', async () => {
+test('a paused server (503 maintenance at the ticket) shows the try-later text as a notice and the button is enabled again', async () => {
   const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
   await typePassword();
   await press(submitButton());
   await flush();
   expect(h.deletion.snapshot().phase).toBe('confirming');
-  expect(screen.getByText(en.deletion_rejected_try_later)).toBeTruthy();
+  expect(screen.getByTestId('delete-notice').props.children).toBe(en.deletion_rejected_try_later);
   expect(mockAnnounce).toHaveBeenCalledWith(en.deletion_rejected_try_later);
   expect(disabled(submitButton())).toBe(false);
   expect(h.freshSignIn).not.toHaveBeenCalled();
   expect(h.call.mock.calls.filter(c => c[0] === 'request')).toHaveLength(0);
   expect(screen.getByTestId('delete-cancel')).toBeTruthy();
+});
+
+// KAN-59 (I-c, PR 4): the try-later refusal is a notice above the form, not the password field's error.
+test('a paused refusal is shown as a notice and not as the password field\'s error', async () => {
+  const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('confirming');
+  const notice = screen.getByTestId('delete-notice');
+  expect(notice.props.children).toBe(en.deletion_rejected_try_later);
+  expect(notice.props.accessibilityRole).toBe('alert');
+  // Input gives its error text no testID: the text appears once, and that one element is the notice (not also the field's error).
+  const shown = screen.getAllByText(en.deletion_rejected_try_later);
+  expect(shown).toHaveLength(1);
+  expect(shown[0].props.testID).toBe('delete-notice');
+  expect(screen.getByTestId('delete-submit')).toBeTruthy();
+  expect(screen.getByTestId('delete-cancel')).toBeTruthy();
+});
+
+// The notice sits above the field: with the keyboard open or a large font it must be brought into view by the screen itself, at its measured y
+// (the layout event arrives after the commit that mounts the notice).
+const layoutAt = (y: number) => fireEvent(screen.getByTestId('delete-notice'), 'layout', { nativeEvent: { layout: { x: 0, y, width: 300, height: 40 } } });
+
+test('the first paused refusal scrolls to the notice once it is measured', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+    await typePassword();
+    await press(submitButton());
+    await flush();
+    // Not measured yet: no scroll to a guessed position.
+    expect(scrollTo).not.toHaveBeenCalled();
+    await act(async () => { layoutAt(240); });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 240, animated: true });
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
+test('a repeated paused refusal scrolls to the measured y again', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+    await typePassword();
+    await press(submitButton());
+    await flush();
+    await act(async () => { layoutAt(240); });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    await press(submitButton());
+    await flush();
+    expect(h.deletion.snapshot().phase).toBe('confirming');
+    // The notice may have stayed mounted (already measured) or been mounted anew (measured by a fresh layout event).
+    if (scrollTo.mock.calls.length === 1) await act(async () => { layoutAt(240); });
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 240, animated: true });
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
+test('a layout event without a pending refusal does not scroll', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+    await typePassword();
+    await press(submitButton());
+    await flush();
+    await act(async () => { layoutAt(240); });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    await act(async () => { layoutAt(300); });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
+test('a wrong-connection failed start does not scroll to a notice', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    await openConfirming({ ticket: async () => { throw new Error('connection lost'); } });
+    await typePassword();
+    await press(submitButton());
+    await flush();
+    expect(screen.getByText(en.deletion_err_ticket)).toBeTruthy();
+    expect(scrollTo).not.toHaveBeenCalled();
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
+test('a wrong-connection failed start is still shown at the password field', async () => {
+  await openConfirming({ ticket: async () => { throw new Error('connection lost'); } });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(screen.getByText(en.deletion_err_ticket)).toBeTruthy();
+  expect(screen.queryByTestId('delete-notice')).toBeNull();
 });
 
 // Owner-mandated: the response of the request is lost; only the status answer tells the truth.
