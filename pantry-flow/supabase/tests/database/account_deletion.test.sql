@@ -488,6 +488,101 @@ SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true
 SELECT is((SELECT count(*) FROM public.pantry_households WHERE id=(SELECT household_id FROM deletion_fixture WHERE label='teardown')),0::bigint,'teardown removed the household');
 SELECT is((SELECT count(*) FROM pg_trigger WHERE tgrelid='auth.users'::regclass AND tgname='pf_guard_account_deletion' AND tgenabled='O'),1::bigint,'guard trigger is still enabled');
 SELECT throws_ok($$SELECT private.delete_own_account(user_id,gen_random_uuid()) FROM deletion_fixture WHERE label='foreign'$$,'P0001','PF_DELETION_PAUSED','paused admission still blocks ordinary deletion after teardown');
+
+-- Operator deletion on request (operator guide section 7). g is chosen before the transaction (the
+-- intent names it); the DO text below is the guide's procedure with both placeholders filled in
+-- (a node test, operator-guide-procedure.test.cjs, keeps the guide and this helper in step).
+-- Throwaway fixtures only: pf_deletion_operator_fence creates a row for a user that has none.
+INSERT INTO deletion_fixture(label) VALUES('op_ok'),('op_inel'),('op_open'),('op_bar'),('op_rem');
+INSERT INTO auth.users(id,email) SELECT user_id,'pf.test.deletion.'||user_id::text||'@example.com' FROM deletion_fixture WHERE label LIKE 'op\_%';
+UPDATE deletion_fixture f SET household_id=h.id,request_id=gen_random_uuid() FROM public.pantry_households h WHERE h.owner_id=f.user_id AND f.label LIKE 'op\_%';
+DO $$BEGIN PERFORM public.pf_deletion_operator_fence(user_id) FROM deletion_fixture WHERE label LIKE 'op\_%'; END $$; -- row while paused, like /status
+UPDATE deletion_fixture SET call_id=c.call_id FROM LATERAL public.pf_deletion_call_claim((SELECT user_id FROM deletion_fixture WHERE label='op_ok')) c WHERE label='op_ok'; -- live lease
+CREATE FUNCTION pg_temp.deletion_operator_sql(who text) RETURNS text LANGUAGE sql AS $f$
+ SELECT format($op$DO $$
+DECLARE
+ v_user uuid := %L::uuid;
+ v_request uuid := %L::uuid;
+ v_paused boolean;
+BEGIN
+ -- Marker first, so step 6 finds this backend while it waits on any lock below.
+ PERFORM pg_catalog.set_config('application_name', 'pf-operator-' || v_request::text, true);
+ -- Admission is flipped only inside this transaction and restored before it commits.
+ SELECT paused INTO v_paused FROM public.account_deletion_admission WHERE id=1 FOR UPDATE;
+ UPDATE public.account_deletion_admission SET paused=false WHERE id=1;
+ UPDATE public.account_deletion_requests SET state='pending',request_id=v_request,
+  started_at=pg_catalog.clock_timestamp(),ticket=NULL WHERE user_id=v_user;
+ IF NOT FOUND THEN RAISE EXCEPTION 'operator deletion: no request row for user'; END IF;
+ PERFORM private.delete_own_account(v_user,v_request);
+ UPDATE public.account_deletion_admission SET paused=v_paused WHERE id=1;
+ IF (SELECT paused FROM public.account_deletion_admission WHERE id=1) IS DISTINCT FROM v_paused THEN
+  RAISE EXCEPTION 'operator deletion: barrier value differs from the value read at the start';
+ END IF;
+ IF EXISTS (SELECT 1 FROM auth.users WHERE id=v_user) THEN
+  RAISE EXCEPTION 'operator deletion: user still exists after the delete';
+ END IF;
+END $$;$op$,user_id,request_id) FROM deletion_fixture WHERE label=who $f$;
+SELECT lives_ok(pg_temp.deletion_operator_sql('op_ok'),'operator deletion while paused commits the deletion and leaves the barrier paused');
+-- lives_ok runs the block in a subtransaction that was released, so the is_local marker lasts to the end of this test transaction.
+SELECT is(current_setting('application_name'),'pf-operator-'||(SELECT request_id::text FROM deletion_fixture WHERE label='op_ok'),'operator block sets the pf-operator-<g> marker');
+SELECT is((SELECT count(*) FROM auth.users WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion removed the Auth user');
+SELECT is((SELECT count(*) FROM public.account_deletion_requests WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion request row went by FK cascade');
+SELECT is((SELECT count(*) FROM private.account_deletion_call_slots WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion needs no lease and clears the live slot');
+SELECT is((SELECT count(*) FROM public.pantry_households WHERE id=(SELECT household_id FROM deletion_fixture WHERE label='op_ok')),0::bigint,'operator deletion removed the household');
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true,'operator deletion leaves admission paused');
+SELECT is((SELECT count(*) FROM pg_trigger WHERE tgrelid='auth.users'::regclass AND tgname='pf_guard_account_deletion' AND tgenabled='O'),1::bigint,'guard trigger is still enabled after operator deletion');
+
+INSERT INTO public.pantry_households(owner_id) SELECT user_id FROM deletion_fixture WHERE label='op_inel'; -- multiple_households
+CREATE TEMP TABLE deletion_op_before AS SELECT
+ (SELECT to_jsonb(u) FROM auth.users u WHERE id=f.user_id) AS auth_user,
+ (SELECT to_jsonb(r) FROM public.account_deletion_requests r WHERE user_id=f.user_id) AS request
+ FROM deletion_fixture f WHERE label='op_inel';
+ALTER TABLE deletion_op_before ALTER COLUMN auth_user SET NOT NULL,ALTER COLUMN request SET NOT NULL;
+SELECT throws_ok(pg_temp.deletion_operator_sql('op_inel'),'P0001','PF_DELETION_INELIGIBLE','operator deletion while paused that fails eligibility rolls back and leaves the barrier paused');
+-- throws_ok's subtransaction rolled back the failed block's marker (the earlier op_ok marker is what remains).
+SELECT isnt(current_setting('application_name'),'pf-operator-'||(SELECT request_id::text FROM deletion_fixture WHERE label='op_inel'),'failed operator block leaves no pf-operator-<g> marker of its own');
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true,'failed operator deletion leaves admission paused');
+SELECT is((SELECT to_jsonb(u) FROM auth.users u WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_inel')),(SELECT auth_user FROM deletion_op_before),'failed operator deletion keeps the Auth user');
+SELECT is((SELECT to_jsonb(r) FROM public.account_deletion_requests r WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_inel')),(SELECT request FROM deletion_op_before),'failed operator deletion keeps the fenced row, its generation and its counter');
+SELECT is((SELECT count(*) FROM public.pantry_households WHERE owner_id=(SELECT user_id FROM deletion_fixture WHERE label='op_inel')),2::bigint,'failed operator deletion keeps both households');
+
+UPDATE public.account_deletion_admission SET paused=false WHERE id=1;
+SELECT lives_ok(pg_temp.deletion_operator_sql('op_open'),'operator deletion succeeds when the barrier was open');
+SELECT is((SELECT count(*) FROM auth.users WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_open')),0::bigint,'operator deletion with an open barrier removed the Auth user');
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),false,'the barrier value is restored to its previous value, also when it was false');
+SELECT throws_ok(pg_temp.deletion_operator_sql('op_inel'),'P0001','PF_DELETION_INELIGIBLE','failed operator deletion with an open barrier still rolls back');
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),false,'failed operator deletion leaves an open barrier open');
+-- One-file rule (guide section 7 step 5): the file is exactly one top-level DO statement (locally the CLI refuses
+-- more than one statement per file; with --remote the file goes as one Management API query, handling of several
+-- statements unverified; one DO statement is one transaction on both paths), and the marker and the post-checks live inside the block,
+-- so a failed check rolls back the deletion, the barrier flip and the marker together. Each failing case
+-- must leave the graph, the request row and the barrier exactly as they were.
+CREATE TEMP TABLE deletion_op_snap AS SELECT f.label,
+ (SELECT to_jsonb(u) FROM auth.users u WHERE id=f.user_id) AS auth_user,
+ (SELECT to_jsonb(r) FROM public.account_deletion_requests r WHERE user_id=f.user_id) AS request,
+ (SELECT count(*) FROM public.pantry_households WHERE owner_id=f.user_id) AS households,
+ (SELECT paused FROM public.account_deletion_admission WHERE id=1) AS paused
+ FROM deletion_fixture f WHERE label IN ('op_bar','op_rem');
+UPDATE public.account_deletion_admission SET paused=true WHERE id=1;
+-- Test-only: a restore of the barrier to true is overwritten, so the read-back differs from v_paused.
+CREATE FUNCTION pg_temp.op_barrier_drift() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN NEW.paused := false; RETURN NEW; END $$;
+CREATE TRIGGER op_barrier_drift BEFORE UPDATE ON public.account_deletion_admission FOR EACH ROW WHEN (NEW.paused) EXECUTE FUNCTION pg_temp.op_barrier_drift();
+SELECT throws_ok(pg_temp.deletion_operator_sql('op_bar'),'P0001','operator deletion: barrier value differs from the value read at the start','one-file block raises when the barrier read-back differs');
+DROP TRIGGER op_barrier_drift ON public.account_deletion_admission;
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true,'barrier-drift failure rolled the barrier back to paused');
+SELECT is((SELECT to_jsonb(u) FROM auth.users u WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_bar')),(SELECT auth_user FROM deletion_op_snap WHERE label='op_bar'),'barrier-drift failure keeps the Auth user');
+SELECT is((SELECT to_jsonb(r) FROM public.account_deletion_requests r WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_bar')),(SELECT request FROM deletion_op_snap WHERE label='op_bar'),'barrier-drift failure keeps the request row and its generation');
+SELECT is((SELECT count(*) FROM public.pantry_households WHERE owner_id=(SELECT user_id FROM deletion_fixture WHERE label='op_bar')),(SELECT households FROM deletion_op_snap WHERE label='op_bar'),'barrier-drift failure keeps the household');
+-- Test-only: the Auth delete is swallowed, so the user would remain after the delete.
+CREATE FUNCTION pg_temp.op_keep_user() RETURNS trigger LANGUAGE plpgsql AS $$BEGIN RETURN NULL; END $$;
+CREATE TRIGGER zz_op_keep_user BEFORE DELETE ON auth.users FOR EACH ROW EXECUTE FUNCTION pg_temp.op_keep_user();
+SELECT throws_ok(pg_temp.deletion_operator_sql('op_rem'),'P0001','operator deletion: user still exists after the delete','one-file block raises when the user would remain');
+DROP TRIGGER zz_op_keep_user ON auth.users;
+SELECT is((SELECT paused FROM public.account_deletion_admission WHERE id=1),true,'user-remains failure rolled the barrier back to paused');
+SELECT is((SELECT to_jsonb(u) FROM auth.users u WHERE id=(SELECT user_id FROM deletion_fixture WHERE label='op_rem')),(SELECT auth_user FROM deletion_op_snap WHERE label='op_rem'),'user-remains failure keeps the Auth user');
+SELECT is((SELECT to_jsonb(r) FROM public.account_deletion_requests r WHERE user_id=(SELECT user_id FROM deletion_fixture WHERE label='op_rem')),(SELECT request FROM deletion_op_snap WHERE label='op_rem'),'user-remains failure keeps the request row and its generation');
+SELECT is((SELECT count(*) FROM public.pantry_households WHERE owner_id=(SELECT user_id FROM deletion_fixture WHERE label='op_rem')),(SELECT households FROM deletion_op_snap WHERE label='op_rem'),'user-remains failure keeps the household');
+UPDATE public.account_deletion_admission SET paused=true WHERE id=1;
 SELECT * FROM finish();
 ROLLBACK;
 -- Real unsupported-isolation acceptance requires separate connections/transactions:

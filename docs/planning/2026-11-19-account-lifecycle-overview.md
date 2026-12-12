@@ -231,7 +231,7 @@ Status after package I-a (2026-12-04):
 | FV-B10 | PostgREST RPC returns `P0001` code and message to the service-role caller, through the exact `public.pf_*` boundary | Deletion §2, §4.2. **Local: confirmed. Hosted catalog (2026-12-04):** `authenticator` timeouts 8 s / 8 s. **Hosted run through PostgREST: I-c** |
 | FV-B11 | Retired in 0.7 (ticket replaces the clock comparison) | — |
 | FV-B6 | Rate-limit keying, direct versus from a function | OD-B1 rate-limit claim. **Local (round 4b): not demonstrable as the CLI configures the stack** (no limiter); with a configured header the client controls the key if the header is trusted. **Hosted keying: provider claim, I-c.** Demonstrated bound: 5 per 24 h per user |
-| FV-B7 | Resend idempotency-key behaviour and retention window for ledger messages | **Moved to I-c** (owner, 2026-12-04); no Resend setup now. Open |
+| FV-B7 | Resend idempotency-key behaviour and idempotency-key window for ledger messages (not a retention period; Resend's 30-day copy of sent mail is a separate fact, owner review of 2026-12-07) | **Moved to I-c** (owner, 2026-12-04); no Resend setup now. Open |
 | FV-B8 | Fence lock-timeout behaviour inside an Edge Function invocation | **Local (round 4b): done** (single waiter `55P03` about 5 s, delete `57014` about 8 s; under contention fences end between about 5 and 8 s, up to the 8 s statement timeout; ten blocked RPCs reached the local pool's apparent ceiling of 10). **Hosted catalog:** `authenticator` 8 s / 8 s. **Hosted invocation limits and pool: I-c** |
 
 ## 4. Owner decisions
