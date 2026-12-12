@@ -25,8 +25,8 @@ The tier follows from what the change touches (table above); a branch that touch
 
 - Push only after the local test gate passed, chained on its exit code; a failed gate never allows a push. A change no test or guard reads (L) may be pushed with the gate recorded as skipped, with the reason. A gate not run is reported as skipped, never as passed.
 - Branch from `main` and open a PR back to it; never push to `main`.
-- Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md)).
-- Jira and GitHub writes are previewed first and applied with `--apply` only when authorized. Creating a PR is a standing owner approval; it is still previewed first.
+- Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md)). Confluence has no credentials of its own: `tools/confluence` reuses the Jira credentials only through the `tools/jira` helper.
+- Jira, Confluence and GitHub writes are previewed first and applied with `--apply` only when authorized. A remote Confluence mutation needs the owner's explicit authorization of the named pages and actions (or a clearly scoped batch); having the CLI grants no remote write. Creating a PR is a standing owner approval; it is still previewed first.
 - The owner's explicit go is required for each of these, and an approval in one context does not extend to the next: merging a PR (named, pinned to the reviewed head), Jira status changes, release AAB builds, hosted-environment actions, paid or macOS CI, and any spending.
 - Tests are independent ([test independence](../testing/test-independence.md)).
 - Review the full diff before committing, and stage named paths only.
