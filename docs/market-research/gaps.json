@@ -41,7 +41,7 @@
     "impact": "Do not count ZIP as extra research.",
     "status": "resolved_by_disposition",
     "assessed_on": "2026-12-07",
-    "disposition": "Duplicate export is not a second corpus; maintained folder is authoritative. Archive evidence is local/unversioned, not guaranteed available from Git."
+    "disposition": "Proposed by the author, pending owner acceptance. Duplicate export is not a second corpus; maintained folder is authoritative. Archive evidence is local/unversioned, not guaranteed available from Git."
   },
   {
     "gap_id": "GAP-05",
@@ -85,7 +85,7 @@
     "impact": "Not representative; source-selection bias.",
     "status": "accepted_limitation",
     "assessed_on": "2026-12-07",
-    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
+    "disposition": "Proposed by the author, pending owner acceptance. Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-09",
@@ -107,7 +107,7 @@
     "impact": "Not equivalent to full-page verification.",
     "status": "accepted_limitation",
     "assessed_on": "2026-12-07",
-    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
+    "disposition": "Proposed by the author, pending owner acceptance. Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-11",
@@ -151,7 +151,7 @@
     "impact": "No privacy-superiority claim.",
     "status": "accepted_limitation",
     "assessed_on": "2026-12-07",
-    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
+    "disposition": "Proposed by the author, pending owner acceptance. Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-15",
@@ -185,7 +185,7 @@
     "impact": "Limits recency/stratification.",
     "status": "accepted_limitation",
     "assessed_on": "2026-12-07",
-    "disposition": "Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
+    "disposition": "Proposed by the author, pending owner acceptance. Accepted for this bounded seed only, not resolved evidence. Existing resolution remains future work before related claims/decisions; outside R1 expansion."
   },
   {
     "gap_id": "GAP-18",
@@ -218,7 +218,7 @@
     "impact": "No roadmap amendment implied.",
     "status": "resolved_by_disposition",
     "assessed_on": "2026-12-07",
-    "disposition": "Financial research remains a hypothesis outside approved implementation scope. No roadmap amendment; reopen only for a separately authorized scope decision."
+    "disposition": "Proposed by the author, pending owner acceptance. Financial research remains a hypothesis outside approved implementation scope. No roadmap amendment; reopen only for a separately authorized scope decision."
   },
   {
     "gap_id": "GAP-21",
