@@ -125,3 +125,14 @@ test('git runs from a fixed absolute path that exists, never from a PATH lookup'
   assert.ok(fs.existsSync(git), git);
   assert.throws(() => gitExecutable(['/nonexistent/git']), /No git found at a fixed path/);
 });
+
+// The build ledger records which code a release build used. It is not in APP_FILES or APP_FOLDERS
+// (release-config.cjs), so it never reaches a build workspace and cannot change the APK.
+test('the build ledger is not Android-relevant, but only that exact file', () => {
+  assert.equal(androidRelevant(['pantry-flow/release-builds.json']).relevant, false);
+  assert.equal(androidRelevant(['pantry-flow/scripts/release-builds.json']).relevant, true);
+  assert.equal(androidRelevant(['pantry-flow/lib/release-builds.json']).relevant, true);
+  const beside = androidRelevant(['pantry-flow/release-builds.json', 'pantry-flow/app.json']);
+  assert.equal(beside.relevant, true);
+  assert.deepEqual(beside.files, ['pantry-flow/app.json']);
+});

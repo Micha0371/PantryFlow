@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-// Package I-b / KAN-58, ruling R-3: the in-app deletion entry in Settings shows only in a build made with EXPO_PUBLIC_ACCOUNT_DELETION=1.
+// Package I-b / KAN-58, ruling R-3: the in-app deletion entry in Settings shows only in a build made with EXPO_PUBLIC_ACCOUNT_DELETION=1 (every e2e build; a release build only with --deletion-entry=on).
 // The plain web link to the deletion page (KAN-183, Play listing) is separate and is always there.
 const mockPush = jest.fn();
 const mockOpen = jest.fn(() => true);

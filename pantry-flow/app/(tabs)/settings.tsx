@@ -94,7 +94,7 @@ export default function SettingsScreen() {
     }
   };
 
-  // In-app deletion (package I-b, R-3): the entry exists only in a build with EXPO_PUBLIC_ACCOUNT_DELETION=1. A refused open (an earlier
+  // In-app deletion (package I-b, R-3): the entry exists only in a build with EXPO_PUBLIC_ACCOUNT_DELETION=1 (always the e2e build; a release build only with --deletion-entry=on). A refused open (an earlier
   // deletion still unresolved) is explained by the deletion screen, so it is opened either way.
   const onDeleteInApp = () => {
     deletion.open();
