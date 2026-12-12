@@ -52,7 +52,7 @@ All commands ran on Windows, Node 26.10.0, from `pantry-flow/` of the assessment
 1. In-app deletion is built but **not active**. Public account lifecycle stays incomplete until Tasks 19b–21 and the owner's activation decision.
 2. **No hosted backups or PITR** (Free plan, spec R-4). That is a data-loss and restore gap for any public release.
 3. **The Edge function's Deno dependency graph** is deployed with unpinned transitive packages and an advisory disposition still marked "open for I-c" (Q27-01).
-4. **Usability is still unvalidated by real households.** A device-verified accessibility defect is open: a system font-size change restarts the app and loses state (KAN-270).
+4. **Usability is still unvalidated by real households.** An accessibility defect seen on the phone is open: a system font-size change restarts the app and loses state (KAN-270).
 5. **Process cost is high for the product's size:** a 2,629-line package plan, a 307-line operator guide pinned by roughly 45 text tests, and repeated review/refute rounds. Documentation grew to 175 files and 25,593 lines.
 
 **Release blockers:** no demonstrated authorization bypass, data exposure, credential disclosure or corruption. Public release is blocked by existing gates (activation, backups, lifecycle and operational qualification, the sharing gate), not by a newly demonstrated vulnerability.
@@ -80,7 +80,7 @@ All commands ran on Windows, Node 26.10.0, from `pantry-flow/` of the assessment
 
 ### 1. Usability and user experience — 85, B
 
-**Evidence:** `app/add-item.tsx:66-71,91-101,191-196` and `app/(tabs)/shopping.tsx:73-78,471` select a restored failed name so the next keystroke replaces it [SRC; M1 RUN]. `hooks/household-list.ts:128-139` retries a failed first load when the app returns to the foreground (KAN-206) [SRC]. The deletion flow was checked on a phone: three disclosures, password, destructive button and Cancel at font 1.0/1.3/2.0 EN and 1.3/2.0 DE, all announced by TalkBack. Wrong-password and check-failed texts are distinct after PR #215 [REC Task 18].
+**Evidence:** `app/add-item.tsx:66-71,91-101,191-196` and `app/(tabs)/shopping.tsx:73-78,471` select a restored failed name so the next keystroke replaces it [SRC; M1 RUN]. `hooks/household-list.ts:128-139` retries a failed first load when the app returns to the foreground (KAN-206) [SRC]. The deletion flow was checked on a phone: three disclosures, password, destructive button and Cancel readable at font 1.0/1.3/2.0 in English and 1.3/2.0 in German; with TalkBack on at 1.3 and 2.0, the owner judged every element announced (P1). Wrong-password and check-failed texts are distinct after PR #215 [REC Task 18].
 
 | Workflow | Interactions | Basis |
 |---|---|---|
@@ -139,7 +139,7 @@ Coverage spans auth, registration, confirmation, recovery, pantry/shopping CRUD,
 
 ### 7. Security, privacy and data integrity — 85, B
 
-**Strengths [RUN]:** no TRUNCATE/TRIGGER/REFERENCES for client roles (00008), RLS on all 7 tables, premium not client-updatable, no client-executable definer functions locally, audit free of high/critical. The Edge auth checks issuer, role, `aud`, expiry, `is_anonymous`, `sub` and `session_id` (`supabase/functions/delete-account/auth.ts:34-43`). Two of these were shown by mutants to be tested; each claim has its own named case in a table-driven test.
+**Strengths [RUN]:** no TRUNCATE/TRIGGER/REFERENCES for client roles (00008), RLS on all 7 tables, premium not client-updatable, no client-executable definer functions locally, audit free of high/critical. The Edge auth checks issuer, role, `aud`, expiry, `is_anonymous`, `sub` and `session_id` (`supabase/functions/delete-account/auth.ts:34-43`). Two of these were shown by mutants to be tested; each claim is a named row in one table-driven test.
 
 **Weaknesses:** Q27-01 (Deno graph), Q27-02 (acceptance expires today), Q27-03 (no backups/PITR), Q27-10 (hosted-only `rls_auto_enable()` executable by client roles; a documented KAN-29 exception, decision open). KAN-224 (gateway JWT toggle, decide before activation), the `public.rls_auto_enable()` revoke-or-keep decision, and KAN-117 (session storage threat model) are open. **Next grade:** close Q27-01/02 and the two pre-activation decisions.
 
@@ -199,7 +199,7 @@ Equal-weight mean 604 / 7 = **86.3 → 86**. Process conclusions rest on the rep
 | Q27-01 | Edge function's Deno graph: transitive packages unpinned, advisory disposition still "open for I-c" after hosted deploy | Medium | `docs/security/tooling-advisories.md:21`; no `deno.lock`; deployed paused (Task 16 REC) | Unaudited server dependencies resolve at boot; risk grows on activation | Advisory lookup for supabase-js 2.119.0 / jose 6.2.16 and transitives; decide on a lock; record. Regression: pins test plus Deno check | none found (I-c item) | Activation; not beta |
 | Q27-02 | Proposed tooling-advisory acceptance (glob/minimatch) ends 2026-12-12 | Low | register line 3, line 16 | Acceptance lapses without review | Re-review and renew or remediate | KAN-211 lineage | Further beta distribution until renewed |
 | Q27-03 | Hosted project has no backups or PITR | Medium | spec `2026-11-19-account-deletion-spec.md:626` (R-4, Free plan); re-read "Still true" on 2026-12-07 (`docs/testing/2026-12-07-hosted-00007-00008.md:148`) | Data loss without restore path; restore ledger untestable on hosted | Plan decision (paid plan or export routine) plus restore rehearsal | KAN-67 | Public release |
-| Q27-04 | Font-size change restarts the app, losing state | Medium | KAN-270, device-verified 2026-12-12 | Accessibility users lose open forms and flows | Add `fontScale` handling; regression: Maestro or device check with a scale change mid-form | KAN-270 | Public quality; not beta |
+| Q27-04 | Font-size change restarts the app, losing state | Medium | KAN-270; seen on the phone 2026-12-12 (Task 18 record) | Accessibility users lose open forms and flows | Add `fontScale` handling; regression: Maestro or device check with a scale change mid-form | KAN-270 | Public quality; not beta |
 | Q27-05 | Deletion built but not activated | High (public milestone) | KAN-59 In Arbeit; owner HOLD; Tasks 19b–21 | Public lifecycle incomplete | Follow the plan with its gates; KAN-224 and `rls_auto_enable()` decisions first | KAN-59, KAN-224 | Public release |
 | Q27-06 | Phone fault proxy cannot fault one function route | Low | KAN-271; Task 18 needed an uncommitted proxy variant for P4a–P6 | Device fault checks of deletion depend on a scratch tool | Add a route option to `scripts/phone-fault-proxy.cjs` | KAN-271 | None |
 | Q27-07 | Governance and documentation overhead | Low | 2,629-line plan; ~45 prose pins; I-b rework 10 | Slower change, review fatigue | Consolidate after I-c; prefer structural pins | KAN-222 | None |
