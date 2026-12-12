@@ -1,5 +1,5 @@
 import React from 'react';
-import { BackHandler, Linking } from 'react-native';
+import { BackHandler, Linking, ScrollView } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // Package I-b / KAN-58: the deletion screen on top of the real state machine (lib/account-deletion.ts, proven by
@@ -207,9 +207,12 @@ test('Unknown after a send: the not-confirmed text, Check again and the support 
   expect(screen.getByText('contact@mwsoftworks.com')).toBeTruthy();
   expect(screen.getByTestId('delete-support').props.accessibilityLabel).toBe(en.settings_contact_support);
   const openURL = jest.spyOn(Linking, 'openURL').mockImplementation(async () => undefined as never);
-  await press(screen.getByTestId('delete-support'));
-  expect(openURL).toHaveBeenCalledWith('mailto:contact@mwsoftworks.com?subject=PantryFlow%20account%20deletion');
-  openURL.mockRestore();
+  try {
+    await press(screen.getByTestId('delete-support'));
+    expect(openURL).toHaveBeenCalledWith('mailto:contact@mwsoftworks.com?subject=PantryFlow%20account%20deletion');
+  } finally {
+    openURL.mockRestore();
+  }
   expect(screen.queryByTestId('delete-submit')).toBeNull();
   await press(screen.getByTestId('delete-check-again'));
   await flush();
@@ -280,6 +283,41 @@ test('a paused refusal is shown as a notice and not as the password field\'s err
   expect(shown[0].props.testID).toBe('delete-notice');
   expect(screen.getByTestId('delete-submit')).toBeTruthy();
   expect(screen.getByTestId('delete-cancel')).toBeTruthy();
+});
+
+// The notice sits above the field: with the keyboard open or a large font it must be brought into view by the screen itself.
+test('a paused refusal scrolls the notice into view, a wrong-connection failure does not', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+    await typePassword();
+    expect(scrollTo).not.toHaveBeenCalled();
+    await press(submitButton());
+    await flush();
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ y: 0, animated: true }));
+    // A second refusal (same text, new notice version) scrolls again.
+    await press(submitButton());
+    await flush();
+    expect(h.deletion.snapshot().phase).toBe('confirming');
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
+test('a wrong-connection failed start does not scroll to a notice', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    await openConfirming({ ticket: async () => { throw new Error('connection lost'); } });
+    await typePassword();
+    await press(submitButton());
+    await flush();
+    expect(screen.getByText(en.deletion_err_ticket)).toBeTruthy();
+    expect(scrollTo).not.toHaveBeenCalled();
+  } finally {
+    scrollTo.mockRestore();
+  }
 });
 
 test('a wrong-connection failed start is still shown at the password field', async () => {

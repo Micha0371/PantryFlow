@@ -61,6 +61,12 @@ function DeleteAccountScreen() {
   // Spoken when it appears and again when a repeated failure leaves the same text (every attempt changes the version).
   useEffect(() => { if (noticeText) announceError(noticeText); }, [noticeText, version]);
   useEffect(() => { if (local.error) announceError(local.error); }, [local.error, local.failures]);
+  // A paused server (maintenance, try_later) is not about the password: it is a notice above the form. Other failed starts stay at the field.
+  const pausedRefusal = phase === 'confirming' && notice?.kind === 'ticket_failed' && noticeKey(notice) === 'deletion_rejected_try_later';
+  // The notice sits above the field: bring it into view each time it appears (a repeated refusal bumps the version), also with the keyboard open.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const noticeY = useRef(0);
+  useEffect(() => { if (pausedRefusal) scrollRef.current?.scrollTo({ y: noticeY.current, animated: true }); }, [pausedRefusal, version]);
 
   const options = <Stack.Screen options={{ title: t('deletion_title'), headerBackVisible: !inFlight, gestureEnabled: !inFlight }} />;
   if (finished) return options;
@@ -97,7 +103,7 @@ function DeleteAccountScreen() {
       {options}
       <View ref={screenRef} style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" testID="delete-scroll">
+          <ScrollView ref={scrollRef} style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" testID="delete-scroll">
             {children}
           </ScrollView>
         </KeyboardAvoidingView>
@@ -149,15 +155,13 @@ function DeleteAccountScreen() {
   }
 
   // confirming, fresh_auth, dispatched (and a rejected moment that is about to become signed_in)
-  // A paused server (maintenance, try_later) is not about the password: it is a notice above the form. Other failed starts stay at the field.
-  const pausedRefusal = phase === 'confirming' && notice?.kind === 'ticket_failed' && noticeKey(notice) === 'deletion_rejected_try_later';
   const failedStart = phase === 'confirming' && noticeText && !pausedRefusal ? noticeText : null;
   return shell(<>
     <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_what')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_devices')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_records')}</Text>
-    {pausedRefusal ? <Text style={styles.body} accessibilityRole="alert" testID="delete-notice">{noticeText}</Text> : null}
+    {pausedRefusal ? <Text style={styles.body} accessibilityRole="alert" testID="delete-notice" onLayout={e => { noticeY.current = e.nativeEvent.layout.y; }}>{noticeText}</Text> : null}
     <Input
       label={t('deletion_password_label')}
       secureTextEntry={!visible}
