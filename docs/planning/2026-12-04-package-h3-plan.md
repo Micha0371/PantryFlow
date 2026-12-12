@@ -18,7 +18,7 @@
   - expired, invalid and replayed links, resend/retry and restart have recorded outcomes;
   - sign-up confirmation still works;
   - iOS stays with T7 (KAN-47, deferred); fixture cleanup is verified.
-- **Spec:** [password recovery and session spec](2026-11-19-password-recovery-session-spec.md) v0.9 §3 (lifecycle, restart rules, FV-A3) and §6 (R rows). Package H1 ([plan](2026-12-03-package-h1-plan.md)) built the app side locally and left "any hosted operation (redirect allowlist, email template, settings)" to this package.
+- **Spec:** [password recovery and session spec](2026-11-19-password-recovery-session-spec.md) v0.9 §3 (lifecycle, restart rules, FV-A3) and §6 (R rows). Package H1 ([plan](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/2026-12-03-package-h1-plan.md)) built the app side locally and left "any hosted operation (redirect allowlist, email template, settings)" to this package.
 - **Open follow-ups checked:** all 37 open tickets were scanned for KAN-56, recovery and reset links. KAN-181 (H4) names KAN-56 but adds no criterion for it. KAN-64 (TalkBack acceptance) is served by the optional check in D5. KAN-49 (T9) binds the evidence format: no recovery links, codes or account identifiers in committed evidence; an exact commit; verified cleanup. KAN-74 asks for recovery to be mapped to the matrix layers, so the record adds matrix rows.
 - **Hosted facts on record (to re-read, not to trust):**
   - FV-A1 (2026-11-21): email OTP expiry 3600 s; emails 30/h; minimum interval per user 60 s; magic links and email OTP later turned off by the owner;

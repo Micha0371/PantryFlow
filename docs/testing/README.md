@@ -8,6 +8,8 @@ require the GitHub Actions `fast` and `database` checks plus the genuine
 `SonarCloud Code Analysis` check against an up-to-date
 branch, with conversations resolved. Direct pushes, force pushes and branch
 deletion are blocked by branch protection, including for administrators.
+These checks are never weakened to pass: no `NOSONAR` or `# noqa`-style
+markers, rule exclusions, `sonar-project` or quality-gate changes (Slice 2, KAN-27).
 Android runs on its own for pull requests and pushes to `main` whose changes reach the app, and on
 dispatch and weekly; docs-only and unit-test-only changes skip it (see "When the Android job runs").
 

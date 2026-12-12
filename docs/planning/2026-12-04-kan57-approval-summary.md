@@ -59,7 +59,7 @@ Both taken as recommended: **OD-B7 option (a), conditional on its tests**, and *
 ## Evidence
 - [Round 4a, local](../testing/2026-12-04-account-lifecycle-feasibility-round4a.md); [round 4b, local, documentation claims labelled](../testing/2026-12-04-account-lifecycle-feasibility-round4b.md).
 - [Hosted catalog read](../testing/2026-12-04-hosted-deletion-read.md); [FV-A1 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md) (access-token lifetime 3600 s read by the owner on 2026-12-04, matching OD-A8).
-- Plan: [package I-a](2026-12-04-package-i-a-plan.md).
+- Plan: [package I-a](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/2026-12-04-package-i-a-plan.md).
 
 ## Pending
 - **Codex review of v0.12:** done, verdict "close with fixes"; the fixes are in v0.12.1 ([review record](../reviews/2026-12-04/README.md)). Codex asked that OD-B7 and OD-B5a be decided before KAN-57 counts as fully settled; both were decided on 2026-12-04.
