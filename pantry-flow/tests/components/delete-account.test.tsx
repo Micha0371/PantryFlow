@@ -37,14 +37,14 @@ const answer = (status: number, code: string | null, ticket: string | null = nul
 const pending = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>(yes => { resolve = yes; }); return { promise, resolve }; };
 
 type Calls = { ticket: () => Promise<FunctionAnswer>; request: () => Promise<FunctionAnswer>; status: () => Promise<FunctionAnswer> };
-async function setup(calls: Partial<Calls> = {}, options: { signIn?: 'ready' | 'failed'; marker?: string; waitForResume?: boolean } = {}) {
+async function setup(calls: Partial<Calls> = {}, options: { signIn?: 'ready' | 'failed' | 'wrong'; marker?: string; waitForResume?: boolean } = {}) {
   const store = new Map<string, string>();
   if (options.marker) store.set('pf.deletion.unknown', options.marker);
   const call = jest.fn(async (path: 'ticket' | 'request' | 'status') => {
     const handler = calls[path] ?? (path === 'ticket' ? async () => answer(200, 'ticket', 'T1') : async () => answer(200, 'deleted'));
     return handler();
   });
-  const freshSignIn = jest.fn(async () => options.signIn === 'failed' ? { kind: 'failed' } : { kind: 'ready', accessToken: 'fresh' });
+  const freshSignIn = jest.fn(async () => options.signIn === 'failed' ? { kind: 'cleanup_pending' } : options.signIn === 'wrong' ? { kind: 'rejected', reason: 'invalid_credentials' } : { kind: 'ready', accessToken: 'fresh' });
   const deletion = createAccountDeletion({
     storage: {
       getItem: async k => store.get(k) ?? null, setItem: async (k, v) => { store.set(k, v); },
@@ -178,8 +178,19 @@ for (const [name, response, text] of [
 }
 
 test('a wrong password stays in Confirming with the message on the field, announced', async () => {
-  const h = await openConfirming({}, { signIn: 'failed' });
+  const h = await openConfirming({}, { signIn: 'wrong' });
   await typePassword('wrong');
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('confirming');
+  expect(screen.getByText(en.deletion_err_password)).toBeTruthy();
+  expect(mockAnnounce).toHaveBeenCalledWith(en.deletion_err_password);
+  expect(disabled(submitButton())).toBe(false);
+});
+
+test('a password that could not be checked stays in Confirming with the check text on the field, announced', async () => {
+  const h = await openConfirming({}, { signIn: 'failed' });
+  await typePassword('whatever');
   await press(submitButton());
   await flush();
   expect(h.deletion.snapshot().phase).toBe('confirming');

@@ -112,7 +112,8 @@ test('FreshAuth failures return to Confirming and send no request', async () => 
   for (const [name, config] of [
     ['ticket refused', { calls: { ticket: answer(429, 'rate_limited') } }],
     ['ticket network failure', { calls: { ticket: () => { throw new Error('offline'); } } }],
-    ['wrong password', { calls: { ticket: answer(200, 'ticket', TICKET) }, sessionResult: { kind: 'rejected' } }],
+    ['wrong password', { calls: { ticket: answer(200, 'ticket', TICKET) }, sessionResult: { kind: 'rejected', reason: 'invalid_credentials' } }],
+    ['sign-in rejected without the password reason', { calls: { ticket: answer(200, 'ticket', TICKET) }, sessionResult: { kind: 'rejected' } }],
     ['sign-in cleanup pending', { calls: { ticket: answer(200, 'ticket', TICKET) }, sessionResult: { kind: 'cleanup_pending' } }],
   ]) {
     const h = build(config);
@@ -640,4 +641,17 @@ test('AuthProvider: with the deletion flag off the marker is not read and a fail
     assert.equal(failing.value.deletionGate, 'clear');
     assert.deepEqual(failing.fetched, []);
   } finally { failing.done(); }
+});
+
+test('FreshAuth outcomes map to the password notice only for the definite invalid-credentials refusal', async () => {
+  for (const [name, sessionResult, notice] of [
+    ['invalid credentials', { kind: 'rejected', reason: 'invalid_credentials' }, { kind: 'password_rejected' }],
+    ['other rejection (429, identity, not attempted)', { kind: 'rejected' }, { kind: 'sign_in_failed' }],
+    ['cleanup pending (5xx, network)', { kind: 'cleanup_pending' }, { kind: 'sign_in_failed' }],
+  ]) {
+    const h = build({ calls: { ticket: answer(200, 'ticket', TICKET) }, sessionResult });
+    await startConfirm(h);
+    await submit(h);
+    assert.deepEqual(h.service.snapshot().notice, notice, name);
+  }
 });

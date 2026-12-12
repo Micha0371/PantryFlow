@@ -19,6 +19,7 @@ export function noticeKey(notice: DeletionNotice): TranslationKey {
     case 'rejected': return rejectedKey(notice.code);
     case 'not_deleted': return 'deletion_not_deleted';
     case 'sign_in_failed': return 'deletion_err_sign_in';
+    case 'password_rejected': return 'deletion_err_password';
     case 'marker_failed': return 'deletion_err_marker';
     // A ticket refusal is a rejection with a known code (rate limit, ineligible account); anything else is a failed start.
     case 'ticket_failed': {
