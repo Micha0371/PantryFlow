@@ -130,7 +130,8 @@
     "observation": "Values kitchen tracking, roommate sharing, custom locations and responsive support.",
     "problem_ids": [
       "UP-04",
-      "UP-11"
+      "UP-11",
+      "UP-08"
     ],
     "reported_consequences": "Reports purchasing immediately.",
     "workarounds": "Paid for broader use.",
@@ -139,7 +140,8 @@
     "confidence": "moderate that public report exists; low for current causality, prevalence or performance",
     "duplication": "One record per named review/date or thread; repeated page rendering/locales not extra evidence. Original missing corpus cannot be deduplicated.",
     "historical_relevance": "self_reported_payment_not_market_WTP",
-    "validation": "reported experience; not directly measured"
+    "validation": "reported experience; not directly measured",
+    "relationship_note": "UP-08 is favorable counterevidence about perceived paid value, not a payment-trust complaint."
   },
   {
     "evidence_id": "UE-006",

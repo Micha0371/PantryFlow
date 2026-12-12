@@ -2,7 +2,7 @@
 
 Reconciled **2026-12-07** against repository revision `57df8b1089d4313b97a77432ef0bf1f39520780a`. Research preparation and evidence audit only. No product implementation, roadmap amendment, Jira write, purchase, recruitment or gate approval.
 
-Start with the [baseline and gate assessment](baseline-2026-12-07.md). Existing [R-GEO-001](r-geo-001/README.md) and [R-BRAND-001](r-brand-001/README.md) remain the geographic usability and brand concept study kits. Their identifiers, dated protocols, consent drafts and existing gates are preserved.
+Start with the [baseline and gate assessment](baseline-2026-12-07.md), including its dated MR-BASELINE-R1 amendment. The original audit is preserved; benchmark v2 and corrected registers supersede their v1 methodology/relationship/status fields for future preparation. Existing [R-GEO-001](r-geo-001/README.md) and [R-BRAND-001](r-brand-001/README.md) remain the geographic usability and brand concept study kits. Their identifiers, dated protocols, consent drafts and existing gates are preserved.
 
 | Artifact | Purpose |
 | --- | --- |
@@ -37,4 +37,12 @@ The owner's brief supplies research principles: useful Free, shopping assistance
 
 Follow [documentation ownership](../README.md), [risk/review rules](../process/risk-tiers.md) and [approved product decisions](../planning/2026-11-19-slice-3-decision-record.md). This is a Tier L documentation package. Required independent Sonnet diff review remains outstanding; source checks and self-review are not that review. No external publication or gate transition is implied.
 
-Run `python docs/market-research/validate.py` for structural references, counts, dataset arithmetic and file hashes. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
+Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, and it prints the SHA-256 value of each file (it does not compare them with stored values). It is a local run only: no CI job runs it, and it does not compare the totals stated in the Markdown prose with the JSON registers. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
+
+## MR-BASELINE-R1 boundary (2026-12-07)
+
+Remediation began at `7e6d8e53a1663ef85ed21875c71679575272adaf`, after `0feb0f950b970e58fafcfc8f6ec6fd4867ecbf43` was adversarially rechecked. The intervening commit only persisted MR-08/BR-01 and index links; those dated assessments are preserved. R1 changes documentation, synthetic fixtures and validators only. No external sources were refreshed or added. The same-author recheck is not an independent review.
+
+There are **21 gap records**, not 21 unresolved actions: **14 open action records, 2 resolved by disposition, 1 superseded, 4 accepted limitations**. The `resolved_by_disposition` and `accepted_limitation` statuses are the author's proposals, pending owner acceptance; until the owner accepts them they are not accepted dispositions. Accepted limitations remain evidence limits with future follow-up before affected decisions; they are not resolved facts. GAP-08 sampling and GAP-19 independent review remain visible. B04 is a controlled fresh-stock diagnostic plus separate manual task, not a claim of predictive usefulness; unknown/stale hidden needs are unscorable. All benchmark and participant results remain empty. Country selection, Premium investment and brand implementation remain HOLD.
+
+The corrected revision is prepared for genuinely independent Sonnet assessment; it has no integration approval. Use the full R1 commit SHA supplied in the handoff, review its diff from the starting SHA, and include the original baseline and preserved MR-08/BR-01 context. Do not review a moving branch name alone.

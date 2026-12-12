@@ -1,6 +1,7 @@
 """Validate research structure, not source truth or device performance. Stdlib only."""
 
 import hashlib
+import csv
 import json
 import re
 from decimal import Decimal
@@ -27,6 +28,154 @@ def index(rows, field):
 
 def refs(values, targets, context):
     require(all(value in targets for value in values), f"broken references: {context}")
+
+
+def validate_relationships(users, problems, objectives):
+    for uid, user in users.items():
+        for pid in user["problem_ids"]:
+            require(pid in problems and uid in problems[pid]["evidence_ids"],
+                    f"nonreciprocal UE/UP: {uid}/{pid}")
+    for pid, problem in problems.items():
+        for uid in problem["evidence_ids"]:
+            require(uid in users and pid in users[uid]["problem_ids"],
+                    f"nonreciprocal UP/UE: {pid}/{uid}")
+    for cid, objective in objectives.items():
+        expected = {uid for pid in objective["problem_ids"] for uid in problems[pid]["evidence_ids"]}
+        require(set(objective["supporting_evidence_ids"]) == expected,
+                f"CE evidence crosswalk differs: {cid}")
+    integrated = [o for o in objectives.values() if "UP-11" in o["problem_ids"]]
+    require(integrated and all(o.get("integrated_workflow_outcome") for o in integrated),
+            "UP-11 needs integrated workflow outcome")
+    for pid in ("UP-02", "UP-07", "UP-14", "UP-15"):
+        problem = problems[pid]
+        require(problem.get("observed_user_signal") and problem.get("inferred_design_requirement")
+                and problem["status"] == "adjacent_user_signal_and_inferred_requirement",
+                f"observation/inference distinction missing: {pid}")
+
+
+def validate_gaps(gaps):
+    allowed = {"open", "resolved_by_disposition", "superseded", "accepted_limitation"}
+    for gid, gap in gaps.items():
+        require(gap["status"] in allowed and gap.get("disposition"), f"gap disposition missing: {gid}")
+        require(gap["status"] == {"duplicate": "resolved_by_disposition", "superseded": "superseded"}.get(
+            gap["type"], gap["status"]), f"inconsistent gap type/status: {gid}")
+    require(gaps["GAP-19"]["status"] == "open", "independent review must remain open")
+    require(gaps["GAP-08"]["status"] == "accepted_limitation", "sampling limit must remain explicit")
+    require(set(gaps) == {f"GAP-{i:02}" for i in range(1, 22)}, "preserve historical gap IDs/count")
+
+
+def validate_benchmark(data):
+    """Check state-change oracles, disjoint arms and complete synthetic fixtures."""
+    items = index(data["items"], "item_id")
+    ids = set(items)
+    require(data["version"] == 2, "expected R1 dataset v2")
+    for item in items.values():
+        require(item["quantity"] > 0 and item["unit"], "nonpositive/missing item amount")
+        require(item["stock_card"] in {"low", "out", "in_stock", "unknown"}, "invalid stock state")
+        require((item["stock_card_age_days"] is None) == (item["stock_card"] == "unknown"),
+                "known/unknown observation age mismatch")
+    repeat = data["repeat_preparation"]
+    target = repeat["target_ids"]
+    require(len(target) == len(set(target)) == 6 and set(target) <= ids,
+            "B03 needs six distinct known targets")
+    require(target == data["repeated_target"] == repeat["end_open_ids"], "B03 arm target mismatch")
+    require(repeat["manual_control_history"] == repeat["start_open_ids"] == repeat["start_pantry_ids"] == [],
+            "B03 clean control/start required")
+    history = index(data["history"], "trip_id")
+    require(repeat["reuse_history_trip_ids"] == list(history), "B03 history order mismatch")
+    require(set(repeat["retained_completed_ids"]) == {i for h in history.values() for i in h["item_ids"]},
+            "B03 retained history mismatch")
+    require(repeat["control_order"] == ["manual", "reuse"]
+            and repeat["next_block_order"] == ["reuse", "manual"], "B03 counterbalance missing")
+
+    diag = data["recommendation_diagnostic"]
+    require(diag["history"] == diag["open_list_ids"] == [], "B04 cold-start contamination")
+    obs = index(diag["observations"], "item_id")
+    require(set(obs) == ids, "B04 observation coverage differs")
+    for iid, row in obs.items():
+        require(set(row) == {"item_id", "state", "age_days"}, "B04 visible packet leaks scoring truth")
+        require((row["state"], row["age_days"]) == (items[iid]["stock_card"], items[iid]["stock_card_age_days"]),
+                f"B04 observation mismatch: {iid}")
+    fresh = {i for i, o in obs.items() if o["age_days"] is not None
+             and o["age_days"] <= diag["fresh_max_age_days"] and o["state"] != "unknown"}
+    require(diag["fresh_max_age_days"] == 1 and len(fresh) == 5, "B04 freshness contract differs")
+    require(set(diag["scorable_ids"]) == fresh, "B04 unidentifiable case scored")
+    require(set(diag["expected_positive_ids"]) == {i for i in fresh if obs[i]["state"] in {"low", "out"}},
+            "B04 labels not derived from visible observations")
+    require(set(diag["unscorable_ids"]) == ids - fresh, "B04 unscorable partition differs")
+    for key in ("scorable_ids", "expected_positive_ids", "unscorable_ids", "manual_target_ids"):
+        require(len(diag[key]) == len(set(diag[key])), f"B04 duplicate scoring IDs: {key}")
+    require(diag["manual_target_ids"] == data["incomplete_stock"]["ground_truth_needs"],
+            "B04 manual need card differs")
+    require(diag["invocations"] == 1 and diag["observation_window_seconds"] == 60,
+            "B04 observation window differs")
+
+    multi = data["multi_store"]
+    stores = index(data["stores"], "store_id")
+    for key in ("original_aisle_orders", "changed_aisle_orders"):
+        require(set(multi[key]) == set(stores), "B05 store coverage differs")
+        for sid, order in multi[key].items():
+            categories = {i["category"] for i in items.values() if i["store_id"] == sid}
+            require(len(order) == len(set(order)) and set(order) == categories,
+                    f"B05 incomplete aisle order: {key}/{sid}")
+    for sid, store in stores.items():
+        require(multi["original_aisle_orders"][sid] == store["aisle_order"], "B05 original order differs")
+        require(multi["changed_aisle_orders"][sid] != store["aisle_order"], "B05 changed order is unchanged")
+    trips = multi["trip_sequence"]
+    require([t["store_id"] for t in trips] == ["A", "B"], "B05 trip sequence differs")
+    purchased = []
+    for trip in trips:
+        require(set(trip["purchased_ids"]) == {i for i in ids if items[i]["store_id"] == trip["store_id"]},
+                "B05 purchased store subset differs")
+        purchased.extend(trip["purchased_ids"])
+        require(set(trip["expected_completed_ids"]) == set(purchased)
+                and set(trip["expected_open_ids"]) == ids - set(purchased),
+                "B05 intermediate state oracle differs")
+    require(len(purchased) == len(set(purchased)) == len(ids), "B05 duplicate/missing purchase")
+    require(multi["changed_order_routes_per_store"] == 3, "B05 adaptation window differs")
+
+    correction = data["correction_fixture"]
+    entries = index(correction["entries"], "entry_id")
+    fields = {"name", "quantity", "unit", "store_id", "category", "note"}
+    require(set(correction["restore_fields"]) == fields, "B06 recovery fields incomplete")
+    require(set(entries) == set(correction["end_entry_ids"]) and len(entries) == 4,
+            "B06 four-entry baseline/end mismatch")
+    for entry in entries.values():
+        require(all(entry.get(f) not in (None, "") for f in fields), "B06 populated fixture incomplete")
+        require(entry["store_id"] in stores, "B06 unknown store")
+    require(correction["restore_entry_id"] in entries, "B06 missing restore target")
+    require(data["corrections"] == [
+        {"operation": "delete_restore", "entry_id": correction["restore_entry_id"]},
+        {"operation": "wrong_quantity_then_correct", "entry_id": correction["quantity_edit"]["entry_id"]},
+        {"operation": "wrong_variant_then_correct", "entry_id": correction["variant_edit"]["entry_id"]},
+    ], "B06 correction sequence differs")
+    for key, field in (("quantity_edit", "quantity"), ("variant_edit", "name")):
+        edit = correction[key]
+        require(edit["initial"] == edit["target"] == entries[edit["entry_id"]][field]
+                and edit["wrong"] != edit["target"], f"B06 nontrivial correction required: {key}")
+    variant = correction["variant_edit"]
+    require(variant["preserve_other_entry_id"] != variant["entry_id"]
+            and entries[variant["preserve_other_entry_id"]]["name"] == variant["wrong"],
+            "B06 missing separate wrong-variant entry")
+
+    network = data["network_recovery"]
+    edit = network["offline_edit"]
+    require(edit["initial"] == items[edit["item_id"]][edit["field"]], "B07 initial state mismatch")
+    require(edit["initial"] != edit["target"], "B07 no-op mutation")
+    require(network["online_final_expected"]["quantity"] == {"item_id": edit["item_id"], "value": edit["target"]},
+            "B07 edit oracle differs from target")
+    refs([network["offline_check"], edit["item_id"], network["offline_delete"]], items, "B07 operations")
+    require(len({network["offline_check"], edit["item_id"], network["offline_delete"]}) == 3,
+            "B07 mutations must target distinct baseline entries")
+    require(set(network["initial_open_ids"]) == ids and network["offline_add"]["item_id"] not in ids,
+            "B07 baseline/add identity differs")
+    require(network["online_final_expected"]["present_once"] == network["offline_add"]["item_id"]
+            and network["online_final_expected"]["checked"] == network["offline_check"]
+            and network["online_final_expected"]["absent"] == network["offline_delete"], "B07 operation oracle mismatch")
+    require(network["checkpoints"] == ["offline_immediate", "offline_relaunch",
+            "online_reconnected_60_seconds", "online_second_restart"], "B07 persistence checkpoints incomplete")
+    require(set(network["operation_outcomes"]) == {"persisted_queued", "rejected_truthfully", "pending",
+            "lost_acknowledged", "duplicated", "not_run"}, "B07 operation classifications incomplete")
 
 
 def main():
@@ -85,6 +234,10 @@ def main():
                       "commercial_relevance_hypothesis", "validation_status"):
             require(objective[field], f"missing {field}: {cid}")
 
+    validate_relationships(users, problems, objectives)
+    validate_gaps(gaps)
+    validate_benchmark(data)
+
     items = index(data["items"], "item_id")
     require(data["synthetic"] and len(items) == 15, "dataset must contain 15 synthetic items")
     groups = data["incomplete_stock"]
@@ -104,15 +257,18 @@ def main():
         require(sum(known) == Decimal(str(data["financial_extension"][f"{currency}_known_subtotal"])),
                 f"subtotal differs: {currency}")
     require(results == [], "initial audit has no executed benchmark results; update report if adding runs")
+    require(list(csv.DictReader((ROOT / "r-geo-001/results.csv").read_text(encoding="utf-8").splitlines())) == [],
+            "R1 cannot add participant results")
 
-    # Check only the new research Markdown documents; historical documents remain preserved.
-    for name in ("README.md", "baseline-2026-12-07.md", "benchmark-protocol.md"):
-        body = (ROOT / name).read_text(encoding="utf-8")
-        for target in re.findall(r"\]\(([^)]+)\)", body):
+    # Include the dated assessments and preserved study-kit navigation.
+    for path in ROOT.rglob("*.md"):
+        body = path.read_text(encoding="utf-8")
+        for target in re.findall(r"\]\((<[^>]+>|[^)]+)\)", body):
+            target = target.strip("<>")
             if target.startswith(("http:", "https:", "#")):
                 continue
             target = target.split("#", 1)[0]
-            require((ROOT / target).exists(), f"broken local link in {name}: {target}")
+            require((path.parent / target).exists(), f"broken local link in {path.name}: {target}")
 
     reviews = [u for u in users.values() if u["source_class"] == "store_review"]
     core = [u for u in reviews if u["app_id"] != "ADJ-01"]
@@ -125,6 +281,9 @@ def main():
         "competitor_reviews": len(core), "adjacent_reviews": len(reviews) - len(core),
         "community_discussions": len(community), "problem_clusters": len(problems),
         "ce_candidates": len(objectives), "gap_records": len(gaps), "benchmark_runs": len(results),
+        "gap_status_counts": {status: sum(g["status"] == status for g in gaps.values())
+                              for status in ("open", "resolved_by_disposition", "superseded", "accepted_limitation")},
+        "open_action_records": sum(g["status"] == "open" for g in gaps.values()),
         "target_shortfall": {"competitor_reviews": 150 - len(core), "community_discussions": 30 - len(community)},
     }
     require((len(sources), len(core), len(community)) == (43, 15, 3), "update audit report for changed counts")
