@@ -9,6 +9,7 @@ const { XML } = require('@expo/config-plugins');
 
 const root = path.resolve(__dirname, '..');
 const withBackupExclusion = require('../plugins/with-backup-exclusion.cjs');
+const withFontScaleConfig = require('../plugins/with-font-scale-config.cjs');
 const {
   appConfigProblems, rulesProblems, manifestProblems, sourceProblems, releaseExpectations, ALLOWED_PERMISSIONS,
 } = require('../scripts/release-config.cjs');
@@ -40,6 +41,7 @@ test('each broken app.json setting is reported', () => {
     [c => { c.expo.android.usesCleartextTraffic = true; }, /usesCleartextTraffic/],
     [c => { c.expo.android.blockedPermissions = []; }, /blockedPermissions/],
     [c => { c.expo.plugins = c.expo.plugins.filter(p => p !== './plugins/with-backup-exclusion.cjs'); }, /with-backup-exclusion/],
+    [c => { c.expo.plugins = c.expo.plugins.filter(p => p !== './plugins/with-font-scale-config.cjs'); }, /with-font-scale-config/],
   ];
   for (const [breakIt, expected] of cases) {
     const config = appJson();
@@ -84,6 +86,40 @@ test('the plugin turns off backup and points the application at the rules', asyn
   assert.equal(manifest.manifest.application[0].$['android:dataExtractionRules'], '@xml/data_extraction_rules');
 });
 
+const launcherManifest = configChanges => XML.parseXMLAsync(`<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>
+  <activity android:name=".MainActivity"${configChanges === undefined ? '' : ` android:configChanges="${configChanges}"`}>
+    <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
+  </activity>
+  <activity android:name=".Other" android:configChanges="keyboard" />
+</application></manifest>`);
+
+test('the font-scale plugin adds fontScale to the launcher activity and keeps the other values', async () => {
+  const manifest = await launcherManifest('keyboard|orientation|uiMode');
+  withFontScaleConfig.applyFontScaleConfigChanges(manifest);
+  const [launcher, other] = manifest.manifest.application[0].activity;
+  assert.equal(launcher.$['android:configChanges'], 'keyboard|orientation|uiMode|fontScale');
+  withFontScaleConfig.applyFontScaleConfigChanges(manifest);
+  assert.equal(launcher.$['android:configChanges'], 'keyboard|orientation|uiMode|fontScale');
+  assert.equal(other.$['android:configChanges'], 'keyboard');
+});
+
+test('the font-scale plugin adds configChanges when the launcher activity has none', async () => {
+  const manifest = await launcherManifest(undefined);
+  withFontScaleConfig.applyFontScaleConfigChanges(manifest);
+  assert.equal(manifest.manifest.application[0].activity[0].$['android:configChanges'], 'fontScale');
+});
+
+test('the font-scale plugin fails without a launcher activity', async () => {
+  const manifest = await XML.parseXMLAsync(
+    '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application><activity android:name=".Other" /></application></manifest>');
+  assert.throws(() => withFontScaleConfig.applyFontScaleConfigChanges(manifest), /launcher activity/);
+});
+
+test('the font-scale plugin registers a manifest change', () => {
+  const config = withFontScaleConfig({ name: 'x', slug: 'x' });
+  assert.equal(typeof config.mods?.android?.manifest, 'function');
+});
+
 test('the plugin registers a manifest change and writes the rules file into the generated project', async () => {
   const config = withBackupExclusion({ name: 'x', slug: 'x' });
   assert.equal(typeof config.mods?.android?.manifest, 'function');
@@ -104,7 +140,7 @@ const goodManifest = `<manifest xmlns:android="http://schemas.android.com/apk/re
   <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
   <uses-permission android:name="android.permission.INTERNET" />
   <application android:name=".MainApplication" android:allowBackup="false" android:dataExtractionRules="@xml/data_extraction_rules">
-    <activity android:name="com.householdkit.pantryflow.MainActivity" android:exported="true">
+    <activity android:name="com.householdkit.pantryflow.MainActivity" android:exported="true" android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode|fontScale">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
@@ -142,6 +178,8 @@ test('each unsafe merged-manifest setting is reported', async () => {
     [m => m.replace('<data android:scheme="pantryflow" />', '<data android:scheme="pantryflow" />\n        <data android:scheme="pantryflowtest" />'), /unexpected scheme pantryflowtest/],
     [m => m.replace('<data android:scheme="pantryflow" />', ''), /no activity handles the pantryflow scheme/],
     [m => m.replace('</application>', '<receiver android:name="x.Leak" android:exported="true" /></application>'), /x\.Leak/],
+    [m => m.replace('|fontScale', ''), /fontScale/],
+    [m => m.replace('<category android:name="android.intent.category.LAUNCHER" />', ''), /launcher activity/],
   ];
   for (const [breakIt, expected] of cases) {
     const problems = await manifestProblems(breakIt(goodManifest), expectations);

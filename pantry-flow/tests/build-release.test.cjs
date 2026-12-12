@@ -237,11 +237,15 @@ const protoNode = (name, attrs = {}, children = [], plain = {}) => bytesField(1,
 ]));
 // The fixture manifest carries app.json's version, so a version bump needs no fixture edit.
 const appVersionName = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8')).expo.version;
-const protoManifest = (application = {}) => protoNode('manifest', { versionCode: '1', versionName: appVersionName }, [
+const protoManifest = (application = {}, activityConfigChanges = 'keyboard|keyboardHidden|orientation|screenSize|uiMode|fontScale') => protoNode('manifest', { versionCode: '1', versionName: appVersionName }, [
   protoNode('uses-sdk', { minSdkVersion: '24', targetSdkVersion: '36' }),
   protoNode('uses-permission', { name: 'android.permission.INTERNET' }),
   protoNode('application', { allowBackup: 'false', dataExtractionRules: '@xml/data_extraction_rules', ...application }, [
-    protoNode('activity', { name: 'com.householdkit.pantryflow.MainActivity', exported: 'true' }, [
+    protoNode('activity', { name: 'com.householdkit.pantryflow.MainActivity', exported: 'true', configChanges: activityConfigChanges }, [
+      protoNode('intent-filter', {}, [
+        protoNode('action', { name: 'android.intent.action.MAIN' }),
+        protoNode('category', { name: 'android.intent.category.LAUNCHER' }),
+      ]),
       protoNode('intent-filter', {}, [protoNode('data', { scheme: 'pantryflow' })]),
     ]),
   ]),
@@ -264,6 +268,8 @@ test('an unsafe setting inside the artifact manifest is reported from the decode
     const problems = await manifestProblems(protoXmlToString(protoManifest(application)), appExpectations());
     assert.ok(problems.some(p => expected.test(p)), `${expected} not reported: ${JSON.stringify(problems)}`);
   }
+  const noFontScale = await manifestProblems(protoXmlToString(protoManifest({}, 'keyboard|orientation')), appExpectations());
+  assert.ok(noFontScale.some(p => /fontScale/.test(p)), `fontScale not reported: ${JSON.stringify(noFontScale)}`);
 });
 
 const protoRules = domains => protoNode('data-extraction-rules', {}, ['cloud-backup', 'device-transfer'].map(section =>
