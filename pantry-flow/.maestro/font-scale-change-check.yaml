@@ -1,0 +1,24 @@
+appId: com.pantryflow.test
+name: Font size change keeps the open screen, part 2 - the typed name survived
+---
+# Seed: seed:font-scale-change. KAN-270, part 2 of the single test `font-scale-change`: no launchApp and no restore,
+# the app must still be on Add Item with "Oats" after the runner changed the device font. On the unfixed app the
+# activity restarts on Pantry and the first wait fails. Never hideKeyboard.
+- extendedWaitUntil:
+    visible:
+      id: add-item-name
+      text: Oats
+    timeout: 15000
+# A tap on the plain "Category" label closes the keyboard (as in slice-1-1).
+- tapOn: Category
+- tapOn:
+    id: add-item-cancel
+- extendedWaitUntil:
+    visible: "Discard this item?"
+    timeout: 15000
+- tapOn:
+    id: android:id/button1
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
