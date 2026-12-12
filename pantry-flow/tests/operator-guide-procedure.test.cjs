@@ -167,7 +167,8 @@ test('guide section 7 step 5 routes on the prompt and the Target: line', () => {
 
 test('guide section 7 step 5 treats a run without a prompt as run', () => {
   const noPrompt = bullet(step(5), '- The write path always shows a prompt.');
-  assert.match(noPrompt, /If no prompt appears and the command ends, treat it as run, unless it printed "Nothing was changed": give no verdict, do not repeat it, and go to step 7 \(entry B; step 6 first if the command did not end with exit code 0\)/);
+  assert.match(noPrompt, /If no prompt appears and the command ends, treat it as run, unless it printed "Nothing was changed" \(next bullet\): give no verdict, do not repeat it, and go to step 7 \(entry B; step 6 first if the command did not end with exit code 0\)\./);
+  assert.match(noPrompt, /A step 6 code in the output \(for example `PF_DELETION_CALL_BUSY`\) follows step 6, not this rule\./);
 });
 
 test('guide section 7 step 6 sends "no request row" after a possibly-run step 5 to entry B first', () => {
@@ -199,6 +200,100 @@ test('guide section 7 step 8 confirms each send and never resends', () => {
   const s8 = step(8);
   assert.match(s8, /After each send, confirm `verdict: accepted` and that the subject arrived in the ledger mailbox\./);
   assert.match(s8, /If it is not there within three minutes, Resend's sent list decides: absent, bounced, suppressed or failed is a stop for the owner; sent or delivered but not in the mailbox is a ledger gap \(section 3\)\./);
-  assert.match(s8, /A refusal with no `attempt` line sent nothing\./);
+  assert.match(s8, /Any output without an `attempt` line \(Refused or Failed\) sent nothing; fix the cause and run it again\./);
   assert.match(s8, /After an `attempt` line, do not run the send again: a second run is a resend; go to the owner\./);
+});
+
+// Branch completeness of section 7 (KAN-59, review of e8cc775). Each pin fails when its rule is removed.
+function section4() {
+  const text = read(guidePath);
+  const start = text.indexOf('\n## 4. Operator reconciliation');
+  const end = text.indexOf('\n## 5. ', start + 1);
+  assert.ok(start >= 0 && end > start, 'guide section 4 exists');
+  return text.slice(start, end);
+}
+
+test('guide section 7 refuses step 5 for a g that has an outcome, and section 4 step 4 spares an open case', () => {
+  const s5 = step(5);
+  assert.match(s5, /Before it, look in the ledger mailbox and in Resend's sent list for any `outcome-<g>`\. If one exists, do not run step 5 with this g: go back to step 3 with a new g and a new intent/);
+  assert.ok(s5.indexOf('any `outcome-<g>`') < s5.indexOf('Run it as one file'), 'the outcome check comes before the run instructions');
+  const s4step4 = /^4\. If the account exists[^\n]*/m.exec(section4());
+  assert.ok(s4step4, 'section 4 step 4 exists');
+  assert.match(s4step4[0], /check tab 1 of the support log for an open section 7 case of that UUID\. If there is one and g is its operator g[^\n]*run the section 7 step 6 backend lookup first \(no `pf-operator-<g>` backend\), then send, and note on the case that g is closed/);
+  assert.ok(s4step4[0].indexOf('check tab 1') < s4step4[0].indexOf('then send'), 'the case check comes before the send');
+});
+
+test('guide section 7 step 8 still sends account_deleted after a stopped send', () => {
+  assert.match(step(8), /That stop does not hold back the other message of the entry: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted/);
+});
+
+test('guide section 7 step 9 sends the deletion notice only when step 7 read the account as gone', () => {
+  const s9 = step(9);
+  const gone = bullet(s9, '- **Step 7 read the account as gone:**');
+  assert.match(gone, /set the case to `completed`/);
+  assert.match(gone, /worded as in the interim runbook B4 step 4/);
+  const still = bullet(s9, '- **The account is still there:**');
+  assert.match(still, /Send no deletion notice; the account was not deleted\./);
+  assert.match(still, /Send the "Nothing deleted" reply/);
+  assert.match(still, /a later attempt restarts at step 1 with a new g/);
+  assert.ok(!/B4 step 4/.test(still), 'the account-still-there ending never uses the deletion notice wording');
+  assert.equal((s9.match(/B4 step 4/g) || []).length, 1, 'the deletion notice wording appears once, in the account-gone ending');
+  assert.match(bullet(s9, '- **Stopped for the owner:**'), /step 9 waits for the owner's answer/);
+});
+
+test('guide section 7 gives the step 1 ineligible stop a record and a reply, and keeps the case open', () => {
+  assert.match(step(1), /Note the attempt on tab 1 and send the "Nothing deleted" reply \(Deadlines and notices\); the case stays open, and a later attempt restarts at step 1 with a new g\./);
+  const text = section7();
+  const reply = bullet(text, '- **Nothing deleted.**');
+  assert.match(reply, /the deletion is not complete yet and will be completed, or answered with reasons, within the period/);
+  assert.match(reply, /For an ineligible account the reply is reasoned and names what the user can do\. Wording subject to legal review/);
+  assert.match(reply, /No new challenge is issued while it is open and inside the period; the code stays `used`\. Each attempt is noted on tab 1\./);
+});
+
+test('guide section 7 names the case closure states and the closure date', () => {
+  const closure = bullet(section7(), '- **Closure.**');
+  assert.match(closure, /four states: `completed`[^\n]*`refused`[^\n]*`no-match`[^\n]*`expired`/);
+  assert.match(closure, /not the code states of C3/);
+  assert.match(closure, /The closure date is the date of the final reply/);
+  assert.match(closure, /A case still open at the end of the period goes to the owner\./);
+});
+
+test('guide section 7 sends "no request row" with a re-read count of 1 to entry B', () => {
+  const noRow = bullet(step(6), '- `operator deletion: no request row for user`');
+  assert.match(noRow, /With 0, the account is gone: go to step 7 \(entry A\)\. With 1, the account is still there: go to step 7 \(entry B\) and send `not_committed` for g in step 8; compare the UUID in the step 5 file with the UUID on tab 1, and run step 2 again before any later attempt\./);
+});
+
+test('guide section 7 compares every UUID with tab 1 and checks Target: on every hosted command', () => {
+  const exec = executionText();
+  const pre = exec.slice(0, exec.search(/^1\. \*\*/m));
+  assert.match(pre, /Also before step 1, and again before any send of entry A: compare the user UUID in every file and command of this case with the UUID on the case's row on tab 1\. On any difference stop and fix the file\./);
+  assert.match(pre, /After every hosted command of this section \(the reads of steps 1, 2, 6 and 7 included, not only step 5\), check that the `Target:` line names `oiqteedkfwmcertgxqga`\. If it names another project, give no verdict and go to the owner\./);
+  const entryA = bullet(step(7), '- **Entry A: from step 1');
+  assert.match(entryA, /Before any send of entry A: compare the UUID in the step 7 file with the UUID on tab 1, and confirm in the dashboard that the detail page of that UUID and the C1 email lookup both show no account\./);
+  assert.match(bullet(step(8), '- **Entry A, account gone:**'), /after the UUID and dashboard checks of step 7 \(entry A\)/);
+});
+
+test('guide section 7 step 5 repeats or fences when nothing ran', () => {
+  const nothing = bullet(step(5), '- Nothing ran');
+  assert.match(nothing, /\(the prompt answered No on the right project, or no prompt and "Nothing was changed"\)/);
+  assert.match(nothing, /Repeat step 5 with the same g in the same sitting, after the `outcome-<g>` check above; or else go to step 7 \(entry B\) and send `not_committed` for g in step 8\./);
+});
+
+test('guide section 7 step 6 caps PF_DELETION_CALL_BUSY and sends the block faults to the owner', () => {
+  const s6 = step(6);
+  const busy = bullet(s6, '- `PF_DELETION_CALL_BUSY`');
+  assert.match(busy, /at most 3 repeats, a minute apart\. If the third repeat fails too, go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner\./);
+  const faults = bullet(s6, "- The block's own");
+  assert.match(faults, /`PF_DELETION_UNSUPPORTED_ISOLATION`: system faults\. Go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner\. No new g and no later attempt without the owner\./);
+  assert.match(s6, /A lookup or role read that fails \(an error, the prompt answered No, a timeout\) is repeated; never repeat step 5 for it\./);
+});
+
+test('guide section 7 step 7 stops on a trigger count other than 1 and re-pauses with the named statement', () => {
+  const s7 = step(7);
+  assert.match(s7, /The same stop applies when the household count is not 0 with the account gone\. If the trigger count is not 1, stop too: send no message, run no dashboard deletion, and go to the owner\./);
+  assert.match(s7, /set it to true at once with the re-pause statement of section 1 \(re-pause rule, first bullet: `UPDATE public\.account_deletion_admission SET paused=true WHERE id=1;`/);
+  assert.match(step(1), /read `paused` as P first/);
+  assert.match(step(2), /Any other outcome \(another error, the prompt answered No, a wrong `Target:`, a lost connection or lost output\): read the request row again on the write path/);
+  assert.match(step(8), /is resolved by the `account_deleted` message \(section 3 step 3\); no generation outcome is sent\./);
+  assert.match(step(8), /Dated 2026-12-12: this reading holds only while the barrier is paused\./);
 });
