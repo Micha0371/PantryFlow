@@ -420,13 +420,14 @@ test('guide section 7 step 6 scopes "everything rolls back" to errors the statem
   assert.match(step(6), /\(this holds for an error the statement itself returned; a lost connection or a timeout is the last bullet below\)/);
 });
 
-test('guide ledger mailbox records the owner facts and keeps the purge period open', () => {
+test('guide ledger mailbox records the owner facts', () => {
   const text = read(guidePath);
   const mailbox = text.slice(text.indexOf('**Ledger mailbox.**'), text.indexOf('\nThe check:'));
   assert.match(mailbox, /^- Provider: Google Workspace; the ledger mailbox is `contact@mwsoftworks\.com` \(owner, 2026-12-12\)\.$/m);
   assert.match(mailbox, /^- Two-factor authentication on the mailbox: on \(owner, 2026-12-12\)\.$/m);
   assert.match(mailbox, /^- Who has access: the owner only \(owner, 2026-12-12\)\.$/m);
-  assert.match(mailbox, /^- Spam and trash purge period: \[OWNER TO FILL: not recorded\]$/m);
+  assert.match(mailbox, /^- Spam and trash purge period: 30 days \(owner, 2026-12-12\)\. The daily check therefore also deletes the purged ledger messages from the trash \(item 5\)\.$/m);
+  assert.doesNotMatch(mailbox, /OWNER TO FILL/);
 });
 
 test('guide daily check keeps account-deleted messages 90 days with the restore floor', () => {
@@ -434,8 +435,13 @@ test('guide daily check keeps account-deleted messages 90 days with the restore 
   const purge = text.slice(text.indexOf('\n5. Purge:'), text.indexOf('\n6. Note the check'));
   assert.match(purge, /An `account-deleted` message is kept 90 days after it arrived in the mailbox \(owner decision, 2026-12-12\), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it\./);
   assert.match(purge, /When it is purged, an intent that only it resolves \(one with no `outcome-<g>`\) is purged with it/);
+  assert.match(purge, /Every message purged here is also deleted from the trash in the same check \("Delete forever"\), so no stated period runs longer \(owner decision, 2026-12-12\)\./);
 });
 
 test('guide section 7 states the 3-day period of the privacy notice', () => {
   assert.match(section7(), /^- \*\*Period\.\*\* The case is completed, or answered with a reasoned reply, within the period in the privacy notice, 3 days \(owner, 2026-12-12; the notice says "We reply within 3 days"\), subject to legal review\.$/m);
+});
+
+test('guide support log records the accepted Google Workspace data-processing terms', () => {
+  assert.match(read(guidePath), /^- \*\*Data-processing terms:\*\* the owner has accepted the Google Workspace Cloud Data Processing Addendum \(owner, 2026-12-12; review legal question 6\)\. The contracting Google entity is still an owner check \(B5 legal readiness\)\.$/m);
 });
