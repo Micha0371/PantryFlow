@@ -4,8 +4,11 @@
 //        [--request <uuid>] [--op <n>] [--apply --env-file <absolute path outside any git checkout>]
 // Without --apply it prints the key and body only: no env file is read and no network call is made.
 // With --apply it makes one send() call of the function's own createLedger (up to three HTTP attempts) and prints the
-// status of each attempt and a verdict. The file holds PF_LEDGER_API_KEY, PF_LEDGER_FROM and PF_LEDGER_TO (the file
-// the owner writes for `supabase secrets set`). Output never carries the API key or an address.
+// status of each attempt and a verdict. The file is the send file of the deploy-gate secrets item in the operator guide
+// (docs/release-readiness/2026-12-06-in-app-deletion-operator-guide.md), not the secrets file used for
+// `supabase secrets set`: it holds PF_LEDGER_API_KEY, PF_LEDGER_FROM and PF_LEDGER_TO as NAME=value lines (a
+// `NAME: value` line never sets NAME, so such a file fails as missing values). Output never carries the API key or an
+// address.
 // Limit: it cannot check that the file's from/to equal the hosted secrets (a mismatch shows as a 409 within 24 h, or a
 // second mail later).
 const nodeFs = require('node:fs');
