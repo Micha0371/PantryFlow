@@ -156,7 +156,7 @@ The privacy pages carry the B5 text unchanged, except for these additions, each 
   - The address is designated and monitored, per the owner (S-030, 2026-11-20). It has not been independently tested.
 - **Open:**
   - the 90-days-after-closure proposal (OD-B4), subject to legal review;
-  - the Google Workspace DPA (Cloud Data Processing Addendum) and contracting entity;
+  - the Google Workspace contracting entity (the Cloud Data Processing Addendum is accepted, owner, 2026-12-12);
   - a mailbox test before publication.
 
 ### Impressum (§ 5 DDG)
@@ -295,7 +295,7 @@ B5's acceptance criterion (checklist): "Published URL or in-app text: what is co
    - the IHK for the owner's district (IHK Schwarzwald-Baar-Heuberg), whose members can get a first consultation and its Impressum guidance;
    - a fixed-price check by a lawyer specializing in IT law;
    - the owner accepts the residual risk for the supervised beta with a small invited group and has the review done before the closed test. That is a documented risk acceptance, not a review.
-8. **Vendor checks only the owner can do:** the Supabase DPA status in the dashboard, the Resend region and DPA in the Resend dashboard, and the Google Workspace data-processing terms in the admin console.
+8. **Vendor checks only the owner can do:** the Supabase DPA status in the dashboard, the Resend region and DPA in the Resend dashboard, and the Google Workspace data-processing terms in the admin console (answered 2026-12-12: the Cloud Data Processing Addendum is accepted).
 
 **Not done and not authorized:** changing the Supabase Site URL, Play Console entries. The owner authorized merging this record's PR (#121), creating `householdkit-site`, the Cloudflare setup and the publication on 2026-11-30 (section 11).
 
