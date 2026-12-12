@@ -65,8 +65,15 @@ function DeleteAccountScreen() {
   const pausedRefusal = phase === 'confirming' && notice?.kind === 'ticket_failed' && noticeKey(notice) === 'deletion_rejected_try_later';
   // The notice sits above the field: bring it into view each time it appears (a repeated refusal bumps the version), also with the keyboard open.
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const noticeY = useRef(0);
-  useEffect(() => { if (pausedRefusal) scrollRef.current?.scrollTo({ y: noticeY.current, animated: true }); }, [pausedRefusal, version]);
+  // The layout event arrives after the commit that mounts the notice: the effect scrolls at once when the notice is already measured (a repeated
+  // refusal) and otherwise leaves a pending flag that onLayout consumes. A layout change with nothing pending does not scroll.
+  const noticeY = useRef<number | null>(null);
+  const scrollPending = useRef(false);
+  useEffect(() => {
+    if (!pausedRefusal) { noticeY.current = null; scrollPending.current = false; return; }
+    if (noticeY.current === null) scrollPending.current = true;
+    else scrollRef.current?.scrollTo({ y: noticeY.current, animated: true });
+  }, [pausedRefusal, version]);
 
   const options = <Stack.Screen options={{ title: t('deletion_title'), headerBackVisible: !inFlight, gestureEnabled: !inFlight }} />;
   if (finished) return options;
@@ -161,7 +168,10 @@ function DeleteAccountScreen() {
     <Text style={styles.body}>{t('deletion_disclosure_what')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_devices')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_records')}</Text>
-    {pausedRefusal ? <Text style={styles.body} accessibilityRole="alert" testID="delete-notice" onLayout={e => { noticeY.current = e.nativeEvent.layout.y; }}>{noticeText}</Text> : null}
+    {pausedRefusal ? <Text style={styles.body} accessibilityRole="alert" testID="delete-notice" onLayout={e => {
+      noticeY.current = e.nativeEvent.layout.y;
+      if (scrollPending.current) { scrollPending.current = false; scrollRef.current?.scrollTo({ y: noticeY.current, animated: true }); }
+    }}>{noticeText}</Text> : null}
     <Input
       label={t('deletion_password_label')}
       secureTextEntry={!visible}
