@@ -11,7 +11,7 @@ appId: com.pantryflow.test
       EMAIL: pf.test.alice@example.com
 - assertVisible: Milk
 
-# The entry exists only in the e2e build (EXPO_PUBLIC_ACCOUNT_DELETION=1). It is the last control of Settings: scroll to it.
+# The entry exists in every e2e build (EXPO_PUBLIC_ACCOUNT_DELETION=1), and in a release build only with --deletion-entry=on. It is the last control of Settings: scroll to it.
 - tapOn: Settings
 - scrollUntilVisible:
     element:

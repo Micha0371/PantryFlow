@@ -1,7 +1,7 @@
 'use strict';
 // Which changes need the Android e2e job (CI starts it on its own for them), and whether a new head
 // needs it again after a green run. Skipping a needed run is the costly mistake, so anything under
-// pantry-flow/ counts unless it is a doc, a unit test or a component test, which never reach the APK.
+// pantry-flow/ counts unless it is a doc, a unit test, a component test or the release build ledger, which never reach the APK.
 //   git diff --name-only <range> | node scripts/android-relevance.cjs        -> android=true|false
 //   node scripts/android-relevance.cjs --since <green-sha> [--head H] [--base origin/main]
 const fs = require('node:fs');
@@ -23,6 +23,7 @@ const NOT_IN_APK = [
   /^tests\/helpers\.cjs$/,
   /^tests\/list-provider-contract\.cjs$/,
   /^tests\/components\//,            // Jest component tests
+  /^release-builds\.json$/,          // the build ledger: not in APP_FILES or APP_FOLDERS, so it never reaches a build workspace
 ];
 
 function isRelevant(file) {

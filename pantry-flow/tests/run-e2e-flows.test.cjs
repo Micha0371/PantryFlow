@@ -148,10 +148,14 @@ test('deletion wiring pins fail on broken copies', () => {
   assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); repauseAdmission(); } catch (error) { console.error', 'try { null; } catch (error) { console.error')).join(), /signal handler/);
 });
 
-// The e2e build shows the Delete account entry; the release build must not.
-test('the e2e build sets EXPO_PUBLIC_ACCOUNT_DELETION=1 and the release build does not', () => {
+// The e2e build always shows the Delete account entry; a release build shows it only when built with --deletion-entry=on.
+test('the e2e build always sets EXPO_PUBLIC_ACCOUNT_DELETION=1 and the release build sets it only for --deletion-entry=on', () => {
   assert.match(read('scripts/build-e2e.cjs'), /EXPO_PUBLIC_ACCOUNT_DELETION: '1'/);
-  assert.doesNotMatch(read('scripts/build-release.cjs'), /ACCOUNT_DELETION/);
+  const release = read('scripts/build-release.cjs');
+  const bundleStep = release.slice(release.indexOf('function buildBundle('), release.indexOf('const ARTIFACT_ENTRIES'));
+  assert.doesNotMatch(bundleStep, /ACCOUNT_DELETION/, 'buildBundle names the flag only through deletionEntryEnv');
+  assert.match(release, /\.\.\.deletionEntryEnv\(deletionEntry\)/);
+  assert.match(release, /function deletionEntryEnv\(deletionEntry\)[\s\S]*?EXPO_PUBLIC_ACCOUNT_DELETION: '1'/);
 });
 
 // The flows use only ids the deletion screens define, and the paused flow's text is the try-later notice.

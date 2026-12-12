@@ -1,11 +1,13 @@
 'use strict';
 // Signed release build of the Android beta artifact (KAN-77 step 3).
 // Library: environment, signing patch, JS bundle and signer checks (tests/build-release.test.cjs).
-// CLI: `node scripts/build-release.cjs` from a clean checkout. It generates the production project
+// CLI: `node scripts/build-release.cjs --deletion-entry=on|off` from a clean checkout. It generates the production project
 // (scripts/release-config.cjs), signs the App Bundle with the owner's upload key and inspects the
 // exact artifact. The upload-key password is read from Windows Credential Manager into memory and
 // handed to Gradle only through the environment: never printed, logged or passed as an argument.
-// It makes no request to Supabase, uploads nothing and distributes nothing.
+// It makes no request to Supabase and distributes nothing; it uploads the source maps and the R8 mapping to Sentry
+// (releaseSentryEnv). Every build states whether the app carries the in-app account deletion entry (on|off): the choice is
+// inlined as EXPO_PUBLIC_ACCOUNT_DELETION and read back from the bundle, and a bundle that differs fails the inspection.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -205,6 +207,52 @@ const BUNDLE_FORBIDDEN = [
   ['pantryflowtest', 'test scheme pantryflowtest'],
 ];
 
+// Which in-app deletion choice a bundle carries (KAN-59). lib/feature-flags.ts keeps exactly one of two literals, read from the
+// raw bytes like the other bundle checks. Returns 'on', 'off', 'both' (the build did not fold the unused branch away) or
+// 'absent' (no marker, e.g. an AAB built before it existed).
+const DELETION_ENTRY_MARKERS = { on: 'pf-build-deletion-entry-on', off: 'pf-build-deletion-entry-off' };
+function deletionEntryState(buffer) {
+  const text = Buffer.from(buffer).toString('latin1');
+  const on = text.includes(DELETION_ENTRY_MARKERS.on);
+  const off = text.includes(DELETION_ENTRY_MARKERS.off);
+  if (on && off) return 'both';
+  if (on) return 'on';
+  return off ? 'off' : 'absent';
+}
+
+// No expected state (inspect without the option) reports the state and no problem. Fails closed otherwise: a state that
+// is not exactly the requested one, including 'both' and 'absent', is a problem.
+function deletionEntryProblems(buffer, expected) {
+  if (expected === undefined) return [];
+  const state = deletionEntryState(buffer);
+  if (state === expected) return [];
+  if (state === 'on') return ['the bundle enables in-app account deletion'];
+  if (state === 'off') return ['the bundle does not enable in-app account deletion'];
+  return [`the bundle does not show whether in-app account deletion is enabled (${state})`];
+}
+
+// The build environment fragment for the choice: only 'on' sets the flag (an inherited value is stripped by prepareReleaseProject).
+function deletionEntryEnv(deletionEntry) {
+  if (deletionEntry === 'on') return { EXPO_PUBLIC_ACCOUNT_DELETION: '1' };
+  if (deletionEntry === 'off') return {};
+  throw new Error('The deletion entry must be on or off');
+}
+
+const RELEASE_USAGE = 'Usage: node scripts/build-release.cjs --deletion-entry=on|off | inspect <file.aab> [--deletion-entry=on|off]';
+
+// Pure: process.argv.slice(2) in, the command out. Anything unknown, repeated or not exactly on|off is refused (case-sensitive).
+function parseCliArgs(args) {
+  const refused = { ok: false, usage: RELEASE_USAGE };
+  const options = args.filter(arg => arg.startsWith('--'));
+  const positional = args.filter(arg => !arg.startsWith('--'));
+  if (options.length > 1 || (options.length === 1 && !/^--deletion-entry=(on|off)$/.test(options[0]))) return refused;
+  const deletionEntry = options.length ? options[0].split('=')[1] : undefined;
+  if (positional[0] === 'inspect') {
+    return positional.length === 2 ? { ok: true, command: 'inspect', file: positional[1], deletionEntry } : refused;
+  }
+  return positional.length === 0 && deletionEntry ? { ok: true, command: 'build', deletionEntry } : refused;
+}
+
 // Problems in the JS bundle (Hermes bytecode or plain JS): ASCII strings are stored as-is, but
 // back to back, so library literals are checked per source file in sourceMapProblems instead.
 function bundleProblems(buffer) {
@@ -311,7 +359,7 @@ function preflight(root, repo) {
 }
 
 // Generates the production project, signs release builds with the upload key and builds the AAB.
-function buildBundle(root, repo, { publicEnv, trialArchitecture }) {
+function buildBundle(root, repo, { publicEnv, trialArchitecture, deletionEntry }) {
   const { prepareReleaseProject } = require('./release-config.cjs');
   const { applyWindowsNativePaths } = require('./windows-native-paths.cjs');
   let password = readUploadPassword();
@@ -324,6 +372,7 @@ function buildBundle(root, repo, { publicEnv, trialArchitecture }) {
   fs.rmSync(path.join(os.tmpdir(), 'metro-cache'), { recursive: true, force: true });
   const env = {
     ...prebuildEnv,
+    ...deletionEntryEnv(deletionEntry),
     EXPO_PUBLIC_SUPABASE_URL: publicEnv.EXPO_PUBLIC_SUPABASE_URL,
     EXPO_PUBLIC_SUPABASE_ANON_KEY: publicEnv.EXPO_PUBLIC_SUPABASE_ANON_KEY,
     // KAN-104: source maps and the R8 mapping are uploaded with the organization token, read like the
@@ -353,25 +402,27 @@ const ARTIFACT_ENTRIES = {
 
 // Inspects only the AAB file itself: its signer, and its own manifest, backup rules and JS bundle,
 // decoded from the artifact (nothing from the build folder). Usable on any AAB, read-only.
-async function inspectArtifactFile(artifact, config) {
+async function inspectArtifactFile(artifact, config, deletionEntry) {
   const { manifestProblems, rulesProblems, releaseExpectations } = require('./release-config.cjs');
   const keytool = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin', 'keytool') : 'keytool';
   const problems = [...signerProblems(run(keytool, ['-printcert', '-jarfile', artifact], { encoding: 'utf8' }))];
   const tar = process.platform === 'win32' ? path.join(process.env.SystemRoot || String.raw`C:\Windows`, 'System32', 'tar.exe') : 'bsdtar';
   const entries = new Set(run(tar, ['-tf', artifact], { encoding: 'utf8' }).split(/\r?\n/));
   const missing = Object.values(ARTIFACT_ENTRIES).filter(entry => !entries.has(entry));
-  if (missing.length) return { problems: [...problems, ...missing.map(entry => `artifact has no ${entry}`)], manifestXml: null };
+  if (missing.length) return { problems: [...problems, ...missing.map(entry => `artifact has no ${entry}`)], manifestXml: null, accountDeletionEntry: 'absent' };
   const extract = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-release-artifact-'));
   try {
     run(tar, ['-xf', artifact, '-C', extract, ...Object.values(ARTIFACT_ENTRIES)]);
     const read = entry => fs.readFileSync(path.join(extract, entry));
     const manifestXml = protoXmlToString(read(ARTIFACT_ENTRIES.manifest));
+    const bundle = read(ARTIFACT_ENTRIES.bundle);
     problems.push(
       ...await manifestProblems(manifestXml, releaseExpectations(config)),
       ...rulesProblems(protoXmlToString(read(ARTIFACT_ENTRIES.rules))),
-      ...bundleProblems(read(ARTIFACT_ENTRIES.bundle)),
+      ...bundleProblems(bundle),
+      ...deletionEntryProblems(bundle, deletionEntry),
     );
-    return { problems, manifestXml };
+    return { problems, manifestXml, accountDeletionEntry: deletionEntryState(bundle) };
   } finally {
     fs.rmSync(extract, { recursive: true, force: true });
   }
@@ -379,19 +430,20 @@ async function inspectArtifactFile(artifact, config) {
 
 // The artifact checks plus the bundled sources. The AAB carries no source map, so the sources
 // come from Metro's map of the same Gradle run that produced the artifact's bundle.
-async function inspectArtifact(android, artifact, config) {
-  const { problems, manifestXml } = await inspectArtifactFile(artifact, config);
+async function inspectArtifact(android, artifact, config, deletionEntry) {
+  const { problems, manifestXml, accountDeletionEntry } = await inspectArtifactFile(artifact, config, deletionEntry);
   const packagerMap = path.join(android, 'app/build/intermediates/sourcemaps/react/release/index.android.bundle.packager.map');
   problems.push(...sourceMapProblems(JSON.parse(fs.readFileSync(packagerMap, 'utf8'))));
-  return { problems, manifestXml };
+  return { problems, manifestXml, accountDeletionEntry };
 }
 
-async function build() {
+async function build(deletionEntry) {
+  deletionEntryEnv(deletionEntry); // refuses anything but on|off before any work starts
   const { XML } = require('@expo/config-plugins');
   const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
   const repo = path.resolve(root, '..');
   const checked = preflight(root, repo);
-  const { android, built } = buildBundle(root, repo, checked);
+  const { android, built } = buildBundle(root, repo, { ...checked, deletionEntry });
   const { config, commit, trialArchitecture } = checked;
   const name = artifactName(config.expo.version, config.expo.android.versionCode, commit, trialArchitecture);
   const outDir = path.join(root, '.verification/release');
@@ -404,7 +456,7 @@ async function build() {
     versionCode: config.expo.android.versionCode, versionName: config.expo.version, sourceCommit: commit, sha256,
     artifact: name, builtAt: new Date().toISOString(), ...(trialArchitecture ? { trial: true } : {}),
   });
-  const { problems, manifestXml } = await inspectArtifact(android, artifact, config);
+  const { problems, manifestXml, accountDeletionEntry } = await inspectArtifact(android, artifact, config, deletionEntry);
 
   // With entries missing there is no manifest; the record still lists the problems.
   const { manifest } = manifestXml ? await XML.parseXMLAsync(manifestXml) : { manifest: { $: {} } };
@@ -422,6 +474,7 @@ async function build() {
     targetSdk: sdk['android:targetSdkVersion'],
     signer: UPLOAD_CERT_SHA256,
     hostedProject: HOSTED_REF,
+    accountDeletionEntry,
     permissions: (manifest['uses-permission'] || []).map(entry => entry.$['android:name']),
     architectures: trialArchitecture ? `${trialArchitecture} only (trial, not for upload)` : RELEASE_ARCHITECTURES,
     builtAt: new Date().toISOString(),
@@ -432,30 +485,31 @@ async function build() {
   if (problems.length) process.exitCode = 1;
 }
 
-// `inspect <file.aab>`: read-only artifact checks of an existing AAB; builds and signs nothing.
-async function inspectOnly(artifact) {
+// `inspect <file.aab> [--deletion-entry=on|off]`: read-only artifact checks of an existing AAB; builds and signs nothing.
+async function inspectOnly(artifact, deletionEntry) {
   const root = path.resolve(__dirname, '..');
   const config = JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
-  const { problems } = await inspectArtifactFile(path.resolve(artifact), config);
+  const { problems, accountDeletionEntry } = await inspectArtifactFile(path.resolve(artifact), config, deletionEntry);
   const sha256 = createHash('sha256').update(fs.readFileSync(artifact)).digest('hex');
-  console.log(JSON.stringify({ artifact: path.basename(artifact), sha256, problems }, null, 2));
+  console.log(JSON.stringify({ artifact: path.basename(artifact), sha256, accountDeletionEntry, problems }, null, 2));
   if (problems.length) process.exitCode = 1;
 }
 
 if (require.main === module) {
-  const [command, file] = process.argv.slice(2);
-  if (process.argv.length === 2) {
-    build().catch(error => { console.error(error.message); process.exitCode = 1; });
-  } else if (command === 'inspect' && file && process.argv.length === 4) {
-    inspectOnly(file).catch(error => { console.error(error.message); process.exitCode = 1; });
-  } else {
-    console.error('Usage: node scripts/build-release.cjs [inspect <file.aab>]');
+  const parsed = parseCliArgs(process.argv.slice(2));
+  if (!parsed.ok) {
+    console.error(parsed.usage);
     process.exitCode = 2;
+  } else if (parsed.command === 'inspect') {
+    inspectOnly(parsed.file, parsed.deletionEntry).catch(error => { console.error(error.message); process.exitCode = 1; });
+  } else {
+    build(parsed.deletionEntry).catch(error => { console.error(error.message); process.exitCode = 1; });
   }
 }
 
 module.exports = {
   releaseEnvProblems, patchReleaseSigning, bundleProblems, sourceMapProblems, signerProblems, artifactName,
   versionCodeProblems, readBuildLedger, recordBuild, LEDGER_FILE,
+  deletionEntryState, deletionEntryProblems, deletionEntryEnv, parseCliArgs, RELEASE_USAGE,
   protoXmlToString, LIBRARY_ALLOWED, HOSTED_REF, UPLOAD_CERT_SHA256, UPLOAD_CREDENTIAL, UPLOAD_KEYSTORE,
 };
