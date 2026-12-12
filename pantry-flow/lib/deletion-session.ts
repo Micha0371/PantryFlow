@@ -2,7 +2,8 @@
 // shared auth lock, diagnostics or main-session publication. Inject the raw Auth transport.
 export type DeletionSessionResult =
   | { kind: 'ready'; accessToken: string }
-  | { kind: 'rejected' }
+  // reason is set only when Auth definitively refused the password itself (400 invalid_credentials).
+  | { kind: 'rejected'; reason?: 'invalid_credentials' }
   | { kind: 'cleanup_pending' }
   | { kind: 'proven' }
   | { kind: 'deleted' };
@@ -25,6 +26,7 @@ const PENDING = { kind: 'cleanup_pending' } as const;
 const PROVEN = { kind: 'proven' } as const;
 const DELETED = { kind: 'deleted' } as const;
 const REJECTED = { kind: 'rejected' } as const;
+const WRONG_PASSWORD = { kind: 'rejected', reason: 'invalid_credentials' } as const;
 const uuid = (value: unknown): value is string => typeof value === 'string'
   && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
   && value !== '00000000-0000-0000-0000-000000000000';
@@ -189,7 +191,8 @@ export function createDeletionSession(options: DeletionSessionOptions) {
             // feedback while allowing the lifecycle to finish without a phantom cleanup.
             grantUnresolved = false;
             prove();
-            return REJECTED;
+            const refusal = answer.body.error_code ?? answer.body.code;
+            return answer.status === 400 && refusal === 'invalid_credentials' ? WRONG_PASSWORD : REJECTED;
           }
           // Server/proxy failure can hide a created session; never call that a definite refusal.
           uiActive = false; cleanupWanted = true;
