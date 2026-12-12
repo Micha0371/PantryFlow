@@ -47,7 +47,15 @@ The [PR template](../../.github/pull_request_template.md) covers fields 2 and 3.
 
 - **Self-review** is the implementer checking their own work: tests, a re-read of the diff. It is evidence, not review.
 - **Independent review** is done by someone other than the implementer: a reviewer subagent started with a fresh context and no stake in the change, on the model its tier requires, or a Codex review or assessment. Findings are fixed or answered in the PR before it is handed to the owner.
+- **Quality assessments (owner decision, 2026-12-12):** a quality assessment of the project runs in a fresh context with no work history (a Codex assessment or a fresh read-only opus session), never in a session that did the work it grades.
 - **Not enforced by GitHub:** branch protection requires the `fast`, `database` and `SonarCloud Code Analysis` checks but no approving review (Codex QA-09, 2026-11-18; confirmed by Codex Q26-08, 2026-12-05). The owner's merge go, given per PR, is the gate.
+
+## Package close
+
+Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 (efficiency) C+ (78): token and cost data were not verifiable, and review and documentation loops are heavy for the product size.
+
+- **Fold the plan.** When a package closes, its plan is folded: correction and supersession blocks become one short final text per task, and the full history is archived. A new package rewrites an affected task instead of appending correction blocks.
+- **Record the cost.** At package close, after the merge, the agent adds the package's rows to [`ticket-effort.csv`](../metrics/ticket-effort.csv) under the rules in the [metrics README](../metrics/README.md): `agent_runtime_min` filled, and the session cost in `notes` where available. Package I-c is the first.
 
 ## Review of this page
 
@@ -55,6 +63,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 
 - **2026-12-07 (package I-c, KAN-59; owner decisions at Task 0):** the workflow rule and the credential and irreversible-action criterion were added under "Tiers", "Who decides the tier" was edited, the L row points to the criterion, and the open question on credential-handling tooling was closed.
 - **2026-12-12 (quality assessment follow-up; owner decision):** the review-rounds rule was added under "Tiers".
+- **2026-12-12 (quality assessment follow-up, second part; owner decision):** the "Package close" section and the quality-assessment rule under "Independent review versus self-review" were added.
 
 ## Open questions
 
