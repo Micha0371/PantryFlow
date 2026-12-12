@@ -1,5 +1,5 @@
 import React from 'react';
-import { BackHandler } from 'react-native';
+import { BackHandler, Linking } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // Package I-b / KAN-58: the deletion screen on top of the real state machine (lib/account-deletion.ts, proven by
@@ -206,6 +206,10 @@ test('Unknown after a send: the not-confirmed text, Check again and the support 
   expect(screen.getByTestId('delete-unknown').props.children).toBe(en.deletion_unknown);
   expect(screen.getByText('contact@mwsoftworks.com')).toBeTruthy();
   expect(screen.getByTestId('delete-support').props.accessibilityLabel).toBe(en.settings_contact_support);
+  const openURL = jest.spyOn(Linking, 'openURL').mockImplementation(async () => undefined as never);
+  await press(screen.getByTestId('delete-support'));
+  expect(openURL).toHaveBeenCalledWith('mailto:contact@mwsoftworks.com?subject=PantryFlow%20account%20deletion');
+  openURL.mockRestore();
   expect(screen.queryByTestId('delete-submit')).toBeNull();
   await press(screen.getByTestId('delete-check-again'));
   await flush();
@@ -246,18 +250,45 @@ test('entering without opening (a stale link) goes back to Settings', async () =
 });
 
 // Final review, Important 2: a paused server refuses at the ticket stage, which is where the screen meets it.
-test('a paused server (503 maintenance at the ticket) shows the try-later text on the field and the button is enabled again', async () => {
+test('a paused server (503 maintenance at the ticket) shows the try-later text as a notice and the button is enabled again', async () => {
   const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
   await typePassword();
   await press(submitButton());
   await flush();
   expect(h.deletion.snapshot().phase).toBe('confirming');
-  expect(screen.getByText(en.deletion_rejected_try_later)).toBeTruthy();
+  expect(screen.getByTestId('delete-notice').props.children).toBe(en.deletion_rejected_try_later);
   expect(mockAnnounce).toHaveBeenCalledWith(en.deletion_rejected_try_later);
   expect(disabled(submitButton())).toBe(false);
   expect(h.freshSignIn).not.toHaveBeenCalled();
   expect(h.call.mock.calls.filter(c => c[0] === 'request')).toHaveLength(0);
   expect(screen.getByTestId('delete-cancel')).toBeTruthy();
+});
+
+// KAN-59 (I-c, PR 4): the try-later refusal is a notice above the form, not the password field's error.
+test('a paused refusal is shown as a notice and not as the password field\'s error', async () => {
+  const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(h.deletion.snapshot().phase).toBe('confirming');
+  const notice = screen.getByTestId('delete-notice');
+  expect(notice.props.children).toBe(en.deletion_rejected_try_later);
+  expect(notice.props.accessibilityRole).toBe('alert');
+  // Input gives its error text no testID: the text appears once, and that one element is the notice (not also the field's error).
+  const shown = screen.getAllByText(en.deletion_rejected_try_later);
+  expect(shown).toHaveLength(1);
+  expect(shown[0].props.testID).toBe('delete-notice');
+  expect(screen.getByTestId('delete-submit')).toBeTruthy();
+  expect(screen.getByTestId('delete-cancel')).toBeTruthy();
+});
+
+test('a wrong-connection failed start is still shown at the password field', async () => {
+  await openConfirming({ ticket: async () => { throw new Error('connection lost'); } });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  expect(screen.getByText(en.deletion_err_ticket)).toBeTruthy();
+  expect(screen.queryByTestId('delete-notice')).toBeNull();
 });
 
 // Owner-mandated: the response of the request is lost; only the status answer tells the truth.

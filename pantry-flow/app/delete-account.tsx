@@ -12,10 +12,10 @@ import { announceError } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
 import { canTryAgain, noticeKey } from '@/lib/deletion-notice';
 import { useTranslation } from '@/lib/i18n';
+import { SUPPORT_EMAIL, supportMailto } from '@/lib/support';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 
-const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
-const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20account%20deletion`;
+const SUPPORT_MAILTO = supportMailto('PantryFlow account deletion');
 
 // In-app account deletion (package I-b, KAN-58, spec 5.2). The screen shows the state of the deletion service and sends nothing
 // itself but the user's own actions. It opts into the deletion gate (allowDeletion): the gate closes every other route while a
@@ -149,12 +149,15 @@ function DeleteAccountScreen() {
   }
 
   // confirming, fresh_auth, dispatched (and a rejected moment that is about to become signed_in)
-  const failedStart = phase === 'confirming' && noticeText ? noticeText : null;
+  // A paused server (maintenance, try_later) is not about the password: it is a notice above the form. Other failed starts stay at the field.
+  const pausedRefusal = phase === 'confirming' && notice?.kind === 'ticket_failed' && noticeKey(notice) === 'deletion_rejected_try_later';
+  const failedStart = phase === 'confirming' && noticeText && !pausedRefusal ? noticeText : null;
   return shell(<>
     <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_what')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_devices')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_records')}</Text>
+    {pausedRefusal ? <Text style={styles.body} accessibilityRole="alert" testID="delete-notice">{noticeText}</Text> : null}
     <Input
       label={t('deletion_password_label')}
       secureTextEntry={!visible}
