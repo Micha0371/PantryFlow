@@ -12,7 +12,7 @@ const SOURCE_DIRS = ['app', 'components', 'hooks', 'lib'];
 const SOURCE_FILE = /\.(ts|tsx|js|jsx)$/;
 const FORBIDDEN = [
   [/\bmaxFontSizeMultiplier\b/, 'caps font scaling (maxFontSizeMultiplier)'],
-  [/allowFontScaling\s*(=\s*\{\s*false\s*\}|:\s*false)/, 'turns off font scaling (allowFontScaling false)'],
+  [/allowFontScaling\s*(=\s*(\{\s*false\s*\}|false\b)|:\s*false)/, 'turns off font scaling (allowFontScaling false)'],
 ];
 
 function sourceFiles(dir) {
@@ -57,12 +57,13 @@ test('the guard notices missing folders and an empty scan', () => {
 test('the font-scaling guard reports each planted cap', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-fontscale-'));
   try {
-    for (const sub of ['app', 'components', 'lib']) fs.mkdirSync(path.join(dir, sub));
+    for (const sub of ['app', 'components', 'hooks', 'lib']) fs.mkdirSync(path.join(dir, sub));
     fs.writeFileSync(path.join(dir, 'components', 'a.tsx'), 'const a = <Text maxFontSizeMultiplier={1.5}>x</Text>;');
     fs.writeFileSync(path.join(dir, 'app', 'b.tsx'), 'const b = <Text allowFontScaling={false}>x</Text>;');
     fs.writeFileSync(path.join(dir, 'lib', 'c.ts'), 'export const c = { allowFontScaling: false };');
+    fs.writeFileSync(path.join(dir, 'hooks', 'd.ts'), 'Text.defaultProps.allowFontScaling = false;');
     const problems = fontScalingProblems(dir);
-    for (const file of ['components/a.tsx', 'app/b.tsx', 'lib/c.ts']) {
+    for (const file of ['components/a.tsx', 'app/b.tsx', 'lib/c.ts', 'hooks/d.ts']) {
       assert.ok(problems.some(p => p.startsWith(`${file}:`)), `${file} not reported`);
     }
   } finally {
