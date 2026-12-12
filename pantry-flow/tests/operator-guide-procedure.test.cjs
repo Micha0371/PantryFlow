@@ -432,7 +432,7 @@ test('guide ledger mailbox records the owner facts and keeps the purge period op
 test('guide daily check keeps account-deleted messages 90 days with the restore floor', () => {
   const text = read(guidePath);
   const purge = text.slice(text.indexOf('\n5. Purge:'), text.indexOf('\n6. Note the check'));
-  assert.match(purge, /An `account-deleted` message is kept 90 days after it was sent \(owner decision, 2026-12-12\), but never less than the longest backup or PITR retention plus 30 days, because the restore selection of spec §7 reads it\./);
+  assert.match(purge, /An `account-deleted` message is kept 90 days after it arrived in the mailbox \(owner decision, 2026-12-12\), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it\./);
   assert.match(purge, /When it is purged, an intent that only it resolves \(one with no `outcome-<g>`\) is purged with it/);
 });
 
