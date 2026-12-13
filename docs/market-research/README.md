@@ -18,7 +18,8 @@ Start with the [baseline and gate assessment](baseline-2026-12-07.md), including
 | [Benchmark protocol](benchmark-protocol.md) and [synthetic data](benchmark-dataset.json) | Eight Android workflows for four applications; no device results |
 | [Benchmark results](benchmark-results.json) | Empty until actual execution |
 | [Gaps and contradictions](gaps.json) | Missing originals (lost and superseded since 2026-12-13), source conflicts, access and sampling limits |
-| [MR-08 engineering assessment](mr-08-engineering-feasibility-2026-12-07.md) | Read-only architecture findings, feasibility classes and future technical decisions at `0feb0f9` |
+| [MR-05 concepts and test materials](mr-05-concepts-and-test-materials-2026-12-13.md) | Twelve concepts with their UP problem and MR-02B strength, testable hypotheses, evaluation criteria fixed before any test, and neutral concept cards building on the Beta C cards; no test has run (2026-12-13) |
+| [MR-08 engineering assessment](mr-08-engineering-feasibility-2026-12-07.md) | Read-only architecture findings, feasibility classes and future technical decisions at `0feb0f9`; dated MR-P6 addendum (2026-12-13) re-checking the classes at `287a1e5`, the section 9 decisions, the minimal architecture elements and six validation experiments |
 | [BR-01 beta research readiness](br-01-beta-research-readiness-2026-12-07.md) | Readiness gaps, draft tester materials, manual measurement and proposed BR-G0–G3 at `0feb0f9`; dated MR-P2 addendum (2026-12-13) with the blocker status and the owner decisions for BR-G0 |
 
 ## Current register totals
