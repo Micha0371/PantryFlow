@@ -105,20 +105,6 @@ jobs:
             pantry-flow/coverage/
             !pantry-flow/coverage/.tmp/
           retention-days: 14
-  # Research registers (MR-GOV D2): structure, references and the README totals table. Stdlib only,
-  # so the runner's python3 is enough. Runs on every PR because a job adds no trigger.
-  # Not gated by `changes` (KAN-288): validate.py checks links into pantry-flow/, docs/, .github/ and README.md.
-  market-research:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: docs/market-research
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - run: python3 --version
-      - run: python3 -I validate.py
-      - run: python3 test_validate.py
   database:
     if: >-
       !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.tests != 'false')

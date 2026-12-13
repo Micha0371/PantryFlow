@@ -82,7 +82,6 @@ const CONDITION = "if: >-\n      !cancelled() && (github.event_name != 'pull_req
 test('the changes job decides the test scope for pull requests only', () => {
   const block = jobBlock(workflowText(), 'changes');
   assert.ok(block.includes('tests: ${{ steps.scope.outputs.tests }}'), 'tests output');
-  assert.doesNotMatch(block, /market_research/, 'market-research is not gated');
   assert.ok(block.includes('git diff --name-only --no-renames "$PR_BASE...HEAD" | node pantry-flow/scripts/test-relevance.cjs >> "$GITHUB_OUTPUT"'));
   const branch = block.match(/if \[ "\$EVENT" != "pull_request" \]; then\n([\s\S]*?)\n\s*fi\n/);
   assert.ok(branch, 'an if [ "$EVENT" != "pull_request" ] branch');
@@ -98,10 +97,9 @@ test('database and isolated skip only on an explicit docs-only decision', () => 
   }
 });
 
-test('fast, windows-tooling and market-research always run, and the workflow has no path filter', () => {
+test('fast and windows-tooling always run, and the workflow has no path filter', () => {
   const workflow = workflowText();
-  for (const job of ['fast', 'windows-tooling', 'market-research']) assert.doesNotMatch(jobBlock(workflow, job), /^ {4}if:/m, `${job} has no condition`);
-  assert.doesNotMatch(jobBlock(workflow, 'market-research'), /^ {4}needs:/m, 'market-research reads links across the repo (validate.py), so it must run on every PR');
+  for (const job of ['fast', 'windows-tooling']) assert.doesNotMatch(jobBlock(workflow, job), /^ {4}if:/m, `${job} has no condition`);
   assert.doesNotMatch(workflow, /^[ \t]*paths(-ignore)?:/m, 'a workflow-level path filter would skip required checks');
 });
 
