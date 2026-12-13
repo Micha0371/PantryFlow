@@ -85,6 +85,47 @@ test('events: an object-shaped message has its message and formatted texts scrub
   const input = { message: { formatted: 'failed for pf.test.alice@example.com' } };
   scrub.scrubEvent(input);
   assert.deepEqual(input.message, { formatted: 'failed for pf.test.alice@example.com' }, 'the caller\'s object is not changed');
+
+  const withParams = scrub.scrubEvent({
+    message: { message: 'sign-in failed for %s', params: ['pf.test.alice@example.com', { name: 'Oat milk' }] },
+  });
+  assert.deepEqual(withParams.message, { message: 'sign-in failed for %s' }, 'params are dropped');
+});
+
+test('events: a logentry has its message and formatted texts scrubbed and its params dropped; other fields and the caller\'s object are unchanged', () => {
+  const input = {
+    logentry: {
+      message: 'sign-in failed for pf.test.alice@example.com: %s',
+      params: ['pf.test.alice@example.com', { name: 'Oat milk' }],
+      formatted: `session ${JWT} rejected: password=Fake-Pass 1`,
+    },
+    level: 'error',
+    tags: { environment: 'production-beta' },
+  };
+  const before = structuredClone(input);
+  const out = scrub.scrubEvent(input);
+  assert.deepEqual(out.logentry, { message: 'sign-in failed for [email]: %s', formatted: 'session [jwt] rejected: password=[redacted]' });
+  assert.equal(out.level, 'error');
+  assert.deepEqual(out.tags, { environment: 'production-beta' });
+  assert.deepEqual(input, before, 'the caller\'s object is not changed');
+
+  const nonText = scrub.scrubEvent({ logentry: { message: 'Key (name)=(oat milk) already exists.', formatted: 42 } });
+  assert.deepEqual(nonText.logentry, { message: 'Key ([redacted]) already exists.', formatted: 42 }, 'a non-text formatted is left as it is');
+});
+
+test('events: a parameterize message is scrubbed in the exception value as well as in logentry', () => {
+  const { parameterize } = require('@sentry/core');
+  const message = parameterize`sign-in failed for ${'pf.test.alice@example.com'}`;
+  const frames = [{ filename: 'app:///index.bundle', lineno: 1 }];
+  const out = scrub.scrubEvent({
+    level: 'info',
+    exception: { values: [{ value: message, stacktrace: { frames } }] },
+    logentry: { message: message.__sentry_template_string__, params: message.__sentry_template_values__ },
+  });
+  assert.equal(out.exception.values[0].value, 'sign-in failed for [email]');
+  assert.equal(typeof out.exception.values[0].value, 'string');
+  assert.deepEqual(out.logentry, { message: 'sign-in failed for %s' });
+  assert.deepEqual(out.exception.values[0].stacktrace, { frames });
 });
 
 test('events: an exception-only crash gets no message; a request without a URL keeps nothing; a non-text exception value is kept', () => {
@@ -95,6 +136,7 @@ test('events: an exception-only crash gets no message; a request without a URL k
       { type: 'Error', value: 'failed for pf.test.alice@example.com' }] },
   });
   assert.equal('message' in out, false, 'no message key is added');
+  assert.equal('logentry' in out, false, 'no logentry key is added');
   assert.deepEqual(out.request, {}, 'body, headers and cookies are dropped even without a URL');
   assert.deepEqual(out.exception.values, [{ type: 'Error', stacktrace: { frames } }, { type: 'Error', value: 42 },
     { type: 'Error', value: 'failed for [email]' }]);
