@@ -17,6 +17,33 @@ Start with the [baseline and gate assessment](baseline-2026-12-07.md), including
 | [MR-08 engineering assessment](mr-08-engineering-feasibility-2026-12-07.md) | Read-only architecture findings, feasibility classes and future technical decisions at `0feb0f9` |
 | [BR-01 beta research readiness](br-01-beta-research-readiness-2026-12-07.md) | Readiness gaps, draft tester materials, manual measurement and proposed BR-G0–G3 at `0feb0f9` |
 
+## Current register totals
+
+This table is the one current statement of the register totals. `validate.py` derives each count from the JSON registers and fails when a row is missing, extra, repeated or different. Totals in dated documents, such as the [baseline](baseline-2026-12-07.md) tables and the R1 boundary below, are snapshots at their date and are not updated. Counts never estimate prevalence.
+
+<!-- register-totals:start -->
+| Key | Count | Unit |
+| --- | ---: | --- |
+| `sources` | 43 | Source records (S IDs), not independent studies |
+| `page_reads` | 39 | Source records read as page or PDF text |
+| `search_excerpts` | 4 | Source records seen only as search excerpts |
+| `competitor_profiles` | 15 | Requested product profiles |
+| `adjacent_profiles` | 1 | Adjacent profiles (not competitors) |
+| `competitor_reviews` | 15 | Competitor store reviews (UE records) |
+| `adjacent_reviews` | 1 | Store reviews of adjacent profiles, outside the review target |
+| `community_discussions` | 3 | Independent community discussions (UE records), one per thread |
+| `problem_clusters` | 15 | Provisional user-problem clusters (UP IDs) |
+| `ce_candidates` | 20 | Competitive Excellence candidates (CE IDs) |
+| `gap_records` | 21 | Gap records (GAP IDs) |
+| `gaps_open` | 14 | Gap records with status `open` |
+| `gaps_resolved_by_disposition` | 2 | Gap records with status `resolved_by_disposition` |
+| `gaps_superseded` | 1 | Gap records with status `superseded` |
+| `gaps_accepted_limitation` | 4 | Gap records with status `accepted_limitation` |
+| `benchmark_runs` | 0 | Executed benchmark runs |
+| `review_target_remaining` | 135 | Competitor store reviews short of the future target of 150 |
+| `discussion_target_remaining` | 27 | Community discussions short of the future target of 30 |
+<!-- register-totals:end -->
+
 ## Method and evidence rules
 
 This is a purposive desk-research baseline, not a systematic/exhaustive review. Search terms combined each named application with official site, Play/App Store, pricing and release terms; user searches combined pantry/inventory with upkeep and shopping lists. Official sites and store records were preferred for product claims. Community threads and visible store reviews were read for reported experiences. Search-result excerpts are explicitly weaker than page reads. Retrieval through the web tool may use cached/indexed pages; a retrieval date is not a guarantee of server freshness or local storefront eligibility.
@@ -37,7 +64,7 @@ The owner's brief supplies research principles: useful Free, shopping assistance
 
 Follow [documentation ownership](../README.md), [risk/review rules](../process/risk-tiers.md) and [approved product decisions](../planning/2026-11-19-slice-3-decision-record.md). This is a Tier L documentation package. Required independent Sonnet diff review remains outstanding; source checks and self-review are not that review. No external publication or gate transition is implied.
 
-Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, and it prints the SHA-256 value of each file (it does not compare them with stored values). It is a local run only: no CI job runs it, and it does not compare the totals stated in the Markdown prose with the JSON registers. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
+Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, and the [current register totals](#current-register-totals) table against the JSON registers. It prints the SHA-256 value of each file (it does not compare them with stored values). Totals stated elsewhere in the Markdown prose are not compared; check any you change by hand. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. The `market-research` job of the PantryFlow behavioral regression workflow runs both on every pull request and push to `main` (Linux, the runner's `python3`); it is not a required check. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
 
 ## MR-BASELINE-R1 boundary (2026-12-07)
 

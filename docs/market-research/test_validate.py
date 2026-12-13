@@ -96,6 +96,61 @@ class ResearchContracts(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, message):
                         validate.main()
 
+    def readme(self):
+        return (validate.ROOT / validate.TOTALS_FILE).read_text(encoding="utf-8")
+
+    def register_totals(self):
+        names = {a["name"] for a in validate.read("competitors.json") if a["relationship"] != "adjacent_purchase_data"}
+        return validate.compute_totals(
+            *(validate.index(validate.read(f), k) for f, k in [
+                ("sources.json", "source_id"), ("competitors.json", "app_id"),
+                ("user-evidence.json", "evidence_id"), ("user-problems.json", "problem_id"),
+                ("competitive-excellence.json", "ce_id"), ("gaps.json", "gap_id")]),
+            validate.read("benchmark-results.json"), names)
+
+    def test_prose_totals_match_registers(self):
+        validate.validate_prose_totals(self.readme(), self.register_totals())
+
+    def test_prose_totals_drift_rejected(self):
+        text, totals = self.readme(), self.register_totals()
+        count = totals["sources"]
+        row = f"| `sources` | {count} |"
+        self.assertIn(row, text)
+        start, end = validate.TOTALS_START, validate.TOTALS_END
+        cases = [
+            ("stale prose count", text.replace(row, f"| `sources` | {count + 1} |"), "prose total differs: sources"),
+            ("row removed", text.replace(row + " Source records (S IDs), not independent studies |\n", ""),
+             "rows differ: missing \\['sources'\\]"),
+            ("unknown row", text.replace(row, "| `sightings` | 1 |\n" + row), "rows differ: .*extra \\['sightings'\\]"),
+            ("repeated row", text.replace(row, row + " x |\n" + row), "row repeated: sources"),
+            ("non-integer count", text.replace(row, f"| `sources` | about {count} |"), "not an integer: sources"),
+            ("decimal count", text.replace(row, f"| `sources` | {count}.0 |"), "not an integer: sources"),
+            ("missing start marker", text.replace(start, ""), "block missing"),
+            ("repeated end marker", text.replace(end, end + "\n" + end), "block missing"),
+            ("markers reversed", text.replace(start, "@@").replace(end, start).replace("@@", end), "block missing"),
+        ]
+        for label, altered, message in cases:
+            with self.subTest(configuration=label):
+                self.assertNotEqual(altered, text)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_prose_totals(altered, totals)
+
+    def test_register_change_without_prose_update_rejected(self):
+        original_read = validate.read
+        count = len(original_read("sources.json"))
+
+        def altered_read(filename):
+            data = original_read(filename)
+            if filename == "sources.json":
+                extra = copy.deepcopy(data[0])
+                extra["source_id"] = "S-TEST-EXTRA"
+                data.append(extra)
+            return data
+
+        with patch.object(validate, "read", side_effect=altered_read):
+            with self.assertRaisesRegex(ValueError, f"prose total differs: sources states {count}, registers {count + 1}"):
+                validate.main()
+
     def test_participant_results_rejected(self):
         original_read_text = validate.Path.read_text
 
