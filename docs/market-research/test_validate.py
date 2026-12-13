@@ -230,6 +230,92 @@ class ResearchContracts(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, f"prose total differs: sources states {count}, registers {count + 1}"):
                 validate.main()
 
+    def test_monetization_rules(self):
+        sources = validate.index(validate.read("sources.json"), "source_id")
+        apps = validate.index(validate.read("competitors.json"), "app_id")
+        validate.validate_monetization(apps, sources)
+        failed = next(s for s, v in sources.items() if v["access"] == "access_failed")
+
+        def first_obs(d):
+            return d["APP-01"]["monetization"]["price_observations"][0]
+
+        def no_currency(d):
+            first_obs(d).update(currency_code=None, currency_basis="")
+
+        def failed_source(d):
+            first_obs(d)["source_id"] = failed
+            d["APP-01"]["monetization"]["source_ids"].append(failed)
+
+        cases = [
+            ("no storefront", lambda d: first_obs(d).pop("storefront"), "storefront or region missing"),
+            ("no region", lambda d: first_obs(d).update(region=""), "storefront or region missing"),
+            ("no currency and no basis", no_currency, "currency missing"),
+            ("wrong storefront currency", lambda d: first_obs(d).update(currency_code="EUR"), "storefront currency differs"),
+            ("unmapped storefront", lambda d: first_obs(d).update(region="CH"), "storefront currency differs"),
+            ("date not the retrieval date", lambda d: first_obs(d).update(observed_on="2026-12-07"), "date differs"),
+            ("failed access cited", failed_source, "not a page read"),
+            ("source not listed", lambda d: d["APP-01"]["monetization"]["source_ids"].remove(first_obs(d)["source_id"]), "source not listed"),
+            ("comma amount", lambda d: first_obs(d)["items"][0].update(amount="1,99"), "bad amount"),
+            ("amount differs from display", lambda d: first_obs(d)["items"][0].update(amount="9.99"), "bad amount"),
+            ("item without interval", lambda d: first_obs(d)["items"][0].update(interval=""), "item incomplete"),
+            ("unknown price without reason", lambda d: d["APP-01"]["monetization"]["unknown_prices"][0].update(reason=""), "without reason"),
+            ("no ads statement", lambda d: d["APP-01"]["monetization"].update(ads_in_free_tier="maybe"), "ads statement"),
+            ("no price and no reason", lambda d: d["APP-12"]["monetization"].update(unknown_prices=[]), "no price record"),
+            ("monetization removed", lambda d: d["APP-02"].pop("monetization"), "monetization missing: APP-02"),
+        ]
+        for label, mutate, message in cases:
+            with self.subTest(configuration=label):
+                data = copy.deepcopy(apps)
+                mutate(data)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_monetization(data, sources)
+
+    def test_ce_disposition_rules(self):
+        objectives = validate.index(validate.read("competitive-excellence.json"), "ce_id")
+        ids = set(validate.index(validate.read("sources.json"), "source_id")) | set(
+            validate.index(validate.read("user-evidence.json"), "evidence_id"))
+        validate.validate_ce_dispositions(objectives, ids)
+        merged = next(c for c, o in objectives.items() if o["mr07a_disposition"]["status"] == "merge")
+        other_merged = next(c for c, o in objectives.items()
+                            if o["mr07a_disposition"]["status"] == "merge" and c != merged)
+        kept = next(c for c, o in objectives.items() if o["mr07a_disposition"]["status"] == "keep")
+        cases = [
+            ("missing disposition", lambda d: d[kept].pop("mr07a_disposition"), f"CE disposition missing: {kept}"),
+            ("unknown status", lambda d: d[kept]["mr07a_disposition"].update(status="park"), "CE disposition missing"),
+            ("no reasons", lambda d: d[kept]["mr07a_disposition"].update(reasons=""), "CE disposition missing"),
+            ("bad date", lambda d: d[kept]["mr07a_disposition"].update(assessed_on="13.12.2026"), "bad date"),
+            ("no evidence", lambda d: d[kept]["mr07a_disposition"].update(evidence_ids=[]), "without evidence"),
+            ("unknown evidence", lambda d: d[kept]["mr07a_disposition"].update(evidence_ids=["UE-999"]), "broken references"),
+            ("merge into itself", lambda d: d[merged]["mr07a_disposition"].update(merge_into=merged), "bad merge target"),
+            ("merge chain", lambda d: d[merged]["mr07a_disposition"].update(merge_into=other_merged), "bad merge target"),
+            ("merge into unknown", lambda d: d[merged]["mr07a_disposition"].update(merge_into="CE-99"), "bad merge target"),
+            ("target on keep", lambda d: d[kept]["mr07a_disposition"].update(merge_into=merged), "merge target on unmerged"),
+            ("keep without user evidence", lambda d: d[kept]["mr07a_disposition"].update(evidence_ids=["S-003"]), "needs user evidence"),
+        ]
+        for label, mutate, message in cases:
+            with self.subTest(configuration=label):
+                data = copy.deepcopy(objectives)
+                mutate(data)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_ce_dispositions(data, ids)
+
+    def test_main_runs_monetization_and_ce_checks(self):
+        original_read = validate.read
+        for filename, mutate, message in (
+            ("competitors.json", lambda rows: rows[1].pop("monetization"), "monetization missing"),
+            ("competitive-excellence.json", lambda rows: rows[0].pop("mr07a_disposition"), "CE disposition missing"),
+        ):
+            def altered_read(name, filename=filename, mutate=mutate):
+                data = original_read(name)
+                if name == filename:
+                    mutate(data)
+                return data
+
+            with self.subTest(file=filename):
+                with patch.object(validate, "read", side_effect=altered_read):
+                    with self.assertRaisesRegex(ValueError, message):
+                        validate.main()
+
     def test_participant_results_rejected(self):
         original_read_text = validate.Path.read_text
 

@@ -118,6 +118,67 @@ def validate_gaps(gaps, totals=None, known_ids=None):
     require(set(gaps) == {f"GAP-{i:02}" for i in range(1, 22)}, "preserve historical gap IDs/count")
 
 
+MODEL_CLASSES = {"subscription_freemium", "ad_supported_paid_removal", "ad_supported_paid_tier", "voluntary_support",
+                 "trial_then_subscription", "free_no_paid_offer_seen", "not_consumer_pricing"}
+ADS_STATES = {"yes", "no", "unknown"}
+STOREFRONT_CURRENCY = {"US": "USD", "GB": "GBP", "DE": "EUR", "FI": "EUR"}  # Apple App Store storefronts read so far
+
+
+def validate_monetization(apps, sources):
+    """MR-06A / GAP-09: every price names its page read, storefront, region, currency (or why not) and date."""
+    for aid, app in apps.items():
+        mon = app.get("monetization")
+        require(isinstance(mon, dict), f"monetization missing: {aid}")
+        parse_day(mon.get("assessed_on"), f"monetization {aid}")
+        require(mon.get("model_class") in MODEL_CLASSES and mon.get("model"), f"monetization model missing: {aid}")
+        require(mon.get("ads_in_free_tier") in ADS_STATES and mon.get("ads_basis"), f"ads statement missing: {aid}")
+        refs(mon.get("source_ids", []), sources, f"monetization {aid}")
+        require(mon.get("price_observations") or mon.get("unknown_prices"), f"no price record and no unknown reason: {aid}")
+        for obs in mon.get("price_observations", []):
+            sid = obs.get("source_id")
+            ctx = f"price observation {aid}/{sid}"
+            require(sid in sources and sources[sid]["access"] == "page_read", f"{ctx}: not a page read")
+            require(sid in mon["source_ids"], f"{ctx}: source not listed")
+            require(obs.get("storefront") and obs.get("region"), f"{ctx}: storefront or region missing")
+            code = obs.get("currency_code")
+            require(obs.get("currency_basis") and (code is None or re.fullmatch(r"[A-Z]{3}", str(code))),
+                    f"{ctx}: currency missing")
+            if obs["storefront"] == "Apple App Store":
+                require(STOREFRONT_CURRENCY.get(obs["region"]) == code, f"{ctx}: storefront currency differs")
+            require(obs.get("observed_on") == sources[sid]["retrieved_on"], f"{ctx}: date differs from retrieval")
+            require(obs.get("items"), f"{ctx}: no items")
+            for item in obs["items"]:
+                require(item.get("label") and item.get("displayed") and item.get("interval"), f"{ctx}: item incomplete")
+                amount = item.get("amount")
+                require(isinstance(amount, str) and re.fullmatch(r"[0-9]+\.[0-9]{2}", amount)
+                        and re.sub(r"[^0-9]", "", item["displayed"]) == amount.replace(".", ""), f"{ctx}: bad amount")
+        for entry in mon.get("unknown_prices", []):
+            require(entry.get("storefront") and entry.get("region") and entry.get("reason"),
+                    f"unknown price without reason: {aid}")
+
+
+CE_STATUSES = {"keep", "merge", "drop", "needs_evidence"}
+
+
+def validate_ce_dispositions(objectives, known_ids):
+    """MR-07A: each CE has a dated keep/merge/drop/needs_evidence status with reasons and existing evidence IDs."""
+    for cid, objective in objectives.items():
+        disp = objective.get("mr07a_disposition")
+        require(isinstance(disp, dict) and disp.get("status") in CE_STATUSES and disp.get("reasons"),
+                f"CE disposition missing: {cid}")
+        parse_day(disp.get("assessed_on"), f"CE disposition {cid}")
+        require(disp.get("evidence_ids"), f"CE disposition without evidence: {cid}")
+        refs(disp["evidence_ids"], known_ids, f"CE disposition {cid}")
+        require(disp["status"] != "keep" or any(e.startswith("UE-") for e in disp["evidence_ids"]),
+                f"kept CE needs user evidence: {cid}")
+        target = disp.get("merge_into")
+        if disp["status"] == "merge":
+            target_status = objectives.get(target, {}).get("mr07a_disposition", {}).get("status")
+            require(target != cid and target_status not in (None, "merge", "drop"), f"bad merge target: {cid}")
+        else:
+            require(target is None, f"merge target on unmerged CE: {cid}")
+
+
 TOTALS_FILE = "README.md"
 TOTALS_START = "<!-- register-totals:start -->"
 TOTALS_END = "<!-- register-totals:end -->"
@@ -343,6 +404,8 @@ def main():
             require(objective[field], f"missing {field}: {cid}")
 
     validate_relationships(users, problems, objectives)
+    validate_monetization(apps, sources)
+    validate_ce_dispositions(objectives, set(sources) | set(users))
     totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
     validate_gaps(gaps, totals, set(sources) | set(users))
     validate_benchmark(data)
