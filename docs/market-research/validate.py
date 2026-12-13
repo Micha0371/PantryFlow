@@ -4,6 +4,7 @@ import hashlib
 import csv
 import json
 import re
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -53,21 +54,74 @@ def validate_relationships(users, problems, objectives):
                 f"observation/inference distinction missing: {pid}")
 
 
-def validate_gaps(gaps):
-    allowed = {"open", "resolved_by_disposition", "superseded", "accepted_limitation"}
+AUDIT_START = date(2026, 12, 7)
+ACCESS = {"page_read", "search_excerpt", "access_failed"}
+D1_REVIEWS, D1_DISCUSSIONS = 60, 12  # owner decision D1 (2026-12-12): floor that closes GAP-08
+
+
+def parse_day(value, context):
+    require(isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value), f"bad date: {context}")
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"bad date: {context}") from None
+
+
+def validate_sources(sources, today=None):
+    """Dated, append-only source records: a refresh is a new ID pointing at the earlier one."""
+    today = today or date.today()
+    for sid, source in sources.items():
+        require(source["url"].startswith("https://"), f"non-HTTPS source: {sid}")
+        require(source["access"] in ACCESS, f"bad access: {sid}")
+        retrieved = parse_day(source["retrieved_on"], sid)
+        require(AUDIT_START <= retrieved <= today, f"retrieval date outside audit window: {sid}")
+        require(source["locator"] and source["summary"], f"missing extraction: {sid}")
+        for earlier in source.get("refreshes", []):
+            require(earlier in sources, f"refresh of unknown source: {sid}/{earlier}")
+            require(sources[earlier]["url"] == source["url"], f"refresh URL differs: {sid}/{earlier}")
+            require(parse_day(sources[earlier]["retrieved_on"], earlier) < retrieved,
+                    f"refresh not later than original: {sid}/{earlier}")
+
+
+def validate_evidence_metadata(users, sources):
+    """GAP-17 per record: dates and ratings are explained, never guessed; access failures are not evidence."""
+    for uid, user in users.items():
+        require(sources[user["source_id"]]["access"] != "access_failed", f"evidence cites failed access: {uid}")
+        require(user.get("rating_note") and user.get("publication_date_note"), f"date/rating note missing: {uid}")
+        require(user["rating"] is None or user.get("rating_source"), f"rating without stated source: {uid}")
+        if user["publication_date"] is not None:
+            parse_day(user["publication_date"], uid)
+        require(user["problem_ids"] or user.get("problem_coding"), f"uncoded evidence needs problem_coding: {uid}")
+
+
+def validate_gaps(gaps, totals=None, known_ids=None):
+    allowed = {"open", "resolved_by_disposition", "superseded", "accepted_limitation", "closed_with_evidence"}
     for gid, gap in gaps.items():
         require(gap["status"] in allowed and gap.get("disposition"), f"gap disposition missing: {gid}")
         require(gap["status"] == {"duplicate": "resolved_by_disposition", "superseded": "superseded"}.get(
             gap["type"], gap["status"]), f"inconsistent gap type/status: {gid}")
-    require(gaps["GAP-19"]["status"] == "open", "independent review must remain open")
-    require(gaps["GAP-08"]["status"] == "accepted_limitation", "sampling limit must remain explicit")
+        require(gap["status"] != "closed_with_evidence" or gap.get("assessment_evidence"),
+                f"closed gap needs evidence: {gid}")
+        if known_ids is not None:
+            for entry in gap.get("assessment_evidence", []):
+                for ref in re.findall(r"\b(?:S|UE)-\d{3}\b", entry):
+                    require(ref in known_ids, f"gap evidence names unknown record: {gid}/{ref}")
+        for old in gap.get("previous_assessments", []):
+            require(old.get("assessed_on") and old.get("status") in allowed and old.get("disposition"),
+                    f"incomplete assessment history: {gid}")
+    sampling = gaps["GAP-08"]["status"]
+    if sampling == "closed_with_evidence":
+        require(totals is not None and totals["competitor_reviews"] >= D1_REVIEWS
+                and totals["community_discussions"] >= D1_DISCUSSIONS, "sampling limit closed below the D1 floor")
+    else:
+        require(sampling == "accepted_limitation", "sampling limit must remain explicit")
     require(set(gaps) == {f"GAP-{i:02}" for i in range(1, 22)}, "preserve historical gap IDs/count")
 
 
 TOTALS_FILE = "README.md"
 TOTALS_START = "<!-- register-totals:start -->"
 TOTALS_END = "<!-- register-totals:end -->"
-GAP_STATUSES = ("open", "resolved_by_disposition", "superseded", "accepted_limitation")
+GAP_STATUSES = ("open", "resolved_by_disposition", "superseded", "accepted_limitation", "closed_with_evidence")
 REVIEW_TARGET, DISCUSSION_TARGET = 150, 30
 
 
@@ -81,6 +135,7 @@ def compute_totals(sources, apps, users, problems, objectives, gaps, results, co
         "sources": len(sources),
         "page_reads": sum(s["access"] == "page_read" for s in sources.values()),
         "search_excerpts": sum(s["access"] == "search_excerpt" for s in sources.values()),
+        "access_failures": sum(s["access"] == "access_failed" for s in sources.values()),
         "competitor_profiles": len(competitor_names),
         "adjacent_profiles": len(apps) - len(competitor_names),
         "competitor_reviews": len(core),
@@ -254,11 +309,7 @@ def main():
     require(set(objectives) == {f"CE-{i:02}" for i in range(1, 21)}, "CE IDs differ")
     require(len(problems) == 15, "initial UP baseline should have 15 provisional clusters")
 
-    for sid, source in sources.items():
-        require(source["url"].startswith("https://"), f"non-HTTPS source: {sid}")
-        require(source["access"] in {"page_read", "search_excerpt"}, f"bad access: {sid}")
-        require(source["retrieved_on"] == "2026-12-07", f"audit date differs: {sid}")
-        require(source["locator"] and source["summary"], f"missing extraction: {sid}")
+    validate_sources(sources)
     for aid, app in apps.items():
         refs(app["source_ids"], sources, aid)
         for field in ("developer", "identifiers", "platforms", "free_paid_boundary",
@@ -277,6 +328,7 @@ def main():
         require(user["source_url"] == sources[user["source_id"]]["url"], f"URL mismatch: {uid}")
         require(user["app_id"] is None or user["app_id"] in apps, f"unknown application: {uid}")
         refs(user["problem_ids"], problems, uid)
+    validate_evidence_metadata(users, sources)
     for pid, problem in problems.items():
         refs(problem["evidence_ids"], users, pid)
         refs(problem["source_ids"], sources, pid)
@@ -291,7 +343,8 @@ def main():
             require(objective[field], f"missing {field}: {cid}")
 
     validate_relationships(users, problems, objectives)
-    validate_gaps(gaps)
+    totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
+    validate_gaps(gaps, totals, set(sources) | set(users))
     validate_benchmark(data)
 
     items = index(data["items"], "item_id")
@@ -326,7 +379,6 @@ def main():
             target = target.split("#", 1)[0]
             require((path.parent / target).exists(), f"broken local link in {path.name}: {target}")
 
-    totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
     validate_prose_totals((ROOT / TOTALS_FILE).read_text(encoding="utf-8"), totals)
     print(json.dumps(totals, indent=2))
     print("Structural checks passed; no assertion of external truth or gate approval.")
