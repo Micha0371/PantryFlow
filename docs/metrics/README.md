@@ -12,8 +12,8 @@ File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per t
 | `package` | Work package (e.g. E) | plan |
 | `category` | Feature, Bug, Security, UI or Infrastructure; may be extended (for example Docs) when a ticket fits none (owner, 2026-12-06) | plan |
 | `complexity_estimate` | The estimate, e.g. "~2 h, range 1-3.5 h of active agent runtime"; a size label alone (S, M, L) is not an estimate | agent proposes, owner approves, in the plan (tier L: the start message) |
-| `estimate_recorded_at` | When the estimate was written down | plan commit |
-| `calibration_sample` | `yes` only if the estimate was recorded before implementation started | rule below |
+| `estimate_recorded_at` | When the estimate was written down | plan commit (tier L: the time of the start message) |
+| `calibration_sample` | `yes` only if the estimate was recorded before the first implementation dispatch or edit | rule below |
 | `human_effort_min` | The owner's active minutes (thinking, reviewing, deciding, phone checks) | owner, at closure |
 | `agent_runtime_min` | Minutes agents and Claude Code work on implementing the item, fixes included: subagent runtimes (implementers, reviewers, fixers) plus the controller's own implementing work. Idle time of a resumed agent between rounds and parallel supporting jobs (drafts, briefs, side reports) do not count (owner, 2026-12-06) | subagent transcripts, session transcript |
 | `cycle_start` | Start of implementation (first commit or dispatch) | git |
