@@ -28,7 +28,7 @@ function fakeSpawn() {
 test('holderSql sets a unique application name, a 15 s idle limit and prints the held marker', () => {
   assert.equal(
     tools.holderSql(LABEL, 'SELECT 1;'),
-    "SET application_name='" + LABEL + "'; BEGIN; SET LOCAL idle_in_transaction_session_timeout='15s'; SELECT 1; SELECT 'PF_HELD', pg_backend_pid();",
+    "SET application_name='" + LABEL + "'; BEGIN; SET LOCAL idle_in_transaction_session_timeout='15s'; SET LOCAL lock_timeout='3s'; SELECT 1; SET LOCAL lock_timeout=DEFAULT; SELECT 'PF_HELD', pg_backend_pid();",
   );
   assert.throws(() => tools.holderSql("x'; DROP TABLE t; --", 'SELECT 1;'));
   assert.throws(() => tools.holderSql('pf_race_' + 'A'.repeat(32), 'SELECT 1;'));
@@ -147,4 +147,67 @@ test('the default poller query kills with SIGKILL (source assertion, no injectab
   const call = /spawnSync\(dockerExecutable\(\)[^;]*\);/.exec(source);
   assert.ok(call, 'defaultQuery spawnSync call not found');
   assert.match(call[0], /killSignal: 'SIGKILL'/);
+});
+
+test('maskQuery masks literals, collapses whitespace and caps at 160', () => {
+  assert.equal(tools.maskQuery("UPDATE t SET a='secret' WHERE b = 'x''y'\n   AND c=1"), "UPDATE t SET a='…' WHERE b = '…' AND c=1");
+  assert.equal(tools.maskQuery('SELECT ' + 'x'.repeat(300)).length, 160);
+});
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+test('a lock wait names 55P03 and the blockers sampled while waiting', async () => {
+  const { run, calls } = fakeSpawn();
+  const blocker = '4242|pf_race_' + 'b'.repeat(32) + "|idle in transaction|5300|SELECT 1 FROM t WHERE a='k|v' FOR UPDATE";
+  const query = sql => (sql.includes('pg_blocking_pids') ? blocker : '');
+  const pending = tools.openHolder('SELECT 1;', { run, label: LABEL, query, sampleAfterMs: 20, markerMs: 1000 });
+  const child = calls[0].child;
+  child.stdout.write('SET\nBEGIN\nSET\n');
+  await wait(80);
+  child.stderr.write('ERROR:  55P03: canceling statement due to lock timeout\n');
+  child.emit('close', 3);
+  await assert.rejects(pending, error => {
+    assert.match(error.message, /never reported the held marker/);
+    assert.match(error.message, /sqlstates: 55P03/);
+    assert.match(error.message, /psql: connected/);
+    assert.match(error.message, /blockers: 4242 pf_race_b{32} idle in transaction 5300ms "SELECT 1 FROM t WHERE a='…' FOR UPDATE"/);
+    assert.doesNotMatch(error.message, /canceling statement/);
+    return true;
+  });
+});
+
+test('a holder with no psql output says so and reports no blockers', async () => {
+  const { run } = fakeSpawn();
+  await assert.rejects(
+    tools.openHolder('SELECT 1;', { run, label: LABEL, query: () => '', markerMs: 150, sampleAfterMs: 20 }),
+    error => {
+      assert.match(error.message, /psql: no output/);
+      assert.match(error.message, /blockers: none/);
+      assert.match(error.message, /after 1\d\d ms/);
+      return true;
+    },
+  );
+});
+
+test('every holder failure path terminates the labelled backend, even when terminate fails', async () => {
+  const terminates = [];
+  const record = sql => { if (sql.includes('pg_terminate_backend')) terminates.push(sql); return ''; };
+  // (a) marker timeout
+  const a = fakeSpawn();
+  await assert.rejects(tools.openHolder('SELECT 1;', { run: a.run, label: LABEL, query: record, markerMs: 60, sampleAfterMs: 20 }), /never reported the held marker/);
+  assert.equal(terminates.length, 1);
+  assert.ok(terminates[0].includes(LABEL));
+  // (b) did not close
+  const b = fakeSpawn();
+  const pending = tools.openHolder('SELECT 1;', { run: b.run, label: LABEL, query: record, closeMs: 60 });
+  b.calls[0].child.stdin.end = () => {};
+  b.calls[0].child.stdout.write('PF_HELD|7\n');
+  const holder = await pending;
+  await assert.rejects(holder.commit(), /did not close/);
+  assert.equal(terminates.length, 2);
+  assert.ok(terminates[1].includes(LABEL));
+  // (c) terminate itself throws: the real error survives
+  const c = fakeSpawn();
+  const throwing = sql => { if (sql.includes('pg_terminate_backend')) throw new Error('boom'); return ''; };
+  await assert.rejects(tools.openHolder('SELECT 1;', { run: c.run, label: LABEL, query: throwing, markerMs: 60, sampleAfterMs: 20 }), /never reported the held marker/);
 });
