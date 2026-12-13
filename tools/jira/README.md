@@ -64,6 +64,7 @@ python tools/jira/jira.py list --status "Backlog" --limit 20
 python tools/jira/jira.py validate-project-key DPT
 python tools/jira/jira.py get KAN-1
 python tools/jira/jira.py transitions KAN-1
+python tools/jira/jira.py edit-metadata KAN-1
 python tools/jira/jira.py metadata --issue-type 10008
 python tools/jira/jira.py create --input tools/jira/task.local.json
 python tools/jira/jira.py create --input tools/jira/task.local.json --apply --operation-id <uuid>
@@ -132,7 +133,8 @@ Create input (`tools/jira/task.local.json`, ignored):
 }
 ```
 
-Update input supports `summary`, plain-text `description`, and `labels`. Creation
+Update input supports `summary`, plain-text `description`, `labels`, and `priorityId`
+(a numeric ID string, for example `{"priorityId": "2"}`). Creation
 also requires `issueTypeId` and optionally supports `parentKey` and `priorityId`.
 The project is injected by the tool and cannot be overridden. Descriptions are
 converted to Atlassian Document Format, one paragraph per line.
@@ -169,6 +171,37 @@ the canonical parent key/project and actual type levels: a standard issue can ha
 an Epic parent; a Subtask must have a standard-issue parent. Cross-project parents,
 moved aliases, unsupported/missing hierarchy levels and unavailable priorities are
 rejected before a write. The server remains authoritative for races/permissions.
+
+### Changing an existing issue's priority
+
+`edit-metadata KEY` is read-only (no `--apply`). After the canonical issue and
+project identity check it reads `GET /issue/{key}/editmeta` and returns only `key`
+and `priority: {editable, allowedValues: [{id, name}]}`, never raw metadata or user
+details. `editable: false` means the issue's edit screen has no priority field or
+does not allow `set`; malformed metadata is an error, not a guess.
+
+```text
+python tools/jira/jira.py edit-metadata KAN-12
+python tools/jira/jira.py update KAN-12 --input tools/jira/change.local.json
+python tools/jira/jira.py update KAN-12 --input tools/jira/change.local.json --apply --operation-id <uuid> --expected-updated <updated>
+```
+
+with `change.local.json` holding `{"priorityId": "2"}`. Every `update` carrying
+`priorityId` re-reads the issue's edit metadata for preview and again during applied
+preflight. It fails if metadata is missing or malformed, priority is not settable,
+or the ID is not in `allowedValues`. Edit metadata is used, not creation metadata,
+so subtasks whose create screen hides priority can still be changed if their edit
+metadata permits it. Updates without `priorityId` do not read edit metadata.
+
+Live verification (2026-12-13): read-only discovery exposed priorities 1-5 on Task
+KAN-88 and Epic KAN-40. An `update` preview for Task KAN-88 with `priorityId` 2
+succeeded. Subtask KAN-281 exposed no settable priority and its preview was refused.
+No applied priority update was tested.
+
+Limitations: the server remains authoritative for races and permissions; edit
+metadata reflects the current user's permissions at read time. The tool does not map
+`p0`/`p1`/`p2`/`p3` labels to native priorities. Labels and native priority are never
+synchronized automatically. Parent changes and arbitrary fields remain rejected.
 Priority is sent only when that type's creation metadata exposes it; this project's
 Subtask screen does not expose priority. Parent/priority changes on existing issues
 remain unsupported. Selected get/list results expose parent key and priority for
@@ -465,7 +498,9 @@ discovery fails the run.
 Fixture tests cover credential-target restrictions, HTTPS/host boundaries,
 redirect rejection, scoped/classic routing, malformed tenant discovery, response
 and error redaction, project identity, escaped JQL/pagination, cross-project and
-moved-key rejection, preview/apply payloads, transitions and safe process failures.
+moved-key rejection, preview/apply payloads, transitions, read-only `edit-metadata`
+and guarded native priority updates (editmeta validation, writes-disabled previews,
+rate-limit and malformed-metadata stops with no PUT) and safe process failures.
 KAN-5 adds deterministic fixture tests for lock contention across real processes, a
 crash after durable intent (`os._exit` in a child), no intent after a preflight
 crash, intent visible before the send, same-ID replay, duplicate/changed-intent

@@ -514,7 +514,7 @@ FIELD_VALIDATORS = (("summary", summary_field), ("description", description_fiel
 
 def input_fields(filename, create=False):
     value = read_input(filename)
-    allowed = {"summary", "description", "labels"} | ({"issueTypeId", "parentKey", "priorityId"} if create else set())
+    allowed = {"summary", "description", "labels", "priorityId"} | ({"issueTypeId", "parentKey"} if create else set())
     if not isinstance(value, dict) or not value or set(value) - allowed:
         raise Failure("Unsupported input fields; see tools/jira/README.md")
     if create and not {"summary", "issueTypeId"} <= set(value):
@@ -522,6 +522,8 @@ def input_fields(filename, create=False):
     result = {name: validate(value[name]) for name, validate in FIELD_VALIDATORS if name in value}
     if create:
         result.update(creation_fields(value))
+    elif "priorityId" in value:
+        result["priority"] = {"id": numeric_id(value["priorityId"])}
     return result
 
 
@@ -578,6 +580,10 @@ def get_issue(_args, jira, key, route):
     if result.get("key") != key:
         raise Failure("Jira issue identity did not match request")
     return issue_view(result, jira.site)
+
+
+def edit_metadata(_args, jira, key, route):
+    return {"key": key, "priority": edit_priority(jira, route)}
 
 
 def list_comments(args, jira, key, route):
@@ -697,6 +703,7 @@ def preview_write(args, jira, project, spec):
         result["body"] = comment_adf(spec["text"], op)
     elif kind == "update":
         result["fields"] = spec["fields"]
+        validate_priority_update(jira, route, spec["fields"])
         result["expectedUpdated"] = fresh_updated(jira, target)
     else:
         result["transition"] = resolve_transition(jira, route, spec["intent"]["to"])
@@ -831,6 +838,12 @@ def validate_apply_args(args):
 
 def apply_write(args, jira, project, spec):
     kind, target = spec["kind"], spec["target"]
+    if not jira.allow_writes:
+        if kind == "update":
+            route = "/issue/" + target
+            verify_identity(jira, target, project)
+            validate_priority_update(jira, route, spec["fields"])
+        raise Failure("Writes require explicit --apply authorization")
     op, expected, retry_of = validate_apply_args(args)
     if kind in ("create", "comment") and not jira.account_id:
         raise Failure("Jira did not report the acting account, so the write could not be reconciled later")
@@ -883,6 +896,7 @@ def build_plan(jira, project, ledger, spec, op, expected, lineage):
         return Plan(method="POST", route=route + "/comment", body={"body": comment_adf(spec["text"], op)},
                     expect=(201, True), build=lambda r: comment_result(jira, target, r))
     if kind == "update":
+        validate_priority_update(jira, route, spec["fields"])
         require_fresh(jira, target, expected)
         return Plan(method="PUT", route=route, body={"fields": spec["fields"]}, expect=(204, False),
                     build=lambda _r: {"updated": target, "url": browse_url(jira.site, target)})
@@ -915,6 +929,43 @@ def comment_result(jira, key, result):
         raise WriteOutcomeUnknown("malformed_response")
     return {"commented": key, "commentId": comment_id,
             "url": browse_url(jira.site, key) + "?focusedCommentId=" + comment_id}
+
+
+def edit_priority(jira, route):
+    meta = jira.call("GET", route + "/editmeta")
+    fields = meta.get("fields") if isinstance(meta, dict) else None
+    if not isinstance(fields, dict):
+        raise Failure("Invalid edit metadata response")
+    field = fields.get("priority")
+    if field is None:
+        return {"editable": False, "allowedValues": []}
+    operations = field.get("operations") if isinstance(field, dict) else None
+    if not isinstance(operations, list) or any(not isinstance(o, str) for o in operations):
+        raise Failure("Invalid priority edit metadata")
+    if "set" not in operations:
+        return {"editable": False, "allowedValues": []}
+    values = field.get("allowedValues")
+    if not isinstance(values, list) or not values or any(
+            not isinstance(v, dict) or not isinstance(v.get("name"), str) for v in values):
+        raise Failure("Invalid priority edit metadata")
+    allowed = []
+    for value in values:
+        priority_id = value.get("id")
+        if not isinstance(priority_id, str) or not re.fullmatch(r"[0-9]+", priority_id, flags=re.ASCII):
+            raise Failure("Metadata IDs must be numeric strings")
+        allowed.append({"id": priority_id, "name": value["name"]})
+    return {"editable": True, "allowedValues": allowed}
+
+
+def validate_priority_update(jira, route, fields):
+    priority = fields.get("priority")
+    if priority is None:
+        return
+    info = edit_priority(jira, route)
+    if not info["editable"]:
+        raise Failure("Priority cannot be set on this issue")
+    if priority["id"] not in {value["id"] for value in info["allowedValues"]}:
+        raise Failure("Priority is not available for this issue")
 
 
 def dispatch(ledger, jira, op, spec, intent, plan, guard, actor, retry_of):
@@ -1298,7 +1349,7 @@ def ops_command(args, site, project, state_root=None, clock=time.time):
 
 
 # Commands on one existing issue run after its identity check.
-ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments}
+ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments, "edit-metadata": edit_metadata}
 
 
 def execute(args, jira, settings):
@@ -1341,7 +1392,7 @@ def parser():
     listing.add_argument("--status")
     listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     listing.add_argument("--page")
-    for name in ["get", "create", "update", "transitions", "transition", "comment", "comments"]:
+    for name in ["get", "edit-metadata", "create", "update", "transitions", "transition", "comment", "comments"]:
         command = sub.add_parser(name)
         if name != "create":
             command.add_argument("key")
