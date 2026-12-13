@@ -81,7 +81,18 @@ export function scrubBreadcrumb<T extends Dict>(breadcrumb: T): T | null {
   return out as T;
 }
 
-const KEPT_CONTEXTS = ['app', 'device', 'os', 'runtime'];
+// The texts of an object-shaped message or a logentry are scrubbed; params are dropped whole, because their values can be
+// objects (KAN-290, owner decision 2026-12-13: over-redaction is the safe side). Other keys are kept; the input is not changed.
+function scrubMessageObject(value: Dict): Dict {
+  const out: Dict = { ...value };
+  for (const key of ['message', 'formatted']) {
+    if (typeof out[key] === 'string') out[key] = scrubText(out[key] as string);
+  }
+  delete out.params;
+  return out;
+}
+
+const KEPT_CONTEXTS =['app', 'device', 'os', 'runtime'];
 
 export function scrubEvent<T extends Dict>(event: T): T {
   const out: Dict = { ...event };
@@ -93,13 +104,8 @@ export function scrubEvent<T extends Dict>(event: T): T {
     out.request = url === undefined ? {} : { url };
   }
   if (typeof out.message === 'string') out.message = scrubText(out.message);
-  else if (out.message && typeof out.message === 'object') {
-    const message = { ...(out.message as Dict) };
-    for (const key of ['message', 'formatted']) {
-      if (typeof message[key] === 'string') message[key] = scrubText(message[key] as string);
-    }
-    out.message = message;
-  }
+  else if (out.message && typeof out.message === 'object') out.message = scrubMessageObject(out.message as Dict);
+  if (out.logentry && typeof out.logentry === 'object') out.logentry = scrubMessageObject(out.logentry as Dict);
   const exception = out.exception as { values?: Dict[] } | undefined;
   if (exception?.values) {
     out.exception = {
