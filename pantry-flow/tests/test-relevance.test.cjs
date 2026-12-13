@@ -57,9 +57,22 @@ test('the CLI prints both output lines, with LF or CRLF input', () => {
   assert.equal(run(''), 'tests=true\nmarket_research=true\n');
 });
 
+function moduleSpecifiers(source) {
+  const patterns = [
+    /\brequire\(\s*['"`]([^'"`]+)['"`]\s*\)/g,
+    /\bimport\s*\(\s*['"`]([^'"`]+)['"`]\s*\)/g,
+    /\bimport\s+[^'"`;]*?\bfrom\s*['"`]([^'"`]+)['"`]/g,
+    /\bimport\s+['"`]([^'"`]+)['"`]/g,
+  ];
+  return patterns.flatMap(pattern => [...source.matchAll(pattern)].map(match => match[1]));
+}
+
+test('the specifier scan finds require and import forms', () => {
+  assert.deepEqual(moduleSpecifiers("require('lodash')"), ['lodash']);
+  assert.deepEqual(moduleSpecifiers("import y from 'pkg'"), ['pkg']);
+  assert.deepEqual(moduleSpecifiers('require(`x`)'), ['x']);
+});
+
 test('the classifier needs nothing outside node:', () => {
-  const source = fs.readFileSync(script, 'utf8');
-  const specs = [...source.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
-  assert.ok(specs.length >= 0);
-  for (const spec of specs) assert.ok(spec.startsWith('node:'), `require('${spec}') is not a node: module`);
+  for (const spec of moduleSpecifiers(fs.readFileSync(script, 'utf8'))) assert.ok(spec.startsWith('node:'), `'${spec}' is not a node: module`);
 });
