@@ -92,7 +92,7 @@ function scrubMessageObject(value: Dict): Dict {
   return out;
 }
 
-const KEPT_CONTEXTS =['app', 'device', 'os', 'runtime'];
+const KEPT_CONTEXTS = ['app', 'device', 'os', 'runtime'];
 
 export function scrubEvent<T extends Dict>(event: T): T {
   const out: Dict = { ...event };
