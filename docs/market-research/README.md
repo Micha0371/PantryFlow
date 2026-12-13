@@ -24,24 +24,26 @@ This table is the one current statement of the register totals. `validate.py` de
 <!-- register-totals:start -->
 | Key | Count | Unit |
 | --- | ---: | --- |
-| `sources` | 43 | Source records (S IDs), not independent studies |
-| `page_reads` | 39 | Source records read as page or PDF text |
-| `search_excerpts` | 4 | Source records seen only as search excerpts |
+| `sources` | 89 | Source records (S IDs), not independent studies |
+| `page_reads` | 78 | Source records read as page or PDF text |
+| `search_excerpts` | 5 | Source records seen only as search excerpts |
+| `access_failures` | 6 | Recorded access failures (no source text read; never cited as evidence) |
 | `competitor_profiles` | 15 | Requested product profiles |
 | `adjacent_profiles` | 1 | Adjacent profiles (not competitors) |
-| `competitor_reviews` | 15 | Competitor store reviews (UE records) |
+| `competitor_reviews` | 75 | Competitor store reviews (UE records) |
 | `adjacent_reviews` | 1 | Store reviews of adjacent profiles, outside the review target |
-| `community_discussions` | 3 | Independent community discussions (UE records), one per thread |
+| `community_discussions` | 12 | Independent community discussions (UE records), one per thread |
 | `problem_clusters` | 15 | Provisional user-problem clusters (UP IDs) |
 | `ce_candidates` | 20 | Competitive Excellence candidates (CE IDs) |
 | `gap_records` | 21 | Gap records (GAP IDs) |
-| `gaps_open` | 14 | Gap records with status `open` |
+| `gaps_open` | 12 | Gap records with status `open` |
 | `gaps_resolved_by_disposition` | 2 | Gap records with status `resolved_by_disposition` |
 | `gaps_superseded` | 1 | Gap records with status `superseded` |
-| `gaps_accepted_limitation` | 4 | Gap records with status `accepted_limitation` |
+| `gaps_accepted_limitation` | 1 | Gap records with status `accepted_limitation` |
+| `gaps_closed_with_evidence` | 5 | Gap records with status `closed_with_evidence` |
 | `benchmark_runs` | 0 | Executed benchmark runs |
-| `review_target_remaining` | 135 | Competitor store reviews short of the future target of 150 |
-| `discussion_target_remaining` | 27 | Community discussions short of the future target of 30 |
+| `review_target_remaining` | 75 | Competitor store reviews short of the future target of 150 |
+| `discussion_target_remaining` | 18 | Community discussions short of the future target of 30 |
 <!-- register-totals:end -->
 
 ## Method and evidence rules
@@ -52,7 +54,7 @@ Claims are classified as provider/store declarations, user reports, audit hypoth
 
 Source register summaries are bounded paraphrases, not full-page archives. Reproduce by reopening URL and locator, comparing date/wording, retaining a new dated revision and noting conflicts; identical content is not guaranteed. Before a decision, re-read price/release/entitlement information and capture approved redacted evidence. No claim is made that deleted reviews can be reconstructed from these locators alone.
 
-Stable IDs are append-only. A later source refresh preserves the earlier observation and records the change. Deduplicate reviews by app/platform plus stable review link where available; otherwise public locator, date and text fingerprint. Deduplicate community evidence by thread and disclosed affiliations, not by number of comments. Multiple complaints within one review remain one record. Missing original records cannot yet be deduplicated against this seed. Do not infer publication dates from relative labels or ratings from sentiment/aggregate stars.
+Stable IDs are append-only. A later source refresh preserves the earlier observation and records the change: it is a new S record whose `refreshes` field names the earlier ID of the same URL. A page that cannot be read is recorded as an `access_failed` S record and is never cited as user evidence. User evidence not yet coded to a UP cluster carries `problem_coding` instead of guessed links. A changed profile field keeps its earlier value in `previous_observations`, and a changed gap keeps its earlier status in `previous_assessments`; `closed_with_evidence` names its `assessment_evidence`. Deduplicate reviews by app/platform plus stable review link where available; otherwise public locator, date and text fingerprint. Deduplicate community evidence by thread and disclosed affiliations, not by number of comments. Multiple complaints within one review remain one record. Missing original records cannot yet be deduplicated against this seed. Do not infer publication dates from relative labels or ratings from sentiment/aggregate stars.
 
 Confidence has two axes: confidence a source actually makes the statement, and confidence it describes current general behavior. A visible report can have moderate traceability yet low current-performance confidence. Historical complaints require current reproduction before being called current defects; responses and reported fixes remain attached. Source selection overrepresents visible store reviews, English pages and people who post publicly. Counts never estimate prevalence.
 
@@ -62,14 +64,14 @@ Future sampling target is 150 unique competitor store reviews and 30 independent
 
 The owner's brief supplies research principles: useful Free, shopping assistance without complete inventory, financial help without complete price maintenance, learning from normal activity, understandable/optional/reversible automation, reinforcing capabilities and validated Warm Everyday positioning. These constrain hypotheses here; they do not amend existing approved product scope. Research should run alongside stable-release work and create no new release gate. Financial research is exploratory where the historical PRD excludes price tracking.
 
-Follow [documentation ownership](../README.md), [risk/review rules](../process/risk-tiers.md) and [approved product decisions](../planning/2026-11-19-slice-3-decision-record.md). This is a Tier L documentation package. Required independent Sonnet diff review remains outstanding; source checks and self-review are not that review. No external publication or gate transition is implied.
+Follow [documentation ownership](../README.md), [risk/review rules](../process/risk-tiers.md) and [approved product decisions](../planning/2026-11-19-slice-3-decision-record.md). This is a Tier L documentation package. Each package PR gets an independent sonnet diff review; the R1 review is recorded in GAP-19 (PR #208). Source checks and self-review are not that review. No external publication or gate transition is implied.
 
-Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, and the [current register totals](#current-register-totals) table against the JSON registers. It prints the SHA-256 value of each file (it does not compare them with stored values). Totals stated elsewhere in the Markdown prose are not compared; check any you change by hand. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. The `market-research` job of the PantryFlow behavioral regression workflow runs both on every pull request and push to `main` (Linux, the runner's `python3`); it is not a required check. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
+Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, retrieval dates and refresh links, the date and rating notes of every evidence record (GAP-17), the D1 floor before GAP-08 can close, evidence for closed gaps, and the [current register totals](#current-register-totals) table against the JSON registers. It prints the SHA-256 value of each file (it does not compare them with stored values). Totals stated elsewhere in the Markdown prose are not compared; check any you change by hand. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. The `market-research` job of the PantryFlow behavioral regression workflow runs both on every pull request and push to `main` (Linux, the runner's `python3`); it is not a required check. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
 
 ## MR-BASELINE-R1 boundary (2026-12-07)
 
 Remediation began at `7e6d8e53a1663ef85ed21875c71679575272adaf`, after `0feb0f950b970e58fafcfc8f6ec6fd4867ecbf43` was adversarially rechecked. The intervening commit only persisted MR-08/BR-01 and index links; those dated assessments are preserved. R1 changes documentation, synthetic fixtures and validators only. No external sources were refreshed or added. The same-author recheck is not an independent review.
 
-There are **21 gap records**, not 21 unresolved actions: **14 open action records, 2 resolved by disposition, 1 superseded, 4 accepted limitations**. The owner accepted the `resolved_by_disposition` and `accepted_limitation` statuses for now (2026-12-12). The four accepted limitations (GAP-08, GAP-10, GAP-14, GAP-17) must be closed before the closed-test gate (KAN-226, MR-GAP), or re-accepted by the owner with reasons before that gate. Accepted limitations remain evidence limits with future follow-up before affected decisions; they are not resolved facts. GAP-08 sampling and GAP-19 independent review remain visible. B04 is a controlled fresh-stock diagnostic plus separate manual task, not a claim of predictive usefulness; unknown/stale hidden needs are unscorable. All benchmark and participant results remain empty. Country selection, Premium investment and brand implementation remain HOLD.
+At R1 (this dated boundary; MR-P1 changes are in the [baseline MR-P1 amendment](baseline-2026-12-07.md#mr-p1-amendment---2026-12-13) and the current totals above), there were **21 gap records**, not 21 unresolved actions: **14 open action records, 2 resolved by disposition, 1 superseded, 4 accepted limitations**. The owner accepted the `resolved_by_disposition` and `accepted_limitation` statuses for now (2026-12-12). The four accepted limitations (GAP-08, GAP-10, GAP-14, GAP-17) must be closed before the closed-test gate (KAN-226, MR-GAP), or re-accepted by the owner with reasons before that gate. Accepted limitations remain evidence limits with future follow-up before affected decisions; they are not resolved facts. GAP-08 sampling and GAP-19 independent review remain visible. B04 is a controlled fresh-stock diagnostic plus separate manual task, not a claim of predictive usefulness; unknown/stale hidden needs are unscorable. All benchmark and participant results remain empty. Country selection, Premium investment and brand implementation remain HOLD.
 
 The corrected revision is prepared for genuinely independent Sonnet assessment; it has no integration approval. Use the full R1 commit SHA supplied in the handoff, review its diff from the starting SHA, and include the original baseline and preserved MR-08/BR-01 context. Do not review a moving branch name alone.

@@ -21,7 +21,10 @@
       "S-002",
       "S-003",
       "S-004",
-      "S-005"
+      "S-005",
+      "S-053",
+      "S-054",
+      "S-055"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Inventory, shared lists, minimum-stock restock, receipt/barcode input.",
@@ -37,11 +40,18 @@
     },
     "data_requirements": "Shopping history or minimum-stock records; receipt capture; learned aisle order advertised as paid.",
     "privacy_characteristics": "Guest/local versus account/cloud; integrations use credentials/tokens.",
-    "release_evidence": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026; mismatch requires installed version.",
+    "release_evidence": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026 (2026-12-07). Refresh 2026-12-13: changelog adds 6.1.0 12/10/2026 (S-053); App Store GB shows 6.0.0 '3 days ago' and earlier entries one day later than the changelog (S-055); Play unreadable (S-054). Installed version still required.",
     "user_strengths": "No fully captured independent review in seed corpus.",
     "user_weaknesses": "No measured defect established.",
     "limitations": "Store dates differ; exact price and Android entitlement unverified.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "release_evidence",
+        "value": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026; mismatch requires installed version."
+      }
+    ]
   },
   {
     "app_id": "APP-02",
@@ -130,37 +140,93 @@
     "developer": "iCuisto Pte Ltd",
     "identifiers": {
       "android_package": "fr.icuisto.icuisto",
-      "apple_store_id": null,
+      "apple_store_id": "1084982489",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
       "Android",
-      "iOS (provider identity page)"
+      "iOS",
+      "web/desktop (beta, provider FAQ)"
     ],
     "source_ids": [
       "S-011",
       "S-012",
-      "S-013"
+      "S-013",
+      "S-044",
+      "S-045",
+      "S-066",
+      "S-067",
+      "S-068"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Pantry, shared shopping, recipes, quantities/expiry and barcode capture.",
-    "free_paid_boundary": "Free core; paid unlimited scans, planning/export/customization per listing.",
+    "free_paid_boundary": "Free 100 items, 50 barcode scans, 20 photo detections (S-044); Premium unlimited scanning, planning, exports and customization.",
     "pricing": {
-      "price_display": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (search excerpt only)",
+      "price_display": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (provider FAQ page read, S-044)",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices. Store IAP lists differ by storefront and include anniversary offers (S-066 US, S-067 GB, S-068 DE); not normalized here (MR-06A)."
     },
     "data_requirements": "Inventory and quantities for pantry-matched recipes; input via text/voice/barcode.",
     "privacy_characteristics": "Diet/health and personal data declared; sharing needs cloud-data review.",
     "release_evidence": "S-011: Play updated 2026-11-22.",
-    "user_strengths": "UE-004/005 praise pantry; UE-005 support and sharing.",
-    "user_weaknesses": "UE-004 recipe friction; UE-006 inconsistent product lookup.",
-    "limitations": "FAQ direct retrieval failed; currency code, storefront and scan limits unresolved.",
-    "measured_performance": "not_run"
+    "user_strengths": "UE-004/005 praise pantry; UE-005 support and sharing; 2026-12-13 App Store records report fewer duplicate purchases and expiry help (self-reported).",
+    "user_weaknesses": "UE-004 recipe friction; UE-006 inconsistent product lookup; DE App Store records report barcode misses, an incomplete database and a cancellation complaint.",
+    "limitations": "FAQ read directly on 2026-12-13 (S-044); currency code still not stated by the provider; DE listing says the provider is not identified as a trader (S-068).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android",
+          "iOS (provider identity page)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free core; paid unlimited scans, planning/export/customization per listing."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (search excerpt only)"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "UE-004/005 praise pantry; UE-005 support and sharing."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "UE-004 recipe friction; UE-006 inconsistent product lookup."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "FAQ direct retrieval failed; currency code, storefront and scan limits unresolved."
+      }
+    ]
   },
   {
     "app_id": "APP-05",
@@ -208,7 +274,7 @@
     "developer": "Bring! Labs AG",
     "identifiers": {
       "android_package": "ch.publisheria.bring",
-      "apple_store_id": null,
+      "apple_store_id": "580669177",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -218,7 +284,9 @@
     ],
     "source_ids": [
       "S-017",
-      "S-018"
+      "S-018",
+      "S-064",
+      "S-065"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared visual shopping lists, shopping organization.",
@@ -235,10 +303,27 @@
     "data_requirements": "List inputs and sharing; learning/data dependency detail not established.",
     "privacy_characteristics": "Advertising and declared location/activity sharing.",
     "release_evidence": "S-017: Play updated 2026-11-18.",
-    "user_strengths": "No independent user record captured; testimonials not counted.",
-    "user_weaknesses": "Not assessed.",
+    "user_strengths": "2026-12-13 App Store records (GB/DE) value household sharing and simple entry; testimonials not counted.",
+    "user_weaknesses": "2026-12-13 DE records report item creation not found and an update causing accidental deletion (2021, historical).",
     "limitations": "IAP meaning and full privacy policy require follow-up.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user record captured; testimonials not counted."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "Not assessed."
+      }
+    ]
   },
   {
     "app_id": "APP-07",
@@ -247,7 +332,7 @@
     "developer": "Purple Cover Inc.",
     "identifiers": {
       "android_package": "com.purplecover.anylist",
-      "apple_store_id": null,
+      "apple_store_id": "522167641",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -260,7 +345,9 @@
     "source_ids": [
       "S-019",
       "S-020",
-      "S-021"
+      "S-021",
+      "S-059",
+      "S-060"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared lists, reusable favorites, recipes and meal planning.",
@@ -278,9 +365,21 @@
     "privacy_characteristics": "Account sync; store declares financial/personal collection.",
     "release_evidence": "S-021: Play 2026-11-09; notes 3.0.4.",
     "user_strengths": "UE-010–012: planning/sharing/customization and perceived paid value.",
-    "user_weaknesses": "Seed has no unfavorable report; selection gap.",
+    "user_weaknesses": "Still no unfavourable report; 2026-12-13 App Store records are favourable or mixed (planner clunky, store re-adding).",
     "limitations": "Comparison-table icons lost in extraction; do not infer tiers from blanks.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "Seed has no unfavorable report; selection gap."
+      }
+    ]
   },
   {
     "app_id": "APP-08",
@@ -289,7 +388,7 @@
     "developer": "KH Creations ApS",
     "identifiers": {
       "android_package": "com.khcreations.nowaste",
-      "apple_store_id": null,
+      "apple_store_id": "926211004",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -299,7 +398,13 @@
     ],
     "source_ids": [
       "S-022",
-      "S-023"
+      "S-023",
+      "S-056",
+      "S-057",
+      "S-058",
+      "S-069",
+      "S-070",
+      "S-071"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Inventory, expiry, receipt/photo/barcode capture, shopping/recipes.",
@@ -314,12 +419,39 @@
       "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
     },
     "data_requirements": "Inventory updates and input scans; prediction quality unmeasured.",
-    "privacy_characteristics": "Store declares no encryption; scope unverified, not proof of network behavior.",
+    "privacy_characteristics": "Play declares no sharing, analytics interactions and optional email, and 'Data isn't encrypted' in transit (S-056). App Store declares only data not linked to the user: coarse location, usage, crash data, email, user content, user ID (S-069). The two labels differ in scope; the privacy policy could not be read (S-057). No network audit; no privacy claim either way.",
     "release_evidence": "S-023: Play updated 2026-11-28.",
-    "user_strengths": "No independent user record; selected website reviews excluded.",
-    "user_weaknesses": "No measured defect; encryption declaration warrants follow-up.",
-    "limitations": "Dollar currency/region not explicit; policy/transport scope needs check.",
-    "measured_performance": "not_run"
+    "user_strengths": "2026-12-13 App Store records report expiry help, sync and responsive support (self-reported).",
+    "user_weaknesses": "2026-12-13 App Store records report wrong expiry dates from scans, a bulk-add crash, sync duplicates and translation issues (mostly 2019-2021, historical).",
+    "limitations": "Dollar currency/region not explicit; privacy policy text unavailable on 2026-12-13 (S-057); Play listing unreadable (S-058).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "privacy_characteristics",
+        "value": "Store declares no encryption; scope unverified, not proof of network behavior."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user record; selected website reviews excluded."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "No measured defect; encryption declaration warrants follow-up."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Dollar currency/region not explicit; policy/transport scope needs check."
+      }
+    ]
   },
   {
     "app_id": "APP-09",
@@ -366,7 +498,7 @@
     "developer": "OurGroceries Inc.",
     "identifiers": {
       "android_package": null,
-      "apple_store_id": null,
+      "apple_store_id": "325851015",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -379,7 +511,10 @@
     "source_ids": [
       "S-026",
       "S-027",
-      "S-028"
+      "S-028",
+      "S-061",
+      "S-062",
+      "S-063"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared lists, categories, photos/notes/barcodes and recipe ingredients.",
@@ -396,27 +531,53 @@
     "data_requirements": "Ordinary list history/input; no full inventory required for lists.",
     "privacy_characteristics": "Account used for shared lists; third-party assistant/account linkage.",
     "release_evidence": "Release history not retrieved; official download minimums are not release evidence.",
-    "user_strengths": "No independent review; selected endorsements excluded.",
-    "user_weaknesses": "FAQ documents accidental cross-off and voice/account troubleshooting, not incidence.",
-    "limitations": "Package/iOS IDs, current price, release and policy remain gaps.",
-    "measured_performance": "not_run"
+    "user_strengths": "2026-12-13 App Store records (US/GB/DE) value cross-platform family sync and multiple lists.",
+    "user_weaknesses": "FAQ documents accidental cross-off; 2026-12-13 records report clunky entry, missing quantities/prices and a lost Watch function.",
+    "limitations": "Android package, release history and policy remain gaps; iOS ID verified by store page read (S-061).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent review; selected endorsements excluded."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "FAQ documents accidental cross-off and voice/account troubleshooting, not incidence."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Package/iOS IDs, current price, release and policy remain gaps."
+      }
+    ]
   },
   {
     "app_id": "APP-11",
     "name": "Fango",
     "relationship": "direct",
-    "developer": "Unresolved legal developer identity",
+    "developer": "Valtteri Isokorpi (App Store seller; individual trader in Finland, S-074)",
     "identifiers": {
       "android_package": null,
-      "apple_store_id": null,
+      "apple_store_id": "6761494637",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
-      "Android (provider)",
-      "iOS (provider)"
+      "iOS",
+      "Android (provider; package from search only, S-089)"
     ],
     "source_ids": [
-      "S-029"
+      "S-029",
+      "S-073",
+      "S-074",
+      "S-075",
+      "S-089"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Receipt-derived inventory, expiry, correction memory and shopping suggestions.",
@@ -432,11 +593,46 @@
     },
     "data_requirements": "Receipt purchase/date/price data; local suggestions; manual alternatives.",
     "privacy_characteristics": "No account claimed; receipt content sent to Anthropic per FAQ; household code sharing.",
-    "release_evidence": "Release history not retrieved.",
-    "user_strengths": "No independent user evidence captured.",
+    "release_evidence": "App Store 1.4.7 dated '15 Oct' without year (S-073/S-074).",
+    "user_strengths": "2026-12-13 App Store records (FI/US) report expiry flags and receipt scanning working (few reviews).",
     "user_weaknesses": "No measured performance.",
-    "limitations": "Store redirect unavailable; legal identity, identifiers and local terms unresolved.",
-    "measured_performance": "not_run"
+    "limitations": "Android package not official-linked (search excerpt S-089); local terms unresolved; very few ratings.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "developer",
+        "value": "Unresolved legal developer identity"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android (provider)",
+          "iOS (provider)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "release_evidence",
+        "value": "Release history not retrieved."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user evidence captured."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Store redirect unavailable; legal identity, identifiers and local terms unresolved."
+      }
+    ]
   },
   {
     "app_id": "APP-12",
@@ -453,11 +649,14 @@
       "iPad"
     ],
     "source_ids": [
-      "S-030"
+      "S-030",
+      "S-046",
+      "S-047",
+      "S-048"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Store ordering, favorites/history, dictation and family list.",
-    "free_paid_boundary": "Free in indexed PL listing; no paid offer verified.",
+    "free_paid_boundary": "Free; no in-app purchases shown on PL, US or GB listings (S-046 to S-048).",
     "pricing": {
       "price_display": "0 advertised; paid boundary unknown",
       "currency_code": null,
@@ -468,12 +667,34 @@
       "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
     },
     "data_requirements": "Previous items; per-store order configured by user, not proven learned.",
-    "privacy_characteristics": "iCloud sharing; developer declares no collection; not audited.",
-    "release_evidence": "No release history retrieved; requires iOS 17+ per excerpt.",
+    "privacy_characteristics": "Developer declares 'Data Not Collected', not verified by Apple; description says no account, no server, iCloud sharing (S-046/S-047). Not audited.",
+    "release_evidence": "Version 1.0 '27 Oct' to 1.2.1 '19 Nov' (no years shown; S-046).",
     "user_strengths": "No independent user evidence captured.",
     "user_weaknesses": "Not assessed.",
-    "limitations": "Search excerpt only; Android unverified; direct page access failed.",
-    "measured_performance": "not_run"
+    "limitations": "Page reads on 2026-12-13 replace the search-only basis; no ratings or reviews yet; Android unverified.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free in indexed PL listing; no paid offer verified."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "privacy_characteristics",
+        "value": "iCloud sharing; developer declares no collection; not audited."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "release_evidence",
+        "value": "No release history retrieved; requires iOS 17+ per excerpt."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Search excerpt only; Android unverified; direct page access failed."
+      }
+    ]
   },
   {
     "app_id": "APP-13",
@@ -482,22 +703,27 @@
     "developer": "Allpath Enterprises LLC",
     "identifiers": {
       "android_package": "com.seepantry.app",
-      "apple_store_id": null,
+      "apple_store_id": "6759475699",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
       "Android",
-      "iOS (guide)"
+      "iOS"
     ],
     "source_ids": [
       "S-031",
       "S-032",
       "S-033",
-      "S-034"
+      "S-034",
+      "S-049",
+      "S-050",
+      "S-051",
+      "S-052",
+      "S-072"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Receipt/photo/voice/barcode inventory, price memory and restock prediction.",
-    "free_paid_boundary": "Free 200 items/5 AI scans; Pro intelligence; Family shared kitchen/list.",
+    "free_paid_boundary": "Free 200 items, unlimited barcode, 5 AI scans and 5 recipe imports a month; Pro unlimited; Family shared kitchen/list (S-050).",
     "pricing": {
       "price_display": "Monthly/yearly plans; amount unavailable",
       "currency_code": null,
@@ -508,12 +734,47 @@
       "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
     },
     "data_requirements": "Purchase/scan history, estimated portions/expiry; may be incomplete.",
-    "privacy_characteristics": "AI photo processing policy; store sharing disclosure needs scope reconciliation.",
+    "privacy_characteristics": "Policy (S-051) names processors and states no sale, encryption at rest and in transit, analytics on by default. Play 'shared' items (user IDs, diagnostics, photos, purchases, voice recordings) match named processors except voice recordings, which the policy does not list as audio (narration text only); App Store also lists audio data (S-052, S-072). Not audited.",
     "release_evidence": "S-033: Play updated 2026-11-28.",
-    "user_strengths": "No independent user evidence captured.",
+    "user_strengths": "2026-12-13 App Store records (US, 7 ratings) report fewer duplicates and time saved (self-reported).",
     "user_weaknesses": "No measured defects; inconsistent guide wording.",
-    "limitations": "Guide paid scan/shared-list claims differ from plans; do not silently select one.",
-    "measured_performance": "not_run"
+    "limitations": "One guide sentence still conflicts with the plans on scanning (GAP-11); sharing mechanisms now distinguished (GAP-12 closed). Store IAP amounts US only (S-072).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android",
+          "iOS (guide)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free 200 items/5 AI scans; Pro intelligence; Family shared kitchen/list."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "privacy_characteristics",
+        "value": "AI photo processing policy; store sharing disclosure needs scope reconciliation."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user evidence captured."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Guide paid scan/shared-list claims differ from plans; do not silently select one."
+      }
+    ]
   },
   {
     "app_id": "APP-14",

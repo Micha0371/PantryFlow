@@ -67,17 +67,95 @@ class ResearchContracts(unittest.TestCase):
 
     def test_gap_dispositions(self):
         gaps = validate.index(validate.read("gaps.json"), "gap_id")
-        validate.validate_gaps(gaps)
+        totals = self.register_totals()
+        validate.validate_gaps(gaps, totals)
         for gid, status, message in [("GAP-04", "open", "inconsistent gap"),
                                      ("GAP-05", "open", "inconsistent gap"),
-                                     ("GAP-19", "resolved_by_disposition", "independent review"),
-                                     ("GAP-08", "resolved_by_disposition", "sampling limit"),
+                                     ("GAP-08", "resolved_by_disposition", "sampling limit must remain"),
                                      ("GAP-01", "ambiguous", "gap disposition")]:
             with self.subTest(gap=gid):
                 invalid = copy.deepcopy(gaps)
                 invalid[gid]["status"] = status
                 with self.assertRaisesRegex(ValueError, message):
-                    validate.validate_gaps(invalid)
+                    validate.validate_gaps(invalid, totals)
+
+    def test_gap_closure_rules(self):
+        gaps = validate.index(validate.read("gaps.json"), "gap_id")
+        totals = self.register_totals()
+        closed = copy.deepcopy(gaps)
+        closed["GAP-08"].update(status="closed_with_evidence", assessment_evidence=["UE-020"])
+        validate.validate_gaps(closed, totals)
+        below = dict(totals, competitor_reviews=validate.D1_REVIEWS - 1)
+        thin = dict(totals, community_discussions=validate.D1_DISCUSSIONS - 1)
+        cases = [
+            ("reviews below D1", closed, below, "below the D1 floor"),
+            ("discussions below D1", closed, thin, "below the D1 floor"),
+            ("no totals", closed, None, "below the D1 floor"),
+        ]
+        no_evidence = copy.deepcopy(gaps)
+        no_evidence["GAP-02"].update(status="closed_with_evidence")
+        no_evidence["GAP-02"].pop("assessment_evidence", None)
+        cases.append(("closed without evidence", no_evidence, totals, "closed gap needs evidence: GAP-02"))
+        ids = set(validate.index(validate.read("sources.json"), "source_id")) | set(
+            validate.index(validate.read("user-evidence.json"), "evidence_id"))
+        validate.validate_gaps(gaps, totals, ids)
+        dangling = copy.deepcopy(gaps)
+        dangling["GAP-10"]["assessment_evidence"] = ["S-999"]
+        with self.subTest(configuration="evidence names unknown record"):
+            with self.assertRaisesRegex(ValueError, "unknown record: GAP-10/S-999"):
+                validate.validate_gaps(dangling, totals, ids)
+        lost_history = copy.deepcopy(gaps)
+        lost_history["GAP-03"]["previous_assessments"] = [{"assessed_on": "2026-12-07", "status": "open"}]
+        cases.append(("history without disposition", lost_history, totals, "incomplete assessment history: GAP-03"))
+        for label, data, numbers, message in cases:
+            with self.subTest(configuration=label):
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_gaps(data, numbers)
+
+    def test_source_dates_and_refreshes(self):
+        sources = validate.index(validate.read("sources.json"), "source_id")
+        validate.validate_sources(sources)
+        first = next(iter(sources))
+        refresh = next(s for s, v in sources.items() if v.get("refreshes"))
+        earlier = sources[refresh]["refreshes"][0]
+        cases = [
+            ("future retrieval", lambda d: d[first].update(retrieved_on="2999-01-01"), "outside audit window"),
+            ("before the audit", lambda d: d[first].update(retrieved_on="2026-12-06"), "outside audit window"),
+            ("malformed date", lambda d: d[first].update(retrieved_on="13.12.2026"), "bad date"),
+            ("impossible date", lambda d: d[first].update(retrieved_on="2026-02-30"), "bad date"),
+            ("unknown access", lambda d: d[first].update(access="summary"), "bad access"),
+            ("refresh of missing ID", lambda d: d[refresh].update(refreshes=["S-000"]), "refresh of unknown source"),
+            ("refresh of other URL", lambda d: d[earlier].update(url="https://example.org/other"), "refresh URL differs"),
+            ("refresh not later", lambda d: d[refresh].update(retrieved_on=d[earlier]["retrieved_on"]), "not later than original"),
+        ]
+        for label, mutate, message in cases:
+            with self.subTest(configuration=label):
+                data = copy.deepcopy(sources)
+                mutate(data)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_sources(data)
+
+    def test_evidence_metadata_rules(self):
+        users = validate.index(validate.read("user-evidence.json"), "evidence_id")
+        sources = validate.index(validate.read("sources.json"), "source_id")
+        validate.validate_evidence_metadata(users, sources)
+        failed = next(s for s, v in sources.items() if v["access"] == "access_failed")
+        coded = next(u for u, v in users.items() if v["problem_ids"])
+        uncoded = next(u for u, v in users.items() if not v["problem_ids"])
+        cases = [
+            ("cites failed access", lambda d: d[uncoded].update(source_id=failed), "cites failed access"),
+            ("rating note dropped", lambda d: d[coded].pop("rating_note"), "date/rating note missing"),
+            ("date note dropped", lambda d: d[uncoded].pop("publication_date_note"), "date/rating note missing"),
+            ("guessed rating", lambda d: d[uncoded].update(rating=5), "rating without stated source"),
+            ("invented date format", lambda d: d[uncoded].update(publication_date="Jun 26"), "bad date"),
+            ("silent uncoded record", lambda d: d[uncoded].pop("problem_coding"), "needs problem_coding"),
+        ]
+        for label, mutate, message in cases:
+            with self.subTest(configuration=label):
+                data = copy.deepcopy(users)
+                mutate(data)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_evidence_metadata(data, sources)
 
     def test_fabricated_runs_and_wrong_arithmetic_rejected(self):
         original_read = validate.read
