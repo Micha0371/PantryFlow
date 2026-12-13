@@ -15,7 +15,7 @@ Start with the [baseline and gate assessment](baseline-2026-12-07.md), including
 | [Benchmark results](benchmark-results.json) | Empty until actual execution |
 | [Gaps and contradictions](gaps.json) | Missing originals, source conflicts, access and sampling limits |
 | [MR-08 engineering assessment](mr-08-engineering-feasibility-2026-12-07.md) | Read-only architecture findings, feasibility classes and future technical decisions at `0feb0f9` |
-| [BR-01 beta research readiness](br-01-beta-research-readiness-2026-12-07.md) | Readiness gaps, draft tester materials, manual measurement and proposed BR-G0–G3 at `0feb0f9` |
+| [BR-01 beta research readiness](br-01-beta-research-readiness-2026-12-07.md) | Readiness gaps, draft tester materials, manual measurement and proposed BR-G0–G3 at `0feb0f9`; dated MR-P2 addendum (2026-12-13) with the blocker status and the owner decisions for BR-G0 |
 
 ## Current register totals
 

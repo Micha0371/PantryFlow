@@ -331,7 +331,14 @@
     "resolution": "Before sessions verify candidate flag, server availability and actual deletion/support route. No unrelated app-guide rewrite in this audit.",
     "impact": "Study readiness cannot be inferred from README alone.",
     "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "README drift corrected in MR-P2 (2026-12-13): the app README introduction now states that in-app deletion is implemented but not active (hosted barrier paused, Settings entry in a release build only when made with --deletion-entry=on, support requests through operator guide section 7), and its migration paragraph no longer calls 00007/00008 local candidates. The gap stays open for its resolution, the pre-session check of candidate flag, server availability and actual deletion/support route, which the BR-01 MR-P2 addendum tracks under BR-B01, BR-B03 and BR-B09; the code-5 candidate contains no in-app deletion flow.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ]
   }
 ]

@@ -1,5 +1,7 @@
 # BR-01 — Beta research readiness assessment
 
+**Version (MR-GOV, 2026-12-13):** assessment of 2026-12-07 at `0feb0f9`, with the operator companion [BR-01-R1](../release-readiness/2026-12-07-beta-operational-readiness.md) (2026-12-07) and the dated [MR-P2 addendum](#mr-p2-addendum--2026-12-13) (2026-12-13). Feeds: research gates BR-G0 to BR-G3; KAN-266 (BR-01B consent and data handling), KAN-267 (BR-01C candidate build), KAN-268 (BR-01E findings); KAN-98/99 (UX-08A/B, Slice 3 acceptance per D-3); and the shared decisions of R-GEO gates G3 to G5.
+
 Assessment date: **2026-12-07**, Europe/Berlin. Inspected branch: `docs/market-research-consolidation`; revision: `0feb0f950b970e58fafcfc8f6ec6fd4867ecbf43`. Originally delivered in chat; persisted at the owner's subsequent request. No production feature, telemetry, tester contact, account creation, Jira change, paid service or beta/release authorization accompanies this report.
 
 ## Verdict and evidence limits
@@ -241,3 +243,61 @@ With five participants report counts/patterns, not population percentages/signif
 Inspected files include the linked beta checklist/pack, release 0.1.2/0.1.3 records, H3 plan, R-GEO protocol/fixtures/information/gates/results, R-BRAND evaluation, benchmark protocol/results, website ownership/readiness and privacy draft, support/deletion runbooks, release follow-ups, Settings/legal-link source and crash configuration/scrubber. AAB bytes were hashed; no signing credential or environment file was opened. Official Play sources above were read. No Console, mailbox or hosted access was performed; no current CI/device/behavioural pass is claimed.
 
 This persisted draft changes research documentation/navigation only. Structural/relative-reference checks are performed at persistence. Required independent Tier L Sonnet diff review remains outstanding; self-review is not that review. No tester contact, account creation, telemetry, paid service, Jira change or beta/release approval occurred.
+
+## MR-P2 addendum — 2026-12-13
+
+Reconciled **2026-12-13**, Europe/Berlin, for KAN-265 (BR-01A), against `origin/main` **`31360a5014503b42ae64b4d997551430cafb10e3`**, Jira (read on 2026-12-13) and the four public notice pages. The assessment above is preserved as written at `0feb0f9`. This addendum adds a dated reading and replaces nothing. No tester contact, recruitment, build, install, Console, mailbox or hosted access, or gate approval accompanies it. The only Jira write was moving KAN-265 to "Zu erledigen" at the package start (owner go).
+
+### A1. What changed since `0feb0f9`
+
+1. **BR-01-R1 operational record (2026-12-07).** The [beta operational readiness record](../release-readiness/2026-12-07-beta-operational-readiness.md) (commit `8ceb988`) is now the operator companion to this assessment. It compares artifacts (R1), revises the tester pack in place (R2), dates the disclosure evidence (R3), lists owner decisions **OD-1 to OD-5** (R4), defines a conditional owner rehearsal that has not been run (R5) and reassesses BR-G0 to BR-G3 (R6). It corrects one limitation of this assessment: the developer account type is recorded as **personal** in the [decision record](../planning/2026-11-19-slice-3-decision-record.md) (November 24 entry); account creation date and closed-test eligibility remain unverified. This addendum does not repeat R1 to R6.
+2. **Tester pack.** The [EN/DE pack](../release-readiness/2026-11-29-beta-tester-pack-draft.md) is a conditional draft bound to a possible qualification of 0.1.3 (5), **not for distribution**. A sentence dated 2026-12-11 names operator guide section 7, with its identity challenge, as the deletion authority from the switch of owner decision N4. The switch is in force from the merge of the guide-fix docs PR; read here as PR #204 (`pantryflow/ic-n4-guide-fix`, merged 2026-12-11 as `e8cc775`), by its branch name.
+3. **The 0.1.3 build and later source.** The [build ledger](../../pantry-flow/release-builds.json) still records version codes 1 to 5 only; no code-5 install or smoke result is recorded. OD-1 (candidate selection) remains pending as the owner chose on 2026-12-07. New since then: [app.json](../../pantry-flow/app.json) configures **0.1.4 (6)** since `45b4b83` (2026-12-12). That is a configured version, not a built artifact; no code-6 AAB is in the ledger. The code-5 source differs from the inspected head in **190 paths** under `pantry-flow/`, **28** of them under app/lib/hooks/components. Reproduce: `git diff --name-only 7e421614ab51b23dd3f17d1e5741e8c72d761717 31360a5014503b42ae64b4d997551430cafb10e3 -- pantry-flow`. The difference includes the in-app deletion screens, the release-build choice `--deletion-entry=on|off` (`45b4b83`) and the KAN-270 font-size fix (`1d58f91`). Code-5 qualification can use none of them.
+4. **Account deletion.** KAN-58 is Fertig (2026-12-06); KAN-59 is In Arbeit. Migrations 00007 and 00008 were applied to hosted on 2026-12-08 ([hosted record](../testing/2026-12-07-hosted-00007-00008.md)). The function is deployed and the barrier stays **paused**: deletion is not activated ([operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md), hosted status 2026-12-11). Section 7 ran once on a disposable account and passed with deviations. Code 5 has no in-app deletion flow. The app README drift on this point is corrected in this package; GAP-21 stays open for its pre-session check (BR-B01, BR-B03, BR-B09).
+5. **Recovery.** KAN-196 and KAN-197 are Fertig (2026-12-06). KAN-56 (real recovery delivery and deep links) is Backlog and KAN-42 In Arbeit. Recovery on a candidate build is still not qualified.
+6. **KAN-50 (beta distribution).** In Arbeit; last updated 2026-11-27; its latest comment is the 2026-11-19 gate decision. No change in Jira since this assessment.
+7. **KAN-98 (UX-08A).** No separate KAN-98 study plan exists in the repository at the inspected head (searched for `KAN-98` and `UX-08A`). KAN-98 and KAN-99 are Backlog. Owner decision **D-3** (2026-12-01, [remaining-work plan](../planning/2026-12-01-slice-3-remaining-work.md) section 8) made KAN-98/99 required for **Slice 3 acceptance**. It predates this assessment, which does not mention it. KAN-98 still carries the `public-release-gate` label; that difference is recorded here, not changed. The [2026-12-12 quality assessment](../quality/2026-12-12-claude-quality-assessment.md) carries the same evidence gap as Q27-08. D-3 is existing Slice 3 acceptance work, not a gate added by research: section 2's statement that research adds no prerequisite to release work still holds for BR-01 itself.
+8. **Public notice pages.** All four pages that failed on 2026-12-07 were read on 2026-12-13 through the web-fetch tool (HTTP 200; the tool may serve cached pages). The EN and DE privacy pages show "Version of 2 December 2026" / "Stand: 2. Dezember 2026"; the deletion pages show no date. All four describe account deletion as an email request from the registered address. The privacy pages add that the account is deleted after confirmation by reply (EN) or by email (DE), and the English one handles a forgotten password by the same deletion. That is the route delivered today. By the project rule, the website changes only after a new feature, such as the in-app deletion flow, is available through the Play Store (owner, 2026-12-13; the [decision record](../planning/2026-11-19-slice-3-decision-record.md) already limits website text to delivered functionality, KAN-72/KAN-78). The pages' lag behind the deployed-but-paused deletion flow is therefore expected, not a gap; their update belongs to the release that ships the flow. One point needs the owner's check, and it is not a compliance finding: the deletion pages say sign-in flow records are not deleted automatically and their retention is not decided; the privacy pages list sign-in records without that statement. The reading is a bounded paraphrase of a tool read, not an archive. Console declarations remain unverified.
+9. **Crash-event retention.** The [retention boundaries](../release-readiness/2026-11-26-deletion-retention-boundaries.md) set a recheck of the Sentry 90-day limit for **2026-12-13**, when the recorded trial ends. No recheck record exists at the inspected head; the recheck is due.
+
+### A2. Blocker register, status 2026-12-13
+
+| ID | Status | Reading |
+| --- | --- | --- |
+| BR-B01 | Holds | No candidate selected (OD-1). Code 5 has no recorded install or smoke result; 0.1.4 (6) is configured, not built. |
+| BR-B02 | Partly addressed | R2 revised the pack in place as a conditional code-5 draft; it still must not be sent, and must be rebound if another artifact is chosen. |
+| BR-B03 | Changed | The four pages are readable again and describe the delivered email route (A1.8). The sign-in record retention difference, Console declarations and the Sentry recheck (A1.9) remain open. |
+| BR-B04 | Holds | No storage, readers or deletion dates approved (OD-3). |
+| BR-B05 | Holds | Support capacity unconfirmed (OD-4). |
+| BR-B06 | Holds | No participants and no results; `r-geo-001/results.csv` and `benchmark-results.json` are empty. |
+| BR-B07 | Holds | Sharing is not delivered. |
+| BR-B08 | Holds | No durable offline synchronization. |
+| BR-B09 | Holds | Recovery (KAN-56) and physical accessibility (KAN-64) are not qualified on a candidate. The account-support route changed: deletions run through section 7; in-app deletion is not active. |
+| BR-B10 | Holds | Scope undecided (OD-2). D-3 adds a 5 to 8 person study (KAN-98/99) at Slice 3 acceptance to the five-person beta, the twelve-person R-GEO and the brand study. |
+
+### A3. What blocks BR-G0 and BR-G1
+
+- **BR-G0 (research readiness):** the decisions in A4 (OD-1 to OD-5), and with them BR-B02 to BR-B05 and BR-B10.
+- **BR-G1 (technical beta readiness):** a selected candidate (OD-1, BR-B01). For a later build, the owner also decides whether the deletion entry is built on or off, while activation stays on hold. The R5 rehearsal on the installed candidate (track, install, smoke, recovery, accessibility, support route) has not run (BR-B09). The open disclosure points of BR-B03 also apply.
+
+Neither gate is assessed as passed. BR-G2 and BR-G3 are unchanged from R6.
+
+### A4. Owner decisions for BR-G0, collected for MR-P5
+
+BR-G0 needs the same decisions as R-GEO gates G3 to G5 ([gates.csv](r-geo-001/gates.csv)). They are listed once here, for MR-P5 (KAN-266 BR-01B, KAN-245 MR-03B). This list decides nothing.
+
+| # | Decision | Source | BR-G0 item | R-GEO gate |
+| --- | --- | --- | --- | --- |
+| 1 | Candidate: qualify code 5, or authorize a later build (and its deletion-entry choice) through the release process | OD-1 | Scope/candidate | R-GEO G1 and G5 (install eligibility); also BR-G1 |
+| 2 | Study scope and window: five-person supervised technical round, an optional everyday-use period, the twelve-person R-GEO and the KAN-98/99 study (one cohort or separate), with dates and time commitment | OD-2, D-3 | Scope/candidate | G3 (expanded scope review), G5 (quotas) |
+| 3 | Final EN/DE participant information, version and wording | OD-3 | Reconciled EN/DE information | G3 |
+| 4 | Private storage, named readers, contact/key separation, withdrawal cutoff and method, actual deletion dates, optional screenshots | OD-3 | Approved private access/storage/retention/withdrawal | G4 |
+| 5 | Support capacity: monitored mailbox, three-day response, absence or pause plan | OD-4 | Support capacity | G5 (support route) |
+| 6 | Disclosure evidence: the sign-in record retention difference between the notice pages (A1.8), Console Data Safety, active tracks and account testing status, Sentry retention after the trial (A1.9) | OD-5 | Reviewed measurement/disclosure | G3 (privacy review) |
+| 7 | Recruitment approach and quotas, and approval of the EN/DE pack | R-GEO G5, KAN-98, OD-4 (pack review) | Reconciled EN/DE information (final pack) | G5 |
+
+The recruitment go itself is an entry condition of MR-P7, not part of BR-G0.
+
+### A5. Limits of this addendum
+
+Jira states, the build ledger and repository records were read; nothing was built, installed or run on a device. Pages were read once through a tool and are not archived. No count here estimates prevalence. The sonnet review of this addendum is recorded in its pull request.
