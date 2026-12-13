@@ -330,8 +330,21 @@
     "evidence": "pantry-flow/README.md introductory behavior; pantry-flow/lib/feature-flags.ts; pantry-flow/app/delete-account.tsx",
     "resolution": "Before sessions verify candidate flag, server availability and actual deletion/support route. No unrelated app-guide rewrite in this audit.",
     "impact": "Study readiness cannot be inferred from README alone.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "Documentation drift corrected in MR-P2: the app README introduction now states that in-app deletion is implemented but not active (hosted barrier paused, Settings entry only in a build made with --deletion-entry=on, support requests through operator guide section 7), and its migration paragraph no longer calls 00007/00008 local candidates. This closes the README drift only. The resolution's pre-session check (candidate flag, server availability, actual deletion/support route) is not closed: it stays with BR-B01, BR-B03 and BR-B09 in the BR-01 MR-P2 addendum, and the code-5 candidate contains no in-app deletion flow.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ],
+    "assessment_evidence": [
+      "pantry-flow/README.md introduction and migration paragraph (MR-P2, 2026-12-13)",
+      "pantry-flow/lib/feature-flags.ts (build choice EXPO_PUBLIC_ACCOUNT_DELETION, commit 45b4b83)",
+      "docs/release-readiness/2026-12-06-in-app-deletion-operator-guide.md (hosted status 2026-12-11, barrier paused)",
+      "docs/market-research/br-01-beta-research-readiness-2026-12-07.md, MR-P2 addendum (2026-12-13)"
+    ]
   }
 ]
