@@ -96,6 +96,14 @@ class ResearchContracts(unittest.TestCase):
         no_evidence["GAP-02"].update(status="closed_with_evidence")
         no_evidence["GAP-02"].pop("assessment_evidence", None)
         cases.append(("closed without evidence", no_evidence, totals, "closed gap needs evidence: GAP-02"))
+        ids = set(validate.index(validate.read("sources.json"), "source_id")) | set(
+            validate.index(validate.read("user-evidence.json"), "evidence_id"))
+        validate.validate_gaps(gaps, totals, ids)
+        dangling = copy.deepcopy(gaps)
+        dangling["GAP-10"]["assessment_evidence"] = ["S-999"]
+        with self.subTest(configuration="evidence names unknown record"):
+            with self.assertRaisesRegex(ValueError, "unknown record: GAP-10/S-999"):
+                validate.validate_gaps(dangling, totals, ids)
         lost_history = copy.deepcopy(gaps)
         lost_history["GAP-03"]["previous_assessments"] = [{"assessed_on": "2026-12-07", "status": "open"}]
         cases.append(("history without disposition", lost_history, totals, "incomplete assessment history: GAP-03"))

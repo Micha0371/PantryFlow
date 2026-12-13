@@ -94,7 +94,7 @@ def validate_evidence_metadata(users, sources):
         require(user["problem_ids"] or user.get("problem_coding"), f"uncoded evidence needs problem_coding: {uid}")
 
 
-def validate_gaps(gaps, totals=None):
+def validate_gaps(gaps, totals=None, known_ids=None):
     allowed = {"open", "resolved_by_disposition", "superseded", "accepted_limitation", "closed_with_evidence"}
     for gid, gap in gaps.items():
         require(gap["status"] in allowed and gap.get("disposition"), f"gap disposition missing: {gid}")
@@ -102,6 +102,10 @@ def validate_gaps(gaps, totals=None):
             gap["type"], gap["status"]), f"inconsistent gap type/status: {gid}")
         require(gap["status"] != "closed_with_evidence" or gap.get("assessment_evidence"),
                 f"closed gap needs evidence: {gid}")
+        if known_ids is not None:
+            for entry in gap.get("assessment_evidence", []):
+                for ref in re.findall(r"\b(?:S|UE)-\d{3}\b", entry):
+                    require(ref in known_ids, f"gap evidence names unknown record: {gid}/{ref}")
         for old in gap.get("previous_assessments", []):
             require(old.get("assessed_on") and old.get("status") in allowed and old.get("disposition"),
                     f"incomplete assessment history: {gid}")
@@ -340,7 +344,7 @@ def main():
 
     validate_relationships(users, problems, objectives)
     totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
-    validate_gaps(gaps, totals)
+    validate_gaps(gaps, totals, set(sources) | set(users))
     validate_benchmark(data)
 
     items = index(data["items"], "item_id")
