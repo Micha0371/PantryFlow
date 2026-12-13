@@ -301,3 +301,13 @@ The recruitment go itself is an entry condition of MR-P7, not part of BR-G0.
 ### A5. Limits of this addendum
 
 Jira states, the build ledger and repository records were read; nothing was built, installed or run on a device. Pages were read once through a tool and are not archived. No count here estimates prevalence. The sonnet review of this addendum is recorded in its pull request.
+
+### A6. Follow-up, 2026-12-13 (after PR #229)
+
+The text of A1 to A5 stays as written. The owner settled three of its open points on 2026-12-13:
+
+- **A1.8 corrected.** The privacy pages do not contradict the deletion pages: they say sign-in records "stay for a time" after a deletion and link to the deletion page for details. The real point was that the deletion pages said these records are not deleted automatically, which has not held on hosted since 2026-12-08. A read-only hosted query on 2026-12-13 found 0 orphan flow-state rows ([retention boundaries, amendment 2026-12-13](../release-readiness/2026-11-26-deletion-retention-boundaries.md#amendment-2026-12-13-mr-p2-follow-up-crash-event-recheck-and-the-hosted-orphan-purge)). The deletion pages were updated in the website repository (site PR #8, merged as `d9a73ce`) and were checked live on 2026-12-13: HTTP 200 in both languages, the new wording, no cookie, the security headers present. This is a server-side behaviour already in effect, not an app feature, so the website rule of A1.8 does not hold it back. The website difference listed in BR-B03 and in A4 row 6 is closed with that live check; A6 supersedes those two rows on this point, and A2 and A4 stay as dated.
+- **A1.9 done.** The crash-event recheck shows the Developer plan with 30-day retention since the trial ended on 2026-12-13. The published "up to 90 days" stays (owner decision). The recheck item in BR-B03 and in A4 row 6 is closed. Console declarations remain open.
+- **A1.7 labels.** KAN-98 and KAN-99 now carry `slice3-acceptance` instead of `public-release-gate`, per D-3 (Jira comments 10212 and 10213).
+
+The decisions of A4 stay with MR-P5 (owner, 2026-12-13).
