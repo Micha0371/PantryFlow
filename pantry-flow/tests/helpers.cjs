@@ -8,6 +8,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 // Compile the production TS/TSX unchanged. Only native/network boundaries are
 // injected; React hooks and context execute with the real React renderer.
+// Each file runs as a real Module compiled under its own TS file name with an inline source map, so V8 coverage
+// and stack traces attribute the code to the source (KAN-283).
 const noop = () => {};
 exports.load = (file, stubs = {}) => {
   const filename = path.resolve(__dirname, '..', file);
@@ -15,7 +17,6 @@ exports.load = (file, stubs = {}) => {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
       target: ts.ScriptTarget.ES2022, esModuleInterop: true, inlineSourceMap: true }, fileName: filename,
   }).outputText;
-  // A real Module compiled under the TS file name, so V8 coverage and stack traces attribute the code to the source (KAN-283).
   const mod = new Module(filename, module);
   mod.filename = filename;
   // Module name -> factory. Factories are lazy: a real module is only compiled when something requires it.
