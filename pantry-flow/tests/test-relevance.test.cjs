@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { classifyScope, isDocs, WORKFLOW, SELF } = require('../scripts/test-relevance.cjs');
+const { classifyScope, isDocs } = require('../scripts/test-relevance.cjs');
 
-// KAN-288: what lets a PR skip database, isolated and market-research. A wrong 'false' skips a required
+// KAN-288: what lets a PR skip database and isolated. A wrong 'false' skips a required
 // check silently (GitHub counts a skipped job as passing), so anything not on the docs allowlist runs.
 
 const pantryFlowRoot = path.join(__dirname, '..');
@@ -29,11 +29,13 @@ test('docs-only changes skip the tests', () => {
 });
 
 test('one non-docs path among docs runs the tests and is named', () => {
-  assert.deepEqual(classifyScope(['docs/a.md', 'pantry-flow/lib/x.ts', 'README.md']), { tests: true, marketResearch: false, reasons: ['pantry-flow/lib/x.ts'] });
+  assert.deepEqual(classifyScope(['docs/a.md', 'pantry-flow/lib/x.ts', 'README.md']), { tests: true, reasons: ['pantry-flow/lib/x.ts'] });
 });
 
 test('near-miss paths are not docs', () => {
   for (const f of ['pantry-flow/docs/x.md', 'docs', 'NOTES.MD', 'notes.md.bak']) assert.equal(isDocs(f), false, f);
+  // D1: Markdown outside pantry-flow/ is docs
+  assert.equal(isDocs('docsx/a.md'), true);
 });
 
 test('a code file moved into docs/ runs the tests (--no-renames lists the old path)', () => {
@@ -41,20 +43,13 @@ test('a code file moved into docs/ runs the tests (--no-renames lists the old pa
 });
 
 test('empty or blank input runs everything', () => {
-  for (const input of [[], [''], ['', '  ', '\r']]) assert.deepEqual(classifyScope(input), { tests: true, marketResearch: true, reasons: ['no changed files'] });
+  for (const input of [[], [''], ['', '  ', '\r']]) assert.deepEqual(classifyScope(input), { tests: true, reasons: ['no changed files'] });
 });
 
-test('market-research runs for its registers, the workflow and the classifier only', () => {
-  for (const f of ['docs/market-research/validate.py', WORKFLOW, SELF])
-    assert.equal(classifyScope([f]).marketResearch, true, f);
-  for (const f of ['docs/planning/x.md', 'pantry-flow/lib/x.ts', 'README.md']) assert.equal(classifyScope([f]).marketResearch, false, f);
-});
-
-test('the CLI prints both output lines, with LF or CRLF input', () => {
-  assert.equal(run('docs/a.md\n'), 'tests=false\nmarket_research=false\n');
-  assert.equal(run('docs/a.md\r\npantry-flow/lib/x.ts\r\n'), 'tests=true\nmarket_research=false\n');
-  assert.equal(run('docs/market-research/x.md\n'), 'tests=false\nmarket_research=true\n');
-  assert.equal(run(''), 'tests=true\nmarket_research=true\n');
+test('the CLI prints the tests line, with LF or CRLF input', () => {
+  assert.equal(run('docs/a.md\n'), 'tests=false\n');
+  assert.equal(run('docs/a.md\r\npantry-flow/lib/x.ts\r\n'), 'tests=true\n');
+  assert.equal(run(''), 'tests=true\n');
 });
 
 function moduleSpecifiers(source) {
@@ -82,16 +77,16 @@ const { reachable, fsTree } = require('../scripts/android-relevance.cjs');
 const { workflowText, jobBlock, startedTokens } = require('./workflow-jobs.cjs');
 
 const SKIP_WHY = "a skipped job counts as passing a required check, so only an explicit 'false' may skip it, and a failed changes job must still run it";
-const condition = output => `if: >-\n      !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.${output} != 'false')`;
+const CONDITION = "if: >-\n      !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.tests != 'false')";
 
 test('the changes job decides the test scope for pull requests only', () => {
   const block = jobBlock(workflowText(), 'changes');
   assert.ok(block.includes('tests: ${{ steps.scope.outputs.tests }}'), 'tests output');
-  assert.ok(block.includes('market_research: ${{ steps.scope.outputs.market_research }}'), 'market_research output');
+  assert.doesNotMatch(block, /market_research/, 'market-research is not gated');
   assert.ok(block.includes('git diff --name-only --no-renames "$PR_BASE...HEAD" | node pantry-flow/scripts/test-relevance.cjs >> "$GITHUB_OUTPUT"'));
   const branch = block.match(/if \[ "\$EVENT" != "pull_request" \]; then\n([\s\S]*?)\n\s*fi\n/);
   assert.ok(branch, 'an if [ "$EVENT" != "pull_request" ] branch');
-  assert.ok(branch[1].includes(String.raw`printf 'tests=true\nmarket_research=true\n' >> "$GITHUB_OUTPUT"`), 'non-PR events run everything');
+  assert.ok(branch[1].includes(String.raw`printf 'tests=true\n' >> "$GITHUB_OUTPUT"`), 'non-PR events run everything');
   assert.ok(block.includes('git diff --name-only --no-renames "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"'), 'the decide step is unchanged');
 });
 
@@ -99,20 +94,15 @@ test('database and isolated skip only on an explicit docs-only decision', () => 
   for (const job of ['database', 'isolated']) {
     const block = jobBlock(workflowText(), job);
     assert.ok(block.includes('needs: [changes]'), `${job} needs changes`);
-    assert.ok(block.includes(condition('tests')), `${job}: ${SKIP_WHY}`);
+    assert.ok(block.includes(CONDITION), `${job}: ${SKIP_WHY}`);
   }
 });
 
-test('market-research skips only on an explicit docs-only decision', () => {
-  const block = jobBlock(workflowText(), 'market-research');
-  assert.ok(block.includes('needs: [changes]'), 'market-research needs changes');
-  assert.ok(block.includes(condition('market_research')), `market-research: ${SKIP_WHY}`);
-});
-
-test('fast and windows-tooling always run, and the workflow has no path filter', () => {
+test('fast, windows-tooling and market-research always run, and the workflow has no path filter', () => {
   const workflow = workflowText();
-  for (const job of ['fast', 'windows-tooling']) assert.doesNotMatch(jobBlock(workflow, job), /^ {4}if:/m, `${job} has no condition`);
-  assert.doesNotMatch(workflow, /^\s*paths(-ignore)?:/m, 'a workflow-level path filter would skip required checks');
+  for (const job of ['fast', 'windows-tooling', 'market-research']) assert.doesNotMatch(jobBlock(workflow, job), /^ {4}if:/m, `${job} has no condition`);
+  assert.doesNotMatch(jobBlock(workflow, 'market-research'), /^ {4}needs:/m, 'market-research reads links across the repo (validate.py), so it must run on every PR');
+  assert.doesNotMatch(workflow, /^[ \t]*paths(-ignore)?:/m, 'a workflow-level path filter would skip required checks');
 });
 
 // A skip of isolated must not hide files fast never runs: both discover the same node test files.
@@ -140,6 +130,7 @@ test('every script the database job starts is a database entry', () => {
   for (const entry of DATABASE_ENTRIES) assert.ok(collected.has(entry), `${entry} is collected from the database job`);
 });
 
+// Matches literal paths only, so a docs path built by concatenation escapes it.
 // What a file reads from the docs allowlist (docs/, Markdown). The database job runs while a docs-only PR skips it,
 // so it must read none of it.
 function docsReferences(text) {

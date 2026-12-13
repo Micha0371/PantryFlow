@@ -219,12 +219,11 @@ node scripts/android-relevance.cjs --since <G> --head <H> --base origin/main
 
 It prints `Android run needed again: no`, or `yes` with the files. The automatic run on a pull request starts anyway on every push; under this rule, a PR may be merged on G's green run without waiting for H's.
 
-### When database, isolated and market-research run
+### When database and isolated run
 
-- **Skipped** (KAN-288) on a pull request whose every changed file is under `docs/` or is Markdown outside `pantry-flow/`. `market-research` also runs when its registers under `docs/market-research/` change.
-- **Always run** on push, schedule and manual dispatch, and on any pull request that changes anything else, including the workflow, the lockfile and the classifier.
-- **Fail safe:** only an explicit `false` from the `changes` job skips them. If that job fails, they run.
-- **`fast` always runs**, because it is short and some node tests read docs.
+- **Skipped** (KAN-288) on a pull request whose every changed file is under `docs/` or is Markdown outside `pantry-flow/`.
+- **Always run** on push, schedule and manual dispatch, and on any pull request that changes anything else. Only an explicit `false` from the `changes` job skips them; if that job fails, they run.
+- **`fast` and `market-research` always run.** `fast` is short and some node tests read docs; the market-research link check reads files across the repo.
 
 `pantry-flow/scripts/test-relevance.cjs` decides, and `pantry-flow/tests/test-relevance.test.cjs` guards the classifier, the workflow wiring and the rule that the database job reads no docs.
 
