@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { androidRelevant, rerunNeeded, gitExecutable, GIT_CANDIDATES } = require('../scripts/android-relevance.cjs');
+const { androidRelevant, rerunNeeded, gitExecutable, GIT_CANDIDATES, classify, reachable } = require('../scripts/android-relevance.cjs');
 
 // What starts the Android e2e job on its own, and when a new head needs it again. A miss here
 // skips a run that was needed, so the default for anything unknown under pantry-flow/ is "relevant".
@@ -40,7 +40,8 @@ test('one relevant file among irrelevant ones makes the change relevant, and the
 
 test('a test file outside tests/ or a nested unit test path is still relevant', () => {
   assert.equal(androidRelevant(['pantry-flow/scripts/x.test.cjs']).relevant, true);
-  assert.equal(androidRelevant(['pantry-flow/tests/integration/behavior.integration.ts']).relevant, true);
+  // Only local-stack, confirmation-mail and deletion-teardown reach the e2e run, so behavior.integration.ts is not relevant (KAN-284).
+  assert.equal(androidRelevant(['pantry-flow/tests/integration/behavior.integration.ts']).relevant, false);
   assert.equal(androidRelevant(['pantry-flow/tests/integration/x.test.cjs']).relevant, true);
 });
 
@@ -135,4 +136,94 @@ test('the build ledger is not Android-relevant, but only that exact file', () =>
   const beside = androidRelevant(['pantry-flow/release-builds.json', 'pantry-flow/app.json']);
   assert.equal(beside.relevant, true);
   assert.deepEqual(beside.files, ['pantry-flow/app.json']);
+});
+
+// KAN-284: relevance by reachability from the e2e and release entry points.
+function memTree(files) {
+  return { has: rel => Object.hasOwn(files, rel), read: rel => { if (!Object.hasOwn(files, rel)) throw new Error(`missing ${rel}`); return files[rel]; } };
+}
+
+test('the race tooling and race integration tests are not Android-relevant', () => {
+  for (const file of [
+    'pantry-flow/scripts/deletion-race-tools.cjs', 'pantry-flow/scripts/deletion-race-tools.d.cts',
+    'pantry-flow/tests/integration/deletion-harness.ts', 'pantry-flow/tests/integration/deletion-races.integration.ts',
+    'pantry-flow/scripts/send-ledger-message.cjs',
+  ]) assert.equal(androidRelevant([file]).relevant, false, file);
+});
+
+test('a file the e2e runner newly imports flips to relevant', () => {
+  const before = memTree({ 'scripts/run-e2e.cjs': 'console.log(1)', 'scripts/x.cjs': 'x' });
+  const after = memTree({ 'scripts/run-e2e.cjs': "require('./x.cjs')", 'scripts/x.cjs': 'x' });
+  assert.equal(classify(['pantry-flow/scripts/x.cjs'], before).relevant, false);
+  const result = classify(['pantry-flow/scripts/x.cjs'], after);
+  assert.equal(result.relevant, true);
+  assert.deepEqual(result.reasons, [{ file: 'pantry-flow/scripts/x.cjs', reason: 'reached' }]);
+});
+
+test('an unknown path and a deleted unplaced file are relevant', () => {
+  const tree = memTree({ 'scripts/run-e2e.cjs': '', 'ops/new.sql': 'x' });
+  const result = classify(['pantry-flow/ops/new.sql', 'pantry-flow/scripts/gone.cjs'], tree);
+  assert.deepEqual(result.reasons, [
+    { file: 'pantry-flow/ops/new.sql', reason: 'unplaced' }, { file: 'pantry-flow/scripts/gone.cjs', reason: 'deleted' },
+  ]);
+});
+
+test('a deleted app file counts as an input', () => {
+  const result = classify(['pantry-flow/app/old-route.tsx'], memTree({ 'scripts/run-e2e.cjs': '' }));
+  assert.deepEqual(result.reasons, [{ file: 'pantry-flow/app/old-route.tsx', reason: 'input' }]);
+});
+
+test('pgTAP files are not relevant (D2)', () => {
+  assert.equal(androidRelevant(['pantry-flow/supabase/tests/database/x.test.sql']).relevant, false);
+  assert.equal(androidRelevant(['pantry-flow/supabase/migrations/x.sql']).relevant, true);
+});
+
+test('the classifier and the workflow are relevant by design', () => {
+  assert.equal(androidRelevant(['pantry-flow/scripts/android-relevance.cjs']).relevant, true);
+  assert.equal(androidRelevant(['.github/workflows/pantryflow-tests.yml']).relevant, true);
+});
+
+test('a scan error makes every changed pantry-flow file relevant', () => {
+  const tree = { has: rel => rel === 'scripts/run-e2e.cjs', read: () => { throw new Error('boom'); } };
+  const result = classify(['pantry-flow/scripts/a.cjs', 'docs/x.md', 'pantry-flow/README.md'], tree);
+  assert.deepEqual(result.files, ['pantry-flow/scripts/a.cjs']);
+  assert.match(result.reasons[0].reason, /^scan failed/);
+});
+
+test('cycles terminate and resolution skips type files', () => {
+  const tree = memTree({
+    'scripts/run-e2e.cjs': "require('./a.cjs'); require('./b'); require('./dir');",
+    'scripts/a.cjs': "require('./run-e2e.cjs')", 'scripts/b.cjs': '', 'scripts/b.d.cts': '', 'scripts/dir/index.ts': '',
+  });
+  const set = reachable(tree);
+  for (const f of ['scripts/a.cjs', 'scripts/b.cjs', 'scripts/dir/index.ts']) assert.ok(set.has(f), f);
+  assert.equal(set.has('scripts/b.d.cts'), false);
+});
+
+test('string-named test files are not followed, statically required ones are', () => {
+  const files = { 'tests/integration/x.integration.ts': '', 'tests/y.test.cjs': '' };
+  const named = reachable(memTree({ ...files, 'scripts/run-e2e.cjs': "const f = 'tests/integration/x.integration.ts';" }));
+  assert.equal(named.has('tests/integration/x.integration.ts'), false);
+  const required = reachable(memTree({ ...files, 'scripts/run-e2e.cjs': "require('../tests/y.test.cjs')" }));
+  assert.equal(required.has('tests/y.test.cjs'), true);
+});
+
+test('the CLI treats CRLF input like LF', () => {
+  const script = path.join(__dirname, '../scripts/android-relevance.cjs');
+  const out = execFileSync(process.execPath, [script], { input: 'docs/a.md\r\npantry-flow/lib/x.ts\r\n', encoding: 'utf8', stdio: ['pipe', 'pipe', 'ignore'] });
+  assert.equal(out, 'android=true\n');
+});
+
+test('a file moved out of an input area after the green run is relevant (--no-renames)', () => {
+  const r = repo();
+  try {
+    r.git('checkout', '-q', '-b', 'feature');
+    const green = r.commit({ 'pantry-flow/app/r.tsx': 'route' }, 'add route');
+    fs.mkdirSync(path.join(r.dir, 'pantry-flow/scripts'), { recursive: true });
+    r.git('mv', 'pantry-flow/app/r.tsx', 'pantry-flow/scripts/r.tsx');
+    r.git('add', '-A'); r.git('commit', '-q', '-m', 'move route');
+    const result = rerunNeeded({ green, head: 'HEAD', base: 'main', cwd: r.dir });
+    assert.equal(result.needed, true);
+    assert.ok(result.files.includes('pantry-flow/app/r.tsx'), result.files.join());
+  } finally { r.cleanup(); }
 });
