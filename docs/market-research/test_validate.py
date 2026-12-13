@@ -299,11 +299,73 @@ class ResearchContracts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     validate.validate_ce_dispositions(data, ids)
 
+    def test_up_grading_rules(self):
+        users = validate.index(validate.read("user-evidence.json"), "evidence_id")
+        problems = validate.index(validate.read("user-problems.json"), "problem_id")
+        ids = set(validate.index(validate.read("sources.json"), "source_id")) | set(users)
+        validate.validate_up_grading(problems, users, ids)
+
+        def g(d, pid="UP-01"):
+            return d[pid]["mr02b_grading"]
+
+        def freq(d, pid="UP-01"):
+            return g(d, pid)["observed_frequency"]
+
+        def move_to_counter(d):
+            g(d)["counterevidence_ids"].append(g(d)["supporting_evidence_ids"].pop())
+
+        weak = next(p for p, v in problems.items() if v["mr02b_grading"]["strength"] == "weak")
+        cases = [
+            ("missing grading", lambda d: d["UP-01"].pop("mr02b_grading"), "UP grading missing"),
+            ("bad date", lambda d: g(d).update(assessed_on="13.12.2026"), "bad date"),
+            ("unlinked supporting id", lambda d: g(d)["supporting_evidence_ids"].append("UE-088"), "partition"),
+            ("linked id without role", lambda d: g(d)["supporting_evidence_ids"].pop(), "partition"),
+            ("id in both roles", lambda d: g(d)["counterevidence_ids"].append(g(d)["supporting_evidence_ids"][0]), "partition"),
+            ("duplicate id", lambda d: g(d)["supporting_evidence_ids"].append(g(d)["supporting_evidence_ids"][0]), "partition"),
+            ("role moved, counts kept", move_to_counter, "frequency differs"),
+            ("typed record count", lambda d: freq(d).update(supporting_records=40), "frequency differs"),
+            ("typed region", lambda d: freq(d)["region_signals"].update(DE=5), "frequency differs"),
+            ("typed date span", lambda d: freq(d).update(earliest_dated="2015-01-01"), "frequency differs"),
+            ("prevalence caveat dropped", lambda d: freq(d).update(note="Counts in this sample."), "prevalence caveat"),
+            ("strong rating", lambda d: g(d).update(strength="strong"), "bad UP strength"),
+            ("weak cluster rated moderate", lambda d: g(d, weak).update(strength="moderate"), "exceeds its evidence"),
+            ("none with support", lambda d: g(d).update(strength="none"), "exceeds its evidence"),
+            ("bad impact", lambda d: g(d).update(impact="severe"), "bad UP impact"),
+            ("empty reason", lambda d: g(d).update(strength_reason=""), "text missing"),
+            ("no questions", lambda d: g(d).update(open_questions=[]), "open questions missing"),
+            ("question for unknown target", lambda d: g(d)["open_questions"][0].update(**{"for": "MR-99"}), "open questions missing"),
+            ("unknown record in text", lambda d: g(d).update(region="See UE-999."), "unknown record"),
+        ]
+        for label, mutate, message in cases:
+            with self.subTest(configuration=label):
+                data = copy.deepcopy(problems)
+                mutate(data)
+                with self.assertRaisesRegex(ValueError, message):
+                    validate.validate_up_grading(data, users, ids)
+
+    def test_up_strength_ceiling(self):
+        base = {"supporting_records": 6, "distinct_apps_or_threads": 4, "store_reviews": 1, "community_discussions": 1,
+                "region_signals": {"UK": 1, "DE": 1}}
+        self.assertEqual(validate.up_strength_ceiling(base), "moderate")
+        for label, change, expected in (
+            ("five records", {"supporting_records": 5}, "limited"),
+            ("three sources", {"distinct_apps_or_threads": 3}, "limited"),
+            ("no discussion", {"community_discussions": 0}, "limited"),
+            ("no store review", {"store_reviews": 0}, "limited"),
+            ("no German signal", {"region_signals": {"UK": 6}}, "limited"),
+            ("one source", {"supporting_records": 3, "distinct_apps_or_threads": 1}, "weak"),
+            ("two records", {"supporting_records": 2, "distinct_apps_or_threads": 2}, "weak"),
+            ("no records", {"supporting_records": 0, "distinct_apps_or_threads": 0}, "none"),
+        ):
+            with self.subTest(case=label):
+                self.assertEqual(validate.up_strength_ceiling({**base, **change}), expected)
+
     def test_main_runs_monetization_and_ce_checks(self):
         original_read = validate.read
         for filename, mutate, message in (
             ("competitors.json", lambda rows: rows[1].pop("monetization"), "monetization missing"),
             ("competitive-excellence.json", lambda rows: rows[0].pop("mr07a_disposition"), "CE disposition missing"),
+            ("user-problems.json", lambda rows: rows[0].pop("mr02b_grading"), "UP grading missing"),
         ):
             def altered_read(name, filename=filename, mutate=mutate):
                 data = original_read(name)

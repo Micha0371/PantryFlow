@@ -4,33 +4,60 @@
     "type": "missing",
     "issue": "Original December 2 workbook/source register not found",
     "evidence": "r-geo-001/README.md",
-    "resolution": "Retrieve owner-held original with URLs/dates/method; map original IDs before deduplication.",
-    "impact": "Blocks original corpus reconciliation and country decision.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "resolution": "Lost: treat the December 2 workbook as unavailable. The registers in docs/market-research/ replace it as the evidence base; they are not a recovery of it. If the workbook is found, record a new assessment and map its IDs before any import.",
+    "impact": "No historical claim from the December 2 summary may be cited as verified. R-GEO G7 (country selection) stays HOLD for its other reasons: no national adoption or comparable DE/UK demand evidence (regional summary 2026-12-13).",
+    "status": "superseded",
+    "assessed_on": "2026-12-13",
+    "disposition": "Superseded by the new registers (owner, 2026-12-13). Searched on 2026-12-13: origin/main, all branches and their history, the ignored docs/market-research.zip (the 16 R-GEO/R-BRAND kit files only, as the 2026-12-07 baseline found) and local session notes; the owner's own search found nothing and the cause of the loss is unknown. The owner decided on 2026-12-13 (MR-P4) to treat the originals as lost.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+        "resolution": "Retrieve owner-held original with URLs/dates/method; map original IDs before deduplication.",
+        "impact": "Blocks original corpus reconciliation and country decision."
+      }
+    ]
   },
   {
     "gap_id": "GAP-02",
     "type": "unverified_counts",
     "issue": "35 sources/50 observations versus approximately 38 reviews/10 discussions/15 clusters",
     "evidence": "r-geo-001/README.md; current assignment",
-    "resolution": "These may count different units/versions; neither count set is verified. Do not combine with this seed.",
-    "impact": "Blocks claims of recovered historical evidence.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "resolution": "Lost: neither count set can be verified. The historical counts stay unverified statements and are never combined with the register totals (README 'Current register totals').",
+    "impact": "No claim of recovered historical evidence; current counts come only from the registers.",
+    "status": "superseded",
+    "assessed_on": "2026-12-13",
+    "disposition": "Superseded by the new registers (owner, 2026-12-13). Searched on 2026-12-13: origin/main, all branches and their history, the ignored docs/market-research.zip (the 16 R-GEO/R-BRAND kit files only, as the 2026-12-07 baseline found) and local session notes; the owner's own search found nothing and the cause of the loss is unknown. The owner decided on 2026-12-13 (MR-P4) to treat the originals as lost.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+        "resolution": "These may count different units/versions; neither count set is verified. Do not combine with this seed.",
+        "impact": "Blocks claims of recovered historical evidence."
+      }
+    ]
   },
   {
     "gap_id": "GAP-03",
     "type": "missing",
     "issue": "Earlier 15 clusters and 20 CE records not present",
     "evidence": "current assignment",
-    "resolution": "New UP IDs are audit synthesis; CE labels supplied in brief retained; no claim that previous rationale was recovered.",
-    "impact": "Original crosswalk pending.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "resolution": "Lost: no crosswalk to the earlier 15 clusters and 20 CE records is possible. UP-01 to UP-15 and CE-01 to CE-20 remain new audit synthesis (CE labels as supplied in the brief); MR-02B graded UP-01 to UP-15 on the new corpus on 2026-12-13.",
+    "impact": "Earlier rationale is not recovered; decisions rest on the graded new clusters.",
+    "status": "superseded",
+    "assessed_on": "2026-12-13",
+    "disposition": "Superseded by the new registers (owner, 2026-12-13). Searched on 2026-12-13: origin/main, all branches and their history, the ignored docs/market-research.zip (the 16 R-GEO/R-BRAND kit files only, as the 2026-12-07 baseline found) and local session notes; the owner's own search found nothing and the cause of the loss is unknown. The owner decided on 2026-12-13 (MR-P4) to treat the originals as lost.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+        "resolution": "New UP IDs are audit synthesis; CE labels supplied in brief retained; no claim that previous rationale was recovered.",
+        "impact": "Original crosswalk pending."
+      }
+    ]
   },
   {
     "gap_id": "GAP-04",

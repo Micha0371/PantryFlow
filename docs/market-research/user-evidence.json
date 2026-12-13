@@ -563,8 +563,11 @@
     "locator": "sfordin; 11/18/2023",
     "sentiment": "favourable",
     "observation": "Easy to use with clean sync, recipe import and meal planning; misses task due dates and nested lists; recommends the paid upgrade.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review names missing features.",
@@ -591,8 +594,11 @@
     "locator": "Manticore9000; 12/27/2025",
     "sentiment": "favourable",
     "observation": "Long-time user values store labels, category sorting and running price totals; recommends the subscription.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-05",
+      "UP-10"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -619,8 +625,11 @@
     "locator": "dj_jake_audio; 11/23/2022",
     "sentiment": "favourable",
     "observation": "Couple moved to the household plan for shared meal planning, recipe import and lists; reports a lower grocery bill.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported lower spending; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -647,8 +656,11 @@
     "locator": "NickysMom2003; 07/27/2024",
     "sentiment": "mixed",
     "observation": "Praises recipe import, sending lists to grocers and Siri; wants connected stores to stay available without re-adding and signing in.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Repeated store setup effort.",
     "workarounds": "Re-adds stores.",
     "counterevidence": "Same review is mainly positive.",
@@ -675,8 +687,11 @@
     "locator": "TheBlackBinLiner; 04/04/2024",
     "sentiment": "mixed",
     "observation": "Uses Alexa and the paid plan with fast desktop sync; finds the meal planner clunky and wants calorie sync with a fitness app.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Planner friction.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review praises ease of use.",
@@ -703,8 +718,11 @@
     "locator": "Empterdose; 21/07/2023",
     "sentiment": "favourable",
     "observation": "Shares a list with a partner; values instant sync and store-ordered categories; notes automatic ordering is unavailable in the UK.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-05"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Regional feature gap reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -731,8 +749,11 @@
     "locator": "freddy&C; 31/03/2022",
     "sentiment": "favourable",
     "observation": "Family uses shared shopping, to-do and travel lists plus stored recipes and weekly meal plans.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -759,8 +780,11 @@
     "locator": "SHB in the UK; 27/01/2018",
     "sentiment": "favourable",
     "observation": "Says the paid upgrade paid for itself by reducing overbuying; uses pantry, packing and to-do lists.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-03",
+      "UP-08"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported reduced overbuying; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -787,8 +811,10 @@
     "locator": "/)(&,5)!; 01/24/2024",
     "sentiment": "mixed",
     "observation": "Likes recipe-to-list linking; asks for recipe units, per-store aisle columns and greyed inactive category headers.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-05"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Multi-store ordering gap.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review is broadly positive.",
@@ -815,8 +841,11 @@
     "locator": "MaryBall143; 10/20/2023",
     "sentiment": "favourable",
     "observation": "Whole family syncs multiple lists with aisle categories; wants quantities, sizes, sale marking, notes and last price paid.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-10"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Missing price/size fields reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Developer says notes exist and prices are planned.",
@@ -843,8 +872,11 @@
     "locator": "DavdsGirl; 11/23/2024",
     "sentiment": "favourable",
     "observation": "Couple shares a database of purchased items and one list per store with real-time updates over many years.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -871,8 +903,12 @@
     "locator": "The Teaman; 08/06/2020",
     "sentiment": "mixed",
     "observation": "Likes phone and watch apps and instant sync; finds item entry clunky and accidental tap-to-cross-off annoying.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-04",
+      "UP-06"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Accidental cross-off.",
     "workarounds": "Developer points to settings.",
     "counterevidence": "Developer documents configurable cross-off.",
@@ -899,8 +935,10 @@
     "locator": "Anewor; 6 Jun",
     "sentiment": "favourable",
     "observation": "Long-time user shares about two dozen lists for shops, holidays and planning with a partner.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -927,8 +965,11 @@
     "locator": "Graham CM; 08/05/2020",
     "sentiment": "favourable",
     "observation": "Praises speed and instant sync, finds ads unobtrusive; wants recipe-added quantities reset after crossing off.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Stale quantities after reuse.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -956,7 +997,7 @@
     "sentiment": "mixed",
     "observation": "Uses iPhone, Watch and Alexa; can no longer delete crossed-out items from the Watch.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Watch function lost after a platform change (developer attribution); no UP cluster fits. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Lost watch function.",
     "workarounds": "Not stated.",
     "counterevidence": "Developer attributes it to an Apple platform change.",
@@ -983,8 +1024,10 @@
     "locator": "Poi-Shan77; 06/08/2024",
     "sentiment": "favourable",
     "observation": "Likes item emoji, real-time sharing with a partner and seeing crossed-off items.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1011,8 +1054,10 @@
     "locator": "Oberplunzy; 14.04.2025",
     "sentiment": "favourable",
     "observation": "Family members add to shared lists for shops, pharmacy, holidays and recipes from their own phones; updates are near-instant.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1039,8 +1084,11 @@
     "locator": "Micky.Lea; 12. März",
     "sentiment": "favourable",
     "observation": "Couple uses it daily; sync works without faults; does not regret paying for ad removal.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-08"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1067,8 +1115,11 @@
     "locator": "Ine794; 11. Juni",
     "sentiment": "favourable",
     "observation": "Values a simple, uncluttered list with custom categories, multi-person sharing and product photos.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1095,8 +1146,10 @@
     "locator": "Heinz.D; 18. Sept.",
     "sentiment": "favourable",
     "observation": "Used for a year after switching to iPhone; works across iOS and Android and syncs quickly.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1123,8 +1176,10 @@
     "locator": "Wayne in South London; 05/05/2021",
     "sentiment": "favourable",
     "observation": "Favourite app; likes list view and themes; household sharing prevents running out of items.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1151,8 +1206,11 @@
     "locator": "Hollly04; 11/09/2021",
     "sentiment": "mixed",
     "observation": "Saves time, but wants a saved preset item list to load into store lists and dislikes checked items vanishing.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-06"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Rebuilding recurring lists.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review calls the app amazing.",
@@ -1180,7 +1238,7 @@
     "sentiment": "unfavourable",
     "observation": "Disappointed by the missing watch app; worries the keep-awake screen risks OLED image retention.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Platform request (watch app) and screen-retention worry; no UP cluster fits. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Unmet platform need.",
     "workarounds": "Not stated.",
     "counterevidence": "Developer points to a separate watch app.",
@@ -1207,8 +1265,11 @@
     "locator": "BugnerH; 24/12/2022",
     "sentiment": "favourable",
     "observation": "Couple shares a list; simple text entries avoid barcode scanning; likes the screen-lock feature.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-09"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1235,8 +1296,11 @@
     "locator": "nelmert; 23.09.2017",
     "sentiment": "mixed",
     "observation": "Good for shared households; suggests clearing the shared list after a purchase notification and an offline mode.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-07"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "No offline mode reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review praises recipes and interface.",
@@ -1263,8 +1327,11 @@
     "locator": "ichbinamspitznamensuchen; 16.12.2021",
     "sentiment": "favourable",
     "observation": "Likes multiple named lists, sharing, suggestions and photos; wants custom categories.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-13"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1291,8 +1358,10 @@
     "locator": "Southy_44; 29.07.2021",
     "sentiment": "unfavourable",
     "observation": "After about 30 minutes could not find how to create, duplicate or rename items; plans to uninstall.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Abandonment intent.",
     "workarounds": "None found.",
     "counterevidence": "Developer offers a search tip.",
@@ -1319,8 +1388,11 @@
     "locator": "Mary_HH_75; 05.02.2021",
     "sentiment": "unfavourable",
     "observation": "Dislikes an update that moved search and put suggestions first; tapping the background now deletes products.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-06",
+      "UP-13"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Accidental deletion reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review likes Watch support.",
@@ -1347,8 +1419,11 @@
     "locator": "TimeNarc; 12/04/2022",
     "sentiment": "favourable",
     "observation": "Shared inventory stopped duplicate purchases of items already at home.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-03",
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported fewer duplicates; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1375,8 +1450,11 @@
     "locator": "whyareallthwnicknamestaken; Jun 26",
     "sentiment": "mixed",
     "observation": "Inventory tracking useful, but recipe matching is unreliable with miscategorised items and unwanted substitutions.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-12",
+      "UP-13"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Recipe suggestions mistrusted.",
     "workarounds": "Developer suggests disabling substitutions.",
     "counterevidence": "Same review values inventory tracking.",
@@ -1403,8 +1481,10 @@
     "locator": "k__n__n; 08/09/2025",
     "sentiment": "mixed",
     "observation": "Inventory and list useful; wants better multi-list handling and list editing while shopping; notes some bugs but good support.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Bugs reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review praises support.",
@@ -1432,7 +1512,7 @@
     "sentiment": "favourable",
     "observation": "Satisfied with UI and filters; suggests Shortcuts, stock widgets, favourites and expiry reminders.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Feature requests only (Shortcuts, widgets, favourites, expiry reminders); expiry theme, no UP cluster. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1459,8 +1539,10 @@
     "locator": "CFDyce; 22/06/2025",
     "sentiment": "mixed",
     "observation": "Likes the app but recipe ingredients such as a count of onions require a unit of measure.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Entry friction for count items.",
     "workarounds": "Developer suggests checking the recipe source.",
     "counterevidence": "Same review is positive overall.",
@@ -1488,7 +1570,7 @@
     "sentiment": "favourable",
     "observation": "Praises expiry sorting, recipe sections, barcode reader, filters and quick support answers.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Praise for expiry sorting, barcode reader and support; expiry theme, no UP cluster. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1515,8 +1597,10 @@
     "locator": "WearyCustomer; 28 Sept",
     "sentiment": "favourable",
     "observation": "Says the app reduces duplicate purchases and food waste and saves money.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-03"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported savings; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1543,8 +1627,10 @@
     "locator": "Kaja_A; 28 Sept",
     "sentiment": "favourable",
     "observation": "Simple shopping list and expiry dates help; rarely uses meal planner or recipes.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1571,8 +1657,12 @@
     "locator": "Bgcshh; 02.08.2025",
     "sentiment": "unfavourable",
     "observation": "Barcode scanning found very few foods, so most items must be entered roughly by hand.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01",
+      "UP-09",
+      "UP-12"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Manual entry burden.",
     "workarounds": "Manual entry.",
     "counterevidence": "Developer cites a large product database and a create function.",
@@ -1600,7 +1690,7 @@
     "sentiment": "unfavourable",
     "observation": "Barcode scanner does not work on an iPhone 17 Pro.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Device-specific scanner failure (one phone model); no UP cluster fits. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Scanner unusable for this device.",
     "workarounds": "Not stated.",
     "counterevidence": "Developer says it contacted the reviewer.",
@@ -1627,8 +1717,11 @@
     "locator": "Sanikitchen; 6. Mai",
     "sentiment": "mixed",
     "observation": "Features are good, but the food database is incomplete and menu navigation cumbersome.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-11",
+      "UP-12"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Missing products; navigation effort.",
     "workarounds": "Manual creation suggested.",
     "counterevidence": "Same review praises features.",
@@ -1655,8 +1748,10 @@
     "locator": "Apple-Papple; 28. Sept.",
     "sentiment": "unfavourable",
     "observation": "Questions credibility; says cancelling within the withdrawal period was not possible and support was absent.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-08"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Cancellation difficulty reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Developer directs to support email.",
@@ -1683,8 +1778,12 @@
     "locator": "willyxzcygjj; 07/17/2019",
     "sentiment": "mixed",
     "observation": "Useful for expiry reminders, but barcode scans give wrong expiry dates, foods go unrecognised and manual date entry is awkward.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-09",
+      "UP-12",
+      "UP-14"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Wrong expiry dates.",
     "workarounds": "Manual correction.",
     "counterevidence": "Same review finds reminders useful.",
@@ -1711,8 +1810,10 @@
     "locator": "ageagainstthemachine; 02/27/2020",
     "sentiment": "mixed",
     "observation": "Likes the design and upgraded, but a crash after adding about 20 scanned items lost them.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-07"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Data loss after bulk add.",
     "workarounds": "Re-entry implied.",
     "counterevidence": "Same review likes the design.",
@@ -1739,8 +1840,12 @@
     "locator": "JinxKitty; 11/22/2019",
     "sentiment": "unfavourable",
     "observation": "Barcode and expiry inaccuracies, items filed in the wrong storage place, receipts unreadable.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-09",
+      "UP-12",
+      "UP-14"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Untrustworthy inventory data.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1767,8 +1872,10 @@
     "locator": "Amlynn84; 04/03/2020",
     "sentiment": "mixed",
     "observation": "Large family values multiple and shopping lists; wants partial-portion waste tracking, more and grouped categories and voice entry.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Waste tracking too coarse.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review values lists.",
@@ -1795,8 +1902,11 @@
     "locator": "USA Apple ID; 06/07/2019",
     "sentiment": "mixed",
     "observation": "Likes scanning and sorting; reports duplicate list entries, a buried storage choice and device-sync problems.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Sync and duplicate problems.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review says it reduces waste.",
@@ -1823,8 +1933,11 @@
     "locator": "Royg70; 27/05/2018",
     "sentiment": "favourable",
     "observation": "Praises cross-device sync, a high UK barcode hit rate by the reviewer's own estimate and quick expiry buttons.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-04",
+      "UP-12"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Hit rate is the reviewer's estimate, not measured.",
@@ -1852,7 +1965,7 @@
     "sentiment": "favourable",
     "observation": "After two months it helped avoid expired food during a busy period; praises responsive email support.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Self-reported less expired food; expiry theme, no UP cluster. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported less waste; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1879,8 +1992,10 @@
     "locator": "luciieb; 14/07/2022",
     "sentiment": "mixed",
     "observation": "Scanning mostly works with one misread; could not find expiry push reminders; wants the amount control on the main screen.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Missed reminder setting.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review says scanning mostly works.",
@@ -1907,8 +2022,11 @@
     "locator": "Tu_Nero_0102; 23.10.2021",
     "sentiment": "unfavourable",
     "observation": "Scanning works but the best-before date it shows differs from the package every time.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-12",
+      "UP-14"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Wrong expiry data.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review likes the concept.",
@@ -1935,8 +2053,11 @@
     "locator": "steffterra; 12.01.2020",
     "sentiment": "unfavourable",
     "observation": "Paid in-app purchase gave no more flexibility than Free; entry and sorting cumbersome; translation errors.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02",
+      "UP-08"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Perceived poor paid value.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -1963,8 +2084,10 @@
     "locator": "Lixe1512; 24.11.2019",
     "sentiment": "favourable",
     "observation": "Pro allows named sub-groups; an upgrade problem was fixed after emailing the developer.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-08"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Temporary upgrade failure.",
     "workarounds": "Email support.",
     "counterevidence": "None in this review.",
@@ -1991,8 +2114,10 @@
     "locator": "acvtvs; 03.05.2024",
     "sentiment": "unfavourable",
     "observation": "Not intuitive, badly translated, settings hard to find; disappointing.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Usability friction.",
     "workarounds": "Not stated.",
     "counterevidence": "None in this review.",
@@ -2019,8 +2144,11 @@
     "locator": "vimmwa; May 9",
     "sentiment": "favourable",
     "observation": "Seeing pantry and fridge contents avoided duplicate purchases; ingredient-based meal suggestions help.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-03",
+      "UP-13"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported fewer duplicates; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "Very few ratings exist for this listing.",
@@ -2047,8 +2175,10 @@
     "locator": "Yo663@; May 5",
     "sentiment": "favourable",
     "observation": "Helps the family track pantry items and generate grocery lists, saving time.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported time saved.",
     "workarounds": "Not stated.",
     "counterevidence": "Very few ratings exist for this listing.",
@@ -2076,7 +2206,7 @@
     "sentiment": "favourable",
     "observation": "Says the app will help save food; very brief.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Very brief praise without a codable statement. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Very brief, little detail.",
@@ -2103,8 +2233,12 @@
     "locator": "Druzzy89; Sep 25",
     "sentiment": "mixed",
     "observation": "Does more than needed; low-stock indicator useful; unsure how the list works with receipt scanning; wants a tutorial.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-09",
+      "UP-11",
+      "UP-14"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Unclear workflow.",
     "workarounds": "Not stated.",
     "counterevidence": "Same review finds the low-stock indicator useful.",
@@ -2132,7 +2266,7 @@
     "sentiment": "favourable",
     "observation": "Finnish review: had wanted such an app; it stops ground-meat waste.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Self-reported less waste; expiry theme, no UP cluster. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported less waste; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "Very few ratings exist for this listing.",
@@ -2160,7 +2294,7 @@
     "sentiment": "favourable",
     "observation": "App flagged meat before it expired and saved money.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Expiry flag praised, self-reported savings; expiry theme, no UP cluster. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Self-reported savings; not measured.",
     "workarounds": "Not stated.",
     "counterevidence": "Very few ratings exist for this listing.",
@@ -2187,8 +2321,10 @@
     "locator": "Iphonekauttaja; 10 May",
     "sentiment": "favourable",
     "observation": "Finnish review: receipt scanning finds the products and the app is easy to use.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-09"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Very few ratings exist for this listing.",
@@ -2216,7 +2352,7 @@
     "sentiment": "favourable",
     "observation": "Helps keep the fridge in good condition; very brief.",
     "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_coding": "Reviewed 2026-12-13 in MR-02B (KAN-242), no UP cluster: Very brief praise without a codable statement. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "None reported.",
     "workarounds": "Not stated.",
     "counterevidence": "Very brief, little detail.",
@@ -2243,8 +2379,10 @@
     "locator": "Opening post and both replies; thread 4394386",
     "sentiment": "mixed",
     "observation": "Basic freezer/cupboard app wanted; one reply finds a stock app tedious to set up but effective afterwards; another relies on a printed freezer list.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Setup effort.",
     "workarounds": "Printed list crossed off by the household.",
     "counterevidence": "One reply reports the app works once set up.",
@@ -2271,8 +2409,11 @@
     "locator": "Opening post and page 1 replies; thread 4408240",
     "sentiment": "mixed",
     "observation": "Fridge-tracking app wanted; replies use Google Keep, Out of Milk or Color Note checklists, suggest NoWaste; one doubts a family would keep scanning items in and out.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01",
+      "UP-04"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Expected lapse of whole-household updating.",
     "workarounds": "General checklist apps instead of inventory apps.",
     "counterevidence": "Several replies report working checklist routines.",
@@ -2299,8 +2440,12 @@
     "locator": "Opening post and all 15 replies; thread 3806524",
     "sentiment": "mixed",
     "observation": "Stock control to cut spending; one reply keeps OurGroceries shopping plus freezer and larder lists, resynced every one to three months; another forgets stock and rebuys.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01",
+      "UP-03",
+      "UP-14"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Duplicate buying when stock is forgotten.",
     "workarounds": "Periodic stock takes and resync.",
     "counterevidence": "One sceptic prefers buying less over tracking.",
@@ -2327,8 +2472,10 @@
     "locator": "Opening post and all 8 replies; thread 4805083",
     "sentiment": "unfavourable",
     "observation": "Freezer tracking plus meal planning wanted; replies find app inventories basic, forget to update phone lists, and prefer visible whiteboards or shared sheets.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Lists go stale when not updated.",
     "workarounds": "Whiteboard on the freezer; shared spreadsheet; full stock take at defrost.",
     "counterevidence": "KitchenPal suggested by one reply; outcome unknown.",
@@ -2355,8 +2502,12 @@
     "locator": "Opening post and page 1 replies; thread 4572262",
     "sentiment": "mixed",
     "observation": "Duplicate purchase prompts the question; replies use supermarket baskets, Cozi, Alexa, spreadsheets with a receipt price book, or paper lists.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01",
+      "UP-03",
+      "UP-10"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Duplicate purchases.",
     "workarounds": "Running supermarket basket; spreadsheet audit; paper list.",
     "counterevidence": "One sceptic says no app is needed.",
@@ -2383,8 +2534,12 @@
     "locator": "Opening post and named replies; post 24825198",
     "sentiment": "unfavourable",
     "observation": "Household inventory question; one reply stopped using Grocy because scan data blocked edits and barcode registration was a hassle; others prefer text files or spreadsheets.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01",
+      "UP-09",
+      "UP-12"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Abandoned self-hosted inventory tool.",
     "workarounds": "Plain text or spreadsheet.",
     "counterevidence": "Thread covers general household inventory, not only food.",
@@ -2411,8 +2566,10 @@
     "locator": "Opening post and non-affiliated replies; thread 223144",
     "sentiment": "unfavourable",
     "observation": "Missed expiry dates; apps reviewed lacked multiple locations and expiry alerts; one reply gave up tracking as too much; others rotate stock by date.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Missed expiry dates; tracking abandoned.",
     "workarounds": "Spreadsheet per storage place; date labels and rotation.",
     "counterevidence": "Three developer replies (excluded) advertise apps with these features.",
@@ -2439,8 +2596,11 @@
     "locator": "Opening post and replies; topic 53024",
     "sentiment": "mixed",
     "observation": "Wants a synced shopping list that moves bought items to pantry, freezer and cellar lists; finds Bring! without a pantry function and laborious; ends with a Grocy app shortcut.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-01",
+      "UP-11"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Separate tools for list and stock.",
     "workarounds": "Self-hosted Grocy linked from a wall tablet.",
     "counterevidence": "Grocy suggested and partly adopted.",
@@ -2467,8 +2627,10 @@
     "locator": "Verbatim-read reader comments; article 250765",
     "sentiment": "mixed",
     "observation": "After a list app shutdown, commenters move to Apple Reminders (about 150 items alphabetically), Pon, Die Einkaufsliste or ShoppingList4; one cites price changes.",
-    "problem_ids": [],
-    "problem_coding": "Not yet coded to UP clusters; coding and grading belong to MR-02B (KAN-242).",
+    "problem_ids": [
+      "UP-02"
+    ],
+    "problem_coding": "Coded 2026-12-13 in MR-02B (KAN-242); the supporting or counterevidence role per cluster is in user-problems.json mr02b_grading. Earlier note: not yet coded (MR-P1).",
     "reported_consequences": "Forced migration after shutdown.",
     "workarounds": "Built-in reminders lists; other list apps.",
     "counterevidence": "Vendor (pon Support) comment excluded; several commenters satisfied with alternatives.",

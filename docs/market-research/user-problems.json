@@ -6,7 +6,17 @@
       "UE-013",
       "UE-014",
       "UE-017",
-      "UE-019"
+      "UE-019",
+      "UE-056",
+      "UE-073",
+      "UE-080",
+      "UE-081",
+      "UE-082",
+      "UE-083",
+      "UE-084",
+      "UE-085",
+      "UE-086",
+      "UE-087"
     ],
     "source_ids": [
       "S-007",
@@ -17,7 +27,74 @@
     "next_validation": "Compare upkeep after ordinary trips; unknown stock must remain unknown.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-014",
+          "UE-017",
+          "UE-019"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "moderate",
+      "strength_reason": "Twelve supporting records from twelve distinct apps or threads, ten of them community discussions with UK and German-language threads; they describe set-up effort, forgotten updates, abandoned spreadsheets and abandoned tracking. Two favourable records describe sustained routines. Several discussions are 2020-2023 and none is a measured upkeep study.",
+      "supporting_evidence_ids": [
+        "UE-014",
+        "UE-017",
+        "UE-019",
+        "UE-056",
+        "UE-080",
+        "UE-081",
+        "UE-082",
+        "UE-083",
+        "UE-084",
+        "UE-085",
+        "UE-086",
+        "UE-087"
+      ],
+      "counterevidence_ids": [
+        "UE-013",
+        "UE-073"
+      ],
+      "observed_frequency": {
+        "supporting_records": 12,
+        "distinct_apps_or_threads": 12,
+        "store_reviews": 2,
+        "community_discussions": 10,
+        "counter_records": 2,
+        "region_signals": {
+          "DE": 2,
+          "UK": 6,
+          "unknown": 4
+        },
+        "earliest_dated": "2020-01-27",
+        "latest_dated": "2026-06-24",
+        "undated": 4,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "high",
+      "impact_reason": "Reported consequences include abandoning tracking or tools (UE-017, UE-085, UE-086), lists that go stale (UE-083) and repeated rebuying when stock is forgotten (UE-082). These are self-reports, not measured outcomes.",
+      "competing_solutions": "Workarounds: printed or whiteboard lists (UE-080, UE-083), spreadsheets (UE-017, UE-083, UE-085, UE-086), periodic full stock takes and resyncs (UE-082, UE-083), general checklist apps (UE-081), a self-hosted inventory tool (UE-087). Providers advertise barcode and receipt entry and minimum-stock lists (S-014, S-093, S-121); their upkeep effort is unmeasured.",
+      "counterevidence": "UE-013 (barcode arrival routine kept up) and UE-073 (family tracks pantry and saves time) report sustainable upkeep; UE-080 says an app was tedious to set up but effective afterwards. Upkeep effort is selective, not universal.",
+      "region": "UK: five Mumsnet threads (UE-080 to UE-084) and one GB-store adjacent review (UE-014). DE: one German store review (UE-056) and one German-language forum thread (UE-087). Four records have no stated region. Storefront and forum location are not residence.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: help that does not depend on a complete or current inventory (CE-02) addresses the most often reported upkeep failure. Not tested; no product decision.",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Which partial-inventory routine do households keep after the first weeks: none, a few staple items, or periodic stock takes?"
+        },
+        {
+          "for": "BR-01",
+          "question": "How many seconds per shopping trip does a beta tester spend keeping stock current, and when do they stop?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-02",
@@ -26,7 +103,18 @@
       "UE-001",
       "UE-007",
       "UE-008",
-      "UE-018"
+      "UE-018",
+      "UE-023",
+      "UE-030",
+      "UE-031",
+      "UE-033",
+      "UE-041",
+      "UE-046",
+      "UE-050",
+      "UE-052",
+      "UE-064",
+      "UE-069",
+      "UE-088"
     ],
     "source_ids": [
       "S-009",
@@ -39,14 +127,89 @@
     "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
     "observed_user_signal": "Reports of autocorrect failure, long-note lag, obstructive prompts and spreadsheet search/scroll; no measured comparison with remembering.",
     "inferred_design_requirement": "Reduce repeat entry and repair effort; test rather than assume faster-than-memory performance.",
-    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-001",
+          "UE-007",
+          "UE-008",
+          "UE-018"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "moderate",
+      "strength_reason": "Fourteen supporting records from at least nine apps or threads, US, UK and DE storefronts and two discussions. The mechanisms are heterogeneous (autocorrect, typing lag, unit requirements, rebuilding recurring lists, stale reused quantities, item creation not found), so the cluster is supported as a family of entry and reuse costs, not as one defect.",
+      "supporting_evidence_ids": [
+        "UE-001",
+        "UE-007",
+        "UE-008",
+        "UE-018",
+        "UE-023",
+        "UE-031",
+        "UE-033",
+        "UE-041",
+        "UE-046",
+        "UE-050",
+        "UE-052",
+        "UE-064",
+        "UE-069",
+        "UE-088"
+      ],
+      "counterevidence_ids": [
+        "UE-030"
+      ],
+      "observed_frequency": {
+        "supporting_records": 14,
+        "distinct_apps_or_threads": 9,
+        "store_reviews": 12,
+        "community_discussions": 2,
+        "counter_records": 1,
+        "region_signals": {
+          "DE": 3,
+          "UK": 4,
+          "US": 6,
+          "unknown": 1
+        },
+        "earliest_dated": "2019-07-06",
+        "latest_dated": "2026-05-11",
+        "undated": 1,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Mostly repeated effort; one abandonment intent (UE-046) and one switching consideration (UE-007).",
+      "competing_solutions": "Saved purchase databases and per-store lists (UE-030), recipe-to-list transfer (UE-023), built-in reminders lists after an app shutdown (UE-088), spreadsheets (UE-018). Providers advertise history-based suggestions and voice entry (S-009, S-097, S-101).",
+      "counterevidence": "UE-030 reports years of smooth reuse through a shared item database; UE-001 still values the list for sharing; UE-008 concerns long notes, not list items.",
+      "region": "US six, UK four (GB store), DE three (two German store reviews, one German-language comment section), one without region. Storefront is not residence.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: lower repeat-entry and correction effort (CE-01, CE-04, CE-08). Benchmark B01/B02 can measure it; no superiority claim.",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Which reuse pattern dominates for testers: repeating last week's list, staple sets, or recipe-driven lists?"
+        },
+        {
+          "for": "BR-01",
+          "question": "How many corrections does entering a typical 15-item list take on the tester's own device?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-03",
     "problem": "Missing or stale household stock can cause duplicate buying",
     "evidence_ids": [
       "UE-013",
-      "UE-017"
+      "UE-017",
+      "UE-027",
+      "UE-048",
+      "UE-054",
+      "UE-072",
+      "UE-082",
+      "UE-084"
     ],
     "source_ids": [
       "S-014"
@@ -55,7 +218,65 @@
     "next_validation": "Test incomplete stock without forcing inventory setup.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-017"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Eight supporting records from seven apps or threads; three discussions (two UK) describe duplicate buying when stock is forgotten. The five store reviews are favourable solution reports (an app stopped duplicate purchases), which show the problem exists for those reviewers but measure nothing. No German record.",
+      "supporting_evidence_ids": [
+        "UE-013",
+        "UE-017",
+        "UE-027",
+        "UE-048",
+        "UE-054",
+        "UE-072",
+        "UE-082",
+        "UE-084"
+      ],
+      "counterevidence_ids": [],
+      "observed_frequency": {
+        "supporting_records": 8,
+        "distinct_apps_or_threads": 7,
+        "store_reviews": 5,
+        "community_discussions": 3,
+        "counter_records": 0,
+        "region_signals": {
+          "UK": 4,
+          "US": 3,
+          "unknown": 1
+        },
+        "earliest_dated": "2018-01-27",
+        "latest_dated": "2022-12-04",
+        "undated": 3,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Reported duplicate purchases and money spent (UE-082, UE-084); savings are self-reported (UE-027, UE-054).",
+      "competing_solutions": "Running supermarket online baskets, spreadsheets with receipts, paper lists, Cozi and Alexa lists (UE-084); periodic stock takes (UE-082); shared inventories in KitchenPal and SeePantry (UE-048, UE-072).",
+      "counterevidence": "No direct counter-record. Sceptics in UE-082 and UE-084 say buying less or no app is needed; these are opinions, not reports that duplicates do not occur.",
+      "region": "UK four (two Mumsnet threads, two GB store reviews), US three, one without region. No German record: DE evidence is missing.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: a quick 'do we have it?' answer from partial stock (CE-02, CE-03) could reduce duplicates without full tracking. Savings must be measured, not claimed.",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Does a partial 'we probably have this' signal change the buy decision, and when is it trusted?"
+        },
+        {
+          "for": "BR-01",
+          "question": "Do testers report a duplicate purchase during the beta, and was the item recorded at the time?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-04",
@@ -64,7 +285,30 @@
       "UE-005",
       "UE-011",
       "UE-012",
-      "UE-016"
+      "UE-016",
+      "UE-020",
+      "UE-022",
+      "UE-024",
+      "UE-025",
+      "UE-026",
+      "UE-029",
+      "UE-030",
+      "UE-031",
+      "UE-032",
+      "UE-033",
+      "UE-035",
+      "UE-036",
+      "UE-037",
+      "UE-038",
+      "UE-039",
+      "UE-040",
+      "UE-043",
+      "UE-044",
+      "UE-045",
+      "UE-048",
+      "UE-064",
+      "UE-065",
+      "UE-081"
     ],
     "source_ids": [
       "S-001",
@@ -74,13 +318,95 @@
     "next_validation": "Measure convergence and conflicts later; first Android protocol is single operator.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-005",
+          "UE-011",
+          "UE-012",
+          "UE-016"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "weak",
+      "strength_reason": "Only three records report a failure of shared state (UE-016 Watch sync 2020, UE-064 device sync 2019, UE-081 doubt that a whole family keeps scanning), while 24 records praise shared lists that sync. The need for sharing is well attested in this sample; distrust of shared state is not.",
+      "supporting_evidence_ids": [
+        "UE-016",
+        "UE-064",
+        "UE-081"
+      ],
+      "counterevidence_ids": [
+        "UE-005",
+        "UE-011",
+        "UE-012",
+        "UE-020",
+        "UE-022",
+        "UE-024",
+        "UE-025",
+        "UE-026",
+        "UE-029",
+        "UE-030",
+        "UE-031",
+        "UE-032",
+        "UE-033",
+        "UE-035",
+        "UE-036",
+        "UE-037",
+        "UE-038",
+        "UE-039",
+        "UE-040",
+        "UE-043",
+        "UE-044",
+        "UE-045",
+        "UE-048",
+        "UE-065"
+      ],
+      "observed_frequency": {
+        "supporting_records": 3,
+        "distinct_apps_or_threads": 3,
+        "store_reviews": 2,
+        "community_discussions": 1,
+        "counter_records": 24,
+        "region_signals": {
+          "UK": 2,
+          "US": 1
+        },
+        "earliest_dated": "2019-07-06",
+        "latest_dated": "2021-11-22",
+        "undated": 0,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "When sync fails, a household loses its shared view; the failure reports are old and unreproduced.",
+      "competing_solutions": "Shared lists in AnyList, OurGroceries and Bring! are praised for instant sync (UE-025, UE-035, UE-036, UE-039, UE-040); whiteboards and printed lists serve as shared state offline (UE-080, UE-083).",
+      "counterevidence": "Twenty-four favourable or mixed records describe working shared lists across US, UK and DE storefronts (for example UE-030, UE-036, UE-037). These count against a trust problem but support sharing as a valued capability.",
+      "region": "Failure records: US one, UK two. Praise records span US, UK and DE storefronts. Storefront is not residence.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: sharing is table stakes in this sample (CE-05); the open question is whole-household upkeep, not sync. PantryFlow household sharing is deferred (Slice 4).",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "In a shared household, who updates stock and who only reads it?"
+        },
+        {
+          "for": "BR-01",
+          "question": "Does the tester keep the household's stock alone, or would others need to update it? (Household sharing itself is deferred to Slice 4.)"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-05",
     "problem": "Store organization may not match the shopping route",
     "evidence_ids": [
-      "UE-015"
+      "UE-015",
+      "UE-021",
+      "UE-025",
+      "UE-028"
     ],
     "source_ids": [
       "S-003",
@@ -91,13 +417,65 @@
     "next_validation": "Count grouping mistakes, reorder effort and repeat-route corrections.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-015"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "weak",
+      "strength_reason": "Two supporting records: a UK reviewer notes automatic store ordering is unavailable in the UK (UE-025) and a US reviewer asks for per-store aisle columns (UE-028). Two records praise existing sorting.",
+      "supporting_evidence_ids": [
+        "UE-025",
+        "UE-028"
+      ],
+      "counterevidence_ids": [
+        "UE-015",
+        "UE-021"
+      ],
+      "observed_frequency": {
+        "supporting_records": 2,
+        "distinct_apps_or_threads": 2,
+        "store_reviews": 2,
+        "community_discussions": 0,
+        "counter_records": 2,
+        "region_signals": {
+          "UK": 1,
+          "US": 1
+        },
+        "earliest_dated": "2023-07-21",
+        "latest_dated": "2024-01-24",
+        "undated": 0,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "low",
+      "impact_reason": "Requests and regional feature gaps; no reported failure or abandonment.",
+      "competing_solutions": "Store-ordered categories (UE-025), learned sorting in pon (UE-015, S-006), category sorting in AnyList (UE-021), per-store lists (UE-030).",
+      "counterevidence": "UE-015 and UE-021 report that existing sorting works for them.",
+      "region": "UK one (a regional feature gap), US one. No German record.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: route order is a refinement, not a primary problem in this sample (CE-06).",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Do testers shop in one store or several, and do they reorder lists by aisle?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-06",
     "problem": "Accidental actions are difficult to identify or undo",
     "evidence_ids": [
-      "UE-002"
+      "UE-002",
+      "UE-031",
+      "UE-041",
+      "UE-047"
     ],
     "source_ids": [
       "S-002",
@@ -108,14 +486,65 @@
     "next_validation": "Test recoverability and retained fields after deletion.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-002"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Four supporting records from three apps across US, UK and DE storefronts: unclear accidental deletion (UE-002), accidental cross-off (UE-031), checked items vanishing (UE-041), background taps deleting products (UE-047). Two were resolved or configurable; no discussion thread raises it.",
+      "supporting_evidence_ids": [
+        "UE-002",
+        "UE-031",
+        "UE-041",
+        "UE-047"
+      ],
+      "counterevidence_ids": [],
+      "observed_frequency": {
+        "supporting_records": 4,
+        "distinct_apps_or_threads": 3,
+        "store_reviews": 4,
+        "community_discussions": 0,
+        "counter_records": 0,
+        "region_signals": {
+          "DE": 1,
+          "UK": 1,
+          "US": 2
+        },
+        "earliest_dated": "2020-08-06",
+        "latest_dated": "2026-06-02",
+        "undated": 0,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Lost or hidden items; UE-002 was resolved by support and UE-031 by a setting.",
+      "competing_solutions": "Configurable cross-off (UE-031, developer reply), visible crossed-off items (UE-035), delete confirmation documented for NoWaste (S-023).",
+      "counterevidence": "UE-002 reports the problem resolved; UE-035 likes seeing crossed-off items, which mitigates vanishing items.",
+      "region": "US two, UK one, DE one. Storefront is not residence.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: visible, reversible actions (CE-07, CE-16). Testable with recoverability scenarios.",
+      "open_questions": [
+        {
+          "for": "BR-01",
+          "question": "Do testers delete or check off an item by mistake, and do they notice and recover it?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-07",
     "problem": "Connectivity resilience and readable controls are design requirements with adjacent user signals",
     "evidence_ids": [
       "UE-008",
-      "UE-009"
+      "UE-009",
+      "UE-044",
+      "UE-061"
     ],
     "source_ids": [
       "S-002",
@@ -129,7 +558,60 @@
     "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
     "observed_user_signal": "UE-008/009 concern lag and obstructed input, not observed offline durability or large-text/TalkBack failures.",
     "inferred_design_requirement": "Assess offline rejection/recovery and readable/assistive controls separately; provider fixes are not user-study results.",
-    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-008",
+          "UE-009"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "weak",
+      "strength_reason": "Four records: two adjacent input issues in Google Keep (UE-008 typing lag, UE-009 prompt covering text), a 2017 request for an offline mode (UE-044) and a 2020 crash that lost about 20 scanned items (UE-061). No accessibility user report exists in the corpus.",
+      "supporting_evidence_ids": [
+        "UE-008",
+        "UE-009",
+        "UE-044",
+        "UE-061"
+      ],
+      "counterevidence_ids": [],
+      "observed_frequency": {
+        "supporting_records": 4,
+        "distinct_apps_or_threads": 3,
+        "store_reviews": 4,
+        "community_discussions": 0,
+        "counter_records": 0,
+        "region_signals": {
+          "DE": 1,
+          "US": 3
+        },
+        "earliest_dated": "2017-09-23",
+        "latest_dated": "2026-05-20",
+        "undated": 0,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Data loss after a crash (UE-061) and obstructed entry (UE-009); both unreproduced.",
+      "competing_solutions": "Pantrist documents offline pending changes (S-002); other offline behaviour is undocumented.",
+      "counterevidence": "No counter-record; the absence of accessibility reports reflects the sample, not the need.",
+      "region": "US three, DE one. No UK record.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: resilience and readable controls stay design requirements tested by scenarios (CE-07, CE-10), not user-evidenced problems.",
+      "open_questions": [
+        {
+          "for": "BR-01",
+          "question": "Do testers use the app in a shop with poor reception, and does anything get lost?"
+        },
+        {
+          "for": "BR-01",
+          "question": "Does any tester use large fonts or TalkBack, and where does the app fail them?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-08",
@@ -138,7 +620,12 @@
       "UE-003",
       "UE-005",
       "UE-006",
-      "UE-012"
+      "UE-012",
+      "UE-027",
+      "UE-037",
+      "UE-059",
+      "UE-069",
+      "UE-070"
     ],
     "source_ids": [
       "S-002",
@@ -149,13 +636,77 @@
     "next_validation": "Verify offer/renewal/restore semantics by region without purchases in this pass.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-003",
+          "UE-005",
+          "UE-006",
+          "UE-012"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Five supporting records from three apps: ads returning while paid (UE-003, 2019), cancellation within the withdrawal period not possible (UE-059), paid purchase giving no more flexibility (UE-069), an upgrade failure fixed by email (UE-070). UE-006 was linked in the seed; its text concerns lookup, not payment. Four records praise paid value.",
+      "supporting_evidence_ids": [
+        "UE-003",
+        "UE-006",
+        "UE-059",
+        "UE-069",
+        "UE-070"
+      ],
+      "counterevidence_ids": [
+        "UE-005",
+        "UE-012",
+        "UE-027",
+        "UE-037"
+      ],
+      "observed_frequency": {
+        "supporting_records": 5,
+        "distinct_apps_or_threads": 3,
+        "store_reviews": 5,
+        "community_discussions": 0,
+        "counter_records": 4,
+        "region_signals": {
+          "DE": 3,
+          "US": 2
+        },
+        "earliest_dated": "2019-03-19",
+        "latest_dated": "2026-10-04",
+        "undated": 1,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "high",
+      "impact_reason": "Money and trust: payment complaints carry the strongest reported consequences (lost confidence, cancellation trouble), though few and partly historical.",
+      "competing_solutions": "Restore-purchase flows documented (S-002); free core with voluntary support (pon, S-097) or ad removal only (Listonic, S-101).",
+      "counterevidence": "UE-005, UE-012, UE-027 and UE-037 describe paid tiers as worthwhile.",
+      "region": "DE three (all German store reviews), US two. No UK record. German storefront trader status differs by app (S-096, S-068).",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: clear Free/Premium boundaries (CE-09, CE-14). PantryFlow has no paid offer; Premium stays HOLD (G8).",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Which paid boundary would a tester accept without feeling the free app was crippled?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-09",
     "problem": "Purchase capture can shift rather than remove work",
     "evidence_ids": [
-      "UE-014"
+      "UE-014",
+      "UE-043",
+      "UE-056",
+      "UE-060",
+      "UE-062",
+      "UE-075",
+      "UE-078",
+      "UE-085"
     ],
     "source_ids": [
       "S-029",
@@ -165,12 +716,71 @@
     "next_validation": "Compare correction effort and completeness, not scans alone.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-014"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Seven supporting records from six apps or threads: scanning that finds few foods (UE-056), wrong expiry data from scans (UE-060, UE-062), barcode registration hassle (UE-085), effort without reward (UE-014, adjacent panel app), a receipt workflow that is unclear (UE-075) and a preference for text over scanning (UE-043). Three are 2019 NoWaste reviews.",
+      "supporting_evidence_ids": [
+        "UE-014",
+        "UE-043",
+        "UE-056",
+        "UE-060",
+        "UE-062",
+        "UE-075",
+        "UE-085"
+      ],
+      "counterevidence_ids": [
+        "UE-078"
+      ],
+      "observed_frequency": {
+        "supporting_records": 7,
+        "distinct_apps_or_threads": 6,
+        "store_reviews": 6,
+        "community_discussions": 1,
+        "counter_records": 1,
+        "region_signals": {
+          "DE": 1,
+          "UK": 2,
+          "US": 3,
+          "unknown": 1
+        },
+        "earliest_dated": "2019-07-17",
+        "latest_dated": "2026-06-24",
+        "undated": 2,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Capture shifts work to correction and manual entry; one tool abandoned (UE-085).",
+      "competing_solutions": "Receipt review with remembered corrections (Fango, S-029), barcode and photo entry (S-121), plain text entry (UE-043).",
+      "counterevidence": "UE-078 reports receipt scanning that finds the products and is easy; UE-065 reports a high UK barcode hit rate by the reviewer's own estimate.",
+      "region": "UK two (one adjacent), US three, DE one, one without region; the counter-record is Finnish.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: measure correction effort and completeness, not scans (CE-12).",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Would testers accept a receipt or photo capture that needs review before saving?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-10",
     "problem": "Useful financial advice may lack current prices",
-    "evidence_ids": [],
+    "evidence_ids": [
+      "UE-021",
+      "UE-029",
+      "UE-084"
+    ],
     "source_ids": [
       "S-009",
       "S-022",
@@ -180,7 +790,53 @@
     "next_validation": "Brief-derived hypothesis: report coverage, currency/date and uncertainty; never count unknown price as zero.",
     "status": "brief_and_provider_hypothesis_no_user_record",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": []
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "weak",
+      "strength_reason": "The cluster's hypothesis (financial advice without complete prices) still has no direct user report. Two adjacent records ask for price data: a wish for last price paid (UE-029) and a spreadsheet price book from receipts (UE-084). The 2026-12-07 status 'no user record' remains true for the hypothesis itself.",
+      "supporting_evidence_ids": [
+        "UE-029",
+        "UE-084"
+      ],
+      "counterevidence_ids": [
+        "UE-021"
+      ],
+      "observed_frequency": {
+        "supporting_records": 2,
+        "distinct_apps_or_threads": 2,
+        "store_reviews": 1,
+        "community_discussions": 1,
+        "counter_records": 1,
+        "region_signals": {
+          "UK": 1,
+          "US": 1
+        },
+        "earliest_dated": "2022-06-19",
+        "latest_dated": "2023-10-20",
+        "undated": 0,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "low",
+      "impact_reason": "Wishes and workarounds; no reported harm from missing prices.",
+      "competing_solutions": "Running price totals in AnyList (UE-021) and Listonic when prices are entered (S-009); receipt price books (UE-084).",
+      "counterevidence": "UE-021 values running price totals, which work when prices are maintained.",
+      "region": "US one, UK one. No German record.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: price help that states coverage and never counts an unknown price as zero (CE-13, CE-17). Financial research stays exploratory.",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Do testers want price help at all if they must enter prices themselves?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-11",
@@ -189,7 +845,20 @@
       "UE-004",
       "UE-005",
       "UE-010",
-      "UE-012"
+      "UE-012",
+      "UE-020",
+      "UE-022",
+      "UE-023",
+      "UE-024",
+      "UE-026",
+      "UE-038",
+      "UE-055",
+      "UE-058",
+      "UE-063",
+      "UE-067",
+      "UE-071",
+      "UE-075",
+      "UE-087"
     ],
     "source_ids": [
       "S-011",
@@ -199,14 +868,92 @@
     "next_validation": "Measure useful task completion and navigation cost, not feature totals.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-004",
+          "UE-005",
+          "UE-010",
+          "UE-012"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Eight records report burden from breadth (laborious recipe tools, clunky planner, cumbersome menus, settings hard to find, features unused, wish for a tutorial), from five apps, no discussion thread. Nine records value integration or ask for more features. The sample supports both sides; neither dominates.",
+      "supporting_evidence_ids": [
+        "UE-004",
+        "UE-024",
+        "UE-038",
+        "UE-055",
+        "UE-058",
+        "UE-067",
+        "UE-071",
+        "UE-075"
+      ],
+      "counterevidence_ids": [
+        "UE-005",
+        "UE-010",
+        "UE-012",
+        "UE-020",
+        "UE-022",
+        "UE-023",
+        "UE-026",
+        "UE-063",
+        "UE-087"
+      ],
+      "observed_frequency": {
+        "supporting_records": 8,
+        "distinct_apps_or_threads": 5,
+        "store_reviews": 8,
+        "community_discussions": 0,
+        "counter_records": 9,
+        "region_signals": {
+          "DE": 3,
+          "UK": 3,
+          "US": 2
+        },
+        "earliest_dated": "2022-07-14",
+        "latest_dated": "2026-10-23",
+        "undated": 4,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Navigation and discovery effort; no abandonment reported for breadth alone.",
+      "competing_solutions": "Simple lists (OurGroceries, UE-038) versus integrated planning (AnyList, UE-010, UE-022).",
+      "counterevidence": "UE-005, UE-010, UE-012, UE-022, UE-023 and UE-026 value integrated planning; UE-020, UE-063 and UE-087 ask for more features.",
+      "region": "US two, UK three, DE three among burden records. Storefront is not residence.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: a narrow everyday core with optional extras (CE-04, CE-08); measure useful task completion, not feature counts.",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Which features do testers never open, and which do they look for and not find?"
+        },
+        {
+          "for": "BR-01",
+          "question": "Where do testers get lost in the app during the first week?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-12",
     "problem": "Products may be hard to find or identify consistently",
     "evidence_ids": [
       "UE-006",
-      "UE-018"
+      "UE-018",
+      "UE-049",
+      "UE-056",
+      "UE-058",
+      "UE-060",
+      "UE-062",
+      "UE-065",
+      "UE-068",
+      "UE-085"
     ],
     "source_ids": [
       "S-004",
@@ -216,7 +963,64 @@
     "next_validation": "Test ambiguous names, variants, unknown identifiers and correction memory.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-006",
+          "UE-018"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Nine supporting records from two apps (KitchenPal, NoWaste) and two threads: incomplete product databases (UE-056, UE-058), scan versus search mismatch (UE-006), miscategorised items (UE-049, UE-062), wrong data from scans (UE-060, UE-068), long lists hard to search (UE-018), scan data blocking edits (UE-085). No UK record.",
+      "supporting_evidence_ids": [
+        "UE-006",
+        "UE-018",
+        "UE-049",
+        "UE-056",
+        "UE-058",
+        "UE-060",
+        "UE-062",
+        "UE-068",
+        "UE-085"
+      ],
+      "counterevidence_ids": [
+        "UE-065"
+      ],
+      "observed_frequency": {
+        "supporting_records": 9,
+        "distinct_apps_or_threads": 4,
+        "store_reviews": 7,
+        "community_discussions": 2,
+        "counter_records": 1,
+        "region_signals": {
+          "DE": 3,
+          "US": 4,
+          "unknown": 2
+        },
+        "earliest_dated": "2019-07-17",
+        "latest_dated": "2026-10-04",
+        "undated": 4,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Manual entry and mistrust of item data.",
+      "competing_solutions": "Manual item creation (UE-056, developer reply), remembered corrections (S-029, S-036).",
+      "counterevidence": "UE-065 estimates a high UK barcode hit rate.",
+      "region": "US four, DE three, two without region. UK has only the counter-record.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: tolerant name matching and remembered corrections (CE-08, CE-20).",
+      "open_questions": [
+        {
+          "for": "BR-01",
+          "question": "Which items do testers fail to find or enter consistently, in English and German?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-13",
@@ -224,7 +1028,11 @@
     "evidence_ids": [
       "UE-001",
       "UE-009",
-      "UE-015"
+      "UE-015",
+      "UE-045",
+      "UE-047",
+      "UE-049",
+      "UE-072"
     ],
     "source_ids": [
       "S-006",
@@ -234,13 +1042,72 @@
     "next_validation": "Count obstructed actions, dismissals and optionality.",
     "status": "seed_supported_hypothesis",
     "confidence": "Qualitative and purposive; not prevalence or priority estimate",
-    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters."
+    "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-001",
+          "UE-009",
+          "UE-015"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Four supporting records from four apps: AI controls intruding (UE-001), an AI prompt covering typed text (UE-009), suggestions moved first in an update (UE-047), recipe matching with unwanted substitutions (UE-049). Three records value suggestions or restraint.",
+      "supporting_evidence_ids": [
+        "UE-001",
+        "UE-009",
+        "UE-047",
+        "UE-049"
+      ],
+      "counterevidence_ids": [
+        "UE-015",
+        "UE-045",
+        "UE-072"
+      ],
+      "observed_frequency": {
+        "supporting_records": 4,
+        "distinct_apps_or_threads": 4,
+        "store_reviews": 4,
+        "community_discussions": 0,
+        "counter_records": 3,
+        "region_signals": {
+          "DE": 1,
+          "US": 3
+        },
+        "earliest_dated": "2021-02-05",
+        "latest_dated": "2026-05-20",
+        "undated": 1,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Obstructed entry and mistrusted suggestions.",
+      "competing_solutions": "Optional or local suggestions (pon, S-006); substitutions can be disabled (UE-049, developer reply).",
+      "counterevidence": "UE-015 values restraint, UE-045 likes suggestions, UE-072 finds meal suggestions helpful.",
+      "region": "US three, DE one. No UK record.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: assistance that stays out of the way and can be turned off (CE-19).",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "When does a suggestion help and when does it get in the way of typing?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-14",
     "problem": "Uncertain inventory motivates testing how estimates are communicated",
     "evidence_ids": [
-      "UE-019"
+      "UE-019",
+      "UE-060",
+      "UE-062",
+      "UE-068",
+      "UE-075",
+      "UE-082"
     ],
     "source_ids": [
       "S-007",
@@ -253,7 +1120,64 @@
     "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
     "observed_user_signal": "UE-019 questions manual deductions and keeping stock realistic; it does not report being misled by a predictive estimate.",
     "inferred_design_requirement": "Distinguish observations, age and estimates; false-certainty risk is a brief-derived design hypothesis.",
-    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement.",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "evidence_ids",
+        "value": [
+          "UE-019"
+        ]
+      }
+    ],
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "limited",
+      "strength_reason": "Five records show inventory data that is uncertain or wrong: per-use deductions doubted (UE-019), expiry dates from scans that differ from the package (UE-060, UE-062, UE-068), stock lists resynced only every one to three months (UE-082). They support uncertainty; how estimates should be communicated is untested.",
+      "supporting_evidence_ids": [
+        "UE-019",
+        "UE-060",
+        "UE-062",
+        "UE-068",
+        "UE-082"
+      ],
+      "counterevidence_ids": [
+        "UE-075"
+      ],
+      "observed_frequency": {
+        "supporting_records": 5,
+        "distinct_apps_or_threads": 3,
+        "store_reviews": 3,
+        "community_discussions": 2,
+        "counter_records": 1,
+        "region_signals": {
+          "DE": 1,
+          "UK": 1,
+          "US": 2,
+          "unknown": 1
+        },
+        "earliest_dated": "2019-07-17",
+        "latest_dated": "2021-10-23",
+        "undated": 1,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "medium",
+      "impact_reason": "Users stop trusting the data or accept staleness.",
+      "competing_solutions": "Low-stock indicators (UE-075, Fango), periodic resyncs (UE-082), manual date entry (UE-060).",
+      "counterevidence": "UE-075 finds the low-stock indicator useful.",
+      "region": "US two, DE one, UK one, one without region.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: show observed and estimated states apart (CE-03, CE-16, CE-18).",
+      "open_questions": [
+        {
+          "for": "MR-05",
+          "question": "Do testers read 'probably low' as useful or as noise?"
+        },
+        {
+          "for": "BR-01",
+          "question": "Do testers correct a stock state the app shows, and how often?"
+        }
+      ]
+    }
   },
   {
     "problem_id": "UP-15",
@@ -273,6 +1197,41 @@
     "provenance": "New audit synthesis; not recovered identity/content of the reported earlier 15 clusters.",
     "observed_user_signal": "UE-015 historically praises restrained registration/location prompts; no measured learning-data necessity or refusal outcome.",
     "inferred_design_requirement": "Test necessity and refusal consequences before concluding accounts or data are unnecessary.",
-    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement."
+    "remediation_note": "MR-BASELINE-R1 F4: evidence IDs/provenance retained; observation does not validate the broader requirement.",
+    "mr02b_grading": {
+      "assessed_on": "2026-12-13",
+      "strength": "weak",
+      "strength_reason": "One record praises restrained registration and location prompts (UE-015, 2024). No record complains about accounts or data collection in this sample.",
+      "supporting_evidence_ids": [
+        "UE-015"
+      ],
+      "counterevidence_ids": [],
+      "observed_frequency": {
+        "supporting_records": 1,
+        "distinct_apps_or_threads": 1,
+        "store_reviews": 1,
+        "community_discussions": 0,
+        "counter_records": 0,
+        "region_signals": {
+          "US": 1
+        },
+        "earliest_dated": "2024-03-31",
+        "latest_dated": "2024-03-31",
+        "undated": 0,
+        "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
+      },
+      "impact": "low",
+      "impact_reason": "No reported harm; a design hypothesis.",
+      "competing_solutions": "Guest or local use (Pantrist, S-002; Listonic, S-101); no account (Fango, S-029).",
+      "counterevidence": "Guest use can lose backup and sharing (S-002).",
+      "region": "US one.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: data minimisation stays a design principle (CE-11, CE-15); store declarations are not audits.",
+      "open_questions": [
+        {
+          "for": "BR-01",
+          "question": "Does any tester hesitate at sign-in or a permission prompt?"
+        }
+      ]
+    }
   }
 ]

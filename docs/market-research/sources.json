@@ -1690,5 +1690,70 @@
     "summary": "Free to download, some features need purchase or subscription. Premium Monthly ($3.99 p.m.), Annual ($14.99 p.a.), Lifetime ($29.99 one-time), Family Lifetime ($39.99 one-time); prices may vary by country. Web app, iOS and Android; pantry sections; quantities and expiry; recommendations from the pantry; barcode with Bluetooth scanner support; voice; learned suggestions; meal planner that lists missing ingredients.",
     "verification": "source text observed; underlying claims not independently reproduced",
     "snapshot": "paraphrased extraction only; no full-page archive"
+  },
+  {
+    "source_id": "S-127",
+    "title": "WRAP UK Household Food Waste Tracking Survey 2022 (summary page)",
+    "url": "https://www.wrap.ngo/resources/report/uk-household-food-waste-tracking-survey-2022-behaviours-attitudes-and-awareness",
+    "source_type": "public_research",
+    "access": "page_read",
+    "publication_date": "2023-03-09",
+    "retrieved_on": "2026-12-13",
+    "locator": "Report summary page (requested at wrap.org.uk, HTTP 301 to wrap.ngo); full and summary PDFs linked, not read",
+    "summary": "UK citizen surveys during 2022 (June and November named); no sample size or mode on the page. Food prices as a top-five concern rose from 52% (Nov 2021) to 74% (Nov 2022); 71% reported changing how they buy, store, manage or use food because of the cost of living (65% in June); 21% used leftovers in response. Self-reported food waste continued a shallow upward trend. Nothing on lists, stock checks or apps on the page.",
+    "verification": "source text observed; underlying claims not independently reproduced",
+    "snapshot": "paraphrased extraction only; no full-page archive"
+  },
+  {
+    "source_id": "S-128",
+    "title": "WRAP Household Food Management Survey in Wales 2024 (summary page)",
+    "url": "https://wrap.ngo/resources/report/household-food-management-survey-wales",
+    "source_type": "public_research",
+    "access": "page_read",
+    "publication_date": "2025-02-27",
+    "retrieved_on": "2026-12-13",
+    "locator": "Key findings and Other key facts; PDF linked, not read",
+    "summary": "Online fieldwork by Icaro, 21 June to 1 July 2024, 1,006 adults in Wales responsible for food shopping or preparation; weighting not stated. Food-management behaviours 'generally not improving'; not overbuying is a key weakness. 87% name something that would help reduce waste, popular: checking fridge, freezer and cupboards before shopping, meal planning, tracking opened items, sticking to the list (almost everyone recognises unplanned purchases). Self-reported. Wales only.",
+    "verification": "source text observed; underlying claims not independently reproduced",
+    "snapshot": "paraphrased extraction only; no full-page archive"
+  },
+  {
+    "source_id": "S-129",
+    "title": "Thuenen Working Paper 92a (German household food waste, GfK panel 2016-2017)",
+    "url": "https://www.thuenen.de/media/publikationen/thuenen-workingpaper/ThuenenWorkingPaper_92a.pdf",
+    "source_type": "public_research",
+    "access": "access_failed",
+    "publication_date": null,
+    "retrieved_on": "2026-12-13",
+    "locator": "PDF",
+    "summary": "The fetch tool reported too many redirects (more than 10); no content read. No workaround was attempted. Search excerpts describing the paper are not used as evidence.",
+    "verification": "no source text observed; access failure recorded, not evidence of absence",
+    "snapshot": "paraphrased extraction only; no full-page archive"
+  },
+  {
+    "source_id": "S-130",
+    "title": "Umweltbundesamt: Lebensmittelabfaelle",
+    "url": "https://umweltbundesamt.de/themen/abfall-ressourcen/abfallwirtschaft/abfallvermeidung/lebensmittelabfaelle",
+    "source_type": "public_research",
+    "access": "page_read",
+    "publication_date": null,
+    "retrieved_on": "2026-12-13",
+    "locator": "Page shows 'Zuletzt aktualisiert am 07.12.2026' (last update, not publication)",
+    "summary": "German EU food-waste reporting, waste statistics with sorting-analysis coefficients, not a consumer survey. Reporting year 2024: about 9.1 million t food waste, households 4.74 million t, 56.7 kg per capita in households (64.1 kg the year before); households cause somewhat over half. Avoidable and unavoidable waste not separated; home-composting amounts corrected back to 2020. Nothing on shopping planning, stock checks or household apps.",
+    "verification": "source text observed; underlying claims not independently reproduced",
+    "snapshot": "paraphrased extraction only; no full-page archive"
+  },
+  {
+    "source_id": "S-131",
+    "title": "FSA news: Concerns about food prices remain high in latest annual consumer tracking data",
+    "url": "https://www.gov.uk/government/news/concerns-about-food-prices-remain-high-in-latest-annual-consumer-tracking-data",
+    "source_type": "public_research",
+    "access": "page_read",
+    "publication_date": "2026-07-16",
+    "retrieved_on": "2026-12-13",
+    "locator": "News story; full Consumer Insights Tracker report linked, not read",
+    "summary": "FSA Consumer Insights Tracker run by YouGov: about 2,000 adults (16+) a month in England, Wales and Northern Ireland from YouGov's online panel; report covers April 2025 to March 2026. March 2026: 91% concerned about food prices; 23% worried about affording food next month; money-saving behaviours include eating food past its use-by date (64%) and cutting down on food bought (52%). Quotes WRAP that food in the kitchen gets forgotten (a quoted claim). Nothing on lists, stock checks or apps. Scotland not covered.",
+    "verification": "source text observed; underlying claims not independently reproduced",
+    "snapshot": "paraphrased extraction only; no full-page archive"
   }
 ]
