@@ -432,7 +432,7 @@ FIELD_VALIDATORS = (("summary", summary_field), ("description", description_fiel
 
 def input_fields(filename, create=False):
     value = read_input(filename)
-    allowed = {"summary", "description", "labels"} | ({"issueTypeId", "parentKey", "priorityId"} if create else set())
+    allowed = {"summary", "description", "labels", "priorityId"} | ({"issueTypeId", "parentKey"} if create else set())
     if not isinstance(value, dict) or not value or set(value) - allowed:
         raise Failure("Unsupported input fields; see tools/jira/README.md")
     if create and not {"summary", "issueTypeId"} <= set(value):
@@ -440,6 +440,8 @@ def input_fields(filename, create=False):
     result = {name: validate(value[name]) for name, validate in FIELD_VALIDATORS if name in value}
     if create:
         result.update(creation_fields(value))
+    elif "priorityId" in value:
+        result["priority"] = {"id": numeric_id(value["priorityId"])}
     return result
 
 
@@ -537,8 +539,40 @@ def add_comment(args, jira, key, route):
             "url": browse_url(jira.site, key) + "?focusedCommentId=" + comment_id}
 
 
+def edit_priority(jira, route):
+    # Existing issues are judged by their own edit metadata, never creation metadata:
+    # a subtask can be priority-editable although its create screen has no priority.
+    meta = jira.call("GET", route + "/editmeta")
+    fields = meta.get("fields") if isinstance(meta, dict) else None
+    if not isinstance(fields, dict):
+        raise Failure("Invalid edit metadata response")
+    field = fields.get("priority")
+    if field is None:
+        return {"editable": False, "allowedValues": []}
+    operations = field.get("operations") if isinstance(field, dict) else None
+    if not isinstance(operations, list) or any(not isinstance(o, str) for o in operations):
+        raise Failure("Invalid priority edit metadata")
+    if "set" not in operations:
+        return {"editable": False, "allowedValues": []}
+    values = field.get("allowedValues")
+    if not isinstance(values, list) or not values or any(
+            not isinstance(v, dict) or not isinstance(v.get("name"), str) for v in values):
+        raise Failure("Invalid priority edit metadata")
+    return {"editable": True, "allowedValues": [{"id": numeric_id(v.get("id")), "name": v["name"]} for v in values]}
+
+
+def edit_metadata(_args, jira, key, route):
+    return {"key": key, "priority": edit_priority(jira, route)}
+
+
 def update_issue(args, jira, key, route):
     fields = input_fields(args.input)
+    if "priority" in fields:
+        info = edit_priority(jira, route)
+        if not info["editable"]:
+            raise Failure("Priority cannot be set on this issue")
+        if fields["priority"]["id"] not in {v["id"] for v in info["allowedValues"]}:
+            raise Failure("Priority is not available for this issue")
     if not args.apply:
         return {"preview": True, "operation": "update", "key": key, "fields": fields}
     jira.call("PUT", route, {"fields": fields})
@@ -560,7 +594,8 @@ def transition_issue(args, jira, key, route):
 
 
 # Commands on one existing issue run after its identity check; the rest are transitions.
-ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments, "comment": add_comment, "update": update_issue}
+ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments, "comment": add_comment, "update": update_issue,
+                  "edit-metadata": edit_metadata}
 
 
 def execute(args, jira, settings):
@@ -601,7 +636,7 @@ def parser():
     listing.add_argument("--status")
     listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     listing.add_argument("--page")
-    for name in ["get", "create", "update", "transitions", "transition", "comment", "comments"]:
+    for name in ["get", "edit-metadata", "create", "update", "transitions", "transition", "comment", "comments"]:
         command = sub.add_parser(name)
         if name != "create":
             command.add_argument("key")
