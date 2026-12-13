@@ -49,6 +49,14 @@ with little memory use `npm test -- --test-concurrency=2`. Jest uses the SDK 58
 `jest-expo` preset and RNTL 14 with React 19. On Windows, use `npm.cmd` if
 PowerShell blocks `npm.ps1`.
 
+`test:fast` starts with `test:sonar`, which runs the subset of SonarCloud's JavaScript/TypeScript
+reliability (BUG) rules that eslint-plugin-sonarjs ships, split by Sonar scope (main code or test code),
+offline. The rule list and its source (SonarCloud API, retrieved 2026-12-13) are in
+`scripts/sonar-rules.cjs`. Any finding fails the gate. The check runs untyped: a typed probe took about 25 s
+and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions` outside the tsconfig),
+against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
+untyped, so SonarCloud can still report findings the local check misses.
+
 ## Disposable Supabase
 
 Docker Desktop (Linux containers) must be running. Supabase CLI 3.2.0 is locked as a dev dependency (local Auth v2.198.0, the hosted version); no global CLI is required. On Windows, Docker's CLI directory must be on PATH for the CLI's credential helper. A per-user install may be under `%LOCALAPPDATA%/Programs/DockerDesktop/resources/bin`.
@@ -162,7 +170,7 @@ A harness change is accepted only after fast, database and Android jobs pass for
 
 ### When the Android job runs
 
-- **On its own** (since 2026-11-27) for a pull request whose own changes reach the app, and for a push to `main` that brings such changes in. `pantry-flow/scripts/android-relevance.cjs` decides, and its tests pin the list: everything under `pantry-flow/` counts except Markdown files, the top-level node unit tests (`tests/*.test.cjs` and their helpers), the Jest component tests (`tests/components/`) and the release build ledger `pantry-flow/release-builds.json` (it is not in the build workspace; no other file of that name is exempt); the workflow file counts too. `tests/integration/` counts, because the e2e fixtures use it. Anything new under `pantry-flow/` counts until it is listed.
+- **On its own** (since 2026-11-27) for a pull request whose own changes reach the app, and for a push to `main` that brings such changes in. `pantry-flow/scripts/android-relevance.cjs` decides. A changed file counts when it is in an input area (the app folders and files, `supabase/`, `.maestro/`, the lockfile), or when the e2e and release entry points reach it by imports; the workflow file and the classifier itself count too. Other files under `scripts/` and `tests/` do not. Markdown files, the unit and component tests, `supabase/tests/` and `release-builds.json` do not count unless an import reaches them. Anything unknown, and any deleted file outside those, counts; if the scan itself fails, every changed non-Markdown file under `pantry-flow/` counts. A guard test ties the entry list to the scripts the workflow starts, and the diff runs with `--no-renames` so a moved file shows as a deletion.
 - **Always** on manual dispatch, the weekly schedule and a push to `main` whose message contains `[full-e2e]`.
 - **Beside the other jobs:** it no longer waits for fast and database.
 - **Build cache:** Gradle's dependencies are cached. A pull request restores its own or `main`'s cache, so the first run after a lockfile change downloads them again. A native compile cache (ccache) was tried in #90 and #92 and removed in #93: across three runs, including one that restored `main`'s cache, it had 0 hits, and `e2e:build` stayed at 9 to 10 minutes.
