@@ -64,6 +64,62 @@ def validate_gaps(gaps):
     require(set(gaps) == {f"GAP-{i:02}" for i in range(1, 22)}, "preserve historical gap IDs/count")
 
 
+TOTALS_FILE = "README.md"
+TOTALS_START = "<!-- register-totals:start -->"
+TOTALS_END = "<!-- register-totals:end -->"
+GAP_STATUSES = ("open", "resolved_by_disposition", "superseded", "accepted_limitation")
+REVIEW_TARGET, DISCUSSION_TARGET = 150, 30
+
+
+def compute_totals(sources, apps, users, problems, objectives, gaps, results, competitor_names):
+    """Totals derived from the registers; the README table must state exactly these."""
+    adjacent = {aid for aid, app in apps.items() if app["relationship"] == "adjacent_purchase_data"}
+    reviews = [u for u in users.values() if u["source_class"] == "store_review"]
+    core = [u for u in reviews if u["app_id"] not in adjacent]
+    community = [u for u in users.values() if u["source_class"] == "community_discussion"]
+    totals = {
+        "sources": len(sources),
+        "page_reads": sum(s["access"] == "page_read" for s in sources.values()),
+        "search_excerpts": sum(s["access"] == "search_excerpt" for s in sources.values()),
+        "competitor_profiles": len(competitor_names),
+        "adjacent_profiles": len(apps) - len(competitor_names),
+        "competitor_reviews": len(core),
+        "adjacent_reviews": len(reviews) - len(core),
+        "community_discussions": len(community),
+        "problem_clusters": len(problems),
+        "ce_candidates": len(objectives),
+        "gap_records": len(gaps),
+    }
+    for status in GAP_STATUSES:
+        totals[f"gaps_{status}"] = sum(g["status"] == status for g in gaps.values())
+    totals["benchmark_runs"] = len(results)
+    totals["review_target_remaining"] = max(0, REVIEW_TARGET - len(core))
+    totals["discussion_target_remaining"] = max(0, DISCUSSION_TARGET - len(community))
+    return totals
+
+
+def validate_prose_totals(markdown, totals):
+    """Compare the README totals table with the register-derived totals, row by row."""
+    require(markdown.count(TOTALS_START) == 1 and markdown.count(TOTALS_END) == 1,
+            "prose totals block missing or repeated")
+    start, end = markdown.index(TOTALS_START), markdown.index(TOTALS_END)
+    require(start < end, "prose totals block missing or repeated")
+    stated = {}
+    for line in markdown[start + len(TOTALS_START):end].splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if not line.strip().startswith("|") or not cells[0].startswith("`"):
+            continue  # header, separator or blank line
+        require(len(cells) >= 2, f"prose totals row malformed: {line.strip()}")
+        key = cells[0].strip("`")
+        require(key not in stated, f"prose totals row repeated: {key}")
+        require(re.fullmatch(r"[0-9]+", cells[1]), f"prose total not an integer: {key}")
+        stated[key] = int(cells[1])
+    missing, extra = sorted(set(totals) - set(stated)), sorted(set(stated) - set(totals))
+    require(not missing and not extra, f"prose totals rows differ: missing {missing}, extra {extra}")
+    for key, value in totals.items():
+        require(stated[key] == value, f"prose total differs: {key} states {stated[key]}, registers {value}")
+
+
 def validate_benchmark(data):
     """Check state-change oracles, disjoint arms and complete synthetic fixtures."""
     items = index(data["items"], "item_id")
@@ -270,24 +326,9 @@ def main():
             target = target.split("#", 1)[0]
             require((path.parent / target).exists(), f"broken local link in {path.name}: {target}")
 
-    reviews = [u for u in users.values() if u["source_class"] == "store_review"]
-    core = [u for u in reviews if u["app_id"] != "ADJ-01"]
-    community = [u for u in users.values() if u["source_class"] == "community_discussion"]
-    summary = {
-        "sources": len(sources),
-        "page_reads": sum(s["access"] == "page_read" for s in sources.values()),
-        "search_excerpts": sum(s["access"] == "search_excerpt" for s in sources.values()),
-        "competitor_profiles": len(expected_names), "adjacent_profiles": len(apps) - len(expected_names),
-        "competitor_reviews": len(core), "adjacent_reviews": len(reviews) - len(core),
-        "community_discussions": len(community), "problem_clusters": len(problems),
-        "ce_candidates": len(objectives), "gap_records": len(gaps), "benchmark_runs": len(results),
-        "gap_status_counts": {status: sum(g["status"] == status for g in gaps.values())
-                              for status in ("open", "resolved_by_disposition", "superseded", "accepted_limitation")},
-        "open_action_records": sum(g["status"] == "open" for g in gaps.values()),
-        "target_shortfall": {"competitor_reviews": 150 - len(core), "community_discussions": 30 - len(community)},
-    }
-    require((len(sources), len(core), len(community)) == (43, 15, 3), "update audit report for changed counts")
-    print(json.dumps(summary, indent=2))
+    totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
+    validate_prose_totals((ROOT / TOTALS_FILE).read_text(encoding="utf-8"), totals)
+    print(json.dumps(totals, indent=2))
     print("Structural checks passed; no assertion of external truth or gate approval.")
     for path in sorted(ROOT.iterdir()):
         if path.is_file():
