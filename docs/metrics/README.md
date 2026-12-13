@@ -27,7 +27,7 @@ File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per t
 
 ## Rules
 
-- **Estimate first.** Every package, whatever its tier or kind, gets an estimate with its date before the first implementation dispatch or edit: in the plan, or for tier L in the message that asks the owner to start ([risk tiers](../process/risk-tiers.md), 2026-12-13). A row with an estimate given later, or none, gets `calibration_sample = no`, because hindsight biases it.
+- **Estimate first.** Every package, whatever its tier or kind, gets an estimate with the time it was written before the first implementation dispatch or edit: in the plan, or for tier L in the message that asks the owner to start ([risk tiers](../process/risk-tiers.md), 2026-12-13). A row with an estimate given later, or none, gets `calibration_sample = no`, because hindsight biases it.
 - **Cycle time is not work time.** A PR open overnight is not eight hours of work; human effort and agent runtime are recorded separately for that reason.
 - **Human minutes come from the owner.** Git and Jira can't see thinking or review time. When the owner gives one figure for a package, it goes in the package row and the ticket rows stay empty.
 - **Tickets sharing a PR** have the same `cycle_done` (the merge). Their implementation window (first dispatch to approved review) goes into `notes`.
