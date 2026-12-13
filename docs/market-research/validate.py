@@ -73,8 +73,9 @@ REVIEW_TARGET, DISCUSSION_TARGET = 150, 30
 
 def compute_totals(sources, apps, users, problems, objectives, gaps, results, competitor_names):
     """Totals derived from the registers; the README table must state exactly these."""
+    adjacent = {aid for aid, app in apps.items() if app["relationship"] == "adjacent_purchase_data"}
     reviews = [u for u in users.values() if u["source_class"] == "store_review"]
-    core = [u for u in reviews if u["app_id"] != "ADJ-01"]
+    core = [u for u in reviews if u["app_id"] not in adjacent]
     community = [u for u in users.values() if u["source_class"] == "community_discussion"]
     totals = {
         "sources": len(sources),
@@ -111,7 +112,7 @@ def validate_prose_totals(markdown, totals):
         require(len(cells) >= 2, f"prose totals row malformed: {line.strip()}")
         key = cells[0].strip("`")
         require(key not in stated, f"prose totals row repeated: {key}")
-        require(re.fullmatch(r"\d+", cells[1]), f"prose total not an integer: {key}")
+        require(re.fullmatch(r"[0-9]+", cells[1]), f"prose total not an integer: {key}")
         stated[key] = int(cells[1])
     missing, extra = sorted(set(totals) - set(stated)), sorted(set(stated) - set(totals))
     require(not missing and not extra, f"prose totals rows differ: missing {missing}, extra {extra}")

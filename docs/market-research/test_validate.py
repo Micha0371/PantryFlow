@@ -125,6 +125,7 @@ class ResearchContracts(unittest.TestCase):
             ("repeated row", text.replace(row, row + " x |\n" + row), "row repeated: sources"),
             ("non-integer count", text.replace(row, f"| `sources` | about {count} |"), "not an integer: sources"),
             ("decimal count", text.replace(row, f"| `sources` | {count}.0 |"), "not an integer: sources"),
+            ("non-ASCII digits", text.replace(row, "| `sources` | ٤٣ |"), "not an integer: sources"),
             ("missing start marker", text.replace(start, ""), "block missing"),
             ("repeated end marker", text.replace(end, end + "\n" + end), "block missing"),
             ("markers reversed", text.replace(start, "@@").replace(end, start).replace("@@", end), "block missing"),
