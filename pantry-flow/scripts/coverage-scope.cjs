@@ -16,7 +16,7 @@ function scopeFiles(root, globs) {
   for (const glob of globs) {
     for (const file of fs.globSync(glob, { cwd: root })) found.add(file.replaceAll('\\', '/'));
   }
-  return [...found].sort();
+  return [...found].sort((a, b) => a.localeCompare(b));
 }
 
 module.exports = { NODE_GLOBS, JEST_GLOBS, scopeFiles };

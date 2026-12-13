@@ -69,7 +69,7 @@ function missedBranchLines(nodeEntry, jestEntry) {
 
 function missedByBoth(node, jest) {
   const rows = [];
-  for (const file of [...node.keys()].sort()) {
+  for (const file of [...node.keys()].sort((a, b) => a.localeCompare(b))) {
     const jestEntry = jest.get(file);
     const lines = missedLines(node.get(file), jestEntry).sort((a, b) => a - b);
     const branchLines = missedBranchLines(node.get(file), jestEntry).sort((a, b) => a - b);
@@ -80,11 +80,12 @@ function missedByBoth(node, jest) {
 
 function ranges(numbers) {
   const parts = [];
-  for (let i = 0; i < numbers.length; i++) {
+  let i = 0;
+  while (i < numbers.length) {
     let end = i;
     while (numbers[end + 1] === numbers[end] + 1) end++;
     parts.push(end > i ? `${numbers[i]}-${numbers[end]}` : String(numbers[i]));
-    i = end;
+    i = end + 1;
   }
   return parts.join(',');
 }
@@ -116,10 +117,12 @@ function selfCheck(layer, coverage, expected) {
 function c8Args(extra) {
   const args = [require.resolve('c8/bin/c8.js'), '--all', '--src', '.'];
   for (const glob of NODE_GLOBS) args.push('--include', glob);
-  args.push('--extension', '.ts', '--extension', '.tsx', '--exclude-after-remap');
-  args.push('--reporter', 'text-summary', '--reporter', 'html', '--reporter', 'lcovonly');
-  args.push('--report-dir', 'coverage/node', '--temp-directory', 'coverage/.tmp');
-  args.push(process.execPath, 'scripts/run-node-tests.cjs', ...extra);
+  args.push(
+    '--extension', '.ts', '--extension', '.tsx', '--exclude-after-remap',
+    '--reporter', 'text-summary', '--reporter', 'html', '--reporter', 'lcovonly',
+    '--report-dir', 'coverage/node', '--temp-directory', 'coverage/.tmp',
+    process.execPath, 'scripts/run-node-tests.cjs', ...extra,
+  );
   return args;
 }
 
