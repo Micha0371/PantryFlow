@@ -85,7 +85,7 @@
     "impact": "Not representative; source-selection bias.",
     "status": "closed_with_evidence",
     "assessed_on": "2026-12-13",
-    "disposition": "Closed against owner decision D1 (2026-12-12; recorded in the owner-approved MR package plan outside this repository and in the KAN-226 comment), whose text is: 'a stratified sample closes GAP-08: at least 60 unique competitor store reviews and 12 independent community discussions in total, across the priority apps, favourable, mixed and unfavourable, DE and UK where established'. 'In total' is read as the whole corpus: 75 competitor store reviews (15 earlier plus 60 new) from 11 apps and 12 community discussions (3 earlier plus 9 new); the 60 new reviews alone also meet the floor. Limits: App Store reviews are Apple-selected page reviews, not a random sample; 36 of the 60 new reviews come from three apps (KitchenPal, NoWaste, OurGroceries) and only 7 apps gained reviews; Google Play and Reddit could not be read (S-054, S-058, S-087); no new reviews for Pantrist, Out of Milk, Running Low (none exist) or Apple Reminders; many reviews date from 2017 to 2021; one of the 12 discussions (UE-088) is a reader-comment section under a news article, not a forum thread. Counts never estimate prevalence.",
+    "disposition": "Closed against owner decision D1 (2026-12-12; recorded in the owner-approved MR package plan outside this repository and in the KAN-226 comment), whose text is: 'a stratified sample closes GAP-08: at least 60 unique competitor store reviews and 12 independent community discussions in total, across the priority apps, favourable, mixed and unfavourable, DE and UK where established'. 'In total' is read as the whole corpus: 75 competitor store reviews (15 earlier plus 60 new) from 11 apps and 12 community discussions (3 earlier plus 9 new); the 60 new reviews alone also meet the floor. Limits: App Store reviews are Apple-selected page reviews, not a random sample; 36 of the 60 new reviews come from three apps (KitchenPal, NoWaste, OurGroceries) and only 7 apps gained reviews; Google Play and Reddit could not be read (S-054, S-058, S-087); no new reviews for Pantrist, Out of Milk, Running Low (none exist) or Apple Reminders; many reviews date from 2017 to 2021; one of the 12 discussions (UE-088) is a reader-comment section under a news article, not a forum thread. Counts never estimate prevalence. The owner confirmed this reading of D1 on 2026-12-13.",
     "previous_assessments": [
       {
         "assessed_on": "2026-12-07",
@@ -204,12 +204,17 @@
     "impact": "No privacy-superiority claim.",
     "status": "accepted_limitation",
     "assessed_on": "2026-12-13",
-    "disposition": "NOT closed: owner re-acceptance is required for the NoWaste part before the closed-test gate (KAN-226). NoWaste cannot be reconciled: the policy URL redirects to a page without policy text (S-057); Play declares no encryption in transit (S-056) and the App Store label differs in scope (S-069). SeePantry was reconciled at policy level on 2026-12-13 (S-051, S-052, S-072): Play 'shared' items match the policy's named processors except voice recordings, which the policy does not list as audio. Both sides are provider statements, not verified behaviour; no network audit; no privacy-superiority claim in either direction.",
+    "disposition": "Owner re-accepted the NoWaste part on 2026-12-13 for the closed-test gate (KAN-226), with this reason: no readable privacy policy (the policy URL redirects to a page without policy text, S-057); Play declares no encryption in transit (S-056) and the App Store label differs in scope (S-069). It remains an evidence limit to revisit before any privacy-related decision. SeePantry was reconciled at policy level on 2026-12-13 (S-051, S-052, S-072): Play 'shared' items match the policy's named processors except voice recordings, which the policy does not list as audio. Both sides are provider statements, not verified behaviour; no network audit; no privacy-superiority claim in either direction.",
     "previous_assessments": [
       {
         "assessed_on": "2026-12-07",
         "status": "accepted_limitation",
         "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "accepted_limitation",
+        "disposition": "NOT closed: owner re-acceptance is required for the NoWaste part before the closed-test gate (KAN-226). NoWaste cannot be reconciled: the policy URL redirects to a page without policy text (S-057); Play declares no encryption in transit (S-056) and the App Store label differs in scope (S-069). SeePantry was reconciled at policy level on 2026-12-13 (S-051, S-052, S-072): Play 'shared' items match the policy's named processors except voice recordings, which the policy does not list as audio. Both sides are provider statements, not verified behaviour; no network audit; no privacy-superiority claim in either direction."
       }
     ],
     "assessment_evidence": [
