@@ -45,6 +45,8 @@ test('a test file outside tests/ or a nested unit test path is still relevant', 
   // Only local-stack, confirmation-mail and deletion-teardown reach the e2e run, so behavior.integration.ts is not relevant (KAN-284).
   assert.equal(androidRelevant(['pantry-flow/tests/integration/behavior.integration.ts']).relevant, false);
   assert.equal(androidRelevant(['pantry-flow/tests/integration/x.test.cjs']).relevant, true);
+  // The ESLint config only drives the local Sonar check; it never reaches the APK or the e2e run (KAN-284).
+  assert.equal(androidRelevant(['pantry-flow/eslint.config.cjs']).relevant, false);
 });
 
 test('the CLI reads changed files on stdin and prints the GitHub output line', () => {

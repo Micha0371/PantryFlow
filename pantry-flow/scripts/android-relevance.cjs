@@ -45,6 +45,7 @@ const STATIC_NOT_RELEVANT = [
   /^tests\/components\//,            // Jest component tests
   /^release-builds\.json$/,          // the build ledger: not in APP_FILES or APP_FOLDERS, so it never reaches a build workspace
   /^supabase\/tests\//,              // pgTAP files run against the local database only (D2)
+  /^eslint\.config\.cjs$/,           // the ESLint config drives the local Sonar check only; it never reaches the APK or the e2e run
 ];
 const INPUT_AREAS = [...APP_FOLDERS.map(folder => `${folder}/`), 'supabase/', '.maestro/'];
 const INPUT_FILES = [...APP_FILES, 'package-lock.json'];
