@@ -4,27 +4,43 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
+import shutil
 import tempfile
 import unittest
 from unittest.mock import patch
 from urllib import error, request
+import uuid
 
 import jira
+import jira_ledger
 
 # Inputs must live under jira.INPUT_DIR (tools/jira); fixtures write to the temp directory.
 _inputs = patch.object(jira, "INPUT_DIR", Path(tempfile.gettempdir()).resolve())
 
 
+def _forbidden_default_root():
+    raise AssertionError("fixture touched the owner's host ledger: inject a temporary state root")
+
+
+# Under fixtures the default host state resolver must raise, so a forgotten injection can
+# never reach the owner's real ledger. (No runtime test-only bypass exists in the tool.)
+_resolver = patch.object(jira_ledger, "default_state_root", _forbidden_default_root)
+
+
 def setUpModule():
     _inputs.start()
+    _resolver.start()
 
 
 def tearDownModule():
+    _resolver.stop()
     _inputs.stop()
 
 SECRETS = {"site": "https://pantry-test.atlassian.net", "email": "fixture@example.test",
            "token": "fixture-secret-with-special+characters"}
 CLOUD = "11111111-2222-3333-4444-555555555555"
+ACCOUNT = "fixture-account-id-1"
+UPDATED = "2026-11-12T01:00:00.000+0100"
 
 
 class FakeHTTP:
@@ -34,21 +50,38 @@ class FakeHTTP:
 
     def call(self, *args):
         self.calls.append(args)
-        return self.responses.pop(0)
+        item = self.responses.pop(0)
+        if isinstance(item, BaseException):
+            raise item  # scripted transport failure
+        return item
+
+
+def fresh_state_root():
+    """A unique temporary host-state root per client; removed when its module's tests finish."""
+    root = tempfile.mkdtemp(prefix="pf-jira-state-")
+    unittest.addModuleCleanup(shutil.rmtree, root, True)
+    return Path(root)
 
 
 def client(responses):
     transport = FakeHTTP(responses)
     api = jira.Jira(SECRETS, http=transport, allow_writes=True)
     api.base = "https://pantry-test.atlassian.net/rest/api/3"
+    api.state_root = fresh_state_root()
+    api.account_id = ACCOUNT
     return api, transport
 
 
 def args(command, **kwargs):
+    # Applied writes need a unique operation ID and, for update/transition, a freshness guard.
+    kwargs.setdefault("operation_id", str(uuid.uuid4()))
+    kwargs.setdefault("expected_updated", UPDATED)
+    kwargs.setdefault("retry_of", None)
     return argparse.Namespace(command=command, **kwargs)
 
 
 IDENTITY = {"key": "PF-1", "fields": {"project": {"key": "PF"}}}
+FRESH = {"key": "PF-1", "fields": {"updated": UPDATED}}
 
 
 def standard_creation_metadata():
@@ -191,11 +224,15 @@ class IntegrationTests(unittest.TestCase):
         with self.assertRaises(jira.Failure):
             jira.execute(command, api, {"project": "PF"})
         self.assertEqual(http.calls, [])
-        api, http = client([(200, {"key": "OTHER-1", "fields": {"project": {"key": "OTHER"}}})])
-        command = args("update", key="PF-1", input="unused", apply=True)
-        with self.assertRaises(jira.Failure):
-            jira.execute(command, api, {"project": "PF"})
-        self.assertEqual([c[0] for c in http.calls], ["GET"])
+        with tempfile.TemporaryDirectory() as directory:
+            # Input is now validated locally before any request, so the moved-issue case needs real input.
+            file = Path(directory) / "issue.local.json"
+            file.write_text('{"summary":"Changed"}', encoding="utf-8")
+            api, http = client([(200, {"key": "OTHER-1", "fields": {"project": {"key": "OTHER"}}})])
+            command = args("update", key="PF-1", input=str(file), apply=True)
+            with self.assertRaises(jira.Failure):
+                jira.execute(command, api, {"project": "PF"})
+            self.assertEqual([c[0] for c in http.calls], ["GET"])
 
     def test_create_update_preview_and_apply_exact_fields(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -208,12 +245,18 @@ class IntegrationTests(unittest.TestCase):
             self.assertTrue(all(c[0] == "GET" for c in http.calls))
             self.assertEqual(result["fields"]["project"], {"key": "PF"})
             self.assertEqual(result["fields"]["description"]["type"], "doc")
+            create = args("create", input=str(file), apply=True)
             api, http = client(standard_creation_metadata() + [(201, {"key": "PF-2"})])
-            self.assertEqual(jira.execute(args("create", input=str(file), apply=True), api, {"project": "PF"})["created"], "PF-2")
+            self.assertEqual(jira.execute(create, api, {"project": "PF"})["created"], "PF-2")
             self.assertEqual(http.calls[-1][0], "POST")
+            sent = http.calls[-1][3]["fields"]
+            self.assertEqual(sent["labels"], ["pantryflow", jira.marker_label(create.operation_id)])
+            self.assertEqual(sent["summary"], "Task")
             file.write_text('{"summary":"Changed"}', encoding="utf-8")
-            api, http = client([(200, IDENTITY), (204, {})])
+            # identity GET, then the final freshness GET, then the single PUT
+            api, http = client([(200, IDENTITY), (200, FRESH), (204, {})])
             self.assertEqual(jira.execute(args("update", key="PF-1", input=str(file), apply=True), api, {"project": "PF"})["updated"], "PF-1")
+            self.assertEqual([c[0] for c in http.calls], ["GET", "GET", "PUT"])
             self.assertEqual(http.calls[-1][3], {"fields": {"summary": "Changed"}})
             file.write_text('{"project":"OTHER","summary":"Blocked"}', encoding="utf-8")
             with self.assertRaises(jira.Failure):
@@ -221,11 +264,12 @@ class IntegrationTests(unittest.TestCase):
 
     def test_transitions_require_an_available_unambiguous_transition(self):
         transitions = {"transitions": [{"id": "31", "name": "Done"}]}
-        api, http = client([(200, IDENTITY), (200, transitions)])
+        api, http = client([(200, IDENTITY), (200, transitions), (200, FRESH)])
         result = jira.execute(args("transition", key="PF-1", to="Done", apply=False), api, {"project": "PF"})
         self.assertTrue(result["preview"])
-        self.assertEqual([c[0] for c in http.calls], ["GET", "GET"])
-        api, http = client([(200, IDENTITY), (200, transitions), (204, {})])
+        self.assertEqual(result["expectedUpdated"], UPDATED)
+        self.assertEqual([c[0] for c in http.calls], ["GET", "GET", "GET"])
+        api, http = client([(200, IDENTITY), (200, transitions), (200, FRESH), (204, {})])
         jira.execute(args("transition", key="PF-1", to="31", apply=True), api, {"project": "PF"})
         self.assertEqual(http.calls[-1][3], {"transition": {"id": "31"}})
         api, http = client([(200, IDENTITY), (200, transitions)])

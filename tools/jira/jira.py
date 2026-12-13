@@ -3,11 +3,17 @@ import argparse
 import base64
 import ctypes
 from ctypes import wintypes
+import hmac
 import json
 from pathlib import Path
 import re
 import sys
+import time
 from urllib import error, parse, request
+import uuid
+
+import jira_ledger
+from jira_ledger import DispatchToken, Failure, Refused
 
 HOME = Path(__file__).resolve().parent
 CONFIG = HOME / "config.local.json"
@@ -18,19 +24,36 @@ TARGETS = {"email": "OWN/PANTRYJIRA_EMAIL", "token": "OWN/PANTRYJIRA_API",
            "site": "OWN/PANTRYJIRA_BASEURL"}
 
 
-class Failure(Exception):
-    """Only fixed, safe messages belong in this exception."""
-
-
 class WriteOutcomeUnknown(Failure):
-    def __init__(self):
+    code = "write_outcome_unknown"
+
+    def __init__(self, reason="unspecified", http_status=None):
         super().__init__("Write outcome is unknown; inspect Jira before retrying. No automatic retry was made")
+        self.reason, self.http_status = reason, http_status
 
 
 class RateLimited(Failure):
+    code = "rate_limited"
+
     def __init__(self, retry_after=None):
-        super().__init__("Jira rate limit reached (HTTP 429); retry later")
+        super().__init__("Jira rate limit reached (HTTP 429); retry later", retryAfterSeconds=retry_after)
         self.retry_after = retry_after
+
+
+class HttpRejected(Failure):
+    """Jira answered with a non-success status; only the numeric status is kept."""
+
+    def __init__(self, status):
+        messages = {401: "Authentication rejected; check token, email and authentication mode",
+                    403: "Access denied; check Jira permissions and token scopes",
+                    404: "Jira resource unavailable or inaccessible",
+                    429: "Jira rate limit reached; retry later"}
+        super().__init__(messages.get(status, "Jira request rejected") + " (HTTP " + str(status) + ")")
+        self.status = status
+
+
+# Statuses after which a mutation is known NOT to have been applied (429 is handled separately).
+DEFINITIVE_REJECTIONS = frozenset({400, 401, 403, 404, 409, 422})
 
 
 class SafeParser(argparse.ArgumentParser):
@@ -139,11 +162,7 @@ class HTTP:
 
 def require_success(status):
     if not 200 <= status < 300:
-        messages = {401: "Authentication rejected; check token, email and authentication mode",
-                    403: "Access denied; check Jira permissions and token scopes",
-                    404: "Jira resource unavailable or inaccessible",
-                    429: "Jira rate limit reached; retry later"}
-        raise Failure(messages.get(status, "Jira request rejected") + " (HTTP " + str(status) + ")")
+        raise HttpRejected(status)
 
 
 def is_email_shape(value):
@@ -169,6 +188,10 @@ class Jira:
         self.mode = mode
         self.base = None
         self.allow_writes = allow_writes is True
+        self.state_root = None      # None = the per-OS-user host default; tests inject a temporary root
+        self.clock = time.time
+        self.account_id = None      # from /myself at connect; only its keyed hash is ever stored
+        self.last_status = None
 
     def connect(self):
         # Tenant discovery is unauthenticated and only uses the validated site.
@@ -179,33 +202,57 @@ class Jira:
             if not isinstance(cloud, str) or not re.fullmatch(r"[0-9a-fA-F-]{36}", cloud):
                 raise Failure("Jira tenant discovery returned an invalid cloud ID")
             self.base = "https://api.atlassian.com/ex/jira/" + cloud + "/rest/api/3"
-            status, _ = self.http.call("GET", self.base + "/myself", self.auth)
+            status, me = self.http.call("GET", self.base + "/myself", self.auth)
             if 200 <= status < 300:
                 self.mode = "scoped"
+                self.remember_account(me)
                 return
             if self.mode != "auto" or status not in (401, 403):
                 require_success(status)
         self.base = self.site + "/rest/api/3"
-        status, _ = self.http.call("GET", self.base + "/myself", self.auth)
+        status, me = self.http.call("GET", self.base + "/myself", self.auth)
         require_success(status)
         self.mode = "classic"
+        self.remember_account(me)
 
-    def call(self, method, route, body=None):
+    def remember_account(self, me):
+        account = me.get("accountId") if isinstance(me, dict) else None
+        self.account_id = account if isinstance(account, str) and 0 < len(account) <= 128 else None
+
+    def call(self, method, route, body=None, token=None, expect=None):
+        """expect = (status, has_body) is the ONE documented success shape of a mutation."""
         if not self.base or not route.startswith("/") or "://" in route:
             raise Failure("Invalid internal Jira route")
         mutation = method != "GET" and not (method == "POST" and route == "/search/jql")
-        if mutation and not self.allow_writes:
-            raise Failure("Writes require explicit --apply authorization")
+        if mutation:
+            if not self.allow_writes:
+                raise Failure("Writes require explicit --apply authorization")
+            # One durable-intent token per request: no ledger record, no write.
+            if not isinstance(token, DispatchToken) or not token.consume():
+                raise Failure("Write was not authorized by the operation ledger")
         try:
             status, result = self.http.call(method, self.base + route, self.auth, body)
         except RateLimited:
             raise
         except Exception:
             if mutation:
-                raise WriteOutcomeUnknown() from None
+                raise WriteOutcomeUnknown("transport_failure") from None
             raise
-        if mutation and status >= 500:
-            raise WriteOutcomeUnknown()
+        self.last_status = status
+        if status == 429:
+            raise RateLimited(None)
+        if mutation:
+            if 200 <= status < 300:
+                if expect is not None:
+                    if status != expect[0]:
+                        # e.g. 200/202 for a request documented to answer 201/204: not proof of the change
+                        raise WriteOutcomeUnknown("unexpected_status", status)
+                    if expect[1] != bool(result):
+                        raise WriteOutcomeUnknown("malformed_response", status)
+                return result
+            if status in DEFINITIVE_REJECTIONS:
+                raise HttpRejected(status)
+            raise WriteOutcomeUnknown("server_error" if status >= 500 else "unexpected_status", status)
         require_success(status)
         return result
 
@@ -384,32 +431,67 @@ def adf_text(document, depth=0):
     return joiner.join(adf_text(child, depth + 1) for child in children)
 
 
-def comment_input(filename):
+RESERVED_MARKERS = ("pf-op:", "pfop-")
+MARKER_COMMENT_PREFIX = "pf-op:"
+MARKER_LABEL_PREFIX = "pfop-"
+COMMENT_LIMIT = 30000
+
+
+def no_reserved_marker(text):
+    # Operation markers are how reconciliation recognises our own write; users may not forge them.
+    if any(marker in text.lower() for marker in RESERVED_MARKERS):
+        raise Failure("Text uses a reserved operation-marker prefix (pf-op: / pfop-)")
+    return text
+
+
+def marker_label(op_id):
+    return MARKER_LABEL_PREFIX + op_id.replace("-", "")
+
+
+def marker_paragraph(op_id):
+    return MARKER_COMMENT_PREFIX + op_id
+
+
+def comment_text(filename):
     value = read_input(filename)
     if not isinstance(value, dict) or set(value) != {"body"}:
         raise Failure("Comment input must contain only a body; see tools/jira/README.md")
     body = value["body"]
-    if not isinstance(body, str) or not body.strip() or len(body) > 30000:
+    if not isinstance(body, str) or not body.strip() or len(body) > COMMENT_LIMIT:
         raise Failure("Comment body must be plain text of 1-30000 characters")
-    return plain_adf(body)
+    return no_reserved_marker(body)
+
+
+def comment_adf(text, op_id):
+    """The comment body plus the operation marker as its exact FINAL paragraph."""
+    full = text + "\n" + marker_paragraph(op_id)
+    if len(full) > COMMENT_LIMIT:
+        raise Failure("Comment body plus the operation marker exceeds 30000 characters")
+    return plain_adf(full)
+
+
+def comment_input(filename):
+    return plain_adf(comment_text(filename))
 
 
 def summary_field(summary):
     if not isinstance(summary, str) or not summary.strip() or len(summary) > 255:
         raise Failure("Summary must contain 1–255 characters")
-    return summary.strip()
+    return no_reserved_marker(summary.strip())
 
 
 def description_field(description):
     if not isinstance(description, str) or len(description) > 30000:
         raise Failure("Description must be plain text of at most 30000 characters")
-    return plain_adf(description)
+    return plain_adf(no_reserved_marker(description))
 
 
 def labels_field(labels):
     if not isinstance(labels, list) or len(labels) > 20 or any(
             not isinstance(label, str) or not re.fullmatch(r"[\w-]{1,100}", label) for label in labels):
         raise Failure("Labels must be up to 20 simple names without spaces")
+    for label in labels:
+        no_reserved_marker(label)
     return labels
 
 
@@ -491,20 +573,6 @@ def list_issues(args, jira, project):
             "nextPage": result.get("nextPageToken"), "isLast": result.get("isLast", True)}
 
 
-def create_issue(args, jira, project):
-    fields = input_fields(args.input, create=True)
-    fields["project"] = {"key": project}
-    validate_creation_relationships(jira, project, fields)
-    if not args.apply:
-        return {"preview": True, "operation": "create", "fields": fields}
-    result = jira.call("POST", "/issue", {"fields": fields})
-    try:
-        key = issue_key(result.get("key", ""), project)
-    except (Failure, AttributeError, TypeError):
-        raise WriteOutcomeUnknown() from None
-    return {"created": key, "url": browse_url(jira.site, key)}
-
-
 def get_issue(_args, jira, key, route):
     result = jira.call("GET", route + "?fields=summary,description,status,issuetype,labels,updated,parent,priority")
     if result.get("key") != key:
@@ -525,42 +593,712 @@ def list_comments(args, jira, key, route):
                          for c in comments if isinstance(c, dict)]}
 
 
-def add_comment(args, jira, key, route):
-    body = comment_input(args.input)
+def verify_identity(jira, key, project):
+    identity = jira.call("GET", "/issue/" + key + "?fields=project")
+    if identity.get("key") != key or identity.get("fields", {}).get("project", {}).get("key") != project:
+        raise Failure("Issue moved or project identity did not match; refusing operation")
+
+
+def available_transitions(jira, route):
+    transitions = jira.call("GET", route + "/transitions").get("transitions", [])
+    return [{"id": t["id"], "name": t["name"]} for t in transitions]
+
+
+def resolve_transition(jira, route, to):
+    matches = [t for t in available_transitions(jira, route) if to in (t["id"], t["name"])]
+    if len(matches) != 1:
+        raise Failure("Transition must match exactly one available ID or name; use transitions KEY")
+    return matches[0]
+
+
+def fresh_updated(jira, key):
+    result = jira.call("GET", "/issue/" + key + "?fields=updated")
+    if result.get("key") != key:
+        raise Failure("Jira issue identity did not match request")
+    updated = (result.get("fields") or {}).get("updated")
+    jira_ledger.parse_instant(updated)
+    return updated
+
+
+# --- ledger-backed writes (KAN-5) -----------------------------------------------------
+# Order of an applied write: validate locally -> take the host write lock -> same-ID lookup
+# (replays send nothing) -> fence / cooldown / duplicate checks -> read-only preflights ->
+# freshness GET -> durable intent -> exactly one mutation -> durable result. Nothing here
+# retries, sleeps or replays; the final freshness GET and the mutation are NOT atomic
+# (no Jira compare-and-set), so another host, the web UI or an older checkout can still
+# change the issue inside that window.
+
+WRITE_COMMANDS = ("create", "update", "comment", "transition")
+PLACEHOLDER_OPERATION = "00000000-0000-4000-8000-000000000000"
+MAX_PRIOR_ATTEMPTS = 10
+MAX_PAGES = 10
+COMMENT_PAGE = 100
+COMMENT_PAGE_LIMIT = 50
+
+
+def operation_id(value):
+    if not isinstance(value, str) or not re.fullmatch(
+            r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}", value, flags=re.ASCII):
+        raise Failure("Operation ID must be a lowercase UUIDv4")
+    return value
+
+
+def timestamp_arg(value):
+    jira_ledger.parse_instant(value)
+    return value
+
+
+def with_marker_label(fields, op_id):
+    return {**fields, "labels": [*fields.get("labels", []), marker_label(op_id)]}
+
+
+def local_spec(args, project):
+    """All purely local validation. No state, no network."""
+    kind = args.command
+    if kind == "create":
+        fields = input_fields(args.input, create=True)
+        if len(fields.get("labels", [])) > 19:
+            raise Failure("Creation allows at most 19 labels; one is reserved for the operation marker")
+        fields["project"] = {"key": project}
+        return {"kind": kind, "target": project, "fields": fields, "intent": {"fields": fields}}
+    key = issue_key(args.key, project)
+    if kind == "update":
+        fields = input_fields(args.input)
+        return {"kind": kind, "target": key, "fields": fields, "intent": {"fields": fields}}
+    if kind == "comment":
+        text = comment_text(args.input)
+        comment_adf(text, PLACEHOLDER_OPERATION)
+        return {"kind": kind, "target": key, "text": text, "intent": {"body": text}}
+    return {"kind": kind, "target": key, "intent": {"to": args.to}}
+
+
+def write_command(args, jira, project):
+    spec = local_spec(args, project)
     if not args.apply:
-        return {"preview": True, "operation": "comment", "key": key, "body": body}
-    result = jira.call("POST", route + "/comment", {"body": body})
+        return preview_write(args, jira, project, spec)
+    return apply_write(args, jira, project, spec)
+
+
+def preview_write(args, jira, project, spec):
+    """Reads only. Touches no ledger state; suggests an operation ID and the freshness guard."""
+    kind, target = spec["kind"], spec["target"]
+    given = getattr(args, "operation_id", None)
+    op = operation_id(given) if given else str(uuid.uuid4())
+    result = {"preview": True, "operation": kind, "operationId": op}
+    if kind == "create":
+        fields = with_marker_label(spec["fields"], op)
+        validate_creation_relationships(jira, project, fields)
+        result["fields"] = fields
+        return result
+    route = "/issue/" + target
+    verify_identity(jira, target, project)
+    result["key"] = target
+    if kind == "comment":
+        result["body"] = comment_adf(spec["text"], op)
+    elif kind == "update":
+        result["fields"] = spec["fields"]
+        result["expectedUpdated"] = fresh_updated(jira, target)
+    else:
+        result["transition"] = resolve_transition(jira, route, spec["intent"]["to"])
+        result["expectedUpdated"] = fresh_updated(jira, target)
+    return result
+
+
+def open_writer(jira, project, existing_only=False):
+    return jira_ledger.open_writer(jira.state_root, jira_ledger.scope_id(jira.site, project), jira.clock,
+                                   existing_only)
+
+
+def open_reader(jira, project):
+    return jira_ledger.open_reader(jira.state_root, jira_ledger.scope_id(jira.site, project), jira.clock)
+
+
+ISSUE_KEY = r"[A-Z][A-Z0-9_]{1,29}-[1-9][0-9]*"
+
+
+def stored_form(result):
+    """Only strictly validated references are persisted: issue keys, numeric comment and
+    transition IDs. No URL, no transition/workflow name, no other key survives; URLs are
+    rebuilt from the keys when shown again."""
+    stored = {}
+    for name in ("created", "commented", "updated", "transitioned"):
+        if name in result:
+            if not isinstance(result[name], str) or not re.fullmatch(ISSUE_KEY, result[name], flags=re.ASCII):
+                raise Failure("Result reference is not a safe issue key")
+            stored[name] = result[name]
+    if "commentId" in result:
+        stored["commentId"] = numeric_id(result["commentId"])
+    if "transition" in result:
+        transition = result["transition"]
+        stored["transition"] = {"id": numeric_id(transition.get("id") if isinstance(transition, dict) else None)}
+    if result.get("reconciled") is True:
+        stored["reconciled"] = True
+    return stored
+
+
+def public_form(jira, stored):
+    view = dict(stored)
+    if "created" in view:
+        view["url"] = browse_url(jira.site, view["created"])
+    elif "commentId" in view:
+        view["url"] = browse_url(jira.site, view["commented"]) + "?focusedCommentId=" + view["commentId"]
+    elif "updated" in view:
+        view["url"] = browse_url(jira.site, view["updated"])
+    return view
+
+
+def stored_result(jira, row):
+    return public_form(jira, json.loads(row["result"])) if row["result"] else None
+
+
+def admit(jira, ledger, op, intent):
+    """Same-ID lookup comes first: a confirmed operation replays its stored result and sends
+    nothing, whatever Jira looks like now. Only then do the scope-wide fence and cooldown apply."""
+    row = ledger.get(op)
+    if row:
+        if not hmac.compare_digest(row["intent"], intent):
+            raise Refused("operation_id_conflict", "This operation ID was used for a different intent; use a new "
+                          "ID only for a deliberately different change", operationId=op)
+        if row["status"] in jira_ledger.SUCCESS:
+            return {**stored_result(jira, row), "operationId": op, "replayed": True}
+        if row["status"] in jira_ledger.UNRESOLVED:
+            raise Refused("operation_unresolved", "This operation's outcome is unknown; inspect Jira and run "
+                          "reconcile. It is never replayed automatically", operationId=op)
+        if row["status"] == jira_ledger.RETIRED:
+            raise Refused("operation_retired", "This operation was retired locally and its outcome is STILL "
+                          "UNKNOWN; it is permanently closed and so is every other ID for the same change. "
+                          "Only verified applied reconciliation (create/comment) can close it",
+                          operationId=op, status=row["status"])
+        raise Refused("operation_closed", "This operation ID is closed; use a new ID for an intentional retry",
+                      operationId=op, status=row["status"])
+    retired = [r for r in ledger.rows_for_intent(intent) if r["status"] == jira_ledger.RETIRED]
+    if retired:
+        # Permanent per-intent quarantine: no new ID, --retry-of, freshness guard or duplicate flag bypasses it.
+        raise Refused("intent_retired_unknown", "An earlier attempt of this exact change was retired locally "
+                      "with a STILL UNKNOWN outcome; this change stays blocked for every operation ID. Other "
+                      "changes are not affected", retiredOperationId=retired[-1]["op_id"])
+    unresolved = ledger.unresolved()
+    if unresolved:
+        raise Refused("write_fenced", "An earlier write has an unknown outcome; all writes for this site and "
+                      "project are blocked until it is reconciled", operationId=unresolved[0]["op_id"],
+                      unresolved=len(unresolved))
+    remaining = ledger.cooldown_remaining()
+    if remaining:
+        raise Refused("rate_limit_cooldown", "Jira rate limit cooldown is active; no mutation request was sent "
+                      "(authentication reads may have been)", retryAfterSeconds=remaining)
+    return None
+
+
+def remember_cooldown(ledger, retry_after):
+    """Preflight rate limit (no operation row exists): a cooldown that cannot be stored must
+    not be silently dropped, or the next run would hammer a limited API."""
+    try:
+        ledger.set_cooldown(retry_after)
+    except Exception:
+        raise Refused("ledger_unavailable", "Jira rate limit reached but the cooldown could not be recorded in "
+                      "the operation ledger; no write was sent") from None
+
+
+def settle(ledger, op, status, reason, http_status=None):
+    """True when the outcome was stored. On failure the row stays 'dispatching' and becomes an
+    'unknown' fence at the next lock acquisition (the intent itself was already durable)."""
+    try:
+        ledger.finish(op, status, reason, http_status)
+    except Exception:
+        return False
+    return True
+
+
+def validate_apply_args(args):
+    """Pure flag validation: no credentials, network, operation ID consumption or state.
+    Returns (operation ID, freshness guard instant or None, retry-of or None)."""
+    kind = args.command
+    op = getattr(args, "operation_id", None)
+    if not op:
+        raise Failure("Applied writes require --operation-id with a lowercase UUIDv4 (the preview suggests one)")
+    operation_id(op)
+    expected = None
+    if kind in ("update", "transition"):
+        text = getattr(args, "expected_updated", None)
+        if not text:
+            raise Failure("Applied updates and transitions require --expected-updated from the preview")
+        expected = jira_ledger.parse_instant(text)
+    retry_of = getattr(args, "retry_of", None)
+    if retry_of:
+        operation_id(retry_of)
+    return op, expected, retry_of
+
+
+def apply_write(args, jira, project, spec):
+    kind, target = spec["kind"], spec["target"]
+    op, expected, retry_of = validate_apply_args(args)
+    if kind in ("create", "comment") and not jira.account_id:
+        raise Failure("Jira did not report the acting account, so the write could not be reconciled later")
+    guard = jira_ledger.instant_text(expected) if expected else None
+    with open_writer(jira, project) as ledger:
+        intent = ledger.intent(kind, target, spec["intent"])
+        replay = admit(jira, ledger, op, intent)
+        if replay is not None:
+            return replay
+        lineage = ledger.lineage(intent)
+        if retry_of and retry_of not in {r["op_id"] for r in lineage}:
+            raise Refused("retry_reference_invalid", "--retry-of must name an earlier rate-limited or "
+                          "reconciled-not-applied attempt of this same change")
+        if kind in ("create", "comment"):
+            done = [r for r in ledger.rows_for_intent(intent) if r["status"] in jira_ledger.SUCCESS]
+            if done:
+                raise Refused("duplicate_intent", "An identical " + kind + " was already applied; change the "
+                              "input to make a deliberately different one", previousOperationId=done[-1]["op_id"],
+                              previous=stored_result(jira, done[-1]))
+        if guard and lineage and lineage[-1]["guard"] != guard and retry_of != lineage[-1]["op_id"]:
+            raise Refused("prior_attempt_guard_changed", "The issue changed since an earlier attempt of this "
+                          "change that may have been applied; check Jira, then repeat with --retry-of",
+                          previousOperationId=lineage[-1]["op_id"], previousExpectedUpdated=lineage[-1]["guard"])
+        try:
+            plan = build_plan(jira, project, ledger, spec, op, expected, lineage)
+        except RateLimited as exc:
+            remember_cooldown(ledger, exc.retry_after)
+            raise
+        actor = ledger.actor(jira.account_id) if kind in ("create", "comment") else None
+        return dispatch(ledger, jira, op, spec, intent, plan, guard, actor, retry_of)
+
+
+class Plan(dict):
+    pass
+
+
+def build_plan(jira, project, ledger, spec, op, expected, lineage):
+    """Read-only preflights; the ledger holds no intent for this operation yet."""
+    kind, target = spec["kind"], spec["target"]
+    if kind == "create":
+        fields = with_marker_label(spec["fields"], op)
+        validate_creation_relationships(jira, project, fields)
+        recheck_prior_markers(jira, ledger, project, lineage)
+        return Plan(method="POST", route="/issue", body={"fields": fields}, expect=(201, True),
+                    build=lambda r: created_result(jira, project, r))
+    route = "/issue/" + target
+    verify_identity(jira, target, project)
+    if kind == "comment":
+        recheck_prior_markers(jira, ledger, project, lineage)
+        return Plan(method="POST", route=route + "/comment", body={"body": comment_adf(spec["text"], op)},
+                    expect=(201, True), build=lambda r: comment_result(jira, target, r))
+    if kind == "update":
+        require_fresh(jira, target, expected)
+        return Plan(method="PUT", route=route, body={"fields": spec["fields"]}, expect=(204, False),
+                    build=lambda _r: {"updated": target, "url": browse_url(jira.site, target)})
+    chosen = resolve_transition(jira, route, spec["intent"]["to"])
+    transition_id = numeric_id(chosen["id"])  # before any intent exists
+    require_fresh(jira, target, expected)
+    # Only the numeric ID is ever shown or stored; the workflow's transition name is not.
+    return Plan(method="POST", route=route + "/transitions", body={"transition": {"id": transition_id}},
+                expect=(204, False), build=lambda _r: {"transitioned": target, "transition": {"id": transition_id}})
+
+
+def require_fresh(jira, key, expected):
+    current = fresh_updated(jira, key)
+    if jira_ledger.parse_instant(current) != expected:
+        raise Refused("stale_edit", "The issue changed since the preview; re-read it and preview again. "
+                      "No write was sent", currentUpdated=current)
+
+
+def created_result(jira, project, result):
+    try:
+        key = issue_key(result.get("key", ""), project)
+    except (Failure, AttributeError, TypeError):
+        raise WriteOutcomeUnknown("malformed_response") from None
+    return {"created": key, "url": browse_url(jira.site, key)}
+
+
+def comment_result(jira, key, result):
     comment_id = result.get("id") if isinstance(result, dict) else None
     if not isinstance(comment_id, str) or not re.fullmatch(NUMERIC_ID, comment_id, flags=re.ASCII):
-        raise WriteOutcomeUnknown()
+        raise WriteOutcomeUnknown("malformed_response")
     return {"commented": key, "commentId": comment_id,
             "url": browse_url(jira.site, key) + "?focusedCommentId=" + comment_id}
 
 
-def update_issue(args, jira, key, route):
-    fields = input_fields(args.input)
-    if not args.apply:
-        return {"preview": True, "operation": "update", "key": key, "fields": fields}
-    jira.call("PUT", route, {"fields": fields})
-    return {"updated": key, "url": browse_url(jira.site, key)}
+def dispatch(ledger, jira, op, spec, intent, plan, guard, actor, retry_of):
+    """Durable intent, then exactly one mutation, then a durable result."""
+    token = ledger.begin(op, spec["kind"], spec["target"], intent, guard, actor, retry_of)
+    try:
+        response = jira.call(plan["method"], plan["route"], plan["body"], token=token, expect=plan["expect"])
+        safe = plan["build"](response)
+    except RateLimited as exc:
+        try:
+            ledger.reject_rate_limited(op, exc.retry_after)  # status and cooldown, one transaction
+        except Exception:
+            # Neither was stored: the row stays 'dispatching' (an unknown fence at the next lock).
+            unknown = WriteOutcomeUnknown("result_not_persisted", 429)
+            unknown.detail.update(operationId=op, reason="result_not_persisted")
+            raise unknown from None
+        exc.detail["operationId"] = op
+        raise
+    except HttpRejected as exc:
+        recorded = settle(ledger, op, "rejected", "definitive_rejection", exc.status)
+        exc.detail.update(operationId=op, httpStatus=exc.status, outcomeRecordConfirmed=recorded)
+        if not recorded:
+            exc.detail["outcomeNote"] = ("The rejection could not be recorded locally; the next writer may fence "
+                                         "this operation as unknown. No retry was made")
+        raise
+    except WriteOutcomeUnknown as exc:
+        settle(ledger, op, "unknown", exc.reason, exc.http_status)
+        exc.detail.update(operationId=op, reason=exc.reason)
+        raise
+    except Exception:
+        settle(ledger, op, "unknown", "internal_error")
+        error_unknown = WriteOutcomeUnknown("internal_error")
+        error_unknown.detail.update(operationId=op, reason="internal_error")
+        raise error_unknown from None
+    try:
+        ledger.finish(op, "confirmed", "ok", jira.last_status, stored_form(safe))
+    except Exception:
+        # Jira accepted the write but the result could not be stored: keep the fence, report nonzero.
+        error_unknown = WriteOutcomeUnknown("result_not_persisted")
+        error_unknown.detail.update(operationId=op, reason="result_not_persisted", observed=safe)
+        raise error_unknown from None
+    return {**safe, "operationId": op}
 
 
-def transition_issue(args, jira, key, route):
-    transitions = jira.call("GET", route + "/transitions").get("transitions", [])
-    choices = [{"id": t["id"], "name": t["name"]} for t in transitions]
-    if args.command == "transitions":
-        return {"key": key, "transitions": choices}
-    matches = [t for t in choices if args.to in (t["id"], t["name"])]
-    if len(matches) != 1:
-        raise Failure("Transition must match exactly one available ID or name; use transitions KEY")
-    if not args.apply:
-        return {"preview": True, "operation": "transition", "key": key, "transition": matches[0]}
-    jira.call("POST", route + "/transitions", {"transition": {"id": matches[0]["id"]}})
-    return {"transitioned": key, "transition": matches[0]}
+# --- markers and reconciliation ---------------------------------------------------------
+
+def marker_issue(item):
+    """A marker-search entry must have the selected shape: key text, fields, a list of label texts."""
+    if not isinstance(item, dict):
+        raise Failure("Invalid search response; refusing to guess")
+    fields = item.get("fields")
+    labels = fields.get("labels") if isinstance(fields, dict) else None
+    if not isinstance(item.get("key"), str) or not isinstance(labels, list) \
+            or any(not isinstance(label, str) for label in labels):
+        raise Failure("Invalid search response; refusing to guess")
+    return item
 
 
-# Commands on one existing issue run after its identity check; the rest are transitions.
-ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments, "comment": add_comment, "update": update_issue}
+def search_pages(jira, body):
+    items, token = [], None
+    for _ in range(MAX_PAGES):
+        page = {**body, **({"nextPageToken": token} if token else {})}
+        result = jira.call("POST", "/search/jql", page)
+        issues = result.get("issues") if isinstance(result, dict) else None
+        if not isinstance(issues, list):
+            raise Failure("Invalid search response")
+        # A malformed entry must never be dropped: dropping it could turn a real marker into "absent".
+        items.extend(marker_issue(i) for i in issues)
+        if result.get("isLast") is True:
+            return items
+        token = result.get("nextPageToken")
+        if not isinstance(token, str) or not token:
+            raise Failure("Search results were truncated; refusing to guess")
+    raise Failure("Search results exceeded the page limit; refusing to guess")
+
+
+def actor_matches(ledger, row, account_id):
+    return bool(row["actor"]) and isinstance(account_id, str) and hmac.compare_digest(
+        ledger.actor(account_id), row["actor"])
+
+
+def unverified():
+    return Refused("marker_unverified", "An operation marker exists but its creator or author could not be verified "
+                   "as this tool's account; refusing to guess")
+
+
+def find_create_marker(jira, ledger, project, row, issue_hint):
+    label = marker_label(row["op_id"])
+    if issue_hint:
+        key = issue_key(issue_hint, project)
+        items = [marker_issue(jira.call("GET", "/issue/" + key + "?fields=labels,project,creator"))]
+    else:
+        items = search_pages(jira, {"jql": "project = " + jql_string(project) + " AND labels = " + jql_string(label),
+                                    "maxResults": 50, "fields": ["labels", "project", "creator"]})
+    hits = []
+    for item in items:
+        fields = item["fields"]
+        if label not in fields["labels"]:
+            continue
+        key = issue_key(item["key"], project)
+        if (fields.get("project") or {}).get("key") != project or not actor_matches(
+                ledger, row, (fields.get("creator") or {}).get("accountId")):
+            raise unverified()
+        hits.append(key)
+    if len(set(hits)) > 1:
+        raise Refused("marker_ambiguous", "More than one issue carries this operation marker; refusing to guess")
+    return hits[0] if hits else None
+
+
+def final_paragraph(document):
+    """Text of the LAST top-level paragraph, only if it consists of plain text nodes."""
+    content = document.get("content") if isinstance(document, dict) and document.get("type") == "doc" else None
+    if not isinstance(content, list) or not content or not isinstance(content[-1], dict) \
+            or content[-1].get("type") != "paragraph":
+        return None
+    nodes = content[-1].get("content")
+    if not isinstance(nodes, list) or not all(
+            isinstance(n, dict) and n.get("type") == "text" and isinstance(n.get("text"), str) for n in nodes):
+        return None
+    return "".join(n["text"] for n in nodes)
+
+
+def comment_document(comment):
+    """A comment must have a numeric ID and a real ADF document body. A valid comment that is
+    simply not ours is fine; a malformed one is never skipped (that could hide our marker)."""
+    body = comment.get("body") if isinstance(comment, dict) else None
+    comment_id = comment.get("id") if isinstance(comment, dict) else None
+    if not isinstance(comment_id, str) or not re.fullmatch(NUMERIC_ID, comment_id, flags=re.ASCII) \
+            or not isinstance(body, dict) or body.get("type") != "doc" \
+            or not isinstance(body.get("content"), list) or any(not isinstance(n, dict) for n in body["content"]):
+        raise Failure("Invalid comments response; refusing to guess")
+    return comment
+
+
+def scan_comments(jira, route):
+    comments, start, expected_total = [], 0, None
+    for _ in range(COMMENT_PAGE_LIMIT):
+        page = jira.call("GET", route + "?maxResults=" + str(COMMENT_PAGE) + "&startAt=" + str(start))
+        page = page if isinstance(page, dict) else {}
+        entries, total, offset = page.get("comments"), page.get("total"), page.get("startAt")
+        if not isinstance(entries, list) or type(total) is not int or total < 0 or type(offset) is not int \
+                or offset != start or len(entries) > COMMENT_PAGE or start + len(entries) > total:
+            raise Failure("Invalid comments response; refusing to guess")
+        if expected_total is not None and total != expected_total:
+            raise Failure("Comments changed during the scan; refusing to guess")
+        expected_total = total
+        comments.extend(comment_document(c) for c in entries)
+        start += len(entries)
+        if start == total:
+            return comments
+        if not entries:
+            raise Failure("Comment results were truncated; refusing to guess")
+    raise Failure("Comments exceeded the page limit; refusing to guess")
+
+
+def marker_mentioned(document, op_id):
+    """Deliberately weak, conservative evidence for NEGATIVE decisions only: the operation UUID (with
+    or without dashes) occurs anywhere in a comment, in the rendered text (split text nodes joined,
+    whitespace removed) or in any raw ADF string such as an inlineCard URL. It never proves that a
+    write was applied; it only forbids calling the write absent."""
+    needles = (op_id, op_id.replace("-", ""))
+    try:
+        rendered = re.sub(r"\s+", "", adf_text(document)).lower()
+        raw = json.dumps(document).lower()
+    except RecursionError:
+        return True
+    return any(needle in rendered or needle in raw for needle in needles)
+
+
+def find_comment_marker(jira, ledger, project, row, comment_hint, negative=False):
+    # Canonical identity first, before ANY comment read: a moved-key alias must not let us read
+    # (and then reconcile against) a foreign project's comments.
+    verify_identity(jira, row["target"], project)
+    route = "/issue/" + row["target"] + "/comment"
+    if comment_hint:
+        comments = [comment_document(jira.call("GET", route + "/" + numeric_id(comment_hint)))]
+        if comments[0]["id"] != comment_hint:
+            raise Failure("Invalid comments response; refusing to guess")
+    else:
+        comments = scan_comments(jira, route)
+    wanted = marker_paragraph(row["op_id"])
+    hits = []
+    for comment in comments:
+        if final_paragraph(comment["body"]) != wanted:
+            if negative and marker_mentioned(comment["body"], row["op_id"]):
+                raise Refused("marker_unverified", "The operation marker or ID appears in a comment in a shape "
+                              "that cannot be verified; refusing to treat the write as absent")
+            continue
+        if not actor_matches(ledger, row, (comment.get("author") or {}).get("accountId")):
+            raise unverified()
+        hits.append(comment["id"])
+    if len(set(hits)) > 1:
+        raise Refused("marker_ambiguous", "More than one comment carries this operation marker; refusing to guess")
+    return hits[0] if hits else None
+
+
+def find_marker(jira, ledger, project, row, hint=None, negative=False):
+    """negative=True is for absence/retry decisions: anything that might be the marker refuses."""
+    if row["kind"] == "create":
+        return find_create_marker(jira, ledger, project, row, hint)
+    return find_comment_marker(jira, ledger, project, row, hint, negative)
+
+
+def recheck_prior_markers(jira, ledger, project, lineage):
+    if len(lineage) > MAX_PRIOR_ATTEMPTS:
+        # Rate-limited attempts cannot be recorded as "not applied", so there is nothing to reconcile.
+        # Rechecking more than the limit would make every retry unbounded; the honest way out is a
+        # deliberately different input (a different intent starts a new, empty lineage).
+        raise Refused("too_many_prior_attempts", "More than %d earlier attempts of this identical change had no "
+                      "result; each retry would have to recheck all of them. Inspect Jira for the change, and if "
+                      "it is still wanted make a deliberately different input" % MAX_PRIOR_ATTEMPTS,
+                      priorAttempts=len(lineage), limit=MAX_PRIOR_ATTEMPTS)
+    for row in lineage:
+        if find_marker(jira, ledger, project, row, negative=True) is not None:
+            raise Refused("prior_marker_found", "An earlier attempt of this change appears to have been applied; "
+                          "reconcile it as applied instead of retrying", previousOperationId=row["op_id"])
+
+
+def reconcile_command(args, jira, project):
+    """Changes the LOCAL ledger only. The client is never allowed to write to Jira here."""
+    if jira.allow_writes:
+        raise Failure("Reconciliation never writes to Jira")
+    op, outcome = args.operation, args.outcome
+    if outcome == "not-applied" and not args.attest_not_applied:
+        raise Refused("attestation_required", "Recording a write as not applied requires --attest-not-applied "
+                      "and an explicit decision by the owner")
+    retire = outcome == "retired-unknown"
+    attest_retire = getattr(args, "attest_retire_unknown", False)
+    if retire and not attest_retire:
+        raise Refused("attestation_required", "Retiring an unknown write requires --attest-retire-unknown and a "
+                      "separate explicit owner decision for this operation; it is never inferred from task "
+                      "permission. The outcome stays STILL UNKNOWN and the same change stays blocked")
+    if attest_retire and not retire:
+        raise Failure("--attest-retire-unknown only goes with --outcome retired-unknown")
+    if outcome != "not-applied" and args.attest_not_applied:
+        raise Failure("--attest-not-applied only goes with --outcome not-applied")
+    if outcome != "applied" and (args.issue or args.comment_id):
+        # A hint narrows the search; absence must never rest on a narrowed search.
+        raise Failure("--issue and --comment-id only go with --outcome applied; not-applied always searches fully")
+    if args.apply:
+        # Existing state only, and straight to the writer: a read-only open cannot recover a hot journal.
+        if not jira_ledger.has_ledger(jira.state_root, jira_ledger.scope_id(jira.site, project)):
+            raise Refused("operation_not_found", "No such operation for this site and project")
+        ledger = open_writer(jira, project, existing_only=True)
+    else:
+        ledger = open_reader(jira, project)
+    if ledger is None:
+        raise Refused("operation_not_found", "No such operation for this site and project")
+    with ledger:
+        row = ledger.get(op)
+        if row is None:
+            raise Refused("operation_not_found", "No such operation for this site and project")
+        kind, target, status = row["kind"], row["target"], row["status"]
+        if (args.issue and kind != "create") or (args.comment_id and kind != "comment"):
+            raise Failure("--issue only fits a create and --comment-id only a comment")
+        hint = args.issue or args.comment_id
+        if outcome == "applied":
+            allowed = ["unknown", "dispatching", "rejected_rate_limited"]
+            if kind in ("create", "comment"):
+                # Marker-verified evidence may also close a retirement; update/transition applied
+                # evidence is only an attestation and must never lift a permanent quarantine.
+                allowed += ["reconciled_not_applied", jira_ledger.RETIRED]
+            if status not in allowed:
+                raise Refused("operation_not_reconcilable", "This operation cannot be recorded as applied",
+                              operationId=op, status=status)
+            new, result = "reconciled_applied", applied_evidence(jira, ledger, project, row, hint)
+        elif retire:
+            if status not in ("unknown", "dispatching"):
+                raise Refused("operation_not_reconcilable", "Only an operation with an unknown outcome can be "
+                              "retired", operationId=op, status=status)
+            require_quiescence(jira, row)
+            new, result = jira_ledger.RETIRED, {"evidence": retire_evidence(jira, project, row),
+                                                "writeOutcome": "STILL UNKNOWN", "sameChangeBlocked": True}
+        else:
+            if status not in ("unknown", "dispatching"):
+                raise Refused("operation_not_reconcilable", "Only an operation with an unknown outcome can be "
+                              "recorded as not applied", operationId=op, status=status)
+            require_quiescence(jira, row)
+            new, result = "reconciled_not_applied", absent_evidence(jira, ledger, project, row)
+        extra = {"outcome": outcome, "operationId": op, "kind": kind, "localLedgerOnly": True}
+        shown = {"result": result} if outcome == "applied" else (result or {})
+        if not args.apply:
+            return {"preview": True, "operation": "reconcile", "wouldRecord": new, **extra, **shown}
+        ledger.reconcile(op, (status,), new, "operator_" + outcome.replace("-", "_"),
+                         stored_form(result) if outcome == "applied" else None)
+        return {"reconciled": True, "status": new, **extra, **shown}
+
+
+def require_quiescence(jira, row):
+    """Both not-applied and every retirement kind release this attempt's global fence, after which
+    unrelated writes run again. A delayed request of this attempt could still land on Jira and overwrite
+    such a later write, so both wait the same QUIESCENCE_SECONDS after the attempt was recorded, before any
+    fresh readback. Measured from the stored row, so a restart does not reset it. Elapsed time is a
+    heuristic: it is not proof that nothing was, or will be, committed."""
+    remaining = jira_ledger.QUIESCENCE_SECONDS - (int(jira.clock()) - row["created"])
+    if remaining > 0:
+        raise Refused("too_soon", "Too little time has passed since the attempt; a delayed request could still "
+                      "reach Jira. Waiting %d minutes is a heuristic, not proof that nothing was or will be "
+                      "committed" % (jira_ledger.QUIESCENCE_SECONDS // 60), retryAfterSeconds=remaining)
+
+
+def retire_evidence(jira, project, row):
+    """Fresh, identity-only readback recorded beside the owner's decision (target gone, moved,
+    inaccessible or still present; for a create, the configured project readable). It is not proof that
+    the operation cannot be reconciled; retiring stays the owner's judgment. Never reads comments or
+    foreign data and never parses error text: only a typed HTTP status 403/404 or a well-formed identity
+    counts."""
+    if row["kind"] == "create":
+        info = jira.call("GET", "/project/" + project)
+        if not isinstance(info, dict) or info.get("key") != project:
+            raise Failure("Jira project identity did not match configuration; refusing to retire")
+        return "project_readable"
+    try:
+        identity = jira.call("GET", "/issue/" + row["target"] + "?fields=project")
+    except HttpRejected as exc:
+        if exc.status in (403, 404):
+            return "unavailable"
+        raise
+    key = identity.get("key") if isinstance(identity, dict) else None
+    fields = identity.get("fields") if isinstance(identity, dict) else None
+    found = fields.get("project") if isinstance(fields, dict) else None
+    found = found.get("key") if isinstance(found, dict) else None
+    if not (isinstance(key, str) and re.fullmatch(ISSUE_KEY, key, flags=re.ASCII)
+            and isinstance(found, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{1,29}", found, flags=re.ASCII)):
+        raise Failure("Invalid issue identity response; refusing to guess")
+    return "present" if key == row["target"] and found == project else "moved"
+
+
+def applied_evidence(jira, ledger, project, row, hint):
+    kind, target = row["kind"], row["target"]
+    if kind in ("create", "comment"):
+        found = find_marker(jira, ledger, project, row, hint)
+        if found is None:
+            raise Refused("marker_not_found", "No verified operation marker was found; the search index can lag. "
+                          "Try --issue KEY or --comment-id ID, or inspect Jira", operationId=row["op_id"])
+        if kind == "create":
+            return {"created": found, "url": browse_url(jira.site, found)}
+        return {"commented": target, "commentId": found,
+                "url": browse_url(jira.site, target) + "?focusedCommentId=" + found}
+    # Updates and transitions carry no marker: the operator's explicit outcome IS the attestation.
+    verify_identity(jira, target, project)
+    fresh_updated(jira, target)
+    return {("updated" if kind == "update" else "transitioned"): target, "reconciled": True}
+
+
+def absent_evidence(jira, ledger, project, row):
+    kind, target = row["kind"], row["target"]
+    if kind in ("create", "comment"):
+        found = find_marker(jira, ledger, project, row, negative=True)  # never a hint: full, bounded search
+        if found is not None:
+            raise Refused("marker_present", "The operation marker is present, so the write WAS applied; record it "
+                          "as applied instead", operationId=row["op_id"])
+        return None
+    verify_identity(jira, target, project)
+    current = fresh_updated(jira, target)
+    if row["guard"] and jira_ledger.parse_instant(current) != jira_ledger.parse_instant(row["guard"]):
+        return {"guardChanged": True}
+    return None
+
+
+def ops_command(args, site, project, state_root=None, clock=time.time):
+    """Offline and read-only: lists operations whose outcome is unresolved (active global fences) and,
+    separately, retired-unknown operations (permanent per-change quarantine; no global fence).
+    Needs a readable ledger: a hot SQLite journal fails here until a writer (reconcile --apply or an
+    applied write) has recovered it."""
+    ledger = jira_ledger.open_reader(state_root, jira_ledger.scope_id(site, project), clock)
+    if ledger is None:
+        return {"ledger": "absent", "fenced": False, "cooldownSeconds": 0, "unresolvedTotal": 0, "unresolved": [],
+                "retiredUnknownTotal": 0, "retiredUnknown": []}
+
+    def listed(rows):
+        return [{"operationId": r["op_id"], "kind": r["kind"], "target": r["target"],
+                 "status": r["status"], "reason": r["reason"], "httpStatus": r["http_status"],
+                 "recordedAt": jira_ledger.utc_text(r["created"])} for r in rows[:args.limit]]
+
+    with ledger:
+        rows, retired = ledger.unresolved(), ledger.retired()
+        return {"ledger": "present", "fenced": bool(rows), "cooldownSeconds": ledger.cooldown_remaining(),
+                "unresolvedTotal": len(rows), "unresolved": listed(rows),
+                "retiredUnknownTotal": len(retired), "retiredUnknown": listed(retired)}
+
+
+# Commands on one existing issue run after its identity check.
+ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments}
 
 
 def execute(args, jira, settings):
@@ -576,14 +1314,16 @@ def execute(args, jira, settings):
         return creation_metadata(jira, project, args.issue_type)
     if args.command == "list":
         return list_issues(args, jira, project)
-    if args.command == "create":
-        return create_issue(args, jira, project)
+    if args.command == "reconcile":
+        return reconcile_command(args, jira, project)
+    if args.command in WRITE_COMMANDS:
+        return write_command(args, jira, project)
     key = issue_key(args.key, project)
     route = "/issue/" + key
-    identity = jira.call("GET", route + "?fields=project")
-    if identity.get("key") != key or identity.get("fields", {}).get("project", {}).get("key") != project:
-        raise Failure("Issue moved or project identity did not match; refusing operation")
-    return ISSUE_COMMANDS.get(args.command, transition_issue)(args, jira, key, route)
+    verify_identity(jira, key, project)
+    if args.command == "transitions":
+        return {"key": key, "transitions": available_transitions(jira, route)}
+    return ISSUE_COMMANDS[args.command](args, jira, key, route)
 
 
 def parser():
@@ -613,6 +1353,24 @@ def parser():
             command.add_argument("--limit", type=int, choices=range(1, 51), default=10)
         if name in ("create", "update", "transition", "comment"):
             command.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
+            command.add_argument("--operation-id", type=operation_id,
+                                 help="Lowercase UUIDv4 naming this write (required with --apply)")
+            command.add_argument("--retry-of", type=operation_id,
+                                 help="Earlier rate-limited or reconciled-not-applied attempt of this same change")
+        if name in ("update", "transition"):
+            command.add_argument("--expected-updated", type=timestamp_arg,
+                                 help="The issue's 'updated' timestamp from the preview (required with --apply)")
+    reconcile = sub.add_parser("reconcile", help="Record the true outcome of an unknown write in the LOCAL ledger")
+    reconcile.add_argument("operation", type=operation_id)
+    reconcile.add_argument("--outcome", required=True, choices=["applied", "not-applied", "retired-unknown"])
+    reconcile.add_argument("--apply", action="store_true", help="Record the outcome locally; never writes to Jira")
+    reconcile.add_argument("--attest-not-applied", action="store_true")
+    reconcile.add_argument("--attest-retire-unknown", action="store_true",
+                           help="Separate owner decision: quarantine the unknown write locally (outcome stays unknown)")
+    reconcile.add_argument("--issue", help="Created issue key to check directly (create only)")
+    reconcile.add_argument("--comment-id", help="Comment ID to check directly (comment only)")
+    operations = sub.add_parser("ops", help="Offline, read-only list of operations with an unknown outcome")
+    operations.add_argument("--limit", type=int, choices=range(1, 101), default=20)
     return p
 
 
@@ -628,17 +1386,25 @@ def main():
             print(json.dumps({"configured": True, "project": args.project}))
             return 0
         settings = config()
+        if args.command == "ops":
+            # Offline: needs only the site (for the scope), never connects or reads the token.
+            if not settings.get("project"):
+                raise Failure("Configure a project first: jira.py configure --project KEY")
+            print(json.dumps(ops_command(args, site_url(credential(TARGETS["site"])), settings["project"])))
+            return 0
+        if args.command in WRITE_COMMANDS and getattr(args, "apply", False) is True:
+            validate_apply_args(args)  # missing flags fail before any credential read or request
+        # reconcile --apply changes only the local ledger, so its client can never write to Jira.
         jira = Jira({name: credential(target) for name, target in TARGETS.items()}, settings.get("auth_mode", "auto"),
-                    allow_writes=getattr(args, "apply", False) is True)
+                    allow_writes=args.command in WRITE_COMMANDS and getattr(args, "apply", False) is True)
         jira.connect()
         print(jira.safe(execute(args, jira, settings)))
         return 0
-    except RateLimited as exc:
-        result = {"error": str(exc), "code": "rate_limited", "retryAfterSeconds": exc.retry_after}
-    except WriteOutcomeUnknown as exc:
-        result = {"error": str(exc), "code": "write_outcome_unknown"}
     except Failure as exc:
         result = {"error": str(exc)}
+        if exc.code:
+            result["code"] = exc.code
+        result.update(exc.detail)
     except Exception:
         # No tracebacks: third-party/network errors can contain headers or secrets.
         result = {"error": "Unexpected Jira integration failure; no diagnostic secrets were emitted"}

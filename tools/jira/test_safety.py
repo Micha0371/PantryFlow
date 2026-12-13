@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 import jira
 from urllib import error
-from test_jira import (SECRETS, FakeHTTP, IDENTITY, args, client, standard_creation_metadata,
+from test_jira import (SECRETS, FakeHTTP, FRESH, IDENTITY, args, client, standard_creation_metadata,
                        setUpModule, tearDownModule)
 
 
@@ -85,6 +85,45 @@ class SafetyTests(unittest.TestCase):
         api.call("POST", "/search/jql", {})
         self.assertEqual(len(http.calls), 1, "Read-only POST search remains available")
 
+    MUTATIONS = [("POST", "/issue"), ("PUT", "/issue/PF-1"), ("PATCH", "/issue/PF-1"), ("DELETE", "/issue/PF-1"),
+                 ("POST", "/issue/PF-1/comment"), ("POST", "/issue/PF-1/transitions"),
+                 ("POST", "/search/jql/extra"), ("POST", "/search/jql?x=1"), ("PUT", "/search/jql")]
+
+    def test_allowed_writes_without_a_dispatch_token_are_refused_for_every_mutation_verb(self):
+        for token in (None, "token", object(), jira.DispatchToken):
+            http = FakeHTTP([])
+            api = jira.Jira(SECRETS, http=http, allow_writes=True)
+            api.base = SECRETS["site"] + "/rest/api/3"
+            for method, route in self.MUTATIONS:
+                with self.subTest(token=token, method=method, route=route), self.assertRaises(jira.Failure):
+                    api.call(method, route, {}, token=token)
+            self.assertEqual(http.calls, [])
+
+    def test_one_dispatch_token_sends_exactly_one_write(self):
+        http = FakeHTTP([(201, {"key": "PF-2"}), (201, {"key": "PF-3"})])
+        api = jira.Jira(SECRETS, http=http, allow_writes=True)
+        api.base = SECRETS["site"] + "/rest/api/3"
+        token = jira.DispatchToken("op")
+        api.call("POST", "/issue", {}, token=token)
+        with self.assertRaises(jira.Failure):
+            api.call("POST", "/issue", {}, token=token)
+        with self.assertRaises(jira.Failure):
+            api.call("PUT", "/issue/PF-2", {}, token=token)
+        self.assertEqual(len(http.calls), 1)
+        # a token does not unlock writes the CLI never authorized with --apply
+        api.allow_writes = False
+        with self.assertRaises(jira.Failure):
+            api.call("POST", "/issue", {}, token=jira.DispatchToken("other"))
+        self.assertEqual(len(http.calls), 1)
+
+    def test_reads_need_no_token_and_exactly_the_search_route_is_exempt(self):
+        http = FakeHTTP([(200, {}), (200, {"issues": []})])
+        api = jira.Jira(SECRETS, http=http)
+        api.base = SECRETS["site"] + "/rest/api/3"
+        api.call("GET", "/issue/PF-1")
+        api.call("POST", "/search/jql", {})
+        self.assertEqual([c[0] for c in http.calls], ["GET", "POST"])
+
     def test_all_command_previews_and_invalid_inputs_send_no_mutations(self):
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "issue.local.json"
@@ -96,7 +135,12 @@ class SafetyTests(unittest.TestCase):
                     if invalid:
                         payload["project"] = "OTHER"
                     file.write_text(json.dumps(payload), encoding="utf-8")
-                    responses = standard_creation_metadata() if command == "create" else [(200, IDENTITY), (200, {"transitions": [{"id": "31", "name": "Done"}]})]
+                    if command == "create":
+                        responses = standard_creation_metadata()
+                    elif command == "update":
+                        responses = [(200, IDENTITY), (200, FRESH)]
+                    else:
+                        responses = [(200, IDENTITY), (200, {"transitions": [{"id": "31", "name": "Done"}]}), (200, FRESH)]
                     api, http = client(responses)
                     call = args(command, key="PF-1", input=str(file), apply=False,
                                 to="Unavailable" if invalid else "Done")
@@ -109,21 +153,22 @@ class SafetyTests(unittest.TestCase):
 
     def test_permissions_conflicts_and_transition_races_never_retry(self):
         for status in (400, 401, 403, 404, 409, 429):
-            api, http = client([(200, IDENTITY), (200, {"transitions": [{"id": "31", "name": "Done"}]}), (status, {})])
+            api, http = client([(200, IDENTITY), (200, {"transitions": [{"id": "31", "name": "Done"}]}),
+                                (200, FRESH), (status, {})])
             with self.subTest(status=status), self.assertRaises(jira.Failure):
                 jira.execute(args("transition", key="PF-1", to="31", apply=True), api, {"project": "PF"})
-            self.assertEqual([c[0] for c in http.calls], ["GET", "GET", "POST"])
+            self.assertEqual([c[0] for c in http.calls], ["GET", "GET", "GET", "POST"])
 
     def test_unknown_write_outcomes_are_not_reported_as_safe_to_retry(self):
         for status in (500, 502, 503):
             api, http = client([(status, {})])
             with self.subTest(status=status), self.assertRaises(jira.WriteOutcomeUnknown):
-                api.call("POST", "/issue", {"fields": {}})
+                api.call("POST", "/issue", {"fields": {}}, token=jira.DispatchToken("op"))
             self.assertEqual(len(http.calls), 1)
         api, http = client([])
         for failure in (jira.Failure("Network failed"), RuntimeError(SECRETS["token"])):
             with patch.object(http, "call", side_effect=failure) as call, self.assertRaises(jira.WriteOutcomeUnknown):
-                api.call("PUT", "/issue/PF-1", {"fields": {}})
+                api.call("PUT", "/issue/PF-1", {"fields": {}}, token=jira.DispatchToken("op"))
             self.assertEqual(call.call_count, 1)
         with tempfile.TemporaryDirectory() as directory:
             file = Path(directory) / "issue.local.json"
