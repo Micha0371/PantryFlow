@@ -223,7 +223,7 @@ It prints `Android run needed again: no`, or `yes` with the files. The automatic
 
 - **Skipped** (KAN-288) on a pull request whose every changed file is under `docs/` or is Markdown outside `pantry-flow/`.
 - **Always run** on push, schedule and manual dispatch, and on any pull request that changes anything else. Only an explicit `false` from the `changes` job skips them; if that job fails, they run.
-- **`fast` and `market-research` always run.** `fast` is short and some node tests read docs; the market-research link check reads files across the repo.
+- **`fast` always runs.** It is short and some node tests read docs.
 
 `pantry-flow/scripts/test-relevance.cjs` decides, and `pantry-flow/tests/test-relevance.test.cjs` guards the classifier, the workflow wiring and the rule that the database job reads no docs.
 

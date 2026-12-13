@@ -86,7 +86,7 @@ function jobBlock(workflow, name) {
   assert.ok(start >= 0, `the ${name} job exists`);
   const rest = workflow.slice(start + 1);
   const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
-  return next >= 0 ? rest.slice(0, next + 1) : rest;
+  return next >= 0 ? rest.slice(0, next + 2) : rest; // keep the block's final newline
 }
 
 test('the coverage job runs only on main, schedule and manual runs and uploads a 14-day artifact with the pinned action', () => {
