@@ -10,7 +10,7 @@ const EXT = '{js,cjs,mjs,ts,tsx,cts,mts}';
 const TEST_FILES = [`tests/**/*.${EXT}`, `**/*.test.${EXT}`];
 
 module.exports = [
-  { ignores: ['node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**'] },
+  { ignores: ['node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**', 'coverage/**'] },
   // Sonar ignores eslint comments, so the local check does too.
   { linterOptions: { noInlineConfig: true } },
   { files: ['**/*.{js,cjs,mjs}'], languageOptions: { sourceType: 'commonjs', globals: sourceGlobals } },
