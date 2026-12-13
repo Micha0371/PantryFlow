@@ -4,7 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { androidRelevant, rerunNeeded, gitExecutable, GIT_CANDIDATES, classify, reachable } = require('../scripts/android-relevance.cjs');
+const {
+  androidRelevant, rerunNeeded, gitExecutable, GIT_CANDIDATES, classify, reachable, fsTree, ENTRIES, APP_FOLDERS, APP_FILES,
+} = require('../scripts/android-relevance.cjs');
 
 // What starts the Android e2e job on its own, and when a new head needs it again. A miss here
 // skips a run that was needed, so the default for anything unknown under pantry-flow/ is "relevant".
@@ -241,4 +243,70 @@ test('--since works from the pantry-flow/ working directory: unreached scripts a
     r.commit({ 'pantry-flow/scripts/x.cjs': 'x2' }, 'reached change');
     assert.deepEqual(rerunNeeded({ green, head: 'HEAD', base: 'main', cwd }), { needed: true, files: ['pantry-flow/scripts/x.cjs'] });
   } finally { r.cleanup(); }
+});
+
+// Guards (KAN-284): the entry list, the workflow and release-config must not drift apart silently.
+const pantryFlowRoot = path.join(__dirname, '..');
+const workflowText = () => fs.readFileSync(path.join(pantryFlowRoot, '..', '.github/workflows/pantryflow-tests.yml'), 'utf8').replaceAll('\r\n', '\n');
+function jobBlock(workflow, name) {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  assert.ok(start >= 0, `the ${name} job exists`);
+  const rest = workflow.slice(start + 1);
+  const next = rest.slice(1).search(/^ {2}[a-z][\w-]*:$/m);
+  return next >= 0 ? rest.slice(0, next + 1) : rest;
+}
+const INPUT_AREAS = [...APP_FOLDERS.map(folder => `${folder}/`), 'supabase/', '.maestro/'];
+const INPUT_FILES = [...APP_FILES, 'package-lock.json'];
+const inInputArea = rel => INPUT_FILES.includes(rel) || INPUT_AREAS.some(area => rel.startsWith(area));
+const fileTokens = text => text.split(/\s+/)
+  .map(token => token.replace(/^["']+|["']+$/g, '').replace(/[;)]+$/, '').replace(/^["']+|["']+$/g, ''))
+  .filter(token => token && !token.startsWith('/') && !token.includes('..'))
+  .filter(token => { try { return fs.statSync(path.join(pantryFlowRoot, token)).isFile(); } catch { return false; } });
+
+test('every script the Android and release-manifest jobs start is a classifier entry', () => {
+  const workflow = workflowText();
+  const scripts = JSON.parse(fs.readFileSync(path.join(pantryFlowRoot, 'package.json'), 'utf8')).scripts;
+  const collected = new Set();
+  for (const job of ['android', 'release-manifest']) {
+    const block = jobBlock(workflow, job);
+    const npmNames = [...block.matchAll(/npm run ([\w:.-]+)/g)].map(match => match[1]);
+    const texts = [block];
+    for (const name of npmNames) {
+      assert.ok(scripts[name], `${job}: npm run ${name} resolves in package.json`);
+      const resolved = scripts[name];
+      if (fileTokens(resolved).length === 0) assert.match(resolved, /^supabase /, `${job}: npm run ${name} starts a file or supabase`);
+      texts.push(resolved);
+    }
+    for (const token of fileTokens(texts.join('\n'))) {
+      collected.add(token);
+      assert.ok(ENTRIES.includes(token) || inInputArea(token), `${job} starts ${token}, which is neither a classifier entry nor in an input area`);
+    }
+  }
+  assert.ok(collected.size > 0);
+  for (const required of ['scripts/run-e2e.cjs', 'scripts/release-config.cjs']) assert.ok(collected.has(required), `collected ${required}`);
+  console.log('collected:', [...collected].sort().join(' '));
+});
+
+test('the changes job diffs without rename detection', () => {
+  const block = jobBlock(workflowText(), 'changes');
+  assert.ok(block.includes('git diff --name-only --no-renames "$range" | node pantry-flow/scripts/android-relevance.cjs'));
+});
+
+test("the classifier's app lists match release-config", () => {
+  const config = require('../scripts/release-config.cjs');
+  assert.deepEqual(APP_FOLDERS, config.APP_FOLDERS);
+  assert.deepEqual(APP_FILES, config.APP_FILES);
+});
+
+test('the classifier needs nothing outside node:', () => {
+  const source = fs.readFileSync(path.join(pantryFlowRoot, 'scripts/android-relevance.cjs'), 'utf8');
+  const specs = [...source.matchAll(/\brequire\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
+  assert.ok(specs.length > 0);
+  for (const spec of specs) assert.ok(spec.startsWith('node:'), `require('${spec}') is not a node: module`);
+});
+
+test('live closure smoke test', () => {
+  const reached = reachable(fsTree(pantryFlowRoot));
+  for (const file of ['scripts/run-e2e.cjs', 'tests/integration/local-stack.ts', 'scripts/e2e-ledger-sink.cjs']) assert.ok(reached.has(file), file);
+  assert.ok(!reached.has('scripts/deletion-race-tools.cjs'));
 });

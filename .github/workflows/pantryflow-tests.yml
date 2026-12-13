@@ -197,7 +197,7 @@ jobs:
               range="$PUSH_BEFORE..HEAD" ;;
             *) echo "android=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
-          git diff --name-only "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"
+          git diff --name-only --no-renames "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
   release-manifest:
     # Generates the production Android project, lets Gradle merge the release manifest and checks it
