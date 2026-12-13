@@ -57,6 +57,42 @@ and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions
 against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
 untyped, so SonarCloud can still report findings the local check misses.
 
+## Coverage reports
+
+Coverage is a report for reading. It is not a gate: there is no threshold, and a
+coverage value never changes an exit code. From `pantry-flow`:
+
+```sh
+npm run test:coverage
+```
+
+On a machine with little memory use `npm run test:coverage -- --test-concurrency=2`.
+The run takes about 3 to 5 minutes locally, more than twice the Node layer alone, which is
+why it is not part of `test:fast` and never runs on a pull request.
+
+Two layers are measured. The Node tests run through c8 (V8 coverage, mapped back to
+the TypeScript source); the Jest component tests run with `--coverage` (istanbul).
+The measured file globs are in `scripts/coverage-scope.cjs`. Not measured:
+`test:safety`, the integration, database and local-stack runs, Maestro, native code
+and SQL. Check these before treating a finding as untested.
+
+Reports are written to `pantry-flow/coverage/`: `node/` and `jest/` (lcov and HTML)
+and `missed-by-both.txt`, one line per file with the lines that neither layer runs.
+In CI the `coverage` job runs on main, the weekly schedule and manual runs, and
+uploads the folder as the artifact `coverage-report`, kept 14 days. Read
+`missed-by-both.txt` first, then each layer's HTML.
+
+Caveats:
+
+- c8 (V8) and Jest (istanbul) count branches differently, so the two layers'
+  percentages are not comparable.
+- A Node test that reads a source file as text executes nothing, so it adds no
+  coverage.
+- The run fails on an empty or incomplete report (a self-check), or on a failed test.
+- A percentage says which code ran, not how well the tests check it.
+- SonarCloud automatic analysis cannot import coverage. CI-based analysis would be a
+  separate decision.
+
 ## Disposable Supabase
 
 Docker Desktop (Linux containers) must be running. Supabase CLI 3.2.0 is locked as a dev dependency (local Auth v2.198.0, the hosted version); no global CLI is required. On Windows, Docker's CLI directory must be on PATH for the CLI's credential helper. A per-user install may be under `%LOCALAPPDATA%/Programs/DockerDesktop/resources/bin`.
