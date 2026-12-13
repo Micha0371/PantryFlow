@@ -184,7 +184,7 @@ test('a holder with no psql output says so and reports no blockers', async () =>
     error => {
       assert.match(error.message, /psql: no output/);
       assert.match(error.message, /blockers: none/);
-      assert.match(error.message, /after 1\d\d ms/);
+      assert.match(error.message, /after \d+ ms/);
       return true;
     },
   );

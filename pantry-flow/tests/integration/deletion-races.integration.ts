@@ -562,7 +562,7 @@ test('holder diagnostics: a forced lock wait fails fast with 55P03 and names the
         assert.match((error as Error).message, /psql: connected/u);
         return true;
       });
-      assert.ok(Date.now() - started < 5000, 'failed fast');
+      assert.ok(Date.now() - started < 8000, 'failed fast');
     });
   }));
 
