@@ -1,0 +1,27 @@
+appId: com.pantryflow.test
+name: Font size change keeps the open screen, part 1 - open Add Item and type
+---
+# Seed: seed:font-scale-change. KAN-270: a system font-size change must not restart the app. Part of the single
+# test `font-scale-change`: the runner changes the device font between this file and the check file, and the check
+# file must not relaunch, so the two cannot be one file. Starting state: Alice has one pantry row (Milk).
+# Never hideKeyboard (on the owner's phone it may act as Back).
+- runScript: helpers/restore.js
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/login.yaml
+    env:
+      EMAIL: pf.test.alice@example.com
+- extendedWaitUntil:
+    visible: Milk
+    timeout: 15000
+- tapOn:
+    id: pantry-fab-add
+- extendedWaitUntil:
+    visible:
+      id: add-item-name
+    timeout: 15000
+- inputText: Oats
+- assertVisible:
+    id: add-item-name
+    text: Oats

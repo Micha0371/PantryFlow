@@ -71,7 +71,7 @@ test('the builder checks the ledger before building and records the code as soon
   const source = fs.readFileSync(path.join(root, 'scripts', 'build-release.cjs'), 'utf8');
   const preflight = source.slice(source.indexOf('function preflight('), source.indexOf('function buildBundle('));
   assert.match(preflight, /versionCodeProblems\(config\.expo\.android\.versionCode, readBuildLedger\(root\)\)/);
-  const build = source.slice(source.indexOf('async function build()'), source.indexOf('async function inspectOnly('));
+  const build = source.slice(source.indexOf('async function build('), source.indexOf('async function inspectOnly('));
   const recorded = build.indexOf('writeBuildLedger(');
   assert.ok(recorded > build.indexOf('fs.copyFileSync(built, artifact)'), 'recorded after the AAB is copied');
   assert.ok(recorded < build.indexOf('await inspectArtifact('), 'recorded before the inspection, so a failed inspection still uses up the code');

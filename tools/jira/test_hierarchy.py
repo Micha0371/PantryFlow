@@ -71,14 +71,25 @@ class HierarchyTests(unittest.TestCase):
         path.write_text(json.dumps({"summary": "Fixture", "issueTypeId": "20", **extras}), encoding="utf-8")
         return str(path)
 
-    def test_fields_are_create_only_and_reject_malformed_ids(self):
+    def test_relationship_fields_are_create_only_priority_update_supported_and_malformed_ids_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
             file = self.write_input(directory, parentKey="PF-1", priorityId="2")
             fields = jira.input_fields(file, create=True)
             self.assertEqual(fields["parent"], {"key": "PF-1"})
             self.assertEqual(fields["priority"], {"id": "2"})
             with self.assertRaises(jira.Failure):
-                jira.input_fields(file, create=False)
+                jira.input_fields(file, create=False)  # parentKey on update stays rejected
+            for name, content, supported in (("priority", {"priorityId": "2"}, True),
+                                             ("type", {"issueTypeId": "20"}, False),
+                                             ("parent", {"parentKey": "PF-1"}, False)):
+                path = Path(directory) / (name + ".local.json")
+                path.write_text(json.dumps(content), encoding="utf-8")
+                with self.subTest(update=name):
+                    if supported:
+                        self.assertEqual(jira.input_fields(str(path), create=False), {"priority": {"id": "2"}})
+                    else:
+                        with self.assertRaises(jira.Failure):
+                            jira.input_fields(str(path), create=False)
             for invalid in [{"parentKey": "PF-1/../../OTHER-1"}, {"priorityId": 2},
                             {"priorityId": "2?other=1"}, {"parent": {"key": "PF-1"}}]:
                 path = self.write_input(directory, **invalid)

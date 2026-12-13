@@ -4,33 +4,60 @@
     "type": "missing",
     "issue": "Original December 2 workbook/source register not found",
     "evidence": "r-geo-001/README.md",
-    "resolution": "Retrieve owner-held original with URLs/dates/method; map original IDs before deduplication.",
-    "impact": "Blocks original corpus reconciliation and country decision.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "resolution": "Lost: treat the December 2 workbook as unavailable. The registers in docs/market-research/ replace it as the evidence base; they are not a recovery of it. If the workbook is found, record a new assessment and map its IDs before any import.",
+    "impact": "No historical claim from the December 2 summary may be cited as verified. R-GEO G7 (country selection) stays HOLD for its other reasons: no national adoption or comparable DE/UK demand evidence (regional summary 2026-12-13).",
+    "status": "superseded",
+    "assessed_on": "2026-12-13",
+    "disposition": "Superseded by the new registers (owner, 2026-12-13). Searched on 2026-12-13: the content of origin/main (git grep), the added-file history of research paths on all branches (git log --all --diff-filter=A), the ignored docs/market-research.zip (the 16 R-GEO/R-BRAND kit files only, as the 2026-12-07 baseline found) and local session notes. The owner states that their own search found nothing and the cause of the loss is unknown. The owner decided on 2026-12-13 (MR-P4) to treat the originals as lost.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+        "resolution": "Retrieve owner-held original with URLs/dates/method; map original IDs before deduplication.",
+        "impact": "Blocks original corpus reconciliation and country decision."
+      }
+    ]
   },
   {
     "gap_id": "GAP-02",
     "type": "unverified_counts",
     "issue": "35 sources/50 observations versus approximately 38 reviews/10 discussions/15 clusters",
     "evidence": "r-geo-001/README.md; current assignment",
-    "resolution": "These may count different units/versions; neither count set is verified. Do not combine with this seed.",
-    "impact": "Blocks claims of recovered historical evidence.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "resolution": "Lost: neither count set can be verified. The historical counts stay unverified statements and are never combined with the register totals (README 'Current register totals').",
+    "impact": "No claim of recovered historical evidence; current counts come only from the registers.",
+    "status": "superseded",
+    "assessed_on": "2026-12-13",
+    "disposition": "Superseded by the new registers (owner, 2026-12-13). Searched on 2026-12-13: the content of origin/main (git grep), the added-file history of research paths on all branches (git log --all --diff-filter=A), the ignored docs/market-research.zip (the 16 R-GEO/R-BRAND kit files only, as the 2026-12-07 baseline found) and local session notes. The owner states that their own search found nothing and the cause of the loss is unknown. The owner decided on 2026-12-13 (MR-P4) to treat the originals as lost.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+        "resolution": "These may count different units/versions; neither count set is verified. Do not combine with this seed.",
+        "impact": "Blocks claims of recovered historical evidence."
+      }
+    ]
   },
   {
     "gap_id": "GAP-03",
     "type": "missing",
     "issue": "Earlier 15 clusters and 20 CE records not present",
     "evidence": "current assignment",
-    "resolution": "New UP IDs are audit synthesis; CE labels supplied in brief retained; no claim that previous rationale was recovered.",
-    "impact": "Original crosswalk pending.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "resolution": "Lost: no crosswalk to the earlier 15 clusters and 20 CE records is possible. UP-01 to UP-15 and CE-01 to CE-20 remain new audit synthesis (CE labels as supplied in the brief); MR-02B graded UP-01 to UP-15 on the new corpus on 2026-12-13.",
+    "impact": "Earlier rationale is not recovered; decisions rest on the graded new clusters.",
+    "status": "superseded",
+    "assessed_on": "2026-12-13",
+    "disposition": "Superseded by the new registers (owner, 2026-12-13). Searched on 2026-12-13: the content of origin/main (git grep), the added-file history of research paths on all branches (git log --all --diff-filter=A), the ignored docs/market-research.zip (the 16 R-GEO/R-BRAND kit files only, as the 2026-12-07 baseline found) and local session notes. The owner states that their own search found nothing and the cause of the loss is unknown. The owner decided on 2026-12-13 (MR-P4) to treat the originals as lost.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate.",
+        "resolution": "New UP IDs are audit synthesis; CE labels supplied in brief retained; no claim that previous rationale was recovered.",
+        "impact": "Original crosswalk pending."
+      }
+    ]
   },
   {
     "gap_id": "GAP-04",
@@ -79,13 +106,27 @@
   {
     "gap_id": "GAP-08",
     "type": "incomplete",
-    "issue": "Only 15 competitor store reviews and 3 community threads newly captured",
+    "issue": "Sampling depth of the user-evidence corpus (2026-12-07: 15 competitor reviews and 3 threads; see previous_assessments)",
     "evidence": "user-evidence.json",
-    "resolution": "Targets 150/30 remain 135/27 short. Adjacent YouGov review separately excluded. Seek negative/mixed AnyList and positive Keep plus other apps.",
+    "resolution": "D1 floor met on 2026-12-13; the 150/30 targets remain future sampling targets.",
     "impact": "Not representative; source-selection bias.",
-    "status": "accepted_limitation",
-    "assessed_on": "2026-12-07",
-    "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "Closed against owner decision D1 (2026-12-12; recorded in the owner-approved MR package plan outside this repository and in the KAN-226 comment), whose text is: 'a stratified sample closes GAP-08: at least 60 unique competitor store reviews and 12 independent community discussions in total, across the priority apps, favourable, mixed and unfavourable, DE and UK where established'. 'In total' is read as the whole corpus: 75 competitor store reviews (15 earlier plus 60 new) from 11 apps and 12 community discussions (3 earlier plus 9 new); the 60 new reviews alone also meet the floor. Limits: App Store reviews are Apple-selected page reviews, not a random sample; 36 of the 60 new reviews come from three apps (KitchenPal, NoWaste, OurGroceries) and only 7 apps gained reviews; Google Play and Reddit could not be read (S-054, S-058, S-087); no new reviews for Pantrist, Out of Milk, Running Low (none exist) or Apple Reminders; many reviews date from 2017 to 2021; one of the 12 discussions (UE-088) is a reader-comment section under a news article, not a forum thread. Counts never estimate prevalence. The owner confirmed this reading of D1 on 2026-12-13.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "accepted_limitation",
+        "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate.",
+        "issue": "Only 15 competitor store reviews and 3 community threads newly captured",
+        "resolution": "Targets 150/30 remain 135/27 short. Adjacent YouGov review separately excluded. Seek negative/mixed AnyList and positive Keep plus other apps."
+      }
+    ],
+    "assessment_evidence": [
+      "UE-020 to UE-079 (store reviews)",
+      "UE-080 to UE-088 (community threads)",
+      "S-059 to S-087"
+    ]
   },
   {
     "gap_id": "GAP-09",
@@ -95,8 +136,15 @@
     "resolution": "Do not turn $ into USD/EUR/GBP; verify localized offers and renewal terms without purchasing.",
     "impact": "Blocks pricing/monetization comparison completion.",
     "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "Narrowed 2026-12-13 (MR-06A): competitors.json monetization now records App Store price lists with the storefront currency, region and date for US, GB and DE (FI for Fango) for 10 of the 12 apps with a paid or support offer; Pantry Check US and GB only, Out of Milk US only. Still unknown: every Google Play price (listing pages unreadable, S-054, S-058), the interval or user count of unlabelled purchases (Pantrist, Pantry Check, Out of Milk, most SeePantry items, some NoWaste and OurGroceries items), Out of Milk GB/DE and Pantry Check DE (HTTP 404, S-104, S-111, S-112), and renewal terms beyond provider statements. Provider '$' amounts stay un-normalized. No purchase or sign-up (D3).",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ]
   },
   {
     "gap_id": "GAP-10",
@@ -105,9 +153,23 @@
     "evidence": "S-012; S-013; S-030",
     "resolution": "Search excerpts retained as partial verification; reopen official/store pages before substantive decisions.",
     "impact": "Not equivalent to full-page verification.",
-    "status": "accepted_limitation",
-    "assessed_on": "2026-12-07",
-    "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "Direct page reads on 2026-12-13: KitchenPal FAQ and identity page (S-044, S-045), Running Low App Store PL/US/GB (S-046 to S-048). Earlier search excerpts kept (S-012, S-013, S-030).",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "accepted_limitation",
+        "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+      }
+    ],
+    "assessment_evidence": [
+      "S-044",
+      "S-045",
+      "S-046",
+      "S-047",
+      "S-048"
+    ]
   },
   {
     "gap_id": "GAP-11",
@@ -117,8 +179,20 @@
     "resolution": "Plans/store agree limited Free scans; guide conflict unresolved; record installed entitlement later.",
     "impact": "Blocks confident detailed boundary claim.",
     "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "Refresh 2026-12-13: App Store GB and DE descriptions (S-114, S-115) agree with the plans: barcode scans always free and unlimited, limited receipt/photo/voice uses on Free. The conflicting guide sentence (S-049) was not re-read today. Narrowed further, not resolved: installed entitlement still to be recorded (MR-P8; no sign-up in MR-P3, D3).",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "open",
+        "disposition": "Refresh 2026-12-13 (S-049, S-050): plans and four guide sections agree (Free: unlimited barcode, 5 AI scans a month); one guide sentence still says scanning needs Pro or Family. Narrowed, not resolved: installed entitlement still to be recorded."
+      }
+    ]
   },
   {
     "gap_id": "GAP-12",
@@ -127,9 +201,20 @@
     "evidence": "S-031; S-032",
     "resolution": "Distinguish public list links from shared kitchen/household access through device test or provider clarification.",
     "impact": "Do not flatten different sharing mechanisms.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "Guide refresh (S-049) separates a revocable public web link (all plans; Free gets a plain list) from the Family shared kitchen and list (Family only; guide: up to 5 invited members; plans: up to 6 people, S-050). Documentation-level distinction only; device behaviour unverified.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ],
+    "assessment_evidence": [
+      "S-049",
+      "S-050"
+    ]
   },
   {
     "gap_id": "GAP-13",
@@ -139,8 +224,20 @@
     "resolution": "Pin installed version and channel; web documentation is not proof of Android rollout.",
     "impact": "Benchmark must use actually installed build.",
     "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "Refresh 2026-12-13: App Store US and DE also show 6.0.0 '3 days ago' (S-090, S-091) while the changelog lists 6.1.0 dated 12/10/2026 (S-053). Store rollout of 6.1.0 not observed. Installed version and channel still required at benchmark time.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "open",
+        "disposition": "Refresh 2026-12-13: changelog adds 6.1.0 (12/10/2026, S-053); App Store GB shows 6.0.0 '3 days ago' with entries one day after changelog dates (S-055); Play unreadable (S-054). Still requires the installed version and channel at benchmark time."
+      }
+    ]
   },
   {
     "gap_id": "GAP-14",
@@ -150,8 +247,28 @@
     "resolution": "No network audit; no-collection/local/no-sharing labels have different scopes. NoWaste encryption declaration and SeePantry sharing need policy-level reconciliation.",
     "impact": "No privacy-superiority claim.",
     "status": "accepted_limitation",
-    "assessed_on": "2026-12-07",
-    "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "Owner re-accepted the NoWaste part on 2026-12-13 for the closed-test gate (KAN-226), with this reason: no readable privacy policy (the policy URL redirects to a page without policy text, S-057); Play declares no encryption in transit (S-056) and the App Store label differs in scope (S-069). It remains an evidence limit to revisit before any privacy-related decision. SeePantry was reconciled at policy level on 2026-12-13 (S-051, S-052, S-072): Play 'shared' items match the policy's named processors except voice recordings, which the policy does not list as audio. Both sides are provider statements, not verified behaviour; no network audit; no privacy-superiority claim in either direction.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "accepted_limitation",
+        "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "accepted_limitation",
+        "disposition": "NOT closed: owner re-acceptance is required for the NoWaste part before the closed-test gate (KAN-226). NoWaste cannot be reconciled: the policy URL redirects to a page without policy text (S-057); Play declares no encryption in transit (S-056) and the App Store label differs in scope (S-069). SeePantry was reconciled at policy level on 2026-12-13 (S-051, S-052, S-072): Play 'shared' items match the policy's named processors except voice recordings, which the policy does not list as audio. Both sides are provider statements, not verified behaviour; no network audit; no privacy-superiority claim in either direction."
+      }
+    ],
+    "assessment_evidence": [
+      "S-051",
+      "S-052",
+      "S-056",
+      "S-057",
+      "S-069",
+      "S-072"
+    ]
   },
   {
     "gap_id": "GAP-15",
@@ -183,9 +300,20 @@
     "evidence": "S-043; user-evidence.json",
     "resolution": "Retain null dates/ratings, locator and retrieval date; do not invent exact timestamps or infer stars from sentiment.",
     "impact": "Limits recency/stratification.",
-    "status": "accepted_limitation",
-    "assessed_on": "2026-12-07",
-    "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "Documented per record: every UE record has a rating_note and a publication_date_note. No per-review star value was exposed on any page read; star symbols or counts inside review or response text are not recorded as ratings. Dates without a year or with relative labels stay null with the displayed text. validate.py now enforces both notes.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "accepted_limitation",
+        "disposition": "Accepted by the owner for now (2026-12-12). Accepted for this bounded seed only, not resolved evidence. Must be closed before the closed-test gate: KAN-226 (MR-GAP), or re-accepted by the owner with reasons before that gate."
+      }
+    ],
+    "assessment_evidence": [
+      "user-evidence.json (rating_note, publication_date_note on all 88 records)",
+      "validate.py"
+    ]
   },
   {
     "gap_id": "GAP-18",
@@ -194,9 +322,29 @@
     "evidence": "competitors.json",
     "resolution": "Verify official-linked identifiers before installation. No similarly named app substitution.",
     "impact": "Partial competitor baseline.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "Closed 2026-12-13 at identifier level. Android packages linked from the official sites: OurGroceries com.headcode.ourgroceries (S-120) and Fango fi.fango.app (S-122). iOS IDs read on store pages whose seller matches the profile: Listonic 331302745 (S-098), Out of Milk 564974992 (inMarket Media, S-110), Google Keep 1029207872 (S-118), Apple Reminders 1108187841 (S-119). These four iOS IDs are seller-matched store listings, not provider-linked; the two Android packages are provider-linked. Play pages were not read and no build was installed; the benchmark still pins installed builds (GAP-13 style).",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "open",
+        "disposition": "Narrowed 2026-12-13: iOS IDs verified by store page read for KitchenPal (also official-linked, S-045), Bring!, AnyList, NoWaste, OurGroceries, SeePantry and Fango; Fango seller identified (Valtteri Isokorpi, FI trader address, S-074). Still missing: OurGroceries and Fango Android packages (Fango only from search, S-089), and iOS IDs for Listonic, Out of Milk and Google Keep."
+      }
+    ],
+    "assessment_evidence": [
+      "S-120",
+      "S-122",
+      "S-098",
+      "S-110",
+      "S-118",
+      "S-119"
+    ]
   },
   {
     "gap_id": "GAP-19",
@@ -205,9 +353,21 @@
     "evidence": "docs/process/risk-tiers.md",
     "resolution": "Self-review and structural checks only; arrange required L review before PR handoff. No supported Sonnet model available here.",
     "impact": "No claim of process review completion.",
-    "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "status": "closed_with_evidence",
+    "assessed_on": "2026-12-13",
+    "disposition": "PR #208 carried an independent sonnet diff review of R1 (Ready with fixes: 0 Critical, 3 Important, 5 Minor); Importants fixed with haiku re-reviews and merged as 286c6ad (2026-12-12). Its I2 finding (prose totals, no CI) is addressed by PR #226. Each later package PR keeps its own sonnet review. The evidence is a pointer: the review text lives in the PR description on GitHub, not in this repository.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ],
+    "assessment_evidence": [
+      "PR #208 description (Reviews section)",
+      "merge commit 286c6ad82cdf18482285788a268e5b6f983a35e9",
+      "PR #226"
+    ]
   },
   {
     "gap_id": "GAP-20",
@@ -228,7 +388,14 @@
     "resolution": "Before sessions verify candidate flag, server availability and actual deletion/support route. No unrelated app-guide rewrite in this audit.",
     "impact": "Study readiness cannot be inferred from README alone.",
     "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "README drift corrected in MR-P2 (2026-12-13): the app README introduction now states that in-app deletion is implemented but not active (hosted barrier paused, Settings entry in a release build only when made with --deletion-entry=on, support requests through operator guide section 7), and its migration paragraph no longer calls 00007/00008 local candidates. The gap stays open for its resolution, the pre-session check of candidate flag, server availability and actual deletion/support route, which the BR-01 MR-P2 addendum tracks under BR-B01, BR-B03 and BR-B09; the code-5 candidate contains no in-app deletion flow.",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ]
   }
 ]

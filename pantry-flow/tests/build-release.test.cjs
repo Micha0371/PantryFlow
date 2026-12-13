@@ -237,11 +237,15 @@ const protoNode = (name, attrs = {}, children = [], plain = {}) => bytesField(1,
 ]));
 // The fixture manifest carries app.json's version, so a version bump needs no fixture edit.
 const appVersionName = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'app.json'), 'utf8')).expo.version;
-const protoManifest = (application = {}) => protoNode('manifest', { versionCode: '1', versionName: appVersionName }, [
+const protoManifest = (application = {}, activityConfigChanges = 'keyboard|keyboardHidden|orientation|screenSize|uiMode|fontScale') => protoNode('manifest', { versionCode: '1', versionName: appVersionName }, [
   protoNode('uses-sdk', { minSdkVersion: '24', targetSdkVersion: '36' }),
   protoNode('uses-permission', { name: 'android.permission.INTERNET' }),
   protoNode('application', { allowBackup: 'false', dataExtractionRules: '@xml/data_extraction_rules', ...application }, [
-    protoNode('activity', { name: 'com.householdkit.pantryflow.MainActivity', exported: 'true' }, [
+    protoNode('activity', { name: 'com.householdkit.pantryflow.MainActivity', exported: 'true', configChanges: activityConfigChanges }, [
+      protoNode('intent-filter', {}, [
+        protoNode('action', { name: 'android.intent.action.MAIN' }),
+        protoNode('category', { name: 'android.intent.category.LAUNCHER' }),
+      ]),
       protoNode('intent-filter', {}, [protoNode('data', { scheme: 'pantryflow' })]),
     ]),
   ]),
@@ -264,6 +268,8 @@ test('an unsafe setting inside the artifact manifest is reported from the decode
     const problems = await manifestProblems(protoXmlToString(protoManifest(application)), appExpectations());
     assert.ok(problems.some(p => expected.test(p)), `${expected} not reported: ${JSON.stringify(problems)}`);
   }
+  const noFontScale = await manifestProblems(protoXmlToString(protoManifest({}, 'keyboard|orientation')), appExpectations());
+  assert.ok(noFontScale.some(p => /fontScale/.test(p)), `fontScale not reported: ${JSON.stringify(noFontScale)}`);
 });
 
 const protoRules = domains => protoNode('data-extraction-rules', {}, ['cloud-backup', 'device-transfer'].map(section =>
@@ -314,4 +320,83 @@ subprojects { nativeProject ->
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// KAN-59: every release build states whether the app carries the in-app deletion entry.
+const {
+  parseCliArgs, deletionEntryEnv, deletionEntryState, deletionEntryProblems, RELEASE_USAGE,
+} = require('../scripts/build-release.cjs');
+const ENTRY_ON = 'pf-build-deletion-entry-on';
+const ENTRY_OFF = 'pf-build-deletion-entry-off';
+
+test('the release build refuses to start without --deletion-entry', () => {
+  // The parser is pure: a test must never start the script itself, a bare start would build and upload an AAB.
+  for (const args of [[], ['--deletion-entry=On'], ['--deletion-entry='], ['--deletion-entry'], ['--deletion-entry', 'on'],
+    ['--deletion-entry=on', '--deletion-entry=on'], ['--deletion-entry=on', '--deletion-entry=off'], ['--deletion-entry=on', 'extra'],
+    ['--deletion-entry=on', '--other'], ['--other'], ['extra'], ['inspect'], ['inspect', 'a.aab', 'b.aab'],
+    ['inspect', 'a.aab', '--deletion-entry=maybe'], ['inspect', '--deletion-entry=on'], ['inspect', 'a.aab', '--x']]) {
+    const parsed = parseCliArgs(args);
+    assert.equal(parsed.ok, false, JSON.stringify(args));
+    assert.equal(parsed.usage, RELEASE_USAGE);
+  }
+  assert.equal(RELEASE_USAGE, 'Usage: node scripts/build-release.cjs --deletion-entry=on|off | inspect <file.aab> [--deletion-entry=on|off]');
+});
+
+test('the arguments name the build or the inspection, with the option before or after inspect <file>', () => {
+  assert.deepEqual(parseCliArgs(['--deletion-entry=on']), { ok: true, command: 'build', deletionEntry: 'on' });
+  assert.deepEqual(parseCliArgs(['--deletion-entry=off']), { ok: true, command: 'build', deletionEntry: 'off' });
+  assert.deepEqual(parseCliArgs(['inspect', 'a.aab']), { ok: true, command: 'inspect', file: 'a.aab', deletionEntry: undefined });
+  assert.deepEqual(parseCliArgs(['inspect', 'a.aab', '--deletion-entry=on']), { ok: true, command: 'inspect', file: 'a.aab', deletionEntry: 'on' });
+  assert.deepEqual(parseCliArgs(['--deletion-entry=off', 'inspect', 'a.aab']), { ok: true, command: 'inspect', file: 'a.aab', deletionEntry: 'off' });
+});
+
+test('the build environment carries the flag only for on', () => {
+  assert.deepEqual(deletionEntryEnv('on'), { EXPO_PUBLIC_ACCOUNT_DELETION: '1' });
+  assert.deepEqual(deletionEntryEnv('off'), {});
+  assert.throws(() => deletionEntryEnv(undefined), /deletion entry/);
+  assert.throws(() => deletionEntryEnv('On'), /deletion entry/);
+});
+
+test('the entry state of a bundle is on, off, both or absent', () => {
+  assert.equal(deletionEntryState(Buffer.from(`x${ENTRY_ON}y`)), 'on');
+  assert.equal(deletionEntryState(Buffer.from(`x${ENTRY_OFF}y`)), 'off');
+  assert.equal(deletionEntryState(Buffer.from(`${ENTRY_ON}${ENTRY_OFF}`)), 'both');
+  assert.equal(deletionEntryState(Buffer.from('nothing here')), 'absent');
+  // Hermes stores its strings back to back.
+  assert.equal(deletionEntryState(Buffer.from(`ab${ENTRY_ON}0123next`)), 'on');
+  assert.equal(deletionEntryState(Buffer.from(`${ENTRY_OFF}${ENTRY_OFF}`)), 'off');
+  assert.equal(deletionEntryState(Buffer.from('pf-build-deletion-entry-o')), 'absent', 'a bare prefix is not a marker');
+  assert.equal(deletionEntryState(Buffer.from('pf-build-deletion-entry-')), 'absent');
+});
+
+test('a bundle whose entry state differs from the requested one is reported, in both directions', () => {
+  const on = Buffer.from(ENTRY_ON), off = Buffer.from(ENTRY_OFF);
+  assert.deepEqual(deletionEntryProblems(on, 'on'), []);
+  assert.deepEqual(deletionEntryProblems(off, 'off'), []);
+  assert.deepEqual(deletionEntryProblems(off, 'on'), ['the bundle does not enable in-app account deletion']);
+  assert.deepEqual(deletionEntryProblems(on, 'off'), ['the bundle enables in-app account deletion']);
+  for (const expected of ['on', 'off']) {
+    assert.deepEqual(deletionEntryProblems(Buffer.concat([on, off]), expected), ['the bundle does not show whether in-app account deletion is enabled (both)']);
+    assert.deepEqual(deletionEntryProblems(Buffer.from('x'), expected), ['the bundle does not show whether in-app account deletion is enabled (absent)']);
+  }
+});
+
+test('inspect without --deletion-entry reports the state and no problem', () => {
+  for (const buffer of [Buffer.from(ENTRY_ON), Buffer.from(ENTRY_OFF), Buffer.from('an AAB built before the marker'), Buffer.from(ENTRY_ON + ENTRY_OFF)]) {
+    assert.deepEqual(deletionEntryProblems(buffer, undefined), []);
+  }
+  assert.equal(deletionEntryState(Buffer.from('an AAB built before the marker')), 'absent');
+});
+
+test('the build wiring passes the choice to the bundle, the inspection and the record', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../scripts/build-release.cjs'), 'utf8');
+  assert.match(source.slice(source.indexOf('function buildBundle(')), /\.\.\.deletionEntryEnv\(deletionEntry\)/);
+  assert.match(source, /async function build\(deletionEntry\)/);
+  assert.match(source, /deletionEntryProblems\(bundle, deletionEntry\)/);
+  assert.match(source, /accountDeletionEntry/);
+  const build = source.slice(source.indexOf('async function build('), source.indexOf('async function inspectOnly('));
+  const ledger = build.slice(build.indexOf('writeBuildLedger(root, {'), build.indexOf('const { problems, manifestXml'));
+  assert.ok(ledger.length > 50, 'the ledger write was located');
+  assert.doesNotMatch(ledger, /accountDeletionEntry/, 'the ledger entry is written before the inspection and keeps its shape');
+  assert.match(source, /parseCliArgs\(process\.argv\.slice\(2\)\)/);
 });

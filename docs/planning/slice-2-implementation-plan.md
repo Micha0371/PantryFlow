@@ -2,8 +2,8 @@
 
 Baseline: annotated tag `pantryflow/slice-1.1-baseline` (`df57e2f`, PR #13).
 This record supersedes the repository reference, release-gate wording and open
-decisions in [the backlog plan](slice-2-backlog-plan.md) and
-[the created-backlog record](slice-2-backlog-created.md). Those files remain the
+decisions in [the backlog plan](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/slice-2-backlog-plan.md) and
+[the created-backlog record](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/slice-2-backlog-created.md). Those files, retired on 2026-12-12 (linked above), remain the
 historical record of the 2026-11-09 Jira import. The Jira epic
 [KAN-6](https://michaelwuerthner.atlassian.net/browse/KAN-6) (Shopping List MVP) and
 [KAN-8](https://michaelwuerthner.atlassian.net/browse/KAN-8) (Define shopping-list

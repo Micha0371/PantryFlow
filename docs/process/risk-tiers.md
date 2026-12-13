@@ -12,6 +12,7 @@ KAN-113 (GOV-01). Records the practice as of 2026-12-06; it does not redesign it
 
 - **Models:** implementers run on sonnet. Haiku only for a scoped re-review of one fix round (diff under about 20 KB), single-file mechanical edits whose content is given, and a first task review of a diff under about 10 KB that touches no app logic. Fix rounds 4 and 5 run on opus. The model is always named explicitly. This rule replaces the older wording "Opus only for final reviews of app-code branches" (KAN-113 Jira comment, 2026-12-01) and "Opus only for app code" in earlier plans (owner decision, 2026-12-06).
 - **Credential and irreversible-action tooling (owner decision, 2026-12-07):** tooling stays tier L by path. A diff that adds or changes code which reads a non-public secret, or which performs an irreversible action on a hosted or external system (a merge, a hosted deletion, real mail), gets its final review on opus and no haiku review; a later fix to such code gets an opus review of the fix diff. The criterion is what the code does, not which script it is.
+- **Review rounds (owner decision, 2026-12-12):** tier L documents (records, run sheets, go requests and other docs) get one sonnet review. A re-review follows only when that review leaves a Critical or Important finding. Opus refute passes are reserved for tier H work and for diffs that meet the credential and irreversible-action criterion above. This changes neither tier H's opus final review nor that criterion's opus reviews; the model rule above still picks the re-review model, except that a diff meeting the credential and irreversible-action criterion gets opus, never haiku. Reason: the 2026-12-12 quality assessment graded 12.7 (efficiency) C+ (78): review and documentation loops are heavy for the product size.
 - **Workflow changes (owner decision, 2026-12-07):** a change under `.github/workflows/` that only adds or edits `run:` steps or timeouts follows the tier of the PR that carries it, with M as the minimum. A change to `permissions`, triggers or secrets, or a new or re-pinned third-party action, is tier H.
 - **SDK or native dependency upgrades**, whatever the tier: their own branch, the full harness, a fresh Android build and a physical-device smoke test ([testing guide](../testing/README.md)).
 - **Android reruns:** after a green run, rerun only if `node scripts/android-relevance.cjs --since <green> --head <head> --base origin/main` says so.
@@ -46,13 +47,23 @@ The [PR template](../../.github/pull_request_template.md) covers fields 2 and 3.
 
 - **Self-review** is the implementer checking their own work: tests, a re-read of the diff. It is evidence, not review.
 - **Independent review** is done by someone other than the implementer: a reviewer subagent started with a fresh context and no stake in the change, on the model its tier requires, or a Codex review or assessment. Findings are fixed or answered in the PR before it is handed to the owner.
+- **Quality assessments (owner decision, 2026-12-12):** a quality assessment of the project runs in a fresh context with no work history (a Codex assessment or a fresh read-only opus session), never in a session that did the work it grades.
 - **Not enforced by GitHub:** branch protection requires the `fast`, `database` and `SonarCloud Code Analysis` checks but no approving review (Codex QA-09, 2026-11-18; confirmed by Codex Q26-08, 2026-12-05). The owner's merge go, given per PR, is the gate.
+
+## Package close
+
+Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 (efficiency) C+ (78): token and cost data were not verifiable, and review and documentation loops are heavy for the product size.
+
+- **Fold the plan.** When a package closes, its plan is folded: correction and supersession blocks become one short final text per task, and the full history is archived. A new package rewrites an affected task instead of appending correction blocks.
+- **Record the cost.** At package close, after the merge, the agent adds the package's rows to [`ticket-effort.csv`](../metrics/ticket-effort.csv) under the rules in the [metrics README](../metrics/README.md): `agent_runtime_min` filled, and the session cost in `notes` where available. Package I-c is the first.
 
 ## Review of this page
 
 KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after the first packages that use these tiers, the tiered process is reviewed and adjusted, and the changes are recorded here with their date.
 
 - **2026-12-07 (package I-c, KAN-59; owner decisions at Task 0):** the workflow rule and the credential and irreversible-action criterion were added under "Tiers", "Who decides the tier" was edited, the L row points to the criterion, and the open question on credential-handling tooling was closed.
+- **2026-12-12 (quality assessment follow-up; owner decision):** the review-rounds rule was added under "Tiers".
+- **2026-12-12 (quality assessment follow-up, second part; owner decision):** the "Package close" section and the quality-assessment rule under "Independent review versus self-review" were added.
 
 ## Open questions
 

@@ -25,7 +25,7 @@ Approved decisions and specifications define required behavior; code shows what 
 
 Reconciled on **2026-12-05**.
 
-The configured version is **0.1.3 (5)**, and its [signed AAB build and inspection](release-readiness/2026-12-05-release-0.1.3-5.md) are recorded. The latest owner-reported Play installation remains **0.1.2 (4)**: [installation record](release-readiness/2026-12-03-release-0.1.2-4.md). The owner-reported Play upload and publication of 0.1.3 (5) are in its release record. The [H3 plan](planning/2026-12-04-package-h3-plan.md) still requires installation and hosted/device recovery evidence. Publication is not installed-behavior qualification.
+The configured version is **0.1.4 (6)**; no AAB of it is built yet. The [signed AAB build and inspection](release-readiness/2026-12-05-release-0.1.3-5.md) of 0.1.3 (5) are recorded. The latest owner-reported Play installation remains **0.1.2 (4)**: [installation record](release-readiness/2026-12-03-release-0.1.2-4.md). The owner-reported Play upload and publication of 0.1.3 (5) are in its release record. The [H3 plan](planning/2026-12-04-package-h3-plan.md) still requires installation and hosted/device recovery evidence. Publication is not installed-behavior qualification.
 
 Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device qualification remains KAN-56. Deletion design is approved (KAN-57 Fertig); implementation and qualification remain KAN-58/59. iOS qualification is deferred (KAN-47/68–70/101). The [beta entry checklist](release-readiness/2026-11-21-beta-entry-checklist.md) records the original invited-beta sign-off; it does not approve each later artifact or public launch. The task-state distinctions above were checked against Jira on 2026-12-04; the artifact evidence was added on December 5.
 
@@ -35,7 +35,7 @@ Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device quali
 - Keep task descriptions and progress in Jira. Link to tickets instead of copying their payloads, acceptance criteria or full backlog into Markdown/JSON.
 - Record a decision once. Link to it from plans and evidence; preserve the date and scope of historical observations instead of rewriting their original verdicts.
 - Keep reproducible test contracts and artifact/device/hosted evidence in Git. Meeting notes, stakeholder summaries and exploratory planning may live outside the repo; avoid maintaining copies in both places.
-- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Git history retains the originals. Existing owner approval, security and release gates still apply.
+- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Finished package and feature plans followed on 2026-12-12: each keeps a short pointer at its path, and decisions or evidence that no other document carried were first moved to the decision record, the coverage matrix or the testing README. Git history retains the originals. Existing owner approval, security and release gates still apply.
 
 ## Ticket check before implementation
 

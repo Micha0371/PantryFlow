@@ -15,9 +15,9 @@ import { LegalLinks } from '@/components/LegalLinks';
 import { SettingsSection } from '@/components/SettingsSection';
 import { appVersionLabel } from '@/lib/app-version';
 import { accountDeletionEntryEnabled } from '@/lib/feature-flags';
+import { SUPPORT_EMAIL, supportMailto } from '@/lib/support';
 
-const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
-const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20beta`;
+const SUPPORT_MAILTO = supportMailto('PantryFlow beta');
 
 export default function SettingsScreen() {
   const { locale, setLocale, t } = useTranslation();
@@ -94,7 +94,7 @@ export default function SettingsScreen() {
     }
   };
 
-  // In-app deletion (package I-b, R-3): the entry exists only in a build with EXPO_PUBLIC_ACCOUNT_DELETION=1. A refused open (an earlier
+  // In-app deletion (package I-b, R-3): the entry exists only in a build with EXPO_PUBLIC_ACCOUNT_DELETION=1 (always the e2e build; a release build only with --deletion-entry=on). A refused open (an earlier
   // deletion still unresolved) is explained by the deletion screen, so it is opened either way.
   const onDeleteInApp = () => {
     deletion.open();

@@ -356,6 +356,27 @@ test('a park that nobody releases opens its gate after 4 000 ms and release() th
   assert.doesNotThrow(() => quick.release(503));
 });
 
+test('an intent that never reaches the sink rejects reached after 15 000 ms', async () => {
+  const { parkAtSink, sinkBehaviourOf, sinkAnswers } = loadHarness();
+  const user = '55555555-5555-4555-8555-555555555555';
+  const reachTimers = [];
+  const park = parkAtSink(user, () => 1000, (run, ms) => ({ unref: () => {} }), (run, ms) => { reachTimers.push({ run, ms }); return { unref: () => reachTimers.at(-1).unref = true }; });
+  assert.deepEqual(reachTimers.map(timer => [timer.ms, timer.unref]), [[15000, true]], 'one unref\'d reach timer, started at the call');
+  reachTimers[0].run();
+  await assert.rejects(park.reached, /^Error: the intent never reached the sink within 15000 ms$/u);
+  sinkAnswers(user);
+  // A park whose intent arrives first still resolves; a late reach timer does nothing.
+  const second = '66666666-6666-4666-8666-666666666666';
+  const early = parkAtSink(second, () => 1000, () => ({ unref: () => {} }), (run, ms) => { reachTimers.push({ run, ms }); return { unref: () => {} }; });
+  const intent = { kind: 'intent', user: second };
+  const held = sinkBehaviourOf(second)(intent);
+  reachTimers.at(-1).run();
+  assert.equal(await early.reached, intent);
+  early.release(200);
+  assert.equal(await held, 200);
+  sinkAnswers(second);
+});
+
 // ---- the manual phone session: a signal at any point re-pauses and leaves no listener behind (Task 12b, 11c signal guard) ----
 
 function sessionFixture({ signalIn, waitFor = 'enter' } = {}) {

@@ -80,6 +80,41 @@ jobs:
           cache-dependency-path: pantry-flow/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npm run test:isolated
+  # KAN-283: coverage reports for reading, never a gate. Main, weekly and manual runs only, so PRs pay nothing.
+  coverage:
+    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: pantry-flow/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm run test:coverage
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: always()
+        with:
+          name: coverage-report
+          path: |
+            pantry-flow/coverage/
+            !pantry-flow/coverage/.tmp/
+          retention-days: 14
+  # Research registers (MR-GOV D2): structure, references and the README totals table. Stdlib only,
+  # so the runner's python3 is enough. Runs on every PR because a job adds no trigger.
+  market-research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: docs/market-research
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - run: python3 --version
+      - run: python3 -I validate.py
+      - run: python3 test_validate.py
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -184,7 +219,7 @@ jobs:
               range="$PUSH_BEFORE..HEAD" ;;
             *) echo "android=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
           esac
-          git diff --name-only "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"
+          git diff --name-only --no-renames "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
   release-manifest:
     # Generates the production Android project, lets Gradle merge the release manifest and checks it

@@ -414,6 +414,19 @@ test('definitive password-grant refusal rejects authentication with proven empty
   }
 });
 
+test('only the invalid-credentials refusal carries the password reason; other 4xx answers stay plain rejections', async () => {
+  for (const body of [{ error_code: 'invalid_credentials', msg: 'Invalid login credentials' }, { code: 'invalid_credentials' }]) {
+    const h = harness({ network: (call, { response }) => call.path.includes('grant_type=password') ? response(400, body) : undefined });
+    assert.deepEqual(await h.session.freshSignIn('x@example.test', 'wrong-synthetic-password'), { kind: 'rejected', reason: 'invalid_credentials' });
+    assert.equal(h.session.state(), 'proven');
+    assert.deepEqual(await h.session.revoke(), { kind: 'proven' });
+  }
+  for (const [status, body] of [[429, { error_code: 'over_request_rate_limit' }], [400, { error_code: 'validation_failed' }], [401, { error_code: 'invalid_credentials' }]]) {
+    const h = harness({ network: (call, { response }) => call.path.includes('grant_type=password') ? response(status, body) : undefined });
+    assert.deepEqual(await h.session.freshSignIn('x@example.test', 'wrong-synthetic-password'), { kind: 'rejected' });
+  }
+});
+
 test('server grant failures stay ambiguous and never claim definitive rejection or empty custody', async () => {
   for (const status of [500, 502, 503]) {
     const h = harness({ network: (call, { response }) => call.path.includes('grant_type=password')

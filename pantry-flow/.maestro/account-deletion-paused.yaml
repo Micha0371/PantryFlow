@@ -8,10 +8,14 @@ name: In-app account deletion - server paused, nothing is deleted
 - runFlow: helpers/delete-account-submit.yaml
 
 # A paused server refuses already at the ticket stage (503 maintenance), so the screen stays on the confirmation form and shows the
-# try-later text as the password field's error; there is no notice view (delete-notice, delete-back) on this path.
-- extendedWaitUntil:
-    visible: Account deletion isn.t available right now. Try again later.
+# try-later text as a notice above the form (delete-notice); there is no separate notice view (delete-back) on this path. The notice
+# sits above the password field, so scroll up to it.
+- scrollUntilVisible:
+    element:
+      id: delete-notice
+    direction: UP
     timeout: 120000
+- assertVisible: Account deletion isn.t available right now. Try again later.
 - assertVisible:
     id: delete-submit
 - assertNotVisible:

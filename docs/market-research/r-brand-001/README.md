@@ -2,6 +2,8 @@
 
 Discovery draft, 2026-12-04. Independent of Slice 3 remediation. No production code, logo replacement, purchased assets or feature commitments.
 
+**Version (MR-GOV, 2026-12-13):** discovery draft of 2026-12-04 (`955bbec`), unchanged since; no participant evaluation has run. Feeds: MR-04B participant validation of concepts A, B and C (KAN-248), the MR-04D brand-direction decision record (KAN-249, Deferred), and the identity-approval and implementation-pilot holds below. The asset-rights and trademark disposition is BRAND-01 (KAN-194).
+
 ## First deliverable: three visual directions
 
 Open [concepts.html](concepts.html) in a browser. It contains original moodboard palettes and six screen concepts: the same empty pantry and empty shopping list in A, B and C. Switch the screen and EN/DE language, try the illustrative Add action, and inspect 200% concept text. Navigation labels are static; Add reveals a synthetic item rather than implementing a form. No data leaves the page. These are discovery sketches, not native screenshots or implemented features.

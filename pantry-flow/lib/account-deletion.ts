@@ -23,6 +23,7 @@ export type DeletionNotice =
   | { kind: 'rejected'; code: string }
   | { kind: 'not_deleted' }
   | { kind: 'sign_in_failed' }
+  | { kind: 'password_rejected' }
   | { kind: 'ticket_failed'; code: string }
   | { kind: 'marker_failed' }
   | { kind: 'not_available'; reason: 'reconcile_first' | 'busy' };
@@ -222,7 +223,7 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     if (!alive()) { void attempt.revoke().catch(() => undefined); abandon(false); return; }
     if (fresh.kind !== 'ready') {
       await revokeQuietly();
-      set('confirming', { kind: 'sign_in_failed' });
+      set('confirming', fresh.kind === 'rejected' && fresh.reason === 'invalid_credentials' ? { kind: 'password_rejected' } : { kind: 'sign_in_failed' });
       return;
     }
     // 3. OD-2: the marker is persisted BEFORE the request is sent. No marker, no request.

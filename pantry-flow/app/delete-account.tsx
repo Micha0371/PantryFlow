@@ -12,10 +12,10 @@ import { announceError } from '@/lib/accessibility';
 import { useAuth } from '@/lib/auth';
 import { canTryAgain, noticeKey } from '@/lib/deletion-notice';
 import { useTranslation } from '@/lib/i18n';
+import { SUPPORT_EMAIL, supportMailto } from '@/lib/support';
 import { colors, formLayout, spacing, typography } from '@/lib/theme';
 
-const SUPPORT_EMAIL = 'contact@mwsoftworks.com';
-const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}?subject=PantryFlow%20account%20deletion`;
+const SUPPORT_MAILTO = supportMailto('PantryFlow account deletion');
 
 // In-app account deletion (package I-b, KAN-58, spec 5.2). The screen shows the state of the deletion service and sends nothing
 // itself but the user's own actions. It opts into the deletion gate (allowDeletion): the gate closes every other route while a
@@ -61,6 +61,19 @@ function DeleteAccountScreen() {
   // Spoken when it appears and again when a repeated failure leaves the same text (every attempt changes the version).
   useEffect(() => { if (noticeText) announceError(noticeText); }, [noticeText, version]);
   useEffect(() => { if (local.error) announceError(local.error); }, [local.error, local.failures]);
+  // A paused server (maintenance, try_later) is not about the password: it is a notice above the form. Other failed starts stay at the field.
+  const pausedRefusal = phase === 'confirming' && notice?.kind === 'ticket_failed' && noticeKey(notice) === 'deletion_rejected_try_later';
+  // The notice sits above the field: bring it into view each time it appears (a repeated refusal bumps the version), also with the keyboard open.
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // The layout event arrives after the commit that mounts the notice: the effect scrolls at once when the notice is already measured (a repeated
+  // refusal) and otherwise leaves a pending flag that onLayout consumes. A layout change with nothing pending does not scroll.
+  const noticeY = useRef<number | null>(null);
+  const scrollPending = useRef(false);
+  useEffect(() => {
+    if (!pausedRefusal) { noticeY.current = null; scrollPending.current = false; return; }
+    if (noticeY.current === null) scrollPending.current = true;
+    else scrollRef.current?.scrollTo({ y: noticeY.current, animated: true });
+  }, [pausedRefusal, version]);
 
   const options = <Stack.Screen options={{ title: t('deletion_title'), headerBackVisible: !inFlight, gestureEnabled: !inFlight }} />;
   if (finished) return options;
@@ -97,7 +110,7 @@ function DeleteAccountScreen() {
       {options}
       <View ref={screenRef} style={{ flex: 1 }}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
-          <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" testID="delete-scroll">
+          <ScrollView ref={scrollRef} style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled" testID="delete-scroll">
             {children}
           </ScrollView>
         </KeyboardAvoidingView>
@@ -149,12 +162,16 @@ function DeleteAccountScreen() {
   }
 
   // confirming, fresh_auth, dispatched (and a rejected moment that is about to become signed_in)
-  const failedStart = phase === 'confirming' && noticeText ? noticeText : null;
+  const failedStart = phase === 'confirming' && noticeText && !pausedRefusal ? noticeText : null;
   return shell(<>
     <Text style={styles.title} accessibilityRole="header">{t('deletion_title')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_what')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_devices')}</Text>
     <Text style={styles.body}>{t('deletion_disclosure_records')}</Text>
+    {pausedRefusal ? <Text style={styles.body} accessibilityRole="alert" testID="delete-notice" onLayout={e => {
+      noticeY.current = e.nativeEvent.layout.y;
+      if (scrollPending.current) { scrollPending.current = false; scrollRef.current?.scrollTo({ y: noticeY.current, animated: true }); }
+    }}>{noticeText}</Text> : null}
     <Input
       label={t('deletion_password_label')}
       secureTextEntry={!visible}

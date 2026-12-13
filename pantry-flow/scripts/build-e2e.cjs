@@ -6,6 +6,7 @@ const { applyWindowsNativePaths } = require('./windows-native-paths.cjs');
 const { APP_FOLDERS, APP_FILES } = require('./release-config.cjs');
 const { e2eSentryEnv, bundleHasSentryDsn, SENTRY_TOKEN_CREDENTIAL } = require('./sentry-build-env.cjs');
 const { readWindowsCredential } = require('./windows-credential.cjs');
+const { deletionEntryState } = require('./build-release.cjs');
 // Metro fails to resolve through the node_modules junction when its target has a
 // lowercase drive letter (a cwd of c:\...), so normalize the drive letter.
 const root = path.resolve(__dirname, '..').replace(/^[a-z](?=:)/, drive => drive.toUpperCase());
@@ -43,7 +44,7 @@ const token = verification ? readWindowsCredential(SENTRY_TOKEN_CREDENTIAL) : ''
 const sentryEnv = e2eSentryEnv({ verification, dsn: process.env.PANTRY_SENTRY_DSN, token });
 // Inlined EXPO_PUBLIC_ values live in Metro's cache: clear it so a previous build's DSN cannot remain.
 fs.rmSync(path.join(require('node:os').tmpdir(), 'metro-cache'), { recursive: true, force: true });
-// EXPO_PUBLIC_ACCOUNT_DELETION=1 shows the in-app Delete account entry (KAN-58/KAN-74); the server stays paused unless the runner opens it for the deletion flow.
+// EXPO_PUBLIC_ACCOUNT_DELETION=1 shows the in-app Delete account entry (KAN-58/KAN-74) in every e2e build; a release build shows it only when built with --deletion-entry=on. The server stays paused unless the runner opens it for the deletion flow.
 const env = { ...process.env, ...publicEnv, EXPO_PUBLIC_ACCOUNT_DELETION: '1', EXPO_NO_DOTENV: '1', CI: '1', ...sentryEnv };
 execFileSync(process.execPath, [path.join(root, 'node_modules/expo/bin/cli'), 'prebuild', '--platform', 'android', '--no-install'], { cwd: work, env, stdio: 'inherit' });
 const linked = JSON.parse(execFileSync(process.execPath, [path.join(root, 'node_modules/expo-modules-autolinking/bin/expo-modules-autolinking'),
@@ -70,8 +71,12 @@ execFileSync(gradle, [':app:assembleRelease', `-PreactNativeArchitectures=${arch
 });
 // The bundle must match the build kind: no Sentry DSN in a test build, the EU DSN in a verification build.
 const bundle = path.join(work, 'android/app/build/generated/assets/react/release/index.android.bundle');
-const hasDsn = bundleHasSentryDsn(fs.readFileSync(bundle));
+const bundleBytes = fs.readFileSync(bundle);
+const hasDsn = bundleHasSentryDsn(bundleBytes);
 if (hasDsn !== verification) throw new Error(verification ? 'Verification build: the bundle has no Sentry DSN' : 'Test build: the bundle contains a Sentry DSN');
+// The flag is set above, so the bundle must carry exactly the on marker (KAN-59); 'both' or 'absent' means the marker is not readable.
+const entryState = deletionEntryState(bundleBytes);
+if (entryState !== 'on') throw new Error(`Test build: the bundle's in-app deletion state is ${entryState}, expected on`);
 const base = verification ? 'pantryflow-sentry-verification' : 'pantryflow-test';
 const apkName = architectures === 'x86_64' ? `${base}.apk` : `${base}-${architectures.replace(',', '-')}.apk`;
 fs.copyFileSync(path.join(work, 'android/app/build/outputs/apk/release/app-release.apk'), path.join(root, '.verification', apkName));

@@ -22,8 +22,10 @@ The password is read from Credential Manager into memory and given to Gradle onl
 From `pantry-flow/`:
 
 ```text
-node scripts/build-release.cjs
+node scripts/build-release.cjs --deletion-entry=on|off
 ```
+
+`--deletion-entry` is mandatory (a call without it prints the usage and exits 2). `on` builds the app with the in-app account deletion entry (`EXPO_PUBLIC_ACCOUNT_DELETION=1`); `off` builds it without. The inspection reads the choice back from the bundle and fails if the bundle differs, or if it cannot tell (`both` or `absent`); the code is used up either way. The record gains `accountDeletionEntry`.
 
 The builder:
 1. Checks the clean tree, the `.env` values, the keystore and the release configuration (`app.json`, app source), and that the version code is higher than every code in `release-builds.json`.
@@ -34,7 +36,7 @@ The builder:
 
 A full build takes long on this machine; close memory-hungry applications first.
 
-**Re-inspecting an existing AAB**, read-only (it builds and signs nothing): `node scripts/build-release.cjs inspect <file.aab>` runs the artifact checks below (all but the source map) and prints the SHA-256 and any problems.
+**Re-inspecting an existing AAB**, read-only (it builds and signs nothing): `node scripts/build-release.cjs inspect <file.aab> [--deletion-entry=on|off]` runs the artifact checks below (all but the source map) and prints the SHA-256, the bundle's `accountDeletionEntry` state and any problems (without `--deletion-entry` the state is reported and is no problem; an AAB built before the marker reads `absent`).
 
 ## What the inspection checks
 

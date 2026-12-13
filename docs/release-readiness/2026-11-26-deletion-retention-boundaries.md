@@ -94,3 +94,16 @@ The earlier text stays as the dated record. Not legal advice; no period is inven
 | Plan-change trigger | Enabling backups or point-in-time recovery changes the retention rule above and the statements "no backups", "logs for about one day" and the Sentry retention. Any plan change re-opens this document and the privacy notice. | review C-7 |
 
 **Class 6, support communications, split** (owner decisions, 2026-12-07): case records (the case mail thread and its structured row) are kept 90 days after closure, still subject to legal review and any legal hold. Operational notes (fenced-row and restore decisions) are a separate record and follow the ledger rule of class 9, so the 90-day deletion does not remove them. Both live in the support mailbox's Google Workspace (labelled threads, one owner-only Sheet with two tabs; see the operator guide, section 3). The Google Workspace data-processing terms for this use are an **[OPEN owner check]** (review legal question 6).
+
+## Amendment 2026-12-13 (MR-P2 follow-up): crash-event recheck and the hosted orphan purge
+
+The earlier text stays as the dated record.
+
+**Item d, crash events: recheck done.** A read-only call to Sentry's customer endpoint on 2026-12-13 shows the Business trial ended on 2026-12-13 (`lastTrialEnd`, `onTrialPlan` false). The organization is on the **Developer** plan with an event retention of **30 days** (`planDetails.retentionDays`). The published "up to 90 days" stays as the upper limit (owner decision, 2026-12-13): it remains true and also covers a later plan change. No change to the privacy notice. The plan-change trigger above still applies.
+
+**Class 3, flow states: hosted orphan purge verified.** The hourly job `pf_purge_orphan_flow_states` (migration 00007, applied on hosted on 2026-12-08; see the [hosted record](../testing/2026-12-07-hosted-00007-00008.md)) was read on hosted on 2026-12-13 by the owner. The read was a read-only query run as `supabase_read_only_user` (`bypassrls` true, so row-level security on `auth.flow_state` hides nothing). It returned counts and timestamps only, no identifiers:
+
+- `auth.flow_state`: 2 rows in total, **0 orphan rows** (rows whose `user_id` no longer exists in `auth.users`) and 0 rows without a user;
+- the job: 123 successful runs, 0 failed, last success 2026-12-13 03:00 UTC.
+
+The 8 orphan rows of 2026-11-30 (item b) are gone. Since 2026-12-08, the flow-state row of a deleted account is normally removed by the next hourly run, within about an hour, while the project is running. The evidence is one orphan count of 0 plus the job's run status; no purge return values and no single row's removal time were observed. A row of an existing account whose confirmation link was not redeemed in the app stays while the account exists. The interim limit of item b ("not deleted automatically during the beta") no longer describes hosted. The public deletion pages (EN/DE) were updated in the website repository `Micha0371/householdkit-site` (site PR #8, merged as `d9a73ce`) and were live on 2026-12-13: both URLs answered HTTP 200 in their language with the new wording, set no cookie and carried the security headers of `site/_headers`; the privacy pages' "stay for a time" still holds. The query file and its hash are kept in the owner's local package ledger, not in Git.

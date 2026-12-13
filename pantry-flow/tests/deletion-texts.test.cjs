@@ -43,9 +43,13 @@ const DRAFT = {
     "Deleting your account. Please wait.",
     "Dein Konto wird gelöscht. Bitte warte.",
   ],
+  deletion_err_password: [
+    "The password is incorrect. Nothing was deleted.",
+    "Das Passwort ist falsch. Es wurde nichts gelöscht.",
+  ],
   deletion_err_sign_in: [
-    "The password didn't work, or we couldn't sign you in. Nothing was deleted. Check the password and try again.",
-    "Das Passwort hat nicht funktioniert, oder wir konnten dich nicht anmelden. Es wurde nichts gelöscht. Prüfe das Passwort und versuche es erneut.",
+    "We couldn't check your password. Nothing was deleted. Check your connection and try again.",
+    "Wir konnten dein Passwort nicht prüfen. Es wurde nichts gelöscht. Prüfe deine Verbindung und versuche es erneut.",
   ],
   deletion_err_ticket: [
     "We couldn't start the deletion. Nothing was deleted. Check your connection and try again.",
@@ -144,4 +148,19 @@ test('every draft key is used by the app, so a text is not left behind unused', 
     .map(file => fs.readFileSync(path.join(root, file), 'utf8')).join(" ");
   const unused = Object.keys(DRAFT).filter(key => !source.includes(key));
   assert.deepEqual(unused, []);
+});
+
+test('no deletion text talks about signing in, except the one that leads to the sign-in screen after deletion', () => {
+  const EXCEPTIONS = [
+    'deletion_done_continue', // "Go to sign in": the button after deletion really goes to the sign-in screen
+    'deletion_disclosure_devices', // "devices where you are signed in": describes other devices' sessions, not an action asked of the user
+  ];
+  const offenders = [];
+  for (const [locale, catalogue] of [['en', en], ['de', de]]) {
+    for (const [key, text] of Object.entries(catalogue)) {
+      if (!key.startsWith('deletion_') || EXCEPTIONS.includes(key)) continue;
+      if (/sign(ed|ing)?[ -]?(you )?in\b|anmeld/i.test(text)) offenders.push(`${locale}.${key}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
 });

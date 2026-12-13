@@ -267,3 +267,11 @@ This amendment authorizes no account purchase, key creation, upload, distributio
 Order: KAN-80 comes before the hosted smoke test of the signed build (KAN-77) and the B3 re-registration rehearsal, so they run under the final policy.
 
 This amendment authorizes no hosted Auth change, password-policy choice, upload, distribution or tester invitation; the policy itself is decided in KAN-81 and hosted changes need their own approval.
+
+## Amendment 5 — 2026-12-01 (shopping and pantry exclusions, package D)
+
+**Decided by the owner on 2026-12-01** (package D): these stay out of the shopping and pantry flows:
+- product autocomplete, multi-select pantry items, "add entire pantry", quantities and automatic stock calculation, shopping templates, and shopping history (separate from KAN-136, which reactivates existing entries);
+- **later:** "mark all bought"; and a per-row "In Stock" action on completed entries, only if the button for all proves insufficient.
+
+Recorded here on 2026-12-12, when the [package D plan](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/2026-12-01-package-d-plan.md) that held it was retired.
