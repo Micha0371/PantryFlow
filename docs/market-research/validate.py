@@ -169,6 +169,8 @@ def validate_ce_dispositions(objectives, known_ids):
         parse_day(disp.get("assessed_on"), f"CE disposition {cid}")
         require(disp.get("evidence_ids"), f"CE disposition without evidence: {cid}")
         refs(disp["evidence_ids"], known_ids, f"CE disposition {cid}")
+        require(disp["status"] != "keep" or any(e.startswith("UE-") for e in disp["evidence_ids"]),
+                f"kept CE needs user evidence: {cid}")
         target = disp.get("merge_into")
         if disp["status"] == "merge":
             target_status = objectives.get(target, {}).get("mr07a_disposition", {}).get("status")
@@ -404,7 +406,7 @@ def main():
     validate_relationships(users, problems, objectives)
     validate_monetization(apps, sources)
     validate_ce_dispositions(objectives, set(sources) | set(users))
-    totals =compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
+    totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
     validate_gaps(gaps, totals, set(sources) | set(users))
     validate_benchmark(data)
 

@@ -71,7 +71,7 @@
     "mr07a_disposition": {
       "assessed_on": "2026-12-13",
       "status": "keep",
-      "reasons": "Inventory upkeep fatigue is the most repeated user signal (store and DE/UK community records), and the owner's brief asks for help without a complete inventory. Competitors document either full inventory (Pantry Check, NoWaste, KitchenPal) or other routes (pon estimates, Fango receipts); none documents partial tracking with stated uncertainty. Measurable with the B04 partial-stock fixture and maintenance seconds per trip. Not a superiority claim.",
+      "reasons": "Inventory upkeep fatigue is reported in several store and DE/UK community records (not yet coded or graded, MR-02B), while UE-013 shows a sustained manual routine; the owner's brief asks for help without a complete inventory. Competitors document either full inventory (Pantry Check, NoWaste, KitchenPal) or other routes (pon estimates, Fango receipts); none documents partial tracking with stated uncertainty. Measurable with the B04 partial-stock fixture and maintenance seconds per trip. Not a superiority claim.",
       "evidence_ids": [
         "UE-013",
         "UE-017",
@@ -192,13 +192,15 @@
     "mr07a_disposition": {
       "assessed_on": "2026-12-13",
       "status": "keep",
-      "reasons": "Kept as a parity requirement, not a differentiator: all 15 profiles advertise shared lists, and most sharing reports are favourable. A defect here would be disqualifying, and only B07 convergence and loss measurements can separate apps.",
+      "reasons": "Kept as a parity requirement, not a differentiator: all 15 profiles advertise shared lists. The cited reports cut both ways: favourable OurGroceries records against sync complaints for pon (historical) and NoWaste. A defect here would be disqualifying, and only B07 convergence and loss measurements can separate the apps.",
       "evidence_ids": [
         "UE-030",
         "UE-035",
         "UE-036",
         "UE-037",
         "UE-039",
+        "UE-016",
+        "UE-064",
         "S-106",
         "S-113",
         "S-117"
@@ -382,10 +384,9 @@
     "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
     "mr07a_disposition": {
       "assessed_on": "2026-12-13",
-      "status": "keep",
-      "reasons": "Kept as a quality obligation measured by B08, not as a market differentiator: only Pantrist documents accessibility work (large-text fixes), and user evidence is adjacent only.",
+      "status": "needs_evidence",
+      "reasons": "No user record supports it: only Pantrist documents accessibility work (large-text fixes, S-003), and no accessibility user study exists. B08 stays in the benchmark protocol as a quality check; whether accessibility separates the apps needs evidence first.",
       "evidence_ids": [
-        "UE-009",
         "S-003"
       ]
     }
@@ -451,7 +452,7 @@
     "mr07a_disposition": {
       "assessed_on": "2026-12-13",
       "status": "needs_evidence",
-      "reasons": "Receipt or photo capture is advertised by Pantrist, NoWaste, SeePantry and Fango (Listonic via AI photo-to-list). User reports are mixed (unreadable receipts versus working scans), PantryFlow has no capture route, and no benchmark scenario exists.",
+      "reasons": "Receipt or photo capture is advertised by Pantrist, NoWaste, SeePantry and Fango (Listonic via AI photo-to-list). User reports are mixed (unreadable receipts versus working scans; UE-014 is an adjacent panel app, outside the competitor target), PantryFlow has no capture route, and no benchmark scenario exists.",
       "evidence_ids": [
         "UE-014",
         "UE-062",
@@ -624,7 +625,7 @@
     "mr07a_disposition": {
       "assessed_on": "2026-12-13",
       "status": "needs_evidence",
-      "reasons": "Totals are advertised by many profiles, but all depend on entered prices, and no coded user record exists for UP-10. The historical PRD excludes price tracking. Absorbs CE-13. Needs user evidence before any priority.",
+      "reasons": "Totals are advertised by many profiles, but most depend on entered prices (Pantrist records prices from receipts, S-092), and no coded user record exists for UP-10. The historical PRD excludes price tracking. Absorbs CE-13. Needs user evidence before any priority.",
       "evidence_ids": [
         "UE-021",
         "UE-029",
@@ -696,7 +697,7 @@
     "mr07a_disposition": {
       "assessed_on": "2026-12-13",
       "status": "needs_evidence",
-      "reasons": "Intrusion complaints are historical and unreplicated. AI assistance is now advertised by Listonic, Pantrist and SeePantry. No benchmark scenario measures obstruction.",
+      "reasons": "Intrusion complaints are historical and unreplicated. AI assistance is now advertised by Listonic, Pantrist and SeePantry. No benchmark scenario measures obstruction. UE-001 and UE-009 also count as entry friction under CE-04; as evidence of intrusion they stay unreplicated.",
       "evidence_ids": [
         "UE-001",
         "UE-009",

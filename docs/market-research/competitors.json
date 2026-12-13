@@ -858,8 +858,8 @@
       "assessed_on": "2026-12-13",
       "model_class": "subscription_freemium",
       "model": "Free up to 100 items, 50 barcode scans and 20 photo detections; Premium monthly, annual or lifetime (family lifetime upgrades household members) adds unlimited scanning, own recipes, meal planning, export and custom sections.",
-      "ads_in_free_tier": "no",
-      "ads_basis": "Provider FAQ says no ads (S-044); store and home pages do not mention ads (S-125, S-126).",
+      "ads_in_free_tier": "unknown",
+      "ads_basis": "The store and home pages say nothing about ads (S-125, S-126); the FAQ record S-044 does not state it either.",
       "trial": "none stated",
       "source_ids": [
         "S-044",

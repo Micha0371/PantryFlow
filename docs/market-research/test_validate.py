@@ -290,6 +290,7 @@ class ResearchContracts(unittest.TestCase):
             ("merge chain", lambda d: d[merged]["mr07a_disposition"].update(merge_into=other_merged), "bad merge target"),
             ("merge into unknown", lambda d: d[merged]["mr07a_disposition"].update(merge_into="CE-99"), "bad merge target"),
             ("target on keep", lambda d: d[kept]["mr07a_disposition"].update(merge_into=merged), "merge target on unmerged"),
+            ("keep without user evidence", lambda d: d[kept]["mr07a_disposition"].update(evidence_ids=["S-003"]), "needs user evidence"),
         ]
         for label, mutate, message in cases:
             with self.subTest(configuration=label):
@@ -297,6 +298,23 @@ class ResearchContracts(unittest.TestCase):
                 mutate(data)
                 with self.assertRaisesRegex(ValueError, message):
                     validate.validate_ce_dispositions(data, ids)
+
+    def test_main_runs_monetization_and_ce_checks(self):
+        original_read = validate.read
+        for filename, mutate, message in (
+            ("competitors.json", lambda rows: rows[1].pop("monetization"), "monetization missing"),
+            ("competitive-excellence.json", lambda rows: rows[0].pop("mr07a_disposition"), "CE disposition missing"),
+        ):
+            def altered_read(name, filename=filename, mutate=mutate):
+                data = original_read(name)
+                if name == filename:
+                    mutate(data)
+                return data
+
+            with self.subTest(file=filename):
+                with patch.object(validate, "read", side_effect=altered_read):
+                    with self.assertRaisesRegex(ValueError, message):
+                        validate.main()
 
     def test_participant_results_rejected(self):
         original_read_text = validate.Path.read_text

@@ -297,7 +297,7 @@
     "impact": "Partial competitor baseline.",
     "status": "closed_with_evidence",
     "assessed_on": "2026-12-13",
-    "disposition": "Closed 2026-12-13 at identifier level. Android packages linked from the official sites: OurGroceries com.headcode.ourgroceries (S-120) and Fango fi.fango.app (S-122). iOS IDs read on store pages whose seller matches the profile: Listonic 331302745 (S-098), Out of Milk 564974992 (inMarket Media, S-110), Google Keep 1029207872 (S-118), Apple Reminders 1108187841 (S-119). Play pages were not read and no build was installed; the benchmark still pins installed builds (GAP-13 style).",
+    "disposition": "Closed 2026-12-13 at identifier level. Android packages linked from the official sites: OurGroceries com.headcode.ourgroceries (S-120) and Fango fi.fango.app (S-122). iOS IDs read on store pages whose seller matches the profile: Listonic 331302745 (S-098), Out of Milk 564974992 (inMarket Media, S-110), Google Keep 1029207872 (S-118), Apple Reminders 1108187841 (S-119). These four iOS IDs are seller-matched store listings, not provider-linked; the two Android packages are provider-linked. Play pages were not read and no build was installed; the benchmark still pins installed builds (GAP-13 style).",
     "previous_assessments": [
       {
         "assessed_on": "2026-12-07",
