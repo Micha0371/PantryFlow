@@ -153,15 +153,18 @@ function androidRelevant(files, tree = defaultTree()) {
 // at either commit, limited to relevant ones, whose content differs between the two. Files that only
 // main changed are left out: main's own Android run checks them. A file both changed counts.
 // --no-renames lists the source of a move as a deletion, so a route moved out of app/ stays visible.
-function rerunNeeded({ green, head = 'HEAD', base = 'origin/main', cwd = process.cwd() }) {
+function rerunNeeded({ green, head = 'HEAD', base = 'origin/main', cwd = process.cwd(), makeTree = gitTree }) {
   const gitPath = gitExecutable();
   const git = (...args) => execFileSync(gitPath, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
   const own = commit => git('diff', '--name-only', '--no-renames', git('merge-base', commit, base), commit).split('\n').filter(Boolean);
   const blob = (commit, file) => { try { return git('rev-parse', `${commit}:${file}`); } catch { return null; } };
   const names = [...new Set([...own(green), ...own(head)])];
-  const greenTree = gitTree(green, { cwd, gitPath });
-  const headTree = gitTree(head, { cwd, gitPath });
-  const candidates = names.filter(file => classify([file], greenTree).relevant || classify([file], headTree).relevant)
+  const greenTree = makeTree(green, { cwd, gitPath });
+  const headTree = makeTree(head, { cwd, gitPath });
+  // One classify call per tree: reachable() runs once per tree, not once per file (about 2 s each on a git tree).
+  const relevantAtGreen = new Set(classify(names, greenTree).files);
+  const relevantAtHead = new Set(classify(names, headTree).files);
+  const candidates = names.filter(file => relevantAtGreen.has(file) || relevantAtHead.has(file))
     .sort((a, b) => a.localeCompare(b));
   const files = candidates.filter(file => blob(green, file) !== blob(head, file));
   return { needed: files.length > 0, files };

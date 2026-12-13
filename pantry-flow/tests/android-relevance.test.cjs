@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const {
-  androidRelevant, rerunNeeded, gitExecutable, GIT_CANDIDATES, classify, reachable, fsTree, ENTRIES, APP_FOLDERS, APP_FILES,
+  androidRelevant, rerunNeeded, gitExecutable, GIT_CANDIDATES, classify, reachable, fsTree, gitTree, ENTRIES, APP_FOLDERS, APP_FILES,
 } = require('../scripts/android-relevance.cjs');
 
 // What starts the Android e2e job on its own, and when a new head needs it again. A miss here
@@ -260,33 +260,72 @@ function jobBlock(workflow, name) {
 const INPUT_AREAS = [...APP_FOLDERS.map(folder => `${folder}/`), 'supabase/', '.maestro/'];
 const INPUT_FILES = [...APP_FILES, 'package-lock.json'];
 const inInputArea = rel => INPUT_FILES.includes(rel) || INPUT_AREAS.some(area => rel.startsWith(area));
+// A token names a file when it exists under pantry-flow/, either as written (working-directory: pantry-flow)
+// or after stripping a leading pantry-flow/ (a step run from the repo root). Returns app-relative paths.
 const fileTokens = text => text.split(/\s+/)
   .map(token => token.replace(/^["']+|["']+$/g, '').replace(/[;)]+$/, '').replace(/^["']+|["']+$/g, ''))
   .filter(token => token && !token.startsWith('/') && !token.includes('..'))
-  .filter(token => { try { return fs.statSync(path.join(pantryFlowRoot, token)).isFile(); } catch { return false; } });
+  .map(token => (token.startsWith('pantry-flow/') ? [token, token.slice('pantry-flow/'.length)] : [token]).find(rel => {
+    try { return fs.statSync(path.join(pantryFlowRoot, rel)).isFile(); } catch { return false; }
+  }))
+  .filter(Boolean);
+
+// The files a job starts, directly or through npm scripts, and those not covered by ENTRIES or an input area.
+function startedFiles(job, block, scripts) {
+  const texts = [block];
+  for (const name of [...block.matchAll(/npm run ([\w:.-]+)/g)].map(match => match[1])) {
+    assert.ok(scripts[name], `${job}: npm run ${name} resolves in package.json`);
+    const resolved = scripts[name];
+    if (fileTokens(resolved).length === 0) assert.match(resolved, /^supabase /, `${job}: npm run ${name} starts a file or supabase`);
+    texts.push(resolved);
+  }
+  const tokens = fileTokens(texts.join('\n'));
+  return { tokens, uncovered: tokens.filter(token => !ENTRIES.includes(token) && !inInputArea(token)) };
+}
 
 test('every script the Android and release-manifest jobs start is a classifier entry', () => {
   const workflow = workflowText();
   const scripts = JSON.parse(fs.readFileSync(path.join(pantryFlowRoot, 'package.json'), 'utf8')).scripts;
   const collected = new Set();
   for (const job of ['android', 'release-manifest']) {
-    const block = jobBlock(workflow, job);
-    const npmNames = [...block.matchAll(/npm run ([\w:.-]+)/g)].map(match => match[1]);
-    const texts = [block];
-    for (const name of npmNames) {
-      assert.ok(scripts[name], `${job}: npm run ${name} resolves in package.json`);
-      const resolved = scripts[name];
-      if (fileTokens(resolved).length === 0) assert.match(resolved, /^supabase /, `${job}: npm run ${name} starts a file or supabase`);
-      texts.push(resolved);
-    }
-    for (const token of fileTokens(texts.join('\n'))) {
-      collected.add(token);
-      assert.ok(ENTRIES.includes(token) || inInputArea(token), `${job} starts ${token}, which is neither a classifier entry nor in an input area`);
-    }
+    const { tokens, uncovered } = startedFiles(job, jobBlock(workflow, job), scripts);
+    for (const token of tokens) collected.add(token);
+    assert.deepEqual(uncovered, [], `${job} starts files that are neither a classifier entry nor in an input area`);
   }
-  assert.ok(collected.size > 0);
-  for (const required of ['scripts/run-e2e.cjs', 'scripts/release-config.cjs']) assert.ok(collected.has(required), `collected ${required}`);
-  console.log('collected:', [...collected].sort().join(' '));
+  assert.ok(collected.size > 0, 'the jobs start at least one file');
+  for (const required of ['scripts/run-e2e.cjs', 'scripts/release-config.cjs']) assert.ok(collected.has(required), `collected ${required} among: ${[...collected].sort().join(' ')}`);
+});
+
+test('the guard flags a pantry-flow/-prefixed script that is not an entry (a step run from the repo root)', () => {
+  assert.ok(fs.existsSync(path.join(pantryFlowRoot, 'scripts/send-ledger-message.cjs')));
+  assert.ok(!ENTRIES.includes('scripts/send-ledger-message.cjs'));
+  const job = '    working-directory: .\n    steps:\n      - run: node pantry-flow/scripts/send-ledger-message.cjs\n';
+  assert.deepEqual(startedFiles('fixture', job, {}).uncovered, ['scripts/send-ledger-message.cjs']);
+  const covered = '      - run: node pantry-flow/scripts/run-e2e.cjs\n';
+  assert.deepEqual(startedFiles('fixture', covered, {}).uncovered, []);
+});
+
+test('rerunNeeded computes reachability once per tree, however many files changed', () => {
+  const r = repo();
+  try {
+    r.git('checkout', '-q', '-b', 'feature');
+    const green = r.commit({
+      'pantry-flow/scripts/run-e2e.cjs': "require('./x.cjs')", 'pantry-flow/scripts/x.cjs': 'x1',
+      'pantry-flow/scripts/u1.cjs': '1', 'pantry-flow/scripts/u2.cjs': '1', 'pantry-flow/scripts/u3.cjs': '1',
+    }, 'green');
+    r.commit({
+      'pantry-flow/scripts/x.cjs': 'x2', 'pantry-flow/scripts/u1.cjs': '2', 'pantry-flow/scripts/u2.cjs': '2', 'pantry-flow/scripts/u3.cjs': '2',
+    }, 'change several');
+    const reads = new Map();
+    const makeTree = (commit, options) => {
+      const tree = gitTree(commit, options);
+      return { has: tree.has, read: rel => { reads.set(`${commit}:${rel}`, (reads.get(`${commit}:${rel}`) ?? 0) + 1); return tree.read(rel); } };
+    };
+    const result = rerunNeeded({ green, head: 'HEAD', base: 'main', cwd: r.dir, makeTree });
+    assert.deepEqual(result, { needed: true, files: ['pantry-flow/scripts/x.cjs'] });
+    assert.ok(reads.size > 0);
+    for (const [key, count] of reads) assert.equal(count, 1, `${key} read ${count} times`);
+  } finally { r.cleanup(); }
 });
 
 test('the changes job diffs without rename detection', () => {
