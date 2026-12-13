@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const Module = require('node:module');
 const ts = require('typescript');
 
 // React 19 requires test runners outside Jest to declare their act environment.
@@ -12,9 +13,11 @@ exports.load = (file, stubs = {}) => {
   const filename = path.resolve(__dirname, '..', file);
   const code = ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-      target: ts.ScriptTarget.ES2022, esModuleInterop: true }, fileName: filename,
+      target: ts.ScriptTarget.ES2022, esModuleInterop: true, inlineSourceMap: true }, fileName: filename,
   }).outputText;
-  const mod = { exports: {} };
+  // A real Module compiled under the TS file name, so V8 coverage and stack traces attribute the code to the source (KAN-283).
+  const mod = new Module(filename, module);
+  mod.filename = filename;
   // Module name -> factory. Factories are lazy: a real module is only compiled when something requires it.
   const defaults = {
     // Pure module without native boundaries: the app's own timeout helpers run unstubbed, as the relative sibling imports do.
@@ -49,7 +52,7 @@ exports.load = (file, stubs = {}) => {
     // The password eye (KAN-182) is part of every password field: the real component, with the screen's own stubs for its imports.
     '@/components/PasswordVisibilityToggle': () => exports.load('components/PasswordVisibilityToggle.tsx', { '@expo/vector-icons': { Ionicons: 'Icon' }, ...stubs }),
   };
-  new Function('require', 'module', 'exports', code)(name => {
+  mod.require = name => {
     if (Object.hasOwn(stubs, name)) return stubs[name];
     if (Object.hasOwn(defaults, name)) return defaults[name]();
     if (name.startsWith('.')) {
@@ -60,7 +63,8 @@ exports.load = (file, stubs = {}) => {
       return source ? exports.load(path.relative(path.resolve(__dirname, '..'), source)) : require(target);
     }
     return require(name);
-  }, mod, mod.exports);
+  };
+  mod._compile(code, filename);
   return mod.exports;
 };
 exports.deferred = () => {
