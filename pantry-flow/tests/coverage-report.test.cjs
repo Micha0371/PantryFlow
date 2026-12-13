@@ -80,3 +80,31 @@ test('exitCode fails on any failed layer or self-check problem', () => {
   assert.equal(exitCode([0, 1], []), 1);
   assert.equal(exitCode([0, 0], ['x']), 1);
 });
+
+function jobBlock(workflow, name) {
+  const start = workflow.indexOf(`\n  ${name}:\n`);
+  assert.ok(start >= 0, `the ${name} job exists`);
+  const rest = workflow.slice(start + 1);
+  const next = rest.slice(1).search(/\n {2}[a-z][\w-]*:\n/);
+  return next >= 0 ? rest.slice(0, next + 1) : rest;
+}
+
+test('the coverage job runs only on main, schedule and manual runs and uploads a 14-day artifact with the pinned action', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '..', '.github/workflows/pantryflow-tests.yml'), 'utf8').replaceAll('\r\n', '\n');
+  const job = jobBlock(workflow, 'coverage');
+  assert.ok(
+    job.includes("\n    if: github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n"),
+    'only push, schedule and manual runs',
+  );
+  assert.doesNotMatch(job, /pull_request/);
+  assert.doesNotMatch(job, /permissions:/);
+  assert.doesNotMatch(job, /secrets\./);
+  assert.ok(job.includes('run: npm run test:coverage\n'), 'runs the coverage script');
+  assert.ok(job.includes('retention-days: 14\n'), 'keeps the artifact 14 days');
+  const pin = /actions\/upload-artifact@([0-9a-f]{40})/;
+  assert.equal(job.match(pin)?.[1], jobBlock(workflow, 'fast').match(pin)?.[1], 'same upload-artifact pin as the fast job');
+  assert.ok(
+    workflow.startsWith("name: PantryFlow behavioral regression\non:\n  pull_request:\n  push:\n    branches: [main]\n  workflow_dispatch:\n  schedule:\n    - cron: '23 4 * * 1'\npermissions:\n  contents: read\nconcurrency:\n"),
+    'triggers and top-level permissions are unchanged',
+  );
+});
