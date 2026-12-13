@@ -343,6 +343,17 @@ class ResearchContracts(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     validate.validate_up_grading(data, users, ids)
 
+    def test_region_signal(self):
+        for location, expected in (
+            ("GB storefront (apps.apple.com/gb); reviewer residence unknown", "UK"),
+            ("UK forum; posters' residence not stated", "UK"),
+            ("German-language forum; residence not stated", "DE"),
+            ("GB URL; reviewer reports Germany", "unknown"),
+            ("unknown", "unknown"),
+        ):
+            with self.subTest(location=location):
+                self.assertEqual(validate.region_signal({"storefront_or_region": location}), expected)
+
     def test_up_strength_ceiling(self):
         base = {"supporting_records": 6, "distinct_apps_or_threads": 4, "store_reviews": 1, "community_discussions": 1,
                 "region_signals": {"UK": 1, "DE": 1}}

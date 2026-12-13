@@ -43,7 +43,7 @@
     "mr02b_grading": {
       "assessed_on": "2026-12-13",
       "strength": "moderate",
-      "strength_reason": "Twelve supporting records from twelve distinct apps or threads, ten of them community discussions with UK and German-language threads; they describe set-up effort, forgotten updates, abandoned spreadsheets and abandoned tracking. Two favourable records describe sustained routines. Several discussions are 2020-2023 and none is a measured upkeep study.",
+      "strength_reason": "Twelve supporting records from twelve distinct apps or threads, ten of them community discussions with UK and German-language threads; they describe set-up effort, forgotten updates, abandoned spreadsheets and abandoned tracking. Two favourable records describe sustained routines. Only two supporting records are store reviews, one of them for an adjacent panel app (UE-014); the discussions are mostly 2020-2023 and none is a measured upkeep study.",
       "supporting_evidence_ids": [
         "UE-014",
         "UE-017",
@@ -70,8 +70,8 @@
         "counter_records": 2,
         "region_signals": {
           "DE": 2,
-          "UK": 6,
-          "unknown": 4
+          "UK": 5,
+          "unknown": 5
         },
         "earliest_dated": "2020-01-27",
         "latest_dated": "2026-06-24",
@@ -82,8 +82,8 @@
       "impact_reason": "Reported consequences include abandoning tracking or tools (UE-017, UE-085, UE-086), lists that go stale (UE-083) and repeated rebuying when stock is forgotten (UE-082). These are self-reports, not measured outcomes.",
       "competing_solutions": "Workarounds: printed or whiteboard lists (UE-080, UE-083), spreadsheets (UE-017, UE-083, UE-085, UE-086), periodic full stock takes and resyncs (UE-082, UE-083), general checklist apps (UE-081), a self-hosted inventory tool (UE-087). Providers advertise barcode and receipt entry and minimum-stock lists (S-014, S-093, S-121); their upkeep effort is unmeasured.",
       "counterevidence": "UE-013 (barcode arrival routine kept up) and UE-073 (family tracks pantry and saves time) report sustainable upkeep; UE-080 says an app was tedious to set up but effective afterwards. Upkeep effort is selective, not universal.",
-      "region": "UK: five Mumsnet threads (UE-080 to UE-084) and one GB-store adjacent review (UE-014). DE: one German store review (UE-056) and one German-language forum thread (UE-087). Four records have no stated region. Storefront and forum location are not residence.",
-      "pantryflow_opportunity_hypothesis": "Hypothesis only: help that does not depend on a complete or current inventory (CE-02) addresses the most often reported upkeep failure. Not tested; no product decision.",
+      "region": "UK: five Mumsnet threads (UE-080 to UE-084). DE: one German store review (UE-056) and one German-language forum thread (UE-087). Five records have no usable region: four state none, and UE-014 is on a GB Play URL while its reviewer reports Germany. Storefront and forum location are not residence.",
+      "pantryflow_opportunity_hypothesis": "Hypothesis only: help that does not depend on a complete or current inventory (CE-02) addresses an upkeep failure reported repeatedly in this sample. Not tested; no product decision.",
       "open_questions": [
         {
           "for": "MR-05",
@@ -334,7 +334,7 @@
     "mr02b_grading": {
       "assessed_on": "2026-12-13",
       "strength": "weak",
-      "strength_reason": "Only three records report a failure of shared state (UE-016 Watch sync 2020, UE-064 device sync 2019, UE-081 doubt that a whole family keeps scanning), while 24 records praise shared lists that sync. The need for sharing is well attested in this sample; distrust of shared state is not.",
+      "strength_reason": "Only three records report a failure of shared state (UE-016 Watch sync 2020, UE-064 device sync 2019, UE-081 doubt that a whole family keeps scanning), while 24 records praise working sync or shared lists (18 of them name a partner, family or household). The need for sharing is well attested in this sample; distrust of shared state is not.",
       "supporting_evidence_ids": [
         "UE-016",
         "UE-064",
@@ -384,7 +384,7 @@
       "impact": "medium",
       "impact_reason": "When sync fails, a household loses its shared view; the failure reports are old and unreproduced.",
       "competing_solutions": "Shared lists in AnyList, OurGroceries and Bring! are praised for instant sync (UE-025, UE-035, UE-036, UE-039, UE-040); whiteboards and printed lists serve as shared state offline (UE-080, UE-083).",
-      "counterevidence": "Twenty-four favourable or mixed records describe working shared lists across US, UK and DE storefronts (for example UE-030, UE-036, UE-037). These count against a trust problem but support sharing as a valued capability.",
+      "counterevidence": "Twenty-four favourable or mixed records describe working sync or shared lists (18 name a partner, family or household) across US, UK and DE storefronts (for example UE-030, UE-036, UE-037). These count against a trust problem but support sharing as a valued capability.",
       "region": "Failure records: US one, UK two. Praise records span US, UK and DE storefronts. Storefront is not residence.",
       "pantryflow_opportunity_hypothesis": "Hypothesis only: sharing is table stakes in this sample (CE-05); the open question is whole-household upkeep, not sync. PantryFlow household sharing is deferred (Slice 4).",
       "open_questions": [
@@ -619,7 +619,6 @@
     "evidence_ids": [
       "UE-003",
       "UE-005",
-      "UE-006",
       "UE-012",
       "UE-027",
       "UE-037",
@@ -652,10 +651,9 @@
     "mr02b_grading": {
       "assessed_on": "2026-12-13",
       "strength": "limited",
-      "strength_reason": "Five supporting records from three apps: ads returning while paid (UE-003, 2019), cancellation within the withdrawal period not possible (UE-059), paid purchase giving no more flexibility (UE-069), an upgrade failure fixed by email (UE-070). UE-006 was linked in the seed; its text concerns lookup, not payment. Four records praise paid value.",
+      "strength_reason": "Four supporting records from three apps: ads returning while paid (UE-003, 2019), cancellation within the withdrawal period not possible (UE-059), paid purchase giving no more flexibility (UE-069), an upgrade failure fixed by email (UE-070). The 2026-12-07 seed link of UE-006 was removed on 2026-12-13: its text concerns lookup, not payment. Four records praise paid value.",
       "supporting_evidence_ids": [
         "UE-003",
-        "UE-006",
         "UE-059",
         "UE-069",
         "UE-070"
@@ -667,17 +665,17 @@
         "UE-037"
       ],
       "observed_frequency": {
-        "supporting_records": 5,
+        "supporting_records": 4,
         "distinct_apps_or_threads": 3,
-        "store_reviews": 5,
+        "store_reviews": 4,
         "community_discussions": 0,
         "counter_records": 4,
         "region_signals": {
           "DE": 3,
-          "US": 2
+          "US": 1
         },
         "earliest_dated": "2019-03-19",
-        "latest_dated": "2026-10-04",
+        "latest_dated": "2020-01-12",
         "undated": 1,
         "note": "Counts in this convenience sample, not prevalence. Region is the storefront or forum location, not residence."
       },
@@ -685,7 +683,7 @@
       "impact_reason": "Money and trust: payment complaints carry the strongest reported consequences (lost confidence, cancellation trouble), though few and partly historical.",
       "competing_solutions": "Restore-purchase flows documented (S-002); free core with voluntary support (pon, S-097) or ad removal only (Listonic, S-101).",
       "counterevidence": "UE-005, UE-012, UE-027 and UE-037 describe paid tiers as worthwhile.",
-      "region": "DE three (all German store reviews), US two. No UK record. German storefront trader status differs by app (S-096, S-068).",
+      "region": "DE three (all German store reviews), US one. No UK record. German storefront trader status differs by app (S-096, S-068).",
       "pantryflow_opportunity_hypothesis": "Hypothesis only: clear Free/Premium boundaries (CE-09, CE-14). PantryFlow has no paid offer; Premium stays HOLD (G8).",
       "open_questions": [
         {
@@ -729,7 +727,7 @@
     "mr02b_grading": {
       "assessed_on": "2026-12-13",
       "strength": "limited",
-      "strength_reason": "Seven supporting records from six apps or threads: scanning that finds few foods (UE-056), wrong expiry data from scans (UE-060, UE-062), barcode registration hassle (UE-085), effort without reward (UE-014, adjacent panel app), a receipt workflow that is unclear (UE-075) and a preference for text over scanning (UE-043). Three are 2019 NoWaste reviews.",
+      "strength_reason": "Seven supporting records from six apps or threads: scanning that finds few foods (UE-056), wrong expiry data from scans (UE-060, UE-062), barcode registration hassle (UE-085), effort without reward (UE-014, adjacent panel app), a receipt workflow that is unclear (UE-075) and a preference for text over scanning (UE-043). Two are 2019 NoWaste reviews (UE-060, UE-062).",
       "supporting_evidence_ids": [
         "UE-014",
         "UE-043",
@@ -750,9 +748,9 @@
         "counter_records": 1,
         "region_signals": {
           "DE": 1,
-          "UK": 2,
+          "UK": 1,
           "US": 3,
-          "unknown": 1
+          "unknown": 2
         },
         "earliest_dated": "2019-07-17",
         "latest_dated": "2026-06-24",
@@ -763,7 +761,7 @@
       "impact_reason": "Capture shifts work to correction and manual entry; one tool abandoned (UE-085).",
       "competing_solutions": "Receipt review with remembered corrections (Fango, S-029), barcode and photo entry (S-121), plain text entry (UE-043).",
       "counterevidence": "UE-078 reports receipt scanning that finds the products and is easy; UE-065 reports a high UK barcode hit rate by the reviewer's own estimate.",
-      "region": "UK two (one adjacent), US three, DE one, one without region; the counter-record is Finnish.",
+      "region": "UK one, US three, DE one, two without a usable region (UE-085; UE-014, a GB Play URL whose reviewer reports Germany); the counter-record is Finnish.",
       "pantryflow_opportunity_hypothesis": "Hypothesis only: measure correction effort and completeness, not scans (CE-12).",
       "open_questions": [
         {

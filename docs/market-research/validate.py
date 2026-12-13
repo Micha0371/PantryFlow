@@ -186,8 +186,11 @@ REGION_PREFIXES = (("US", "US"), ("GB", "UK"), ("UK forum", "UK"), ("DE", "DE"),
 
 
 def region_signal(user):
-    """Storefront or forum location of a UE record (not the author's residence)."""
-    return next((r for prefix, r in REGION_PREFIXES if user["storefront_or_region"].startswith(prefix)), "unknown")
+    """Storefront or forum location of a UE record (not the author's residence); a conflicting reported location is unknown."""
+    location = user["storefront_or_region"]
+    if "reviewer reports" in location:
+        return "unknown"
+    return next((r for prefix, r in REGION_PREFIXES if location.startswith(prefix)), "unknown")
 
 
 def up_frequency(sup_users, counter_count):

@@ -24,7 +24,7 @@ Dated **2026-12-13**, from `origin/main` `feb0742`. Ticket KAN-244 (MR-03A). It 
 | Survey summary | YouGov DACH article (27 June 2025): budget control, smaller baskets, planned yet flexible shopping; full method not on the page | S-039 (read 2026-12-07) |
 | Provider research | Bring! Shopper Guide: app activity March 2025 to March 2026 and 21,139 surveyed DACH Bring! users; describes users of one app, published with an advertising purpose | S-038 (read 2026-12-07) |
 | Statistic | German household food waste 4.74 million t in 2024, 56.7 kg per person (64.1 kg the year before); households cause somewhat over half of food waste. Waste statistics, not behaviour | S-130 (page last updated 07.12.2026) |
-| Listing facts | All ten DE storefront pages read show EUR prices (for example AnyList Household 17,99 € versus $14.99 on the provider site, S-108, S-109). Several apps have German titles (S-063, S-068, S-071). SeePantry shows its English description on the DE storefront (S-115) | S-063 to S-116, read 2026-12-13 |
+| Listing facts | All ten DE storefront pages read show EUR prices (for example AnyList Household 17,99 € on the DE storefront, S-108, while the provider site quotes '$14.99 / year' without a currency code or region, S-109). Several apps have German titles (S-063, S-068, S-071). SeePantry shows its English description on the DE storefront (S-115) | S-063 to S-116, read 2026-12-13 |
 | Listing facts | Trader status differs: pon and KitchenPal are not identified as traders, and the pon page says EEA consumer rights do not apply to contracts with its developer (S-096, S-068). Pantrist, Listonic, Bring!, AnyList, SeePantry and Fango are identified as traders (S-091, S-100, S-065, S-108, S-115, S-116) | read 2026-12-13 |
 | Listing fact | Rating counts differ widely between storefronts, for example Bring! 162,860 ratings on the DE page against 6.6k on the GB page (S-065, S-064). Ratings are not users or market share | read 2026-12-13 |
 | User reports | 18 records with a German signal: 16 DE storefront reviews of four apps (OurGroceries, Bring!, KitchenPal, NoWaste; four each) and two German-language discussions (UE-087, UE-088). Themes: translation complaints (UE-069, UE-071), incomplete food databases (UE-056, UE-058), a cancellation complaint (UE-059), sync and sharing praise (UE-036 to UE-039), a list that does not feed stock (UE-087), migration after an app shutdown (UE-088) | user-evidence.json |
@@ -55,7 +55,7 @@ Dated **2026-12-13**, from `origin/main` `feb0742`. Ticket KAN-244 (MR-03A). It 
 | Survey (Wales) | WRAP Wales 2024: 1,006 adults online, June-July 2024. Not overbuying is a key weakness; checking the fridge, freezer and cupboards before shopping and sticking to the list are popular ideas for reducing waste. Self-reported, Wales only | S-128 (27 February 2025) |
 | Listing facts | GB storefront pages show GBP prices for the apps read (S-055, S-060, S-062, S-064, S-067, S-070, S-075, S-095, S-099, S-103, S-114); Fango and Running Low show no ratings on GB (S-075, S-048) | read 2026-12-13 |
 | User report | AnyList's automatic store ordering is unavailable in the UK, according to one GB reviewer (UE-025) | user-evidence.json |
-| User reports | 26 records with a UK signal: 21 GB storefront reviews (20 App Store reviews of five apps, four each, plus one Play review of the adjacent YouGov panel app, UE-014) and five Mumsnet discussions (UE-080 to UE-084). Themes: partial stock lists and whiteboards, forgotten updates, duplicate buying, set-up effort, sharing praise | user-evidence.json |
+| User reports | 25 records with a UK signal: 20 GB App Store reviews of five apps (four each) and five Mumsnet discussions (UE-080 to UE-084). UE-014, a Play review of the adjacent YouGov panel app on a GB URL whose reviewer reports Germany, counts as unknown. Themes: partial stock lists and whiteboards, forgotten updates, duplicate buying, set-up effort, sharing praise | user-evidence.json |
 
 ### Unknowns
 
@@ -68,7 +68,7 @@ Dated **2026-12-13**, from `origin/main` `feb0742`. Ticket KAN-244 (MR-03A). It 
 ### Limitations
 
 - The UK survey sources answer food-waste and food-price questions, not app questions. The FSA tracker excludes Scotland. The WRAP 2022 page states no method.
-- The 26 UK-signal records lean favourable (13 favourable, 11 mixed, 2 unfavourable). That reflects the apps and the reviews Apple shows, not UK sentiment.
+- The 25 UK-signal records lean favourable (13 favourable, 10 mixed, 2 unfavourable). That reflects the apps and the reviews Apple shows, not UK sentiment.
 - Mumsnet is a parenting forum; its posters are not a cross-section of UK households.
 
 ## Across regions

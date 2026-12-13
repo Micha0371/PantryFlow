@@ -6,7 +6,7 @@ Dated **2026-12-13**, from `origin/main` `feb0742`. Ticket KAN-243 (MR-02C). Thi
 
 ### Incomplete inventories
 
-People who track food at all often track only part of it. Examples: a freezer list rather than the whole kitchen (UE-080 printed freezer list, UE-083 whiteboard on the freezer), freezer and larder lists resynced every one to three months (UE-082), a spreadsheet per storage place (UE-086), and general checklist apps instead of inventory apps (UE-081). Two favourable reviews describe complete routines that last (UE-013 barcode arrival routine, UE-073 family pantry tracking).
+People who track food at all often track only part of it. Examples: a freezer list rather than the whole kitchen (UE-080 printed freezer list, UE-083 whiteboard on the freezer), freezer and larder lists resynced every one to three months (UE-082), a spreadsheet per storage place (UE-086), and general checklist apps instead of inventory apps (UE-081). Two favourable reviews describe complete routines (UE-013 barcode arrival routine kept up, UE-073 family pantry tracking).
 
 UP-01 +, UP-14 +; UE-013 and UE-073 − UP-01. Partial tracking is a reported pattern, not a measured norm. Most of these threads date from 2020 to 2023.
 
@@ -23,7 +23,7 @@ UP-01 +, UP-03 +, UP-04 + (whole-household upkeep). No store review describes fo
 
 ### List reuse
 
-Some reviewers rebuild recurring lists by hand and want a saved preset (UE-041), or find quantities stale after reuse (UE-033). Others have to re-add connected stores (UE-023). After a list app shut down, one German commenter moved about 150 items into an alphabetical reminders list (UE-088). One UK reply uses the running supermarket online basket as its list (UE-084). Counter: a couple has reused a shared database of purchased items for years without trouble (UE-030).
+Some reviewers rebuild recurring lists by hand and want a saved preset (UE-041), or find quantities stale after reuse (UE-033). Others have to re-add connected stores (UE-023). After a list app shut down, one German commenter moved about 150 items into an alphabetical reminders list (UE-088). One UK reply uses the running supermarket online basket as its list (UE-084). Counter: a couple has reused a shared database of purchased items over many years (UE-030).
 
 UP-02 +; UE-030 − UP-02. Reuse is valued, and where it is missing it costs effort.
 
@@ -71,7 +71,7 @@ UP-13 +, UP-14 +, UP-12 +; UE-015, UE-045 and UE-072 − UP-13. Trust is lost th
 ### Motivation to keep using an app
 
 Reasons to stay, as reported in favourable records:
-- Sharing with a partner or family is the most frequent theme: 24 records describe working shared lists (UP-04 counterevidence, for example UE-036, UE-040, UE-043).
+- Sharing with a partner or family is a frequent theme: 24 records praise working sync or shared lists, 18 of them naming a partner, family or household (UP-04 counterevidence, for example UE-036, UE-040, UE-043).
 - Self-reported savings or less waste (UE-027, UE-054, UE-066, UE-076, UE-077).
 - Expiry sorting and reminders (UE-053, UE-066, UE-077).
 
@@ -92,7 +92,7 @@ UP-04 (sharing valued), UP-01 +, UP-08 +. The expiry theme has no cluster ([MR-0
 
 ## What this suggests, as hypotheses only
 
-- A low-maintenance design would have to work with partial, irregularly updated stock and say when its picture is old. Reported behaviour includes freezer-only lists, periodic resyncs and forgotten updates. Complete inventories that are kept up are reported mainly in store reviews (UE-013, UE-073); the discussions describe partial ones.
+- A low-maintenance design would have to work with partial, irregularly updated stock and say when its picture is old. Reported behaviour includes freezer-only lists, periodic resyncs and forgotten updates. Complete inventories are reported mainly in store reviews (UE-013, UE-073); the discussions describe partial ones.
 - Visible, reversible actions and no data loss on bulk entry matter more to trust than clever suggestions.
 - Sharing is valued where it works, but whole-household upkeep is doubted. PantryFlow's household sharing is deferred (Slice 4).
 

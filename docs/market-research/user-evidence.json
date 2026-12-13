@@ -160,8 +160,7 @@
     "sentiment": "unfavourable",
     "observation": "Reports a product found by scanning but not by typed search.",
     "problem_ids": [
-      "UP-12",
-      "UP-08"
+      "UP-12"
     ],
     "reported_consequences": "Distrusts lookup behavior.",
     "workarounds": "Scan alternative reported.",
@@ -170,7 +169,18 @@
     "confidence": "moderate that public report exists; low for current causality, prevalence or performance",
     "duplication": "One record per named review/date or thread; repeated page rendering/locales not extra evidence. Original missing corpus cannot be deduplicated.",
     "historical_relevance": "recent_unreplicated",
-    "validation": "reported experience; not directly measured"
+    "validation": "reported experience; not directly measured",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "problem_ids",
+        "value": [
+          "UP-12",
+          "UP-08"
+        ]
+      }
+    ],
+    "problem_coding": "MR-02B 2026-12-13 (KAN-242): the UP-08 link of 2026-12-07 was removed because the text concerns product lookup, not payment; the earlier links are in previous_observations."
   },
   {
     "evidence_id": "UE-007",
