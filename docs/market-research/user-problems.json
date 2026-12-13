@@ -384,7 +384,7 @@
       "impact": "medium",
       "impact_reason": "When sync fails, a household loses its shared view; the failure reports are old and unreproduced.",
       "competing_solutions": "Shared lists in AnyList, OurGroceries and Bring! are praised for instant sync (UE-025, UE-035, UE-036, UE-039, UE-040); whiteboards and printed lists serve as shared state offline (UE-080, UE-083).",
-      "counterevidence": "Twenty-four favourable or mixed records describe working sync or shared lists (18 name a partner, family or household) across US, UK and DE storefronts (for example UE-030, UE-036, UE-037). These count against a trust problem but support sharing as a valued capability.",
+      "counterevidence": "Twenty-four favourable or mixed records describe working sync or shared lists (18 mention sharing or name a partner, family or household) across US, UK and DE storefronts (for example UE-030, UE-036, UE-037). These count against a trust problem but support sharing as a valued capability.",
       "region": "Failure records: US one, UK two. Praise records span US, UK and DE storefronts. Storefront is not residence.",
       "pantryflow_opportunity_hypothesis": "Hypothesis only: sharing is table stakes in this sample (CE-05); the open question is whole-household upkeep, not sync. PantryFlow household sharing is deferred (Slice 4).",
       "open_questions": [

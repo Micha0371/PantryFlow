@@ -46,7 +46,7 @@ Dated **2026-12-13**, from `origin/main` `feb0742`. Ticket KAN-242 (MR-02B). Des
 | UP-14 Uncertain inventory and estimates | limited | medium | 5 | 3 | 2 | 1 | US 2, DE 1, UK 1, unknown 1 | Communication of estimates untested |
 | UP-15 Account and data minimisation | weak | low | 1 | 1 | 0 | 0 | US 1 | One record; design hypothesis |
 
-Reading the table: the two moderate clusters (upkeep effort, entry and reuse effort) are the best-attested problems in this sample. They are also the ones the owner's brief targets ("shopping assistance without complete inventory"). UP-04 shows the opposite pattern: 24 records praise working sync or shared lists (18 name a partner, family or household), and failures are rare and old. Payment trust (UP-08) has few records but the strongest reported consequences. None of this ranks problems for the population.
+Reading the table: the two moderate clusters (upkeep effort, entry and reuse effort) are the best-attested problems in this sample. They are also the ones the owner's brief targets ("shopping assistance without complete inventory"). UP-04 shows the opposite pattern: 24 records praise working sync or shared lists (18 mention sharing or name a partner, family or household), and failures are rare and old. Payment trust (UP-08) has few records but the strongest reported consequences. None of this ranks problems for the population.
 
 ## A theme without a cluster: expiry and waste
 

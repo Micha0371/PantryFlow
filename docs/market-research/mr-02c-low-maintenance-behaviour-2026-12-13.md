@@ -71,7 +71,7 @@ UP-13 +, UP-14 +, UP-12 +; UE-015, UE-045 and UE-072 − UP-13. Trust is lost th
 ### Motivation to keep using an app
 
 Reasons to stay, as reported in favourable records:
-- Sharing with a partner or family is a frequent theme: 24 records praise working sync or shared lists, 18 of them naming a partner, family or household (UP-04 counterevidence, for example UE-036, UE-040, UE-043).
+- Sharing with a partner or family is a frequent theme: 24 records praise working sync or shared lists, 18 of them mentioning sharing or naming a partner, family or household (UP-04 counterevidence, for example UE-036, UE-040, UE-043).
 - Self-reported savings or less waste (UE-027, UE-054, UE-066, UE-076, UE-077).
 - Expiry sorting and reminders (UE-053, UE-066, UE-077).
 
