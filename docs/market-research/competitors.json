@@ -21,27 +21,234 @@
       "S-002",
       "S-003",
       "S-004",
-      "S-005"
+      "S-005",
+      "S-053",
+      "S-054",
+      "S-055",
+      "S-090",
+      "S-091",
+      "S-092",
+      "S-093"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Inventory, shared lists, minimum-stock restock, receipt/barcode input.",
-    "free_paid_boundary": "Free core; Premium ad removal/auto-reduce; shopping-only purchase reminders advertised.",
+    "free_paid_boundary": "Free with ads, two lists at a time and AI features four times a month; Premium subscription (two- or five-user licence) removes ads and adds lists, custom photos, auto-reduce, smart suggestions, learned aisle order and recipe import (S-090, S-092).",
     "pricing": {
-      "price_display": "amount unavailable; store checkout required",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Shopping history or minimum-stock records; receipt capture; learned aisle order advertised as paid.",
     "privacy_characteristics": "Guest/local versus account/cloud; integrations use credentials/tokens.",
-    "release_evidence": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026; mismatch requires installed version.",
+    "release_evidence": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026 (2026-12-07). Refresh 2026-12-13: changelog adds 6.1.0 12/10/2026 (S-053); App Store GB, US and DE show 6.0.0 '3 days ago' (S-055, S-090, S-091); Play unreadable (S-054). Installed version still required.",
     "user_strengths": "No fully captured independent review in seed corpus.",
     "user_weaknesses": "No measured defect established.",
     "limitations": "Store dates differ; exact price and Android entitlement unverified.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "release_evidence",
+        "value": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026; mismatch requires installed version."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free core; Premium ad removal/auto-reduce; shopping-only purchase reminders advertised."
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "release_evidence",
+        "value": "S-003: provider 6.0.0 12/04/2026; S-004 Play 30 Nov 2026 (2026-12-07). Refresh 2026-12-13: changelog adds 6.1.0 12/10/2026 (S-053); App Store GB shows 6.0.0 '3 days ago' and earlier entries one day later than the changelog (S-055); Play unreadable (S-054). Installed version still required."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "amount unavailable; store checkout required"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "subscription_freemium",
+      "model": "Free with ads, at most two lists at the same time and AI features four times a month; Premium subscription (licence for two or five users) removes ads and adds more lists, custom photos, auto-reduce, smart suggestions, learned aisle order and recipe import. Provider offers no one-time payment.",
+      "ads_in_free_tier": "yes",
+      "ads_basis": "Provider FAQ: ads are disabled via Premium (S-092).",
+      "trial": "none stated (S-090, S-092)",
+      "source_ids": [
+        "S-055",
+        "S-090",
+        "S-091",
+        "S-092"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-090",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pantrist Premium",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "$2.99",
+              "amount": "2.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "$22.49",
+              "amount": "22.49",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "$13.49",
+              "amount": "13.49",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "$4.99",
+              "amount": "4.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "$36.99",
+              "amount": "36.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-055",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pantrist Premium",
+              "displayed": "£2.39",
+              "amount": "2.39",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "£1.69",
+              "amount": "1.69",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "£13.49",
+              "amount": "13.49",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "£31.99",
+              "amount": "31.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "£4.49",
+              "amount": "4.49",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "£18.99",
+              "amount": "18.99",
+              "interval": "not shown"
+            }
+          ],
+          "note": "Amounts from the MR-P1 read of S-055 (recorded in its summary as six GBP prices without durations)."
+        },
+        {
+          "source_id": "S-091",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pantrist Premium",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "2,99 €",
+              "amount": "2.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "14,99 €",
+              "amount": "14.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "22,99 €",
+              "amount": "22.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "4,99 €",
+              "amount": "4.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pantrist Premium",
+              "displayed": "37,99 €",
+              "amount": "37.99",
+              "interval": "not shown"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        },
+        {
+          "storefront": "Apple App Store",
+          "region": "US/GB/DE",
+          "reason": "Which amount is monthly, yearly, two-user or five-user is not shown on any storefront; no checkout opened (D3)."
+        }
+      ],
+      "limitations": "Six identically named IAP per storefront; intervals and user counts unknown. Provider pages show no prices."
+    }
   },
   {
     "app_id": "APP-02",
@@ -61,19 +268,23 @@
     "source_ids": [
       "S-006",
       "S-007",
-      "S-008"
+      "S-008",
+      "S-094",
+      "S-095",
+      "S-096",
+      "S-097"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Learned shopping rhythm, estimated pantry, learned aisle order and sharing.",
     "free_paid_boundary": "Provider says entirely free/no subscription; store IAP label needs support-purchase clarification.",
     "pricing": {
-      "price_display": "Free advertised; optional IAP amount/type unknown",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Ordinary purchase history; on-device models; no exact inventory promised.",
     "privacy_characteristics": "Local/iCloud learning claimed; shared-list server relay documented.",
@@ -81,7 +292,151 @@
     "user_strengths": "UE-015: restrained permissions/account prompts and sorting praised.",
     "user_weaknesses": "UE-016: historical Watch sync complaint.",
     "limitations": "Android announced as in development; no Android availability claim.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "Free advertised; optional IAP amount/type unknown"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "voluntary_support",
+      "model": "Free, no subscription and no ads; optional 'Supporter' in-app purchases fund development and unlock nothing according to the provider ('no locked features').",
+      "ads_in_free_tier": "no",
+      "ads_basis": "Store description and provider page: no ads (S-094, S-097).",
+      "trial": "not applicable",
+      "source_ids": [
+        "S-094",
+        "S-095",
+        "S-096",
+        "S-097"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-094",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Supporter Pro",
+              "displayed": "$4.99",
+              "amount": "4.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Supporter Starter",
+              "displayed": "$2.99",
+              "amount": "2.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Supporter Ultimate",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Supporter Fan",
+              "displayed": "$9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-095",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Supporter Pro",
+              "displayed": "£4.99",
+              "amount": "4.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Supporter Starter",
+              "displayed": "£2.99",
+              "amount": "2.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Supporter Fan",
+              "displayed": "£9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Supporter Ultimate",
+              "displayed": "£14.99",
+              "amount": "14.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-096",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Unterstützer Starter",
+              "displayed": "2,99 €",
+              "amount": "2.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Unterstützer Pro",
+              "displayed": "5,99 €",
+              "amount": "5.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Unterstützer Fan",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Unterstützer Ultimate",
+              "displayed": "17,99 €",
+              "amount": "17.99",
+              "interval": "not shown"
+            }
+          ],
+          "note": "DE page: seller not identified as a trader; EEA consumer rights stated not to apply."
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "No Android release; provider describes Android as in development (S-007)."
+        }
+      ],
+      "limitations": "Whether a supporter purchase is one-time or recurring is not shown."
+    }
   },
   {
     "app_id": "APP-03",
@@ -90,7 +445,7 @@
     "developer": "Listonic sp. z o.o.",
     "identifiers": {
       "android_package": "com.l",
-      "apple_store_id": null,
+      "apple_store_id": "331302745",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -101,19 +456,23 @@
     ],
     "source_ids": [
       "S-009",
-      "S-010"
+      "S-010",
+      "S-098",
+      "S-099",
+      "S-100",
+      "S-101"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared shopping, frequent-item suggestions, voice/AI input and totals.",
     "free_paid_boundary": "Free sharing/voice/AI; Premium removes ads and includes Watch.",
     "pricing": {
-      "price_display": "Exact amount/interval unavailable",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Purchase history supports suggestions; totals require entered prices.",
     "privacy_characteristics": "Ads and declared location/activity/ID sharing; account/data flows need policy review.",
@@ -121,7 +480,268 @@
     "user_strengths": "UE-001/002 value sharing/core list; UE-002 reports support resolution.",
     "user_weaknesses": "UE-001 intrusive AI; UE-002 deletion; UE-003 old paid-ad complaint.",
     "limitations": "100% free store wording versus optional Premium; exact paid boundaries need installed check.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "Exact amount/interval unavailable"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "ad_supported_paid_removal",
+      "model": "Free with ads and unlimited lists; Premium removes ads and adds designs (and the Watch app per S-009). Store lists monthly, yearly and lifetime purchases.",
+      "ads_in_free_tier": "yes",
+      "ads_basis": "'Contains Advertising' on all three storefronts; DE text and provider FAQ say Premium removes ads (S-098, S-100, S-101).",
+      "trial": "none stated",
+      "source_ids": [
+        "S-098",
+        "S-099",
+        "S-100",
+        "S-101"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-098",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Monthly payment",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "$0.99",
+              "amount": "0.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Yearly Subscription",
+              "displayed": "$15.99",
+              "amount": "15.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Lifetime Promo",
+              "displayed": "$8.99",
+              "amount": "8.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "$13.99",
+              "amount": "13.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "$19.99",
+              "amount": "19.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Year subscription",
+              "displayed": "$15.99",
+              "amount": "15.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Yearly Subscription",
+              "displayed": "$11.99",
+              "amount": "11.99",
+              "interval": "yearly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-099",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "£0.99",
+              "amount": "0.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Monthly payment",
+              "displayed": "£0.99",
+              "amount": "0.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Yearly Subscription",
+              "displayed": "£11.99",
+              "amount": "11.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "£8.99",
+              "amount": "8.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "£0.99",
+              "amount": "0.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "£1.99",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "£12.99",
+              "amount": "12.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "£19.99",
+              "amount": "19.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Year subscription",
+              "displayed": "£11.99",
+              "amount": "11.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "£1.99",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-100",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Monatliche Bezahlung",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "0,99 €",
+              "amount": "0.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Yearly Subscription",
+              "displayed": "12,99 €",
+              "amount": "12.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Lebenszeit",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "14,99 €",
+              "amount": "14.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Yearly Subscription",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Lebenszeit",
+              "displayed": "22,99 €",
+              "amount": "22.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Monthly Premium Subscription",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "monthly (label)"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        },
+        {
+          "storefront": "Apple App Store",
+          "region": "US/GB/DE",
+          "reason": "Ten IAP per storefront with overlapping labels; which offer a new user sees is not shown (no checkout, D3)."
+        }
+      ],
+      "limitations": "Intervals come from IAP labels only; store lists may include legacy or promotional products."
+    }
   },
   {
     "app_id": "APP-04",
@@ -130,37 +750,329 @@
     "developer": "iCuisto Pte Ltd",
     "identifiers": {
       "android_package": "fr.icuisto.icuisto",
-      "apple_store_id": null,
+      "apple_store_id": "1084982489",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
       "Android",
-      "iOS (provider identity page)"
+      "iOS",
+      "web/desktop (beta, provider FAQ)"
     ],
     "source_ids": [
       "S-011",
       "S-012",
-      "S-013"
+      "S-013",
+      "S-044",
+      "S-045",
+      "S-066",
+      "S-067",
+      "S-068",
+      "S-125",
+      "S-126"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Pantry, shared shopping, recipes, quantities/expiry and barcode capture.",
-    "free_paid_boundary": "Free core; paid unlimited scans, planning/export/customization per listing.",
+    "free_paid_boundary": "Free 100 items, 50 barcode scans, 20 photo detections (S-044); Premium (monthly, annual, lifetime, family lifetime) adds unlimited scanning, own recipes, meal planning, export and custom sections (S-125, S-126).",
     "pricing": {
-      "price_display": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (search excerpt only)",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Inventory and quantities for pantry-matched recipes; input via text/voice/barcode.",
     "privacy_characteristics": "Diet/health and personal data declared; sharing needs cloud-data review.",
     "release_evidence": "S-011: Play updated 2026-11-22.",
-    "user_strengths": "UE-004/005 praise pantry; UE-005 support and sharing.",
-    "user_weaknesses": "UE-004 recipe friction; UE-006 inconsistent product lookup.",
-    "limitations": "FAQ direct retrieval failed; currency code, storefront and scan limits unresolved.",
-    "measured_performance": "not_run"
+    "user_strengths": "UE-004/005 praise pantry; UE-005 support and sharing; 2026-12-13 App Store records report fewer duplicate purchases and expiry help (self-reported).",
+    "user_weaknesses": "UE-004 recipe friction; UE-006 inconsistent product lookup; DE App Store records report barcode misses, an incomplete database and a cancellation complaint.",
+    "limitations": "FAQ read directly on 2026-12-13 (S-044); currency code still not stated by the provider; DE listing says the provider is not identified as a trader (S-068).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android",
+          "iOS (provider identity page)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free core; paid unlimited scans, planning/export/customization per listing."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (search excerpt only)"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "UE-004/005 praise pantry; UE-005 support and sharing."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "UE-004 recipe friction; UE-006 inconsistent product lookup."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "FAQ direct retrieval failed; currency code, storefront and scan limits unresolved."
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "free_paid_boundary",
+        "value": "Free 100 items, 50 barcode scans, 20 photo detections (S-044); Premium unlimited scanning, planning, exports and customization."
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "pricing.price_display",
+        "value": "$3.99/month; $14.99/year; $29.99 lifetime; $39.99 family lifetime (provider FAQ page read, S-044)"
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices. Store IAP lists differ by storefront and include anniversary offers (S-066 US, S-067 GB, S-068 DE); not normalized here (MR-06A)."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "subscription_freemium",
+      "model": "Free up to 100 items, 50 barcode scans and 20 photo detections; Premium monthly, annual or lifetime (family lifetime upgrades household members) adds unlimited scanning, own recipes, meal planning, export and custom sections.",
+      "ads_in_free_tier": "unknown",
+      "ads_basis": "The store and home pages say nothing about ads (S-125, S-126); the FAQ record S-044 does not state it either.",
+      "trial": "none stated",
+      "source_ids": [
+        "S-044",
+        "S-066",
+        "S-067",
+        "S-068",
+        "S-125",
+        "S-126"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-126",
+          "storefront": "provider website",
+          "region": "not stated",
+          "currency_code": null,
+          "currency_basis": "page shows '$' without an ISO code or country; not normalized",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Premium Monthly",
+              "displayed": "$3.99",
+              "amount": "3.99",
+              "interval": "monthly"
+            },
+            {
+              "label": "Premium Annual",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "yearly"
+            },
+            {
+              "label": "Premium Lifetime",
+              "displayed": "$29.99",
+              "amount": "29.99",
+              "interval": "one-time"
+            },
+            {
+              "label": "Family Lifetime",
+              "displayed": "$39.99",
+              "amount": "39.99",
+              "interval": "one-time"
+            }
+          ],
+          "note": "Provider says prices may vary by country due to local taxes and exchange rates; same amounts as the FAQ (S-044)."
+        },
+        {
+          "source_id": "S-125",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "KitchenPal Premium (Monthly)",
+              "displayed": "$3.99",
+              "amount": "3.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Lifetime Offer (One-Time Payment)",
+              "displayed": "$29.99",
+              "amount": "29.99",
+              "interval": "one-time (label)"
+            },
+            {
+              "label": "KitchenPal Premium 12 months",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "12 months (label)"
+            },
+            {
+              "label": "Family Lifetime Pack Single Payment",
+              "displayed": "$39.99",
+              "amount": "39.99",
+              "interval": "one-time (label)"
+            },
+            {
+              "label": "Lifetime Offer: Anniversary Special",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "one-time, promotional (label)"
+            },
+            {
+              "label": "Family Lifetime Offer (Anniversary)",
+              "displayed": "$19.99",
+              "amount": "19.99",
+              "interval": "one-time, promotional (label)"
+            },
+            {
+              "label": "Monthly Subscription (Anniversary)",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "monthly, promotional (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-067",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Monthly",
+              "displayed": "£3.99",
+              "amount": "3.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "12 months",
+              "displayed": "£14.99",
+              "amount": "14.99",
+              "interval": "12 months (label)"
+            },
+            {
+              "label": "Lifetime",
+              "displayed": "£24.99",
+              "amount": "24.99",
+              "interval": "one-time (label)"
+            },
+            {
+              "label": "Family Lifetime",
+              "displayed": "£34.99",
+              "amount": "34.99",
+              "interval": "one-time (label)"
+            },
+            {
+              "label": "Family Lifetime Anniversary",
+              "displayed": "£17.49",
+              "amount": "17.49",
+              "interval": "one-time, promotional (label)"
+            },
+            {
+              "label": "Lifetime Anniversary",
+              "displayed": "£12.99",
+              "amount": "12.99",
+              "interval": "one-time, promotional (label)"
+            },
+            {
+              "label": "Monthly Anniversary",
+              "displayed": "£1.99",
+              "amount": "1.99",
+              "interval": "monthly, promotional (label)"
+            }
+          ],
+          "note": "Labels shortened in the MR-P1 read notes of S-067."
+        },
+        {
+          "source_id": "S-068",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Monatlich",
+              "displayed": "3,99 €",
+              "amount": "3.99",
+              "interval": "monthly (label)"
+            },
+            {
+              "label": "Familien lebenslang",
+              "displayed": "39,99 €",
+              "amount": "39.99",
+              "interval": "one-time (label)"
+            },
+            {
+              "label": "Jahresabo",
+              "displayed": "14,99 €",
+              "amount": "14.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Lebenslang einmalig",
+              "displayed": "34,99 €",
+              "amount": "34.99",
+              "interval": "one-time (label)"
+            },
+            {
+              "label": "Familienangebot Lebenszeit",
+              "displayed": "19,99 €",
+              "amount": "19.99",
+              "interval": "one-time, promotional (label)"
+            },
+            {
+              "label": "Lebenslang Jubiläum",
+              "displayed": "14,99 €",
+              "amount": "14.99",
+              "interval": "one-time, promotional (label)"
+            },
+            {
+              "label": "Monatsabo Jubiläum",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "monthly, promotional (label)"
+            }
+          ],
+          "note": "DE page: provider not identified as a trader (S-068)."
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        }
+      ],
+      "limitations": "Anniversary offers are promotional and dated only by the read; provider '$' amounts are not tied to a storefront."
+    }
   },
   {
     "app_id": "APP-05",
@@ -179,27 +1091,209 @@
     "source_ids": [
       "S-014",
       "S-015",
-      "S-016"
+      "S-016",
+      "S-102",
+      "S-103",
+      "S-104",
+      "S-105",
+      "S-124"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Cloud inventory, barcode, expiry, usage-linked shopping and totals.",
-    "free_paid_boundary": "200 inventory spaces free; additional paid storage.",
+    "free_paid_boundary": "200 items free with all features; paid storage plans Premium 2,000 items and Pro 10,000 items; provider says plans end without automatic renewal (S-102, S-105).",
     "pricing": {
-      "price_display": "Current amounts shown in app only",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Initial inventory plus finishing/quantity corrections; cloud product catalog.",
     "privacy_characteristics": "Cloud records; overview suggests same-account partner access, needing access-control clarification.",
     "release_evidence": "S-016: 2.9.3 Nov 23 (year not explicit).",
     "user_strengths": "UE-013: barcode routine and locations useful.",
     "user_weaknesses": "No current defect reproduced; no negative report collected here.",
-    "limitations": "No verified Android; non-renewal terms require current checkout confirmation.",
-    "measured_performance": "not_run"
+    "limitations": "No Android app: provider says an Android version is in progress (S-124); DE storefront page unreadable (S-104); non-renewal is a provider claim.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "200 inventory spaces free; additional paid storage."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "No verified Android; non-renewal terms require current checkout confirmation."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "Current amounts shown in app only"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "subscription_freemium",
+      "model": "Free up to 200 inventory items with all features; paid storage plans (Premium 2,000 items, Pro 10,000 items) raise the cap. Provider says subscriptions and trials end without automatic renewal and data stays readable when a plan expires.",
+      "ads_in_free_tier": "no",
+      "ads_basis": "Provider plans article: no ads (S-105).",
+      "trial": "'risk-free trial' mentioned; length not stated (S-105)",
+      "source_ids": [
+        "S-102",
+        "S-103",
+        "S-104",
+        "S-105"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-102",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "$11.99",
+              "amount": "11.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "$4.99",
+              "amount": "4.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "$29.99",
+              "amount": "29.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "$7.99",
+              "amount": "7.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "$9.49",
+              "amount": "9.49",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "$19.99",
+              "amount": "19.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-103",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "£11.99",
+              "amount": "11.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "£1.99",
+              "amount": "1.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "£7.99",
+              "amount": "7.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Premium: 2,000 items",
+              "displayed": "£9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "£4.99",
+              "amount": "4.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "£14.99",
+              "amount": "14.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "£29.99",
+              "amount": "29.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro: 10,000 items",
+              "displayed": "£19.99",
+              "amount": "19.99",
+              "interval": "not shown"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "No Android app: provider page says the Android version is in progress (S-124)."
+        },
+        {
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "reason": "Storefront page returned HTTP 404 (S-104); availability and prices not established."
+        },
+        {
+          "storefront": "Apple App Store",
+          "region": "US/GB",
+          "reason": "Plan durations are not shown on the listings; provider puts current prices inside the app only (S-105)."
+        }
+      ],
+      "limitations": "Non-renewal is a provider documentation claim, not a checkout observation."
+    }
   },
   {
     "app_id": "APP-06",
@@ -208,7 +1302,7 @@
     "developer": "Bring! Labs AG",
     "identifiers": {
       "android_package": "ch.publisheria.bring",
-      "apple_store_id": null,
+      "apple_store_id": "580669177",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -218,27 +1312,158 @@
     ],
     "source_ids": [
       "S-017",
-      "S-018"
+      "S-018",
+      "S-064",
+      "S-065",
+      "S-106",
+      "S-107"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared visual shopping lists, shopping organization.",
-    "free_paid_boundary": "Free core; Play declares ads/IAP; current paid boundary not established.",
+    "free_paid_boundary": "Free core with ads; store lists Premium 1 year / 1 month (S-064, S-065, S-106); what Premium adds is not stated on the public pages read.",
     "pricing": {
-      "price_display": "No verified paid amount/interval",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "List inputs and sharing; learning/data dependency detail not established.",
     "privacy_characteristics": "Advertising and declared location/activity sharing.",
     "release_evidence": "S-017: Play updated 2026-11-18.",
-    "user_strengths": "No independent user record captured; testimonials not counted.",
-    "user_weaknesses": "Not assessed.",
+    "user_strengths": "2026-12-13 App Store records (GB/DE) value household sharing and simple entry; testimonials not counted.",
+    "user_weaknesses": "2026-12-13 DE records report item creation not found and an update causing accidental deletion (2021, historical).",
     "limitations": "IAP meaning and full privacy policy require follow-up.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user record captured; testimonials not counted."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "Not assessed."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free core; Play declares ads/IAP; current paid boundary not established."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "No verified paid amount/interval"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "ad_supported_paid_tier",
+      "model": "Free with ads; store lists Bring! Premium for 1 year or 1 month. The public pages read do not say what Premium adds (S-106, S-107).",
+      "ads_in_free_tier": "yes",
+      "ads_basis": "'Contains Advertising' (S-106); Play declares ads (S-017).",
+      "trial": "none stated",
+      "source_ids": [
+        "S-064",
+        "S-065",
+        "S-106",
+        "S-107"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-106",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Bring! Premium 1 Year",
+              "displayed": "$8.99",
+              "amount": "8.99",
+              "interval": "1 year (label)"
+            },
+            {
+              "label": "Bring! Premium 1 Month",
+              "displayed": "$1.99",
+              "amount": "1.99",
+              "interval": "1 month (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-064",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Premium 1 Year",
+              "displayed": "£8.99",
+              "amount": "8.99",
+              "interval": "1 year (label)"
+            },
+            {
+              "label": "Premium 1 Month",
+              "displayed": "£1.79",
+              "amount": "1.79",
+              "interval": "1 month (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-065",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Premium 1 Jahr",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "1 year (label)"
+            },
+            {
+              "label": "Premium 1 Monat",
+              "displayed": "1,99 €",
+              "amount": "1.99",
+              "interval": "1 month (label)"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        }
+      ],
+      "limitations": "Free/Premium boundary unknown from public pages; installed check needed (MR-P8, free accounts only)."
+    }
   },
   {
     "app_id": "APP-07",
@@ -247,7 +1472,7 @@
     "developer": "Purple Cover Inc.",
     "identifiers": {
       "android_package": "com.purplecover.anylist",
-      "apple_store_id": null,
+      "apple_store_id": "522167641",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -260,27 +1485,171 @@
     "source_ids": [
       "S-019",
       "S-020",
-      "S-021"
+      "S-021",
+      "S-059",
+      "S-060",
+      "S-108",
+      "S-109"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared lists, reusable favorites, recipes and meal planning.",
     "free_paid_boundary": "Free core list sharing; Complete desktop/planning/prices/store features.",
     "pricing": {
-      "price_display": "$9.99/year individual; $14.99/year household",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Recipe/list inputs; user-entered prices; reusable products.",
     "privacy_characteristics": "Account sync; store declares financial/personal collection.",
     "release_evidence": "S-021: Play 2026-11-09; notes 3.0.4.",
     "user_strengths": "UE-010–012: planning/sharing/customization and perceived paid value.",
-    "user_weaknesses": "Seed has no unfavorable report; selection gap.",
+    "user_weaknesses": "Still no unfavourable report; 2026-12-13 App Store records are favourable or mixed (planner clunky, store re-adding).",
     "limitations": "Comparison-table icons lost in extraction; do not infer tiers from blanks.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "Seed has no unfavorable report; selection gap."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "$9.99/year individual; $14.99/year household"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "subscription_freemium",
+      "model": "Free list creation and sharing; AnyList Complete yearly subscription (individual or household) adds web/Mac/Watch, meal planning, recipe import, photos, prices with totals and stores.",
+      "ads_in_free_tier": "unknown",
+      "ads_basis": "No ads statement on the pages read (S-108, S-109).",
+      "trial": "none stated",
+      "source_ids": [
+        "S-059",
+        "S-060",
+        "S-108",
+        "S-109"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-109",
+          "storefront": "provider website",
+          "region": "not stated",
+          "currency_code": null,
+          "currency_basis": "page shows '$' without an ISO code or country; not normalized",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "AnyList Complete individual",
+              "displayed": "$9.99",
+              "amount": "9.99",
+              "interval": "yearly"
+            },
+            {
+              "label": "AnyList Complete household",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "yearly"
+            }
+          ],
+          "note": "Unchanged from S-020 (2026-12-07)."
+        },
+        {
+          "source_id": "S-059",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "12-month AnyList Complete Individual",
+              "displayed": "$9.99",
+              "amount": "9.99",
+              "interval": "12 months (label)"
+            },
+            {
+              "label": "1-year Household",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "1 year (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-060",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Complete Individual (label shortened in read notes)",
+              "displayed": "£9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Household (label shortened in read notes)",
+              "displayed": "£14.99",
+              "amount": "14.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-108",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "1 Year Household Subscription",
+              "displayed": "17,99 €",
+              "amount": "17.99",
+              "interval": "1 year (label)"
+            },
+            {
+              "label": "12 Month AnyList Complete Individual Subscription",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "12 months (label)"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        }
+      ],
+      "limitations": "DE household price (17,99 EUR) differs from the provider's '$14.99'; no conversion is implied."
+    }
   },
   {
     "app_id": "APP-08",
@@ -289,7 +1658,7 @@
     "developer": "KH Creations ApS",
     "identifiers": {
       "android_package": "com.khcreations.nowaste",
-      "apple_store_id": null,
+      "apple_store_id": "926211004",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -299,27 +1668,267 @@
     ],
     "source_ids": [
       "S-022",
-      "S-023"
+      "S-023",
+      "S-056",
+      "S-057",
+      "S-058",
+      "S-069",
+      "S-070",
+      "S-071",
+      "S-121"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Inventory, expiry, receipt/photo/barcode capture, shopping/recipes.",
-    "free_paid_boundary": "Free 500 items/5 lists; Pro prices/import/web and household access.",
+    "free_paid_boundary": "Free 1 location, 5 lists, 500 items, scanning, no ads; Pro yearly or once adds locations, unlimited items, prices, import, web and household access (S-121).",
     "pricing": {
-      "price_display": "$9.99/year or $44.99 once",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Inventory updates and input scans; prediction quality unmeasured.",
-    "privacy_characteristics": "Store declares no encryption; scope unverified, not proof of network behavior.",
+    "privacy_characteristics": "Play declares no sharing, analytics interactions and optional email, and 'Data isn't encrypted' in transit (S-056). App Store declares only data not linked to the user: coarse location, usage, crash data, email, user content, user ID (S-069). The two labels differ in scope; the privacy policy could not be read (S-057). No network audit; no privacy claim either way.",
     "release_evidence": "S-023: Play updated 2026-11-28.",
-    "user_strengths": "No independent user record; selected website reviews excluded.",
-    "user_weaknesses": "No measured defect; encryption declaration warrants follow-up.",
-    "limitations": "Dollar currency/region not explicit; policy/transport scope needs check.",
-    "measured_performance": "not_run"
+    "user_strengths": "2026-12-13 App Store records report expiry help, sync and responsive support (self-reported).",
+    "user_weaknesses": "2026-12-13 App Store records report wrong expiry dates from scans, a bulk-add crash, sync duplicates and translation issues (mostly 2019-2021, historical).",
+    "limitations": "Dollar currency/region not explicit; privacy policy text unavailable on 2026-12-13 (S-057); Play listing unreadable (S-058).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "privacy_characteristics",
+        "value": "Store declares no encryption; scope unverified, not proof of network behavior."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user record; selected website reviews excluded."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "No measured defect; encryption declaration warrants follow-up."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Dollar currency/region not explicit; policy/transport scope needs check."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free 500 items/5 lists; Pro prices/import/web and household access."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "$9.99/year or $44.99 once"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "subscription_freemium",
+      "model": "Free: 1 location, 5 lists and 500 items, scanning, no ads. Pro, yearly or once, adds locations, unlimited items, larger product database, import, prices, web and household sharing of Pro.",
+      "ads_in_free_tier": "no",
+      "ads_basis": "Provider pricing: 'No ads' on Free (S-121).",
+      "trial": "none stated",
+      "source_ids": [
+        "S-022",
+        "S-069",
+        "S-070",
+        "S-071",
+        "S-121"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-121",
+          "storefront": "provider website",
+          "region": "not stated",
+          "currency_code": null,
+          "currency_basis": "page shows '$' without an ISO code or country; not normalized",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pro",
+              "displayed": "$6.99",
+              "amount": "6.99",
+              "interval": "yearly"
+            },
+            {
+              "label": "Pro",
+              "displayed": "$29.99",
+              "amount": "29.99",
+              "interval": "one-time"
+            }
+          ],
+          "note": "Changed since 2026-12-07: S-022 showed $9.99/year or $44.99 once. Both observations are kept."
+        },
+        {
+          "source_id": "S-069",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pro Lifetime",
+              "displayed": "$29.99",
+              "amount": "29.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "$44.99",
+              "amount": "44.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "$34.99",
+              "amount": "34.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "$6.99",
+              "amount": "6.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "$9.99",
+              "amount": "9.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "$14.99",
+              "amount": "14.99",
+              "interval": "yearly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-070",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pro (label not recorded)",
+              "displayed": "£6.99",
+              "amount": "6.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "£29.99",
+              "amount": "29.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "£44.99",
+              "amount": "44.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "£34.99",
+              "amount": "34.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "£9.99",
+              "amount": "9.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "£14.99",
+              "amount": "14.99",
+              "interval": "yearly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-071",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Pro (label not recorded)",
+              "displayed": "7,99 €",
+              "amount": "7.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "34,99 €",
+              "amount": "34.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "49,99 €",
+              "amount": "49.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Lifetime",
+              "displayed": "39,99 €",
+              "amount": "39.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Pro Annual",
+              "displayed": "17,99 €",
+              "amount": "17.99",
+              "interval": "yearly (label)"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        }
+      ],
+      "limitations": "Several price points per storefront; which one a new user is offered is not shown."
+    }
   },
   {
     "app_id": "APP-09",
@@ -328,36 +1937,132 @@
     "developer": "InMarket Media LLC",
     "identifiers": {
       "android_package": "com.capigami.outofmilk",
-      "apple_store_id": null,
+      "apple_store_id": "564974992",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
       "Android",
+      "iOS (App Store US listing, S-110)",
       "web"
     ],
     "source_ids": [
       "S-024",
-      "S-025"
+      "S-025",
+      "S-110",
+      "S-111",
+      "S-112",
+      "S-113"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shopping/pantry/to-do, history reuse, per-store lists and totals.",
-    "free_paid_boundary": "Free creation/sync/sharing; Android ads; paid offer not established.",
+    "free_paid_boundary": "Free with ads; provider says completely free (S-113) while the US App Store lists two undescribed 'Out of Milk Premium' purchases (S-110).",
     "pricing": {
-      "price_display": "No verified paid amount/interval",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Manual pantry; barcode/history; totals depend on prices.",
     "privacy_characteristics": "Declares location/personal sharing; ad model.",
     "release_evidence": "S-025: Play updated 2026-11-24.",
     "user_strengths": "No independently captured review; vendor endorsements excluded.",
     "user_weaknesses": "Not assessed.",
-    "limitations": "Current iOS availability and Premium claims elsewhere unverified.",
-    "measured_performance": "not_run"
+    "limitations": "GB and DE App Store pages unreadable (S-111, S-112); Premium content unknown.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android",
+          "web"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free creation/sync/sharing; Android ads; paid offer not established."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Current iOS availability and Premium claims elsewhere unverified."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "No verified paid amount/interval"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "ad_supported_paid_tier",
+      "model": "Free with ads; the provider site says 'completely free' and does not mention Premium (S-113), while the US App Store lists two 'Out of Milk Premium' purchases without describing them (S-110).",
+      "ads_in_free_tier": "yes",
+      "ads_basis": "Play declares ads (S-025); site footer AdChoices (S-113); App Store label lists data used to track (S-110).",
+      "trial": "none stated",
+      "source_ids": [
+        "S-110",
+        "S-111",
+        "S-112",
+        "S-113"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-110",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Out of Milk Premium",
+              "displayed": "$9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Out of Milk Premium",
+              "displayed": "$12.99",
+              "amount": "12.99",
+              "interval": "not shown"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        },
+        {
+          "storefront": "Apple App Store",
+          "region": "GB/DE",
+          "reason": "Storefront pages returned HTTP 404 (S-111, S-112); availability and prices not established."
+        }
+      ],
+      "limitations": "Premium content and interval unknown; provider and store statements conflict."
+    }
   },
   {
     "app_id": "APP-10",
@@ -365,8 +2070,8 @@
     "relationship": "direct",
     "developer": "OurGroceries Inc.",
     "identifiers": {
-      "android_package": null,
-      "apple_store_id": null,
+      "android_package": "com.headcode.ourgroceries",
+      "apple_store_id": "325851015",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
@@ -379,64 +2084,423 @@
     "source_ids": [
       "S-026",
       "S-027",
-      "S-028"
+      "S-028",
+      "S-061",
+      "S-062",
+      "S-063",
+      "S-120"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared lists, categories, photos/notes/barcodes and recipe ingredients.",
     "free_paid_boundary": "Free with ads; paid ad removal across devices on account.",
     "pricing": {
-      "price_display": "Amount/interval unavailable",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Ordinary list history/input; no full inventory required for lists.",
     "privacy_characteristics": "Account used for shared lists; third-party assistant/account linkage.",
     "release_evidence": "Release history not retrieved; official download minimums are not release evidence.",
-    "user_strengths": "No independent review; selected endorsements excluded.",
-    "user_weaknesses": "FAQ documents accidental cross-off and voice/account troubleshooting, not incidence.",
-    "limitations": "Package/iOS IDs, current price, release and policy remain gaps.",
-    "measured_performance": "not_run"
+    "user_strengths": "2026-12-13 App Store records (US/GB/DE) value cross-platform family sync and multiple lists.",
+    "user_weaknesses": "FAQ documents accidental cross-off; 2026-12-13 records report clunky entry, missing quantities/prices and a lost Watch function.",
+    "limitations": "Release history and policy remain gaps; iOS ID verified by store page read (S-061); Android package official-linked (S-120), Play page not read.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent review; selected endorsements excluded."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_weaknesses",
+        "value": "FAQ documents accidental cross-off and voice/account troubleshooting, not incidence."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Package/iOS IDs, current price, release and policy remain gaps."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.android_package",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "limitations",
+        "value": "Android package, release history and policy remain gaps; iOS ID verified by store page read (S-061)."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "Amount/interval unavailable"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "ad_supported_paid_removal",
+      "model": "Free with ads and all features; a paid upgrade removes ads for all devices on the account (S-027).",
+      "ads_in_free_tier": "yes",
+      "ads_basis": "Provider FAQ (S-027).",
+      "trial": "not applicable",
+      "source_ids": [
+        "S-027",
+        "S-061",
+        "S-062",
+        "S-063"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-061",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Remove Ads (Lifetime)",
+              "displayed": "$19.99",
+              "amount": "19.99",
+              "interval": "lifetime (label)"
+            },
+            {
+              "label": "Remove Ads",
+              "displayed": "$0.99",
+              "amount": "0.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Remove Ads",
+              "displayed": "$5.99",
+              "amount": "5.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-062",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Remove Ads (label as in S-061 not recorded)",
+              "displayed": "£9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Remove Ads",
+              "displayed": "£0.99",
+              "amount": "0.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Remove Ads",
+              "displayed": "£5.99",
+              "amount": "5.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-063",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Remove Ads (label as in S-061 not recorded)",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Remove Ads",
+              "displayed": "0,99 €",
+              "amount": "0.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "Remove Ads",
+              "displayed": "6,49 €",
+              "amount": "6.49",
+              "interval": "not shown"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        }
+      ],
+      "limitations": "Durations of the two smaller purchases not shown."
+    }
   },
   {
     "app_id": "APP-11",
     "name": "Fango",
     "relationship": "direct",
-    "developer": "Unresolved legal developer identity",
+    "developer": "Valtteri Isokorpi (App Store seller; individual trader in Finland, S-074)",
     "identifiers": {
-      "android_package": null,
-      "apple_store_id": null,
+      "android_package": "fi.fango.app",
+      "apple_store_id": "6761494637",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
-      "Android (provider)",
-      "iOS (provider)"
+      "iOS",
+      "Android (provider; package official-linked, S-122)"
     ],
     "source_ids": [
-      "S-029"
+      "S-029",
+      "S-073",
+      "S-074",
+      "S-075",
+      "S-089",
+      "S-116",
+      "S-117",
+      "S-123",
+      "S-122"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Receipt-derived inventory, expiry, correction memory and shopping suggestions.",
-    "free_paid_boundary": "All-feature one-month trial; then monthly/yearly subscription.",
+    "free_paid_boundary": "All-feature one-month trial, then monthly/yearly subscription; free version holds 20 products after the trial per version notes (S-116).",
     "pricing": {
-      "price_display": "Country-specific price in app; amount unavailable",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Receipt purchase/date/price data; local suggestions; manual alternatives.",
     "privacy_characteristics": "No account claimed; receipt content sent to Anthropic per FAQ; household code sharing.",
-    "release_evidence": "Release history not retrieved.",
-    "user_strengths": "No independent user evidence captured.",
+    "release_evidence": "App Store 1.4.7 dated '15 Oct' without year (S-073/S-074).",
+    "user_strengths": "2026-12-13 App Store records (FI/US) report expiry flags and receipt scanning working (few reviews).",
     "user_weaknesses": "No measured performance.",
-    "limitations": "Store redirect unavailable; legal identity, identifiers and local terms unresolved.",
-    "measured_performance": "not_run"
+    "limitations": "Play page not read; country price on the provider site not shown (S-123); very few ratings.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "developer",
+        "value": "Unresolved legal developer identity"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android (provider)",
+          "iOS (provider)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "release_evidence",
+        "value": "Release history not retrieved."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user evidence captured."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Store redirect unavailable; legal identity, identifiers and local terms unresolved."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.android_package",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "platforms",
+        "value": [
+          "iOS",
+          "Android (provider; package from search only, S-089)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "All-feature one-month trial; then monthly/yearly subscription."
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "limitations",
+        "value": "Android package not official-linked (search excerpt S-089); local terms unresolved; very few ratings."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "Country-specific price in app; amount unavailable"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "trial_then_subscription",
+      "model": "One-month trial with every feature, then a monthly or yearly auto-renewing subscription; after the trial a free version holds 20 products (version 1.1.13 notes, S-116).",
+      "ads_in_free_tier": "no",
+      "ads_basis": "DE store text: no ads, no ad networks (S-116).",
+      "trial": "one month, all features (S-116, S-117, S-123)",
+      "source_ids": [
+        "S-073",
+        "S-074",
+        "S-075",
+        "S-116",
+        "S-117",
+        "S-123"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-073",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Annual",
+              "displayed": "$34.99",
+              "amount": "34.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Monthly",
+              "displayed": "$4.99",
+              "amount": "4.99",
+              "interval": "monthly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-074",
+          "storefront": "Apple App Store",
+          "region": "FI",
+          "currency_code": "EUR",
+          "currency_basis": "App Store FI storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Annual",
+              "displayed": "34,99 €",
+              "amount": "34.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Monthly",
+              "displayed": "4,99 €",
+              "amount": "4.99",
+              "interval": "monthly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-075",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Annual",
+              "displayed": "£29.99",
+              "amount": "29.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Monthly",
+              "displayed": "£4.49",
+              "amount": "4.49",
+              "interval": "monthly (label)"
+            }
+          ]
+        },
+        {
+          "source_id": "S-116",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "Fango Jahresabo",
+              "displayed": "34,99 €",
+              "amount": "34.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "Fango Monatsabo",
+              "displayed": "4,99 €",
+              "amount": "4.99",
+              "interval": "monthly (label)"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        },
+        {
+          "storefront": "provider website",
+          "region": "any",
+          "reason": "Pricing page shows no amounts in the fetched text (S-123); the provider says the country price is shown in the app."
+        }
+      ],
+      "limitations": "The free-version limit comes from a version note, not from a current plan page."
+    }
   },
   {
     "app_id": "APP-12",
@@ -453,27 +2517,94 @@
       "iPad"
     ],
     "source_ids": [
-      "S-030"
+      "S-030",
+      "S-046",
+      "S-047",
+      "S-048"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Store ordering, favorites/history, dictation and family list.",
-    "free_paid_boundary": "Free in indexed PL listing; no paid offer verified.",
+    "free_paid_boundary": "Free; no in-app purchases shown on PL, US or GB listings (S-046 to S-048).",
     "pricing": {
-      "price_display": "0 advertised; paid boundary unknown",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Previous items; per-store order configured by user, not proven learned.",
-    "privacy_characteristics": "iCloud sharing; developer declares no collection; not audited.",
-    "release_evidence": "No release history retrieved; requires iOS 17+ per excerpt.",
+    "privacy_characteristics": "Developer declares 'Data Not Collected', not verified by Apple; description says no account, no server, iCloud sharing (S-046/S-047). Not audited.",
+    "release_evidence": "Version 1.0 '27 Oct' to 1.2.1 '19 Nov' (no years shown; S-046).",
     "user_strengths": "No independent user evidence captured.",
     "user_weaknesses": "Not assessed.",
-    "limitations": "Search excerpt only; Android unverified; direct page access failed.",
-    "measured_performance": "not_run"
+    "limitations": "Page reads on 2026-12-13 replace the search-only basis; no ratings or reviews yet; Android unverified.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free in indexed PL listing; no paid offer verified."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "privacy_characteristics",
+        "value": "iCloud sharing; developer declares no collection; not audited."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "release_evidence",
+        "value": "No release history retrieved; requires iOS 17+ per excerpt."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Search excerpt only; Android unverified; direct page access failed."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "0 advertised; paid boundary unknown"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "free_no_paid_offer_seen",
+      "model": "Free; no in-app purchases shown on the PL, US or GB listings.",
+      "ads_in_free_tier": "no",
+      "ads_basis": "Description: no ads (S-047).",
+      "trial": "not applicable",
+      "source_ids": [
+        "S-046",
+        "S-047",
+        "S-048"
+      ],
+      "price_observations": [],
+      "unknown_prices": [
+        {
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "reason": "German storefront not read."
+        },
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "No Android app established."
+        }
+      ],
+      "limitations": "Absence of IAP is a listing observation on three storefronts only."
+    }
   },
   {
     "app_id": "APP-13",
@@ -482,38 +2613,249 @@
     "developer": "Allpath Enterprises LLC",
     "identifiers": {
       "android_package": "com.seepantry.app",
-      "apple_store_id": null,
+      "apple_store_id": "6759475699",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
       "Android",
-      "iOS (guide)"
+      "iOS"
     ],
     "source_ids": [
       "S-031",
       "S-032",
       "S-033",
-      "S-034"
+      "S-034",
+      "S-049",
+      "S-050",
+      "S-051",
+      "S-052",
+      "S-072",
+      "S-114",
+      "S-115"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Receipt/photo/voice/barcode inventory, price memory and restock prediction.",
-    "free_paid_boundary": "Free 200 items/5 AI scans; Pro intelligence; Family shared kitchen/list.",
+    "free_paid_boundary": "Free 200 items, unlimited barcode, 5 AI scans and 5 recipe imports a month; Pro unlimited; Family shared kitchen/list (S-050).",
     "pricing": {
-      "price_display": "Monthly/yearly plans; amount unavailable",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Purchase/scan history, estimated portions/expiry; may be incomplete.",
-    "privacy_characteristics": "AI photo processing policy; store sharing disclosure needs scope reconciliation.",
+    "privacy_characteristics": "Policy (S-051) names processors and states no sale, encryption at rest and in transit, analytics on by default. Play 'shared' items (user IDs, diagnostics, photos, purchases, voice recordings) match named processors except voice recordings, which the policy does not list as audio (narration text only); App Store also lists audio data (S-052, S-072). Not audited.",
     "release_evidence": "S-033: Play updated 2026-11-28.",
-    "user_strengths": "No independent user evidence captured.",
+    "user_strengths": "2026-12-13 App Store records (US, 7 ratings) report fewer duplicates and time saved (self-reported).",
     "user_weaknesses": "No measured defects; inconsistent guide wording.",
-    "limitations": "Guide paid scan/shared-list claims differ from plans; do not silently select one.",
-    "measured_performance": "not_run"
+    "limitations": "One guide sentence still conflicts with the plans on scanning (GAP-11); App Store GB/DE text agrees with the plans (S-114, S-115); sharing mechanisms distinguished (GAP-12 closed).",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android",
+          "iOS (guide)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "free_paid_boundary",
+        "value": "Free 200 items/5 AI scans; Pro intelligence; Family shared kitchen/list."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "privacy_characteristics",
+        "value": "AI photo processing policy; store sharing disclosure needs scope reconciliation."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "user_strengths",
+        "value": "No independent user evidence captured."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "Guide paid scan/shared-list claims differ from plans; do not silently select one."
+      },
+      {
+        "recorded_on": "2026-12-13",
+        "field": "limitations",
+        "value": "One guide sentence still conflicts with the plans on scanning (GAP-11); sharing mechanisms now distinguished (GAP-12 closed). Store IAP amounts US only (S-072)."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "Monthly/yearly plans; amount unavailable"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "subscription_freemium",
+      "model": "Free: unlimited barcode scans, up to 200 items, limited receipt/photo/voice uses (5 a month per plans, S-050). Pro unlimited; Family shares Pro with up to 6 people. 7-day trial; auto-renews unless cancelled 24 hours before period end.",
+      "ads_in_free_tier": "no",
+      "ads_basis": "Plans page: no ads on any plan (S-050).",
+      "trial": "7 days on paid plans (S-050, S-114)",
+      "source_ids": [
+        "S-050",
+        "S-072",
+        "S-114",
+        "S-115"
+      ],
+      "price_observations": [
+        {
+          "source_id": "S-072",
+          "storefront": "Apple App Store",
+          "region": "US",
+          "currency_code": "USD",
+          "currency_basis": "App Store US storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "SeePantry Pro",
+              "displayed": "$7.99",
+              "amount": "7.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Pro",
+              "displayed": "$39.99",
+              "amount": "39.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Pro (Yearly)",
+              "displayed": "$29.99",
+              "amount": "29.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "SeePantry Family",
+              "displayed": "$54.99",
+              "amount": "54.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Family",
+              "displayed": "$9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-114",
+          "storefront": "Apple App Store",
+          "region": "GB",
+          "currency_code": "GBP",
+          "currency_basis": "App Store GB storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "SeePantry Pro (Yearly)",
+              "displayed": "£29.99",
+              "amount": "29.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "SeePantry Family",
+              "displayed": "£49.99",
+              "amount": "49.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Pro",
+              "displayed": "£39.99",
+              "amount": "39.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Pro",
+              "displayed": "£7.99",
+              "amount": "7.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Family",
+              "displayed": "£9.99",
+              "amount": "9.99",
+              "interval": "not shown"
+            }
+          ]
+        },
+        {
+          "source_id": "S-115",
+          "storefront": "Apple App Store",
+          "region": "DE",
+          "currency_code": "EUR",
+          "currency_basis": "App Store DE storefront price list; currency of that storefront",
+          "observed_on": "2026-12-13",
+          "items": [
+            {
+              "label": "SeePantry Pro",
+              "displayed": "44,99 €",
+              "amount": "44.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Pro (Yearly)",
+              "displayed": "34,99 €",
+              "amount": "34.99",
+              "interval": "yearly (label)"
+            },
+            {
+              "label": "SeePantry Family",
+              "displayed": "59,99 €",
+              "amount": "59.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Pro",
+              "displayed": "8,99 €",
+              "amount": "8.99",
+              "interval": "not shown"
+            },
+            {
+              "label": "SeePantry Family",
+              "displayed": "9,99 €",
+              "amount": "9.99",
+              "interval": "not shown"
+            }
+          ]
+        }
+      ],
+      "unknown_prices": [
+        {
+          "storefront": "Google Play",
+          "region": "any",
+          "reason": "Play listing pages return only their title to the research tool (S-054, S-058); no public Play price was read. Android prices stay unknown, not assumed equal to App Store prices."
+        },
+        {
+          "storefront": "provider website",
+          "region": "any",
+          "reason": "Plans page shows no amounts (S-050)."
+        }
+      ],
+      "limitations": "Most IAP labels do not state the interval; installed entitlement unverified (GAP-11)."
+    }
   },
   {
     "app_id": "APP-14",
@@ -522,36 +2864,100 @@
     "developer": "Google LLC",
     "identifiers": {
       "android_package": "com.google.android.keep",
-      "apple_store_id": null,
+      "apple_store_id": "1029207872",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
       "Android",
+      "iOS (App Store US listing, S-118)",
       "web",
       "Wear OS"
     ],
     "source_ids": [
-      "S-035"
+      "S-035",
+      "S-118"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Shared notes/checklists, voice/photo capture, labels and reminders.",
     "free_paid_boundary": "No paid feature offer established from listing; base app freely installable.",
     "pricing": {
-      "price_display": "No app-specific subscription documented in retrieved source",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Manual checklists; no pantry required. Specialized inventory/forecast not established.",
     "privacy_characteristics": "Google account sync; personal/location collection declared.",
     "release_evidence": "S-035: Play updated 2026-12-02.",
     "user_strengths": "Long use reported in UE-007, but seed sample mainly complaints.",
     "user_weaknesses": "UE-007–009 input lag/autocorrect/AI intrusion reports.",
-    "limitations": "iOS identifier/support not checked; complaints are unreplicated.",
-    "measured_performance": "not_run"
+    "limitations": "Complaints are unreplicated; iOS listing read on the US storefront only.",
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "Android",
+          "web",
+          "Wear OS"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "limitations",
+        "value": "iOS identifier/support not checked; complaints are unreplicated."
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "No app-specific subscription documented in retrieved source"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "free_no_paid_offer_seen",
+      "model": "Free; no in-app purchases listed on the US App Store; no app-specific paid offer on Play (S-035).",
+      "ads_in_free_tier": "unknown",
+      "ads_basis": "No ads statement on the pages read.",
+      "trial": "not applicable",
+      "source_ids": [
+        "S-035",
+        "S-118"
+      ],
+      "price_observations": [],
+      "unknown_prices": [
+        {
+          "storefront": "Apple App Store",
+          "region": "GB/DE",
+          "reason": "Not read; free app, no paid offer expected to compare."
+        },
+        {
+          "storefront": "account storage",
+          "region": "any",
+          "reason": "Paid Google account storage is outside the app listing and not assessed."
+        }
+      ],
+      "limitations": "Substitute product; storage plans not assessed."
+    }
   },
   {
     "app_id": "APP-15",
@@ -560,26 +2966,29 @@
     "developer": "Apple Inc.",
     "identifiers": {
       "android_package": null,
-      "apple_store_id": null,
+      "apple_store_id": "1108187841",
       "unknown_note": "null = not verified; not evidence of absence"
     },
     "platforms": [
-      "iPhone (verified support page)"
+      "iPhone",
+      "iPad",
+      "Apple Watch (App Store US listing, S-119)"
     ],
     "source_ids": [
-      "S-036"
+      "S-036",
+      "S-119"
     ],
     "claim_type": "documented provider claims; user reports separately identified",
     "functionality": "Grocery categories; manual corrections remembered.",
     "free_paid_boundary": "Included Reminders functionality; paid feature boundary not assessed.",
     "pricing": {
-      "price_display": "No separate grocery price documented",
+      "price_display": "Per-storefront amounts with currency, storefront, region and date: see monetization.price_observations (2026-12-13).",
       "currency_code": null,
       "region": null,
       "billing_interval": "as written in price_display; otherwise unknown",
-      "verified_on": "2026-12-07",
+      "verified_on": "2026-12-13",
       "verification": "public documentation only; no local checkout or purchase",
-      "note": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      "note": "Superseded for amounts by monetization (MR-06A, 2026-12-13); dollar symbols on provider pages are still not normalized."
     },
     "data_requirements": "Item text and category corrections; iCloud required for Groceries.",
     "privacy_characteristics": "iCloud Reminders prerequisite; cloud settings matter.",
@@ -587,7 +2996,57 @@
     "user_strengths": "No independent user record captured.",
     "user_weaknesses": "Not assessed.",
     "limitations": "Other Apple platforms/store IDs not verified; no native Android claim.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "identifiers.apple_store_id",
+        "value": null
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "platforms",
+        "value": [
+          "iPhone (verified support page)"
+        ]
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.price_display",
+        "value": "No separate grocery price documented"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.verified_on",
+        "value": "2026-12-07"
+      },
+      {
+        "recorded_on": "2026-12-07",
+        "field": "pricing.note",
+        "value": "Dollar symbols are preserved without inferring USD or DE/UK prices."
+      }
+    ],
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "free_no_paid_offer_seen",
+      "model": "Built-in Apple app; free; no in-app purchases listed. Groceries need iCloud Reminders (S-036).",
+      "ads_in_free_tier": "unknown",
+      "ads_basis": "No ads statement on the pages read (S-119).",
+      "trial": "not applicable",
+      "source_ids": [
+        "S-036",
+        "S-119"
+      ],
+      "price_observations": [],
+      "unknown_prices": [
+        {
+          "storefront": "account storage",
+          "region": "any",
+          "reason": "Paid iCloud storage is outside the app and not assessed."
+        }
+      ],
+      "limitations": "Substitute product bundled with Apple devices."
+    }
   },
   {
     "app_id": "ADJ-01",
@@ -625,6 +3084,26 @@
     "user_strengths": "UE-014: respondent says operation improved.",
     "user_weaknesses": "UE-014: scanning/receipt effort poorly rewarded.",
     "limitations": "Rewards are not consumer willingness to pay; country projects differ.",
-    "measured_performance": "not_run"
+    "measured_performance": "not_run",
+    "monetization": {
+      "assessed_on": "2026-12-13",
+      "model_class": "not_consumer_pricing",
+      "model": "Panel participation with rewards; not a consumer inventory offer.",
+      "ads_in_free_tier": "unknown",
+      "ads_basis": "Not assessed.",
+      "trial": "not applicable",
+      "source_ids": [
+        "S-037"
+      ],
+      "price_observations": [],
+      "unknown_prices": [
+        {
+          "storefront": "not applicable",
+          "region": "any",
+          "reason": "Adjacent panel app; rewards are not prices."
+        }
+      ],
+      "limitations": "Rewards are not willingness to pay."
+    }
   }
 ]

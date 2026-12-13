@@ -11,8 +11,14 @@ Settings includes account details, language selection with save/retry feedback,
 privacy and account-deletion request links, support email, and the app version.
 Password recovery is implemented, including native reset routing, password update
 and interruption recovery. Hosted/device qualification remains KAN-56; follow-ups
-are KAN-196/197. In-app account deletion and household invitations are not
-implemented; premium is deferred. No separate API server is used.
+are KAN-196/197. In-app account deletion is implemented but not active: the
+hosted barrier stays paused until the owner's activation decision, and the Settings
+entry appears in a release build only when it is made with `--deletion-entry=on`
+(the test/e2e build always shows it). Until activation,
+an account deletion is a support request run by section 7 of the
+[deletion operator guide](../docs/release-readiness/2026-12-06-in-app-deletion-operator-guide.md).
+Household invitations are not implemented; premium is deferred. No separate API
+server is used.
 
 The configured version, Android version code and package identity live in
 [`app.json`](app.json). The [documentation index](../docs/README.md) records the
@@ -68,10 +74,13 @@ Do not apply migrations to it through the SQL Editor: every later hosted
 migration needs its own drift check, review and owner authorization, as described in
 [the hosted migration record](../docs/testing/hosted-shopping-migration.md).
 
-I-b also contains local candidate migrations `00007_account_deletion.sql` and
-`00008_original_table_grants.sql`, plus the isolated temporary-session service.
-They do not yet provide the in-app deletion flow. Deletion is seeded paused;
-these candidates are not a hosted deployment instruction. See the
+Migrations `00007_account_deletion.sql` and `00008_original_table_grants.sql`,
+the `delete-account` Edge function and the in-app deletion screens (KAN-58)
+implement account deletion. Deletion is seeded paused. The
+[hosted record](../docs/testing/2026-12-07-hosted-00007-00008.md) dates the
+hosted application of 00007 and 00008 (2026-12-08); the operator guide records the
+paused deployment and the checks before the owner may lift the pause. Neither is
+an instruction to deploy or activate. See the
 [implementation gates](../docs/planning/2026-12-05-package-i-b-plan.md).
 
 For any other existing installation, apply only missing migrations. Do not rerun the

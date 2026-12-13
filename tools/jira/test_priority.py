@@ -5,7 +5,7 @@ import unittest
 from unittest.mock import patch
 
 import jira
-from test_jira import IDENTITY, SECRETS, FakeHTTP, args, client, setUpModule, tearDownModule
+from test_jira import FRESH, IDENTITY, SECRETS, FakeHTTP, args, client, setUpModule, tearDownModule
 from test_hierarchy import metadata
 
 SETTINGS = {"project": "PF"}
@@ -70,7 +70,7 @@ class PriorityUpdateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             file = write_input(directory, priorityId="3")
             for apply in (False, True):
-                responses = [(200, IDENTITY), (200, EDIT)] + ([(204, {})] if apply else [])
+                responses = [(200, IDENTITY), (200, EDIT), (200, FRESH)] + ([(204, {})] if apply else [])
                 _, http, call = run("update", responses, input=file, apply=apply)
                 result = call()
                 self.assertEqual(len(writes(http)), int(apply))
@@ -84,7 +84,7 @@ class PriorityUpdateTests(unittest.TestCase):
     def test_priority_can_combine_with_ordinary_fields(self):
         with tempfile.TemporaryDirectory() as directory:
             file = write_input(directory, summary="New", priorityId="2")
-            _, http, call = run("update", [(200, IDENTITY), (200, EDIT), (204, {})], input=file, apply=True)
+            _, http, call = run("update", [(200, IDENTITY), (200, EDIT), (200, FRESH), (204, {})], input=file, apply=True)
             call()
             self.assertEqual(writes(http)[0][3], {"fields": {"summary": "New", "priority": {"id": "2"}}})
 
@@ -119,10 +119,10 @@ class PriorityUpdateTests(unittest.TestCase):
     def test_apply_rereads_metadata_without_retry_or_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
             file = write_input(directory, priorityId="2")
-            _, preview_http, preview = run("update", [(200, IDENTITY), (200, EDIT)], input=file, apply=False)
+            _, preview_http, preview = run("update", [(200, IDENTITY), (200, EDIT), (200, FRESH)], input=file, apply=False)
             preview()
             changed = {"fields": {"priority": {"operations": ["set"], "allowedValues": [{"id": "3", "name": "Medium"}]}}}
-            _, http, call = run("update", [(200, IDENTITY), (200, changed)], input=file, apply=True)
+            _, http, call = run("update", [(200, IDENTITY), (200, changed), (200, FRESH)], input=file, apply=True)
             with self.assertRaisesRegex(jira.Failure, "Priority is not available for this issue"):
                 call()
             self.assertEqual(len(http.calls), 2)
@@ -144,7 +144,7 @@ class PriorityUpdateTests(unittest.TestCase):
             file = write_input(directory, priorityId="3")
 
             def readonly():
-                http = FakeHTTP([(200, IDENTITY), (200, EDIT)])
+                http = FakeHTTP([(200, IDENTITY), (200, EDIT), (200, FRESH)])
                 api = jira.Jira(SECRETS, http=http, allow_writes=False)
                 api.base = "https://pantry-test.atlassian.net/rest/api/3"
                 return api, http
@@ -155,7 +155,7 @@ class PriorityUpdateTests(unittest.TestCase):
             api, http = readonly()
             result = jira.execute(args("update", key="PF-1", input=file, apply=False), api, SETTINGS)
             self.assertEqual(result["fields"], {"priority": {"id": "3"}})
-            self.assertEqual([c[0] for c in http.calls], ["GET", "GET"])
+            self.assertEqual([c[0] for c in http.calls], ["GET", "GET", "GET"])
             api, http = readonly()
             with self.assertRaisesRegex(jira.Failure, "Writes require explicit --apply authorization"):
                 jira.execute(args("update", key="PF-1", input=file, apply=True), api, SETTINGS)
@@ -187,13 +187,13 @@ class PriorityUpdateTests(unittest.TestCase):
                 with self.subTest(invalid=invalid), self.assertRaises(jira.Failure):
                     call()
                 self.assertEqual(writes(http), [])
-                self.assertEqual(len(http.calls), 1)
+                self.assertEqual(len(http.calls), 0)
 
     def test_ordinary_updates_do_not_read_editmeta(self):
         with tempfile.TemporaryDirectory() as directory:
             file = write_input(directory, summary="New", labels=["a"])
             for apply in (False, True):
-                responses = [(200, IDENTITY)] + ([(204, {})] if apply else [])
+                responses = [(200, IDENTITY), (200, FRESH)] + ([(204, {})] if apply else [])
                 _, http, call = run("update", responses, input=file, apply=apply)
                 call()
                 self.assertFalse(any("editmeta" in c[1] for c in http.calls))

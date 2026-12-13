@@ -49,6 +49,50 @@ with little memory use `npm test -- --test-concurrency=2`. Jest uses the SDK 58
 `jest-expo` preset and RNTL 14 with React 19. On Windows, use `npm.cmd` if
 PowerShell blocks `npm.ps1`.
 
+`test:fast` starts with `test:sonar`, which runs the subset of SonarCloud's JavaScript/TypeScript
+reliability (BUG) rules that eslint-plugin-sonarjs ships, split by Sonar scope (main code or test code),
+offline. The rule list and its source (SonarCloud API, retrieved 2026-12-13) are in
+`scripts/sonar-rules.cjs`. Any finding fails the gate. The check runs untyped: a typed probe took about 25 s
+and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions` outside the tsconfig),
+against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
+untyped, so SonarCloud can still report findings the local check misses.
+
+## Coverage reports
+
+Coverage is a report for reading. It is not a gate: there is no threshold, and a
+coverage value never changes an exit code. From `pantry-flow`:
+
+```sh
+npm run test:coverage
+```
+
+On a machine with little memory use `npm run test:coverage -- --test-concurrency=2`.
+The run takes about 3 to 5 minutes locally, more than twice the Node layer alone, which is
+why it is not part of `test:fast` and never runs on a pull request.
+
+Two layers are measured. The Node tests run through c8 (V8 coverage, mapped back to
+the TypeScript source); the Jest component tests run with `--coverage` (istanbul).
+The measured file globs are in `scripts/coverage-scope.cjs`. Not measured:
+`test:safety`, the integration, database and local-stack runs, Maestro, native code
+and SQL. Check these before treating a finding as untested.
+
+Reports are written to `pantry-flow/coverage/`: `node/` and `jest/` (lcov and HTML)
+and `missed-by-both.txt`, one line per file with the lines that neither layer runs.
+In CI the `coverage` job runs on main, the weekly schedule and manual runs, and
+uploads the folder as the artifact `coverage-report`, kept 14 days. Read
+`missed-by-both.txt` first, then each layer's HTML.
+
+Caveats:
+
+- c8 (V8) and Jest (istanbul) count branches differently, so the two layers'
+  percentages are not comparable.
+- A Node test that reads a source file as text executes nothing, so it adds no
+  coverage.
+- The run fails on an empty or incomplete report (a self-check), or on a failed test.
+- A percentage says which code ran, not how well the tests check it.
+- SonarCloud automatic analysis cannot import coverage. CI-based analysis would be a
+  separate decision.
+
 ## Disposable Supabase
 
 Docker Desktop (Linux containers) must be running. Supabase CLI 3.2.0 is locked as a dev dependency (local Auth v2.198.0, the hosted version); no global CLI is required. On Windows, Docker's CLI directory must be on PATH for the CLI's credential helper. A per-user install may be under `%LOCALAPPDATA%/Programs/DockerDesktop/resources/bin`.
@@ -65,6 +109,8 @@ The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320â
 `npm run test:deletion-fence` is also registered in database CI. Two real PostgreSQL connections prove that internal reconciliation waits, succeeds after lock release and preserves its generation after timeout. On an unapplied local candidate it rehearses 00007 inside the waiter's rollback; on a migrated stack it uses the installed functions. Target guards, the shared lock, child deadlines, schema snapshots and exact fixture-absence checks apply in both modes. `npm run test:deletion-fence -- --mutant` deliberately weakens only that fence inside rollback and must fail; neither mode resets the database. This is a focused SQL concurrency regression, not the full Edge/pool D27 gate.
 
 `npm run test:deletion-race-mutants -- --allow-reset` is registered in database CI after it. On the validated local stack it replaces one lock in one of `private.delete_own_account` or `private.deletion_barrier` at a time (four mutants), runs the one race test that must fail (D07a, D07c, D08 second household, D22b) and demands exactly that failure with its evidence, then restores the function from the 00007 text and proves the restore by definition hash, ACL and owner. It leaves admission paused; a run interrupted by Ctrl-C or killed with a mutant installed is restored with `npm run db:reset`.
+
+A race holder's setup statements run under a 3 s `lock_timeout`: a blocked setup fails with 55P03, and the message names the blocking sessions (masked query), the elapsed time and whether psql had connected. After every race test a probe checks that no `pf_race_` session is left and that the admission row is free. D20.5/D20.6 accepts a double `try_later` refusal (asserting nothing was admitted) for up to 3 rounds, and `parkAtSink().reached` is bounded at 15 s.
 
 Priority 1's [write-isolation protocol](2026-11-24-rls-write-isolation.md) also runs in the database CI job through `npm run test:rls-mutations -- --allow-reset`. It temporarily weakens seven restrictions only on this validated disposable stack, demands matching foreign-state SQL failures, records HTTP INSERT detectors and distinguishes full-table HTTP gateway denials from RLS detectors, then restores intact policies. Sanitized logs, policy diffs and commands are retained with database diagnostics. The normal `db:reset`, `test:db`, `test:integration` and `test:local` entry points hold the same machine-wide lock as Android and the mutation runner; children inherit lock ownership. Do not bypass these wrappers with direct CLI/tsx commands while another local suite is running.
 
@@ -160,7 +206,7 @@ A harness change is accepted only after fast, database and Android jobs pass for
 
 ### When the Android job runs
 
-- **On its own** (since 2026-11-27) for a pull request whose own changes reach the app, and for a push to `main` that brings such changes in. `pantry-flow/scripts/android-relevance.cjs` decides, and its tests pin the list: everything under `pantry-flow/` counts except Markdown files, the top-level node unit tests (`tests/*.test.cjs` and their helpers), the Jest component tests (`tests/components/`) and the release build ledger `pantry-flow/release-builds.json` (it is not in the build workspace; no other file of that name is exempt); the workflow file counts too. `tests/integration/` counts, because the e2e fixtures use it. Anything new under `pantry-flow/` counts until it is listed.
+- **On its own** (since 2026-11-27) for a pull request whose own changes reach the app, and for a push to `main` that brings such changes in. `pantry-flow/scripts/android-relevance.cjs` decides. A changed file counts when it is in an input area (the app folders and files, `supabase/`, `.maestro/`, the lockfile), or when the e2e and release entry points reach it by imports; the workflow file and the classifier itself count too. Other files under `scripts/` and `tests/` do not. Markdown files, the unit and component tests, `supabase/tests/` and `release-builds.json` do not count unless an import reaches them. Anything unknown, and any deleted file outside those, counts; if the scan itself fails, every changed non-Markdown file under `pantry-flow/` counts. A guard test ties the entry list to the scripts the workflow starts, and the diff runs with `--no-renames` so a moved file shows as a deletion.
 - **Always** on manual dispatch, the weekly schedule and a push to `main` whose message contains `[full-e2e]`.
 - **Beside the other jobs:** it no longer waits for fast and database.
 - **Build cache:** Gradle's dependencies are cached. A pull request restores its own or `main`'s cache, so the first run after a lockfile change downloads them again. A native compile cache (ccache) was tried in #90 and #92 and removed in #93: across three runs, including one that restored `main`'s cache, it had 0 hits, and `e2e:build` stayed at 9 to 10 minutes.

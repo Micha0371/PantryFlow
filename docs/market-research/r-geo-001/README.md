@@ -2,6 +2,8 @@
 
 Prepared 2026-12-03. Status: operational draft; no participants recruited and no sessions run.
 
+**Version (MR-GOV, 2026-12-13):** operational draft of 2026-12-03 (`db5ec60`), unchanged since; [gates.csv](gates.csv) statuses as of that date, and the protocol is not yet frozen as version 1 (run order step 2). Feeds: MR-03B readiness (KAN-245), the MR-03C study (KAN-246), the MR-03D launch-market recommendation (KAN-247, Deferred), and the G7 country-selection and G8 Premium-commitment holds. Gates G3 to G5 share their owner decisions with BR-G0; the [BR-01 MR-P2 addendum](../br-01-beta-research-readiness-2026-12-07.md#a4-owner-decisions-for-br-g0-collected-for-mr-p5) lists them once.
+
 Decision: GO for structured validation preparation; HOLD country selection and Premium commitments. Twelve purposively recruited participants can reveal usability problems, not estimate national adoption or willingness to pay.
 
 ## Kit
