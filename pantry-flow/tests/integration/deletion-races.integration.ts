@@ -487,7 +487,7 @@ test('D20.4: a ticket issued before a later fence commits is refused after it', 
     assert.deepEqual(messagesFor(u.id), [], 'no intent is sent');
   }));
 
-test('D20.5/D20.6: a consumed ticket is never admitted twice', { timeout: 240000 }, () =>
+test('D20.5/D20.6: a consumed ticket is never admitted twice', { timeout: 240000 }, t =>
   withUsers(2, 'del-d205', async ([a, b], stack) => {
     await withParked(stack, a, async (run, park) => {
       expireLease(a.id);
@@ -505,26 +505,46 @@ test('D20.5/D20.6: a consumed ticket is never admitted twice', { timeout: 240000
     setAdmission(false);
     const token = await freshToken(stack, b);
     const ticket = await ticketFor(stack, await mainToken(b));
-    const park = parkAtSink(b.id);
-    const calls = [0, 1].map(() => call('/request', { token, body: { ticket }, stack }));
-    calls.forEach(each => each.catch(() => undefined));
-    try {
-      // The winner stays parked at the sink, so the account exists while the loser is answered.
-      const first = await Promise.race(calls.map((each, index) => each.then(reply => ({ reply, index }))));
-      assert.ok(['try_later', 'in_progress', 'reauthenticate'].includes(first.reply.code ?? ''), `the loser answered ${first.reply.status} ${first.reply.code}`);
-      await park.reached; // the loser can answer before the winner has been admitted
-      assert.equal(requestRow(b.id)!.attempts, 1, 'read while the winner is parked');
-      park.release();
-      const winner = await calls[1 - first.index];
-      assert.deepEqual(pair(winner), [200, 'deleted']);
-      assert.equal(requestRow(b.id), null);
-      assert.equal(messagesFor(b.id).filter(message => message.kind === 'intent').length, 1);
-      assert.equal(park.retries(), 0);
-    } finally {
-      try { park.release(); } catch { /* already reported */ }
-      sinkAnswers(b.id);
-      await Promise.allSettled(calls);
+    const before = requestRow(b.id);
+    const losers = ['try_later', 'in_progress', 'reauthenticate'];
+    // The call slot's try-lock lets both simultaneous calls answer try_later: nothing is admitted and no intent arrives, so a round can end refused.
+    for (let round = 1; round <= 3; round += 1) {
+      const park = parkAtSink(b.id);
+      const calls = [0, 1].map(() => call('/request', { token, body: { ticket }, stack }));
+      calls.forEach(each => each.catch(() => undefined));
+      try {
+        const outcome = await Promise.race([park.reached.then(() => 'parked' as const), Promise.allSettled(calls).then(() => 'refused' as const)]);
+        if (outcome === 'refused') {
+          const settled = await Promise.allSettled(calls);
+          const codes = settled.map(each => {
+            assert.equal(each.status, 'fulfilled', `a call was rejected: ${each.status === 'rejected' ? String(each.reason) : ''}`);
+            const reply = (each as PromiseFulfilledResult<Reply>).value;
+            assert.ok(losers.includes(reply.code ?? ''), `a call answered ${reply.status} ${reply.code}`);
+            return reply.code;
+          });
+          assert.deepEqual(requestRow(b.id), before, 'nothing admitted: ticket kept, attempts unchanged');
+          assert.equal(messagesFor(b.id).filter(message => message.kind === 'intent').length, 0);
+          t.diagnostic(`round ${round}: both calls refused (${codes.join(', ')}); nothing admitted`);
+          continue;
+        }
+        // The winner stays parked at the sink, so the account exists while the loser is answered.
+        const first = await Promise.race(calls.map((each, index) => each.then(reply => ({ reply, index }))));
+        assert.ok(losers.includes(first.reply.code ?? ''), `the loser answered ${first.reply.status} ${first.reply.code}`);
+        assert.equal(requestRow(b.id)!.attempts, 1, 'read while the winner is parked');
+        park.release();
+        const winner = await calls[1 - first.index];
+        assert.deepEqual(pair(winner), [200, 'deleted']);
+        assert.equal(requestRow(b.id), null);
+        assert.equal(messagesFor(b.id).filter(message => message.kind === 'intent').length, 1);
+        assert.equal(park.retries(), 0);
+        return;
+      } finally {
+        try { park.release(); } catch { /* already reported */ }
+        sinkAnswers(b.id);
+        await Promise.allSettled(calls);
+      }
     }
+    throw new Error('every round refused both calls (3 rounds); nothing was admitted');
   }));
 
 test('D20.7: an operator deletion of a newer generation held open', { timeout: 240000 }, () =>
