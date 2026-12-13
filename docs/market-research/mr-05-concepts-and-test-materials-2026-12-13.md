@@ -19,7 +19,7 @@ For each concept the page separates three things, as KAN-250 asks:
 **Test priority** says which concepts go into the first concept-test round. It is not a product priority and not a ranking of problems in the population.
 
 - **T1: in the first round.** The first round shows at most five cards, so that sessions stay short. T1 takes the concepts aimed at the problems the owner's brief names (shopping without a complete inventory, reuse, a light routine: C-01 to C-03), the suggestion that MR-08 analyses (C-04), and the correction and labelling that MR-08 section 4 requires of any suggestion (C-05). The main cluster of each is rated moderate or limited. The C-10 questions are also T1; they need no card.
-- **T2: in a second round, after the first round has reported.** The main cluster is rated moderate or limited, but the concept refines a T1 concept (C-06, how suggestions appear) or has little evidence of its own (C-07: two supporting records about several lists). C-09 is an exception: its cluster is weak, but it costs no card, because it is one probe inside the C-04 card.
+- **T2: in a second round, after the first round has reported.** The main cluster is rated moderate or limited, but the concept refines a T1 concept (C-06, how suggestions appear) or has little evidence of its own (C-07: two supporting records about several lists). C-09 is an exception: its cluster is weak, but it costs no card, because it is one probe inside the C-04 card, so it is asked in the first round.
 - **T3: not in the first round.** The main cluster is rated weak (C-08), or the concept depends on scope that has not been decided (C-11 sharing, C-12 prices).
 
 ## 2. Concept overview
@@ -291,7 +291,7 @@ Concrete situation named: yes / no; situation type, without real products
 When wrong or in the way (Q3):
 Control action named (Q4):
 Data acceptable (Q5): yes / no / conditional; condition
-Harm signal (Q6: would trust the app less or stop using it): yes / no; reason
+Harm signal (Q6: would trust the app less or stop using it): yes / no; which of the two; reason
 Card probe answer:
 Moderator interpretation, separate from the observation:
 ```
