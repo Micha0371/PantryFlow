@@ -13,7 +13,8 @@ Password recovery is implemented, including native reset routing, password updat
 and interruption recovery. Hosted/device qualification remains KAN-56; follow-ups
 are KAN-196/197. In-app account deletion is implemented but not active: the
 hosted barrier stays paused until the owner's activation decision, and the Settings
-entry appears only in a build made with `--deletion-entry=on`. Until activation,
+entry appears in a release build only when it is made with `--deletion-entry=on`
+(the test/e2e build always shows it). Until activation,
 an account deletion is a support request run by section 7 of the
 [deletion operator guide](../docs/release-readiness/2026-12-06-in-app-deletion-operator-guide.md).
 Household invitations are not implemented; premium is deferred. No separate API

@@ -2,7 +2,7 @@
 
 Draft v2 (MR-BASELINE-R1), 2026-12-07. Supersedes v1 methodology; prior text remains in Git history. Prepared, **not executed**. MR-01/MR-05/MR-07/MR-08; complements R-GEO-001 rather than replacing its human protocol. No purchases, subscriptions, invitations, hosted PantryFlow changes or real household data are authorized here.
 
-**Version (MR-GOV, 2026-12-13):** draft v2 of 2026-12-07 (protocol `49ba414`, [dataset](benchmark-dataset.json) `5e25a92`), unchanged since; not executed, [benchmark results](benchmark-results.json) empty. Owner decision D3 (2026-12-12; recorded in the owner-approved MR package plan outside this repository), whose text is: "no paid tiers for now. Free accounts only; the owner creates them with an own address; no purchases." Feeds: MR-07B execution readiness (KAN-259), MR-07C execution (KAN-260) and the MR-07D differentiation priorities (KAN-261).
+**Version (MR-GOV, 2026-12-13):** draft v2 of 2026-12-07 (protocol `49ba414`, [dataset](benchmark-dataset.json) `5e25a92`), unchanged since; not executed, [benchmark results](benchmark-results.json) empty. Owner decision D3 (2026-12-12; recorded in the owner-approved MR package plan outside this repository), whose text is: "no paid tiers for now. Free accounts only; the owner creates them with an own address […]; no purchases." Feeds: MR-07B execution readiness (KAN-259), MR-07C execution (KAN-260) and the MR-07D differentiation priorities (KAN-261).
 
 ## Scope and reproducibility
 

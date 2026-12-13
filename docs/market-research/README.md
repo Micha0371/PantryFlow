@@ -36,11 +36,11 @@ This table is the one current statement of the register totals. `validate.py` de
 | `problem_clusters` | 15 | Provisional user-problem clusters (UP IDs) |
 | `ce_candidates` | 20 | Competitive Excellence candidates (CE IDs) |
 | `gap_records` | 21 | Gap records (GAP IDs) |
-| `gaps_open` | 11 | Gap records with status `open` |
+| `gaps_open` | 12 | Gap records with status `open` |
 | `gaps_resolved_by_disposition` | 2 | Gap records with status `resolved_by_disposition` |
 | `gaps_superseded` | 1 | Gap records with status `superseded` |
 | `gaps_accepted_limitation` | 1 | Gap records with status `accepted_limitation` |
-| `gaps_closed_with_evidence` | 6 | Gap records with status `closed_with_evidence` |
+| `gaps_closed_with_evidence` | 5 | Gap records with status `closed_with_evidence` |
 | `benchmark_runs` | 0 | Executed benchmark runs |
 | `review_target_remaining` | 75 | Competitor store reviews short of the future target of 150 |
 | `discussion_target_remaining` | 18 | Community discussions short of the future target of 30 |
