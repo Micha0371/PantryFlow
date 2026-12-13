@@ -179,6 +179,78 @@ def validate_ce_dispositions(objectives, known_ids):
             require(target is None, f"merge target on unmerged CE: {cid}")
 
 
+UP_STRENGTHS = ("none", "weak", "limited", "moderate")  # "strong" needs evidence beyond this convenience corpus
+UP_IMPACTS = {"low", "medium", "high"}
+UP_QUESTION_TARGETS = {"MR-05", "BR-01"}
+REGION_PREFIXES = (("US", "US"), ("GB", "UK"), ("UK forum", "UK"), ("DE", "DE"), ("German-language", "DE"), ("FI", "FI"))
+
+
+def region_signal(user):
+    """Storefront or forum location of a UE record (not the author's residence); a conflicting reported location is unknown."""
+    location = user["storefront_or_region"]
+    if "reviewer reports" in location:
+        return "unknown"
+    return next((r for prefix, r in REGION_PREFIXES if location.startswith(prefix)), "unknown")
+
+
+def up_frequency(sup_users, counter_count):
+    regions = {}
+    for user in sup_users:
+        regions[region_signal(user)] = regions.get(region_signal(user), 0) + 1
+    dated = sorted(u["publication_date"] for u in sup_users if u["publication_date"])
+    return {
+        "supporting_records": len(sup_users),
+        "distinct_apps_or_threads": len({u["app_id"] or u["source_id"] for u in sup_users}),
+        "store_reviews": sum(u["source_class"] == "store_review" for u in sup_users),
+        "community_discussions": sum(u["source_class"] == "community_discussion" for u in sup_users),
+        "counter_records": counter_count,
+        "region_signals": dict(sorted(regions.items())),
+        "earliest_dated": dated[0] if dated else None,
+        "latest_dated": dated[-1] if dated else None,
+        "undated": sum(1 for u in sup_users if not u["publication_date"]),
+    }
+
+
+def up_strength_ceiling(freq):
+    """Highest strength the counts allow; a rating may be lower, never higher."""
+    s, d = freq["supporting_records"], freq["distinct_apps_or_threads"]
+    if s == 0:
+        return "none"
+    if (s >= 6 and d >= 4 and freq["community_discussions"] >= 1 and freq["store_reviews"] >= 1
+            and {"UK", "DE"} <= set(freq["region_signals"])):
+        return "moderate"
+    return "limited" if s >= 3 and d >= 2 else "weak"
+
+
+def validate_up_grading(problems, users, known_ids):
+    """MR-02B: each UP has a dated grading whose counts are recomputed from its links, never typed."""
+    for pid, problem in problems.items():
+        grading = problem.get("mr02b_grading")
+        require(isinstance(grading, dict), f"UP grading missing: {pid}")
+        parse_day(grading.get("assessed_on"), f"UP grading {pid}")
+        sup, ctr = grading.get("supporting_evidence_ids", []), grading.get("counterevidence_ids", [])
+        require(len(set(sup)) == len(sup) and len(set(ctr)) == len(ctr) and not set(sup) & set(ctr)
+                and set(sup) | set(ctr) == set(problem["evidence_ids"]),
+                f"UP grading roles must partition evidence_ids: {pid}")
+        freq = dict(grading.get("observed_frequency", {}))
+        require("not prevalence" in freq.pop("note", ""), f"UP frequency needs the prevalence caveat: {pid}")
+        require(freq == up_frequency([users[e] for e in sup], len(ctr)), f"UP frequency differs from links: {pid}")
+        strength = grading.get("strength")
+        require(strength in UP_STRENGTHS, f"bad UP strength: {pid}")
+        ceiling = up_strength_ceiling(freq)
+        require(UP_STRENGTHS.index(strength) <= UP_STRENGTHS.index(ceiling) and (strength == "none") == (ceiling == "none"),
+                f"UP strength exceeds its evidence: {pid} {strength} > {ceiling}")
+        require(grading.get("impact") in UP_IMPACTS, f"bad UP impact: {pid}")
+        texts = [grading.get(k) for k in ("strength_reason", "impact_reason", "competing_solutions", "counterevidence",
+                                          "region", "pantryflow_opportunity_hypothesis")]
+        require(all(texts), f"UP grading text missing: {pid}")
+        questions = grading.get("open_questions") or []
+        require(questions and all(q.get("for") in UP_QUESTION_TARGETS and q.get("question") for q in questions),
+                f"UP open questions missing: {pid}")
+        for ref in re.findall(r"\b(?:S|UE)-\d{3}\b", " ".join(texts)):
+            require(ref in known_ids, f"UP grading names unknown record: {pid}/{ref}")
+
+
 TOTALS_FILE = "README.md"
 TOTALS_START = "<!-- register-totals:start -->"
 TOTALS_END = "<!-- register-totals:end -->"
@@ -404,6 +476,7 @@ def main():
             require(objective[field], f"missing {field}: {cid}")
 
     validate_relationships(users, problems, objectives)
+    validate_up_grading(problems, users, set(sources) | set(users))
     validate_monetization(apps, sources)
     validate_ce_dispositions(objectives, set(sources) | set(users))
     totals = compute_totals(sources, apps, users, problems, objectives, gaps, results, expected_names)
