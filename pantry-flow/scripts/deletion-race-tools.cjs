@@ -43,11 +43,11 @@ function defaultQuery(sql) {
 // Masked, single-line, capped form of a pg_stat_activity query: string literals never leave the DB.
 function maskQuery(text) {
   // pg_stat_activity truncates long queries, possibly mid-literal: an unterminated tail literal is masked too.
-  return String(text).replace(/'(?:[^']|'')*(')|'[^']*$/g, (match, closed) => (closed ? "'…'" : "'…")).replace(/\s+/g, ' ').trim().slice(0, QUERY_CAP);
+  return String(text).replace(/'(?:(?:[^']|'')*(')|[^']*$)/g, (match, closed) => (closed ? "'…'" : "'…")).replace(/\s+/g, ' ').trim().slice(0, QUERY_CAP);
 }
 function blockersOf(label, query = defaultQuery) {
   assertLabel(label);
-  const out = query("SELECT b.pid, b.application_name, b.state, (extract(epoch FROM (clock_timestamp() - b.state_change)) * 1000)::bigint, regexp_replace(b.query,'\\s+',' ','g') " +
+  const out = query("SELECT b.pid, b.application_name, b.state, (extract(epoch FROM (clock_timestamp() - b.state_change)) * 1000)::bigint, regexp_replace(b.query," + String.raw`'\s+'` + ",' ','g') " +
     "FROM pg_stat_activity b WHERE b.pid = ANY(pg_blocking_pids((SELECT a.pid FROM pg_stat_activity a WHERE a.application_name='" + label + "' AND a.pid<>pg_backend_pid() LIMIT 1)));");
   const rows = [];
   for (const line of String(out).split('\n')) {
