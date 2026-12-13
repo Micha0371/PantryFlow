@@ -1,6 +1,22 @@
 # Tooling advisory register
 
-Owner: repository maintainer **Micha0371**. Last assessed: **2026-12-12, scheduled review**, on main `423f2b0` (quality assessment findings Q27-01 and Q27-02). Current disposition and limits are below; earlier assessments remain dated evidence. Next review: **before the Task 19b release-candidate build, and at the latest 2026-12-26**, or sooner on any dependency/server-import change and at sign-off. The deletion Edge graph is also re-checked before activation (Task 20) and before any redeploy of the function.
+Owner: repository maintainer **Micha0371**. Last assessed: **2026-12-13, deletion Edge graph qualification** (KAN-276, Q27-01), on main `3cd992e`; the last full scheduled review is 2026-12-12 on main `423f2b0` (quality assessment findings Q27-01 and Q27-02). Current disposition and limits are below; earlier assessments remain dated evidence. Next review: **before the Task 19b release-candidate build, and at the latest 2026-12-26**, or sooner on any dependency/server-import change and at sign-off. The deletion Edge graph is also re-checked before activation (Task 20) and before any redeploy of the function.
+
+## Deletion Edge graph qualification 2026-12-13 (KAN-276, Q27-01)
+
+**Deno's own resolution:** Deno 2.1.4 (the version of the CI `fast` job; official Windows build, SHA-256 equal to the published sum) ran `deno info --lock=<scratch>/deno.lock --config deno.json index.ts` on a copy of `pantry-flow/supabase/functions/delete-account/` outside any `package.json` or `node_modules`, with `DENO_DIR` set to a new empty folder, so every `npm:` package came from the registry. It resolves the same **10 packages** as the 2026-12-12 npm stand-in: `@supabase/supabase-js` and its five sub-clients `auth-js`, `functions-js`, `postgrest-js`, `realtime-js` and `storage-js` (all 2.119.0), `@supabase/phoenix` 0.4.5, `tslib` 2.8.1, `iceberg-js` 0.8.1 and `jose` 6.2.16. `@opentelemetry/api` is an optional peer of `@supabase/supabase-js`; Deno read its registry entry but did not resolve or lock it. The lock it wrote (outside the repository) has, for every package, the same integrity hash as `pantry-flow/package-lock.json` at `3cd992e`.
+
+**Advisories:** an OSV batch query on 2026-12-13 (22:46 local time) returned no entries for any of the 10 package versions.
+
+**Drift:** the only range that is not exact is `iceberg-js` `^0.8.1` (from `storage-js`). Its published versions at or above 0.8.0 are 0.8.0, 0.8.1 and 1.0.0, so it matches only 0.8.1 today. Supabase's documentation says the CLI bundles the function and its dependencies into an ESZip file that is loaded when the isolate starts ([architecture](https://supabase.com/docs/guides/functions/architecture)), so the graph is fixed at each deploy, not at boot; this supersedes the boot-time wording in the limits of the 2026-12-06 and 2026-12-12 entries. **Inferred, not read:** the hosted function deployed in I-c Task 16 (before 2026-12-11) most likely holds the same versions. The pins have been unchanged since `1e5ae32` (2026-12-05), every package of the graph was published before that deploy, and no other version matches any range. The hosted bundle was not read, and the inference assumes that deploy was built from a commit carrying these pins. Supabase's documentation does not say whether a deploy honours a `deno.lock`; it was not tested.
+
+**Disposition (accepted by the owner, Micha0371, 2026-12-13):** no `deno.lock`; the graph above is accepted. This replaces the "Lock file decision (proposed)" of 2026-12-12. Mitigations:
+
+1. The two direct imports stay exact `npm:` pins, and `pantry-flow/tests/deletion-edge-pins.test.cjs` keeps the inline versions in `adapter.ts` equal to `deno.json`.
+2. The CI `fast` job keeps type-checking `index.ts` and `adapter.ts` with Deno 2.1.4.
+3. Before the pause is lifted (I-c Task 20) and before every redeploy of the function, the graph is resolved again and checked against the 10 versions above, with a fresh advisory lookup; the deploy-gate checklist of the [operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md) carries this step. A changed version or a new advisory stops the deploy until this register records a new disposition.
+
+Review: at I-c Task 20, and at the latest at the next review of this register (2026-12-26). The acceptance covers the dependency graph only; it does not qualify the hosted Edge runtime and authorizes no deploy or activation.
 
 ## Scheduled review 2026-12-12 (Q27-01, Q27-02)
 
