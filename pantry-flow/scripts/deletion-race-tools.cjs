@@ -42,7 +42,8 @@ function defaultQuery(sql) {
 }
 // Masked, single-line, capped form of a pg_stat_activity query: string literals never leave the DB.
 function maskQuery(text) {
-  return String(text).replace(/'(?:[^']|'')*'/g, "'…'").replace(/\s+/g, ' ').trim().slice(0, QUERY_CAP);
+  // pg_stat_activity truncates long queries, possibly mid-literal: an unterminated tail literal is masked too.
+  return String(text).replace(/'(?:[^']|'')*(')|'[^']*$/g, (match, closed) => (closed ? "'…'" : "'…")).replace(/\s+/g, ' ').trim().slice(0, QUERY_CAP);
 }
 function blockersOf(label, query = defaultQuery) {
   assertLabel(label);
@@ -89,6 +90,25 @@ function terminateLabelled(labels, query = defaultQuery) {
   const names = labels.map(label => "'" + assertLabel(label) + "'").join(',');
   if (!names) return;
   query('SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name IN (' + names + ') AND pid<>pg_backend_pid();');
+}
+
+const ADMISSION_PROBE = 'SELECT 1 FROM public.account_deletion_admission WHERE id=1 FOR UPDATE;';
+// After a race test: no pf_race_ session is left (polled, so a holder that is closing right now is not flagged) and the
+// admission row is free. The label check runs before the probe opens, so the probe never sees itself.
+async function assertRaceLocksFree({ query = defaultQuery, open = openHolder, ms = 2000, sleep = sleepReal } = {}) {
+  const start = Date.now();
+  let labels = '';
+  for (;;) {
+    labels = String(query("SELECT application_name FROM pg_stat_activity WHERE application_name ~ '^pf_race_[0-9a-f]{32}$' AND pid<>pg_backend_pid()")).trim().split('\n').filter(Boolean).join(', ');
+    if (!labels || ms <= 0 || Date.now() - start >= ms) break;
+    await sleep(100);
+  }
+  if (labels) throw new Error('race holders left behind: ' + labels);
+  let probe;
+  try { probe = await open(ADMISSION_PROBE); } catch (error) {
+    throw new Error('the admission row is still locked after the test: ' + error.message, { cause: error });
+  }
+  await probe.rollback();
 }
 
 async function openHolder(statements, options = {}) {
@@ -172,4 +192,4 @@ async function openHolder(statements, options = {}) {
   };
 }
 
-module.exports = { HOLD_BUDGET_MS, HOLDER_LOCK_TIMEOUT_MS, MARKER_WAIT_MS, holderSql, maskQuery, blockersOf, openHolder, blockedBehind, awaitBlocked, gate, cancelBackend, terminateLabelled };
+module.exports = { ADMISSION_PROBE, assertRaceLocksFree, HOLD_BUDGET_MS, HOLDER_LOCK_TIMEOUT_MS, MARKER_WAIT_MS, holderSql, maskQuery, blockersOf, openHolder, blockedBehind, awaitBlocked, gate, cancelBackend, terminateLabelled };

@@ -21,6 +21,10 @@ export function openHolder(statements: string, options?: {
   label?: string; run?: SpawnLike; verbosity?: 'sqlstate' | 'verbose';
   query?: (sql: string) => string; markerMs?: number; sampleAfterMs?: number; closeMs?: number;
 }): Promise<Holder>;
+export const ADMISSION_PROBE: string;
+export function assertRaceLocksFree(options?: {
+  query?: (sql: string) => string; open?: typeof openHolder; ms?: number; sleep?: (ms: number) => Promise<void>;
+}): Promise<void>;
 export function maskQuery(text: string): string;
 export function blockersOf(label: string, query?: (sql: string) => string): Blocker[];
 export function blockedBehind(holderPid: number, query?: (sql: string) => string): Blocked[];

@@ -1,6 +1,6 @@
-import test, { after, before } from 'node:test';
+import test, { after, afterEach, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { awaitBlocked, blockedBehind, cancelBackend, openHolder, type Holder } from '../../scripts/deletion-race-tools.cjs';
+import { assertRaceLocksFree, awaitBlocked, blockedBehind, cancelBackend, openHolder, type Holder } from '../../scripts/deletion-race-tools.cjs';
 import type { TestUser } from './local-stack';
 import {
   addData, call, expireLease, freshToken, graphOf, id, mainToken, messagesFor, parkAtSink, requestRow, setAdmission, sinkAnswers, sql, startSink, stopSink, ticketFor,
@@ -21,8 +21,11 @@ import {
 //   H-sink    parkAtSink / withParked hold the call's intent message at the ledger sink, so the delete is not yet dispatched
 //             (D20.3 to D20.7); released within HOLD_BUDGET_MS. The operator fence is called through the admin client or, when it must
 //             stay uncommitted, inside a holder.
+// A holder's initial statements run under a 3 s lock_timeout; a blocked setup fails fast with 55P03 and names its blockers.
+// afterEach fails a test that leaves a holder or an admission-row lock behind.
 
 before(startSink);
+afterEach(() => assertRaceLocksFree());
 after(async () => {
   await stopSink();
   setAdmission(true); // the run script also re-pauses; belt and braces
@@ -506,6 +509,7 @@ test('D20.5/D20.6: a consumed ticket is never admitted twice', { timeout: 240000
     const token = await freshToken(stack, b);
     const ticket = await ticketFor(stack, await mainToken(b));
     const before = requestRow(b.id);
+    assert.ok(before, 'the ticket call created the request row');
     const losers = ['try_later', 'in_progress', 'reauthenticate'];
     // The call slot's try-lock lets both simultaneous calls answer try_later: nothing is admitted and no intent arrives, so a round can end refused.
     for (let round = 1; round <= 3; round += 1) {
@@ -545,6 +549,21 @@ test('D20.5/D20.6: a consumed ticket is never admitted twice', { timeout: 240000
       }
     }
     throw new Error('every round refused both calls (3 rounds); nothing was admitted');
+  }));
+
+test('holder diagnostics: a forced lock wait fails fast with 55P03 and names the blocker', { timeout: 60000 }, () =>
+  withUsers(1, 'del-hdiag', async ([u]) => {
+    await addData(u, 'u');
+    await withHolders([itemOf(u)], async ([first]) => {
+      const started = Date.now();
+      await assert.rejects(openHolder(itemOf(u)), error => {
+        assert.match((error as Error).message, /sqlstates: 55P03/u);
+        assert.ok((error as Error).message.includes(first.label), 'names the blocking holder');
+        assert.match((error as Error).message, /psql: connected/u);
+        return true;
+      });
+      assert.ok(Date.now() - started < 5000, 'failed fast');
+    });
   }));
 
 test('D20.7: an operator deletion of a newer generation held open', { timeout: 240000 }, () =>

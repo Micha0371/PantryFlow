@@ -152,6 +152,7 @@ test('the default poller query kills with SIGKILL (source assertion, no injectab
 test('maskQuery masks literals, collapses whitespace and caps at 160', () => {
   assert.equal(tools.maskQuery("UPDATE t SET a='secret' WHERE b = 'x''y'\n   AND c=1"), "UPDATE t SET a='…' WHERE b = '…' AND c=1");
   assert.equal(tools.maskQuery('SELECT ' + 'x'.repeat(300)).length, 160);
+  assert.equal(tools.maskQuery("SELECT 'abc"), "SELECT '…");
 });
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -209,5 +210,27 @@ test('every holder failure path terminates the labelled backend, even when termi
   // (c) terminate itself throws: the real error survives
   const c = fakeSpawn();
   const throwing = sql => { if (sql.includes('pg_terminate_backend')) throw new Error('boom'); return ''; };
-  await assert.rejects(tools.openHolder('SELECT 1;', { run: c.run, label: LABEL, query: throwing, markerMs: 60, sampleAfterMs: 20 }), /never reported the held marker/);
+  let attempted = 0;
+  const counting = sql => { if (sql.includes('pg_terminate_backend')) attempted += 1; return throwing(sql); };
+  await assert.rejects(tools.openHolder('SELECT 1;', { run: c.run, label: LABEL, query: counting, markerMs: 60, sampleAfterMs: 20 }), /never reported the held marker/);
+  assert.equal(attempted, 1, 'the throwing terminate call was attempted');
+});
+
+test('assertRaceLocksFree names leftover holders', async () => {
+  const query = () => 'pf_race_' + 'c'.repeat(32);
+  await assert.rejects(tools.assertRaceLocksFree({ query, ms: 0, sleep: noSleep }), /race holders left behind: pf_race_c{32}/);
+});
+
+test('assertRaceLocksFree reports a locked admission row with the probe diagnostic', async () => {
+  const open = () => Promise.reject(new Error('holder pf_race_x never reported the held marker after 3100 ms (sqlstates: 55P03; psql: connected; blockers: none)'));
+  await assert.rejects(tools.assertRaceLocksFree({ query: () => '', open, ms: 0, sleep: noSleep }), /^Error: the admission row is still locked after the test: holder .*sqlstates: 55P03/);
+});
+
+test('assertRaceLocksFree opens the admission probe and rolls it back', async () => {
+  const opened = [];
+  let rolledBack = 0;
+  const open = async statements => { opened.push(statements); return { rollback: async () => { rolledBack += 1; } }; };
+  await tools.assertRaceLocksFree({ query: () => '', open, ms: 0, sleep: noSleep });
+  assert.deepEqual(opened, [tools.ADMISSION_PROBE]);
+  assert.equal(rolledBack, 1);
 });
