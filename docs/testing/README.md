@@ -67,7 +67,7 @@ npm run test:coverage
 ```
 
 On a machine with little memory use `npm run test:coverage -- --test-concurrency=2`.
-The run takes about 4-5 minutes, roughly 2.4 times the Node layer alone, which is
+The run takes about 3 to 5 minutes locally, more than twice the Node layer alone, which is
 why it is not part of `test:fast` and never runs on a pull request.
 
 Two layers are measured. The Node tests run through c8 (V8 coverage, mapped back to
