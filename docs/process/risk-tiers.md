@@ -17,7 +17,7 @@ KAN-113 (GOV-01). Records the practice as of 2026-12-06; it does not redesign it
 - **SDK or native dependency upgrades**, whatever the tier: their own branch, the full harness, a fresh Android build and a physical-device smoke test ([testing guide](../testing/README.md)).
 - **Android reruns:** after a green run, rerun only if `node scripts/android-relevance.cjs --since <green> --head <head> --base origin/main` says so.
 - **Design depth (owner decision D4, 2026-11-20):** a technical design stops at the first review without a High finding, unless the owner asks for more.
-- **Estimate first (owner decision, 2026-12-13):** every package states a time estimate before its first implementation step, whatever its tier or kind (docs, research and tooling included): "~X h, range A-B h of active agent runtime", with the time it was recorded. It goes in the plan, or in the package ledger when the tier writes no plan, and in the message that asks the owner to approve the plan or start. A size label (S, M, L) is not an estimate. A package that started without one is recorded with `calibration_sample = no`; an estimate is never added afterwards ([metrics README](../metrics/README.md)). Reason: the research packages MR-P3, MR-P4 and MR-P6 recorded only a size label and KAN-289 no estimate at all, so none of their rows can calibrate (owner, 2026-12-13).
+- **Estimate first (owner decision, 2026-12-13):** every package, whatever its tier or kind (docs, research and tooling included), gets a time estimate before its first implementation dispatch or edit: "~X h, range A-B h of active agent runtime" with the time it was written. The agent proposes it and the owner approves it with the plan. It goes in the plan; tier L, which writes no plan, puts it in the message that asks the owner to start, and the PR description repeats it. A size label (S, M, L) is not an estimate. The [metrics README](../metrics/README.md) records how a late or missing estimate is treated (`calibration_sample = no`).
 
 ## Who decides the tier
 
@@ -65,7 +65,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-07 (package I-c, KAN-59; owner decisions at Task 0):** the workflow rule and the credential and irreversible-action criterion were added under "Tiers", "Who decides the tier" was edited, the L row points to the criterion, and the open question on credential-handling tooling was closed.
 - **2026-12-12 (quality assessment follow-up; owner decision):** the review-rounds rule was added under "Tiers".
 - **2026-12-12 (quality assessment follow-up, second part; owner decision):** the "Package close" section and the quality-assessment rule under "Independent review versus self-review" were added.
-- **2026-12-13 (KAN-289 close; owner decision):** the estimate-first rule was added under "Tiers".
+- **2026-12-13 (KAN-289 close; owner decision):** the estimate-first rule was added under "Tiers" and the metrics README aligned with it. The research packages MR-P3, MR-P4 and MR-P6 had recorded only a size label, and KAN-289 no estimate, so none of their rows can calibrate.
 
 ## Open questions
 

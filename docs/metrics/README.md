@@ -11,7 +11,7 @@ File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per t
 | `ticket` | Jira key (e.g. KAN-153) | Jira |
 | `package` | Work package (e.g. E) | plan |
 | `category` | Feature, Bug, Security, UI or Infrastructure; may be extended (for example Docs) when a ticket fits none (owner, 2026-12-06) | plan |
-| `complexity_estimate` | The estimate, e.g. "~2 h" | owner, in the plan |
+| `complexity_estimate` | The estimate, e.g. "~2 h, range 1-3.5 h of active agent runtime"; a size label alone (S, M, L) is not an estimate | agent proposes, owner approves, in the plan (tier L: the start message) |
 | `estimate_recorded_at` | When the estimate was written down | plan commit |
 | `calibration_sample` | `yes` only if the estimate was recorded before implementation started | rule below |
 | `human_effort_min` | The owner's active minutes (thinking, reviewing, deciding, phone checks) | owner, at closure |
@@ -27,7 +27,7 @@ File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per t
 
 ## Rules
 
-- **Estimate first.** The estimate goes into the plan, with its date, before the first implementation dispatch. A row with an estimate given later gets `calibration_sample = no`, because hindsight biases it.
+- **Estimate first.** Every package, whatever its tier or kind, gets an estimate with its date before the first implementation dispatch or edit: in the plan, or for tier L in the message that asks the owner to start ([risk tiers](../process/risk-tiers.md), 2026-12-13). A row with an estimate given later, or none, gets `calibration_sample = no`, because hindsight biases it.
 - **Cycle time is not work time.** A PR open overnight is not eight hours of work; human effort and agent runtime are recorded separately for that reason.
 - **Human minutes come from the owner.** Git and Jira can't see thinking or review time. When the owner gives one figure for a package, it goes in the package row and the ticket rows stay empty.
 - **Tickets sharing a PR** have the same `cycle_done` (the merge). Their implementation window (first dispatch to approved review) goes into `notes`.
