@@ -161,3 +161,114 @@ Priority decisions: (1) does check-off confirm acquisition? (2) how do products/
 Inspected source groups: root/application READMEs; manifest/lockfile and app configuration; root/tab layout; Supabase/auth/credential gate/timeout modules; household lookup/scope/list; pantry/shopping providers and data modules; pantry-shopping planning; item mutation; profile language; cart Undo source; crash configuration/scrubber; feature flag; migrations 00001–00008; deletion Edge entry/auth/adapter and handler/ledger references. Test evidence includes cited behaviour, shopping, pantry-shopping/status, cart/restock/reconciliation, scope/state, SQL grants/isolation and HTTP isolation tests. Documentation includes testing/coverage/release follow-ups, decisions and deletion operational/retention records. This was not an exhaustive source/security review.
 
 Persistence changes only this report and research navigation alongside BR-01. Relative references and the research structural validator are checked at persistence; no application test, device run, hosted check or current CI pass is claimed. Independent Tier L Sonnet diff review remains outstanding; self-review is not that review.
+
+## MR-P6 addendum — 2026-12-13
+
+Re-dated to `origin/main` `287a1e5ad5db398d6c75a7821a66e69ff8a64ff9` on **2026-12-13**. Tickets KAN-235 (MR-08, including the MR-08A review of section 9), KAN-262 (MR-08B) and KAN-263 (MR-08C). Read-only, like the assessment above: source, schema, tests and documents were read; no test was run, no build made, no hosted system or device used. Sections 1 to 9 stay as written at `0feb0f9`. Where this addendum differs from them, it says so. Links in this addendum point at the working tree; they describe `287a1e5`.
+
+### A1. What changed between `0feb0f9` and `287a1e5`
+
+Method: `git diff 0feb0f9..287a1e5` over the application folder (82 files), a check of every file linked from sections 1 to 9 (43 files), and a reading of the code behind each class in section 2.
+
+**Unchanged.** Migrations are still 00001 to 00008; no migration was added. Of the 43 linked files, 34 are unchanged. They include every data module, hook, planner, migration and test behind the 25 rows of section 2: the shopping and pantry modules, the planner, the write-outcome model, the shared-read, household, pantry and shopping hooks, the cart Undo screen, and the cited integration, SQL and unit tests. The locked runtime versions are the same (Expo 58.0.23, React 19.3.0, React Native 0.88.1, Expo Router 58.0.30, TypeScript 6.0.3, Supabase JS 2.119.0, AsyncStorage 2.2.0, Sentry React Native 8.28.1). The manifest added only development tools: ESLint with the SonarJS plugin, and c8 for coverage.
+
+**Changed, and relevant here:**
+1. **Account deletion.** Migrations 00007 and 00008 were applied to the hosted database on 2026-12-08, and deletion stays paused ([hosted record](../testing/2026-12-07-hosted-00007-00008.md)). A release build shows the Settings entry only when it is built with `--deletion-entry=on` ([feature flag](../../pantry-flow/lib/feature-flags.ts), [app README](../../pantry-flow/README.md)). This supersedes section 1's "local candidates" wording for 00007 and 00008. It does not change a class: deletion is not an intelligence capability.
+2. **Font scaling.** A config plugin keeps the open screen when the system font size changes (KAN-270, [plugin](../../pantry-flow/plugins/with-font-scale-config.cjs)). This matters for readable controls (UP-07); it is not a row of the matrix.
+3. **Planning scope.** [Amendment 5 of the Slice 3 decision record](../planning/2026-11-19-slice-3-decision-record.md#amendment-5--2026-12-01-shopping-and-pantry-exclusions-package-d), decided by the owner on 2026-12-01 and recorded on 2026-12-12, keeps product autocomplete, quantities and automatic stock calculation, shopping templates and shopping history out of the shopping and pantry flows. That is a product decision, not a technical limit. The F2 classes below describe feasibility, and none of them reopens it.
+4. Other changes (deletion operations and tests, the support address, the coverage and Sonar tooling, release scripts, version 0.1.4 with code 6) touch no row of section 2.
+
+**Spot checks in the code at `287a1e5`.** The shopping entry's pantry link is nullable, and a trigger sets `completed_at` on check-off and clears it on reopen ([00004](../../pantry-flow/supabase/migrations/00004_shopping_items.sql)). Clearing completed entries deletes the rows ([shopping module](../../pantry-flow/lib/shopping-data.ts)). The pantry item has no quantity, expiry or observation field ([pantry module](../../pantry-flow/lib/pantry-data.ts)). Any pantry update moves `updated_at` ([00002](../../pantry-flow/supabase/migrations/00002_review_hardening.sql)). Membership is `UNIQUE(user_id)` ([00001](../../pantry-flow/supabase/migrations/00001_first_slice.sql)). Focus and foreground refreshes are throttled to 30 seconds ([shared reads](../../pantry-flow/hooks/household-list.ts)). No realtime subscription or offline outbox exists in the app code.
+
+**Result.** Every class in section 2 holds at `287a1e5`:
+
+| Section 2 row | Class at `0feb0f9` | Class at `287a1e5` |
+| --- | --- | --- |
+| Shopping without pantry | F0 | F0 |
+| Retain out-of-stock products | F0 | F0 |
+| Identity of an existing pantry row | F0 | F0 |
+| Stable product identity independent of pantry/list entries | F2 | F2 |
+| Basic duplicates/manual rename | F0 | F0 |
+| Aliases, merges and product preferences | F2 | F2 |
+| Current check-off/reopen | F0 | F0 |
+| Durable repeated-purchase history | F2 | F2 |
+| Purchase quantity/time/context | F2 | F2 |
+| Limited cart-removal Undo | F0 | F0 |
+| Durable purchase correction/undo | F2 | F2 |
+| Explicit current stock state | F0 | F0 |
+| Unknown/stale stock with provenance | F2 | F2 |
+| Separate estimated needs | F2 | F2 |
+| Optional quantity/expiry | F2 | F2 |
+| Household learned routines/preferences | F2 | F2 |
+| Invite/remove/transfer ownership | F2 | F2 |
+| Multiple named lists/optional retailer | F2 | F2 |
+| Product retailer preferences/store order | F2 | F2 |
+| Deterministic recommendations | F2 | F2 |
+| Optional prices/partial totals | F2 | F2 |
+| History/preferences export | F2 | F2 |
+| Durable offline edits/cross-device reconciliation | F3 | F3 |
+| External OCR/catalogue/live-price feed | F4 | F4 |
+| Actual usefulness/scale/production cost | FX | FX |
+
+Two delivered capabilities that section 2 did not list, both present at `0feb0f9` already (the files are unchanged):
+- **Bulk reopen of completed entries** (F0): the Shopping screen can put all completed entries back on the list (KAN-136; [screen](<../../pantry-flow/app/(tabs)/shopping.tsx>), [provider](../../pantry-flow/hooks/useShoppingItems.tsx)). It reuses the last trip only until the entries are cleared. It is not a purchase history.
+- **Add offer on Low or Out** (F0): setting a pantry item to Low or Out offers to add it to the list ([planner](../../pantry-flow/lib/pantry-shopping.ts), `offersShoppingAdd`). It is the app's one deterministic offer; it does not learn.
+
+**Risk register (section 5) at `287a1e5`.** MR08-R01: the hosted record for 00007 and 00008 exists, and hosted qualification of other areas stays separate. MR08-R02: KAN-117 (session-storage threat model) was still in Backlog on 2026-12-13. MR08-R05: the deletion eligibility rule is unchanged (00007 is unchanged), and deletion is hosted but paused. MR08-R03, R04, R06, R08 and R09 still apply before any history is stored; no history exists. MR08-R07: the crash configuration and scrubber are unchanged.
+
+### A2. MR-08A: the section 9 decisions at `287a1e5`
+
+No decision record since `0feb0f9` answers any of the seven decisions. Amendment 5 (A1) excludes history and templates from the current flows, which postpones decisions 1 to 4 rather than answering them.
+
+| Decision (section 9) | Status 2026-12-13 | What would inform it |
+| --- | --- | --- |
+| 1. Does check-off confirm acquisition? | Open. `completed_at` is still a state transition. | X1 below; the C-04 card in [MR-05](mr-05-concepts-and-test-materials-2026-12-13.md) |
+| 2. How do products, aliases and variants persist without the pantry? | Open. Identity is still the pantry UUID or the shopping entry's UUID with normalized-name uniqueness. | X3 |
+| 3. What survives cleanup, and how are corrections and learning erased? | Open. Account deletion defines account-level erasure; no history exists to erase. | X2 (corrections); retention design before X5 |
+| 4. How are observation age, provenance, estimates and overrides explained? | Open. | X4 (the H-04 and H-05 cards of MR-05) |
+| 5. Join, leave, remove and transfer rules before shared learning? | Open. Sharing is Slice 4 and part of the approved 1.0 scope ([decision record](../planning/2026-11-19-slice-3-decision-record.md)); the [deletion spec](../planning/2026-11-19-account-deletion-spec.md) section 9 names what Slice 4 must revisit. | Slice 4 planning, not this research |
+| 6. Which small deterministic concept merits validation before placement? | Proposed here, not decided: concept C-04 ("possibly due again" with its reason shown) with experiments X1 to X4. | The owner, after X1 to X4 |
+| 7. Do financial or external services earn their requirements and cost? | Open and not needed. C-12 is not in the first concept round; the F4 row is unchanged. | Not before a validated need |
+
+The release implications of section 9 stand: no new release blocker comes from the intelligence vision, and the approved 1.0 scope still includes basic sharing.
+
+### A3. MR-08B: elements of a minimal intelligent-shopping architecture
+
+Each element named by KAN-262, with its class at `287a1e5`. A class rates incremental technical scope, not effort or calendar time, and not demand.
+
+| Element | Class | What exists at `287a1e5` | What a minimal design would add |
+| --- | --- | --- | --- |
+| Stable product identity | F2 | Pantry UUID ([pantry module](../../pantry-flow/lib/pantry-data.ts)); shopping entries with their own UUID and an optional pantry link ([00004](../../pantry-flow/supabase/migrations/00004_shopping_items.sql)); normalized-name uniqueness ([00003](../../pantry-flow/supabase/migrations/00003_strict_duplicate_prevention.sql)) | A household product reference that survives renaming, deletion and clearing of entries |
+| Purchase history | F2 | `completed_at` set on check-off, cleared on reopen (00004); cleared entries deleted ([shopping module](../../pantry-flow/lib/shopping-data.ts)) | A confirmed-purchase occurrence that survives list cleanup, with optional quantity; excluded from the current flows by Amendment 5 |
+| Stock-observation provenance | F2 | Status with an `updated_at` moved by any edit ([00002](../../pantry-flow/supabase/migrations/00002_review_hardening.sql)); new items default to In Stock ([pantry provider](../../pantry-flow/hooks/usePantryItems.tsx)) | Observation time and source apart from row edits; an "unknown" reading without changing the three states |
+| Confidence | F2 | None; the only offer is the deterministic Low/Out offer ([planner](../../pantry-flow/lib/pantry-shopping.ts)) | A confidence value computed from history and observation age. The computation fits the existing pure-planner pattern; it is F2 because its inputs are |
+| Corrections | F2 | Cart Undo recreates an equivalent entry with a new UUID ([screen](<../../pantry-flow/app/(tabs)/index.tsx>), [test](../../pantry-flow/tests/integration/cart.integration.ts)) | Reversal of a purchase occurrence, and recomputation of anything derived from it |
+| Household versus personal preferences | F2 | Household scope with membership RLS and one membership per user ([00001](../../pantry-flow/supabase/migrations/00001_first_slice.sql)); the profile holds name and language only | Personal preference records with their own visibility; rules for a member who leaves (decision 5) |
+| Retention | F2 | Account deletion cascades the household's rows ([00001](../../pantry-flow/supabase/migrations/00001_first_slice.sql), [00007](../../pantry-flow/supabase/migrations/00007_account_deletion.sql); hosted 2026-12-08, paused); [retention boundaries](../release-readiness/2026-11-26-deletion-retention-boundaries.md) | A retention period and an erase path for history and for derived suggestions (MR08-R08) |
+| Privacy and authorization | F1 per new household-scoped table; F2 in aggregate and for shared versus personal visibility | Membership RLS and column grants ([00004](../../pantry-flow/supabase/migrations/00004_shopping_items.sql), [00008](../../pantry-flow/supabase/migrations/00008_original_table_grants.sql)) with negative tests ([SQL isolation](../../pantry-flow/supabase/tests/database/write_isolation.test.sql), [grants](../../pantry-flow/supabase/tests/database/original_grants.test.sql)); telemetry scrubbing ([scrubber](../../pantry-flow/lib/crash-scrub.ts)) | For one new household table, the established policy, grant and negative-test pattern applies (F1, because the pattern exists and is tested). The three additive parts together still need a migration, grants, RLS and negative tests for each table, which is migration work (tier H; see X5). Section 2's warning applies: F1 per table does not make the compound capability F1. Personal visibility and revoked-member caches need new rules (F2; MR08-R03, R04) |
+| Optional offline | F3 | Online reads with a 30-second refresh throttle ([shared reads](../../pantry-flow/hooks/household-list.ts)); unconfirmed writes are re-read ([outcome model](../../pantry-flow/lib/write-outcome.ts)) | Not needed for the minimal design: a suggestion can be computed from records the app has already read. Durable offline stays F3 |
+| Operating cost | FX | Client-side deterministic evaluation would add no external service; the runtime dependencies are unchanged ([manifest](../../pantry-flow/package.json)) | Rows, storage and query cost per household are unmeasured; X6 can bound them from stated assumptions, not measure them |
+
+**Minimal candidate, not selected.** The smallest design that would let C-04 and C-05 work has three additive parts: a household product reference, a confirmed-purchase occurrence and an observation time on stock changes. A deterministic evaluator would be a pure TypeScript function on the client, over the household records read as today; this is the "hybrid" placement of section 4. It needs no backend job, no language model, no external service and no offline sync. Section 4's rule stands: no placement is selected before the smallest useful workflow is validated (X1 to X4). Amendment 5 would have to change before any of it entered the shopping flow.
+
+### A4. MR-08C: minimal validation experiments
+
+None of these has run. Each needs its own owner approval, and none changes application code on `main`. Cost classes: **S** is less than one agent session; **M** is one agent session or more. Money is zero for all six: no purchase, service or paid tier (D3).
+
+| ID | Question | Success signal | Cost | Informs |
+| --- | --- | --- | --- | --- |
+| X1 Purchase meaning | When do testers check items off: in the shop, at home, or to drop an item they will not buy? | At least 4 of 5 testers report checking off at purchase: check-off can stand for a purchase if a "not bought" path exists. Otherwise a separate confirmation is needed. The threshold is a judgement fixed before the run; five testers are not representative. | Two questions added to the BR-01 everyday questionnaire; owner moderation time in MR-P7; no code | Decision 1 |
+| X2 Interval rule on synthetic histories | Does a simple rule (at least three confirmed purchases; suggest when the time since the last one reaches the median interval; abstain otherwise) behave as section 4 requires? | On fixed synthetic histories with a fixed clock: it abstains on a cold start and on irregular histories, suggests on regular ones, does not take a bulk or promotion purchase as a new rhythm, drops the effect of a corrected occurrence, and gives the same result on every run. This shows the rule does what is specified, not that it is useful. | S: a throwaway script and fixtures outside the app; no device | Decisions 3 and 6 |
+| X3 Product identity across reuse | Does the current schema keep one identity for an item across rename, delete and re-add, clear and re-add, and singular, plural or EN/DE variants? | A documented identity outcome for each scenario on the local stack with synthetic data. Any scenario where the person means the same item but the schema gives two identities confirms that a product reference is needed. | S: local stack only, synthetic data, no hosted access | Decision 2 |
+| X4 Reading reasons and estimates | Do people read "possibly due" with its reason as a guess, and "you marked" apart from "estimated"? | The H-04 and H-05 criteria in [MR-05 section 4.1](mr-05-concepts-and-test-materials-2026-12-13.md#41-evaluation-criteria-fixed-before-any-test). | Part of the MR-P7 concept sessions; no build, no code; owner moderation time | Decision 4; whether C-04 continues |
+| X5 Additive schema rehearsal | Can the three additive parts be added to a populated local database while an older client keeps shopping, and be removed again? | Existing suites pass unchanged before and after; an older client reads shopping and pantry rows with the new fields present, as 00006 showed for nullable additions; rollback leaves shopping data intact; the new tables carry RLS, grants and negative isolation tests that pass. | M: a branch that is not merged, local stack only, no hosted change. Migration work is tier H if ever proposed for merge | Whether the F2 classes hold in practice |
+| X6 Volume bound | How many occurrence rows and how much storage would a household add per year, and does the evaluator need more than one read of the household's records? | An upper bound computed from named assumptions (trips per week, items per trip). It stays a bound, not a measurement, until real use exists. | S: desk calculation | The operating-cost row (FX) |
+
+Order: X1, X3 and X2 can run in any order. X4 runs with the MR-P7 concept sessions. X5 waits for X1 and X3, because they decide what to store. X6 follows X5.
+
+### A5. Limits
+
+- The re-check compares files and reads code. It does not run tests or verify CI, hosted state or device behaviour.
+- The classes rate technical scope. A feasible capability is not a wanted one, and none of this shows demand. Demand questions belong to MR-05 and the participant studies.
+- The experiments are definitions only. Nothing here authorises a prototype, a migration, a feature or a change to Amendment 5.
+- The independent review of this addendum is the review of the MR-P6 package PR.
