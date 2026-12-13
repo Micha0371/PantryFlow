@@ -16,7 +16,7 @@ const {
 
 const appJson = () => JSON.parse(fs.readFileSync(path.join(root, 'app.json'), 'utf8'));
 
-test('app.json is release-ready: production identity, a version code, no backup, blocked permissions and the backup plugin', () => {
+test('app.json passes the production configuration checks: identity, version code, no backup, no cleartext traffic, blocked permissions, backup and font-scale plugins', () => {
   assert.deepEqual(appConfigProblems(appJson()), []);
 });
 
