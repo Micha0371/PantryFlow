@@ -15,7 +15,28 @@
       "UE-001",
       "UE-007",
       "UE-008",
-      "UE-018"
+      "UE-018",
+      "UE-023",
+      "UE-030",
+      "UE-031",
+      "UE-033",
+      "UE-041",
+      "UE-046",
+      "UE-050",
+      "UE-052",
+      "UE-056",
+      "UE-064",
+      "UE-069",
+      "UE-073",
+      "UE-080",
+      "UE-081",
+      "UE-082",
+      "UE-083",
+      "UE-084",
+      "UE-085",
+      "UE-086",
+      "UE-087",
+      "UE-088"
     ],
     "contradictory_or_limiting_evidence": "Manual routines can work (UE-013); provider learning accuracy unknown.",
     "competitor_reference": {
@@ -42,7 +63,23 @@
         "S-092",
         "UE-015"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-014",
+          "UE-017",
+          "UE-019",
+          "UE-001",
+          "UE-007",
+          "UE-008",
+          "UE-018"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-02",
@@ -56,7 +93,21 @@
       "UE-013",
       "UE-014",
       "UE-017",
-      "UE-019"
+      "UE-019",
+      "UE-027",
+      "UE-048",
+      "UE-054",
+      "UE-056",
+      "UE-072",
+      "UE-073",
+      "UE-080",
+      "UE-081",
+      "UE-082",
+      "UE-083",
+      "UE-084",
+      "UE-085",
+      "UE-086",
+      "UE-087"
     ],
     "contradictory_or_limiting_evidence": "UE-013 values detailed inventory; selective and detailed use should coexist.",
     "competitor_reference": {
@@ -83,7 +134,19 @@
         "S-105",
         "S-117"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-014",
+          "UE-017",
+          "UE-019"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-03",
@@ -96,7 +159,17 @@
     "supporting_evidence_ids": [
       "UE-013",
       "UE-017",
-      "UE-019"
+      "UE-019",
+      "UE-027",
+      "UE-048",
+      "UE-054",
+      "UE-060",
+      "UE-062",
+      "UE-068",
+      "UE-072",
+      "UE-075",
+      "UE-082",
+      "UE-084"
     ],
     "contradictory_or_limiting_evidence": "No comparative accuracy evidence; no claim of leadership.",
     "competitor_reference": {
@@ -120,7 +193,18 @@
         "S-094",
         "S-114"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-017",
+          "UE-019"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-04",
@@ -138,7 +222,30 @@
       "UE-004",
       "UE-005",
       "UE-010",
-      "UE-012"
+      "UE-012",
+      "UE-020",
+      "UE-022",
+      "UE-023",
+      "UE-024",
+      "UE-026",
+      "UE-030",
+      "UE-031",
+      "UE-033",
+      "UE-038",
+      "UE-041",
+      "UE-046",
+      "UE-050",
+      "UE-052",
+      "UE-055",
+      "UE-058",
+      "UE-063",
+      "UE-064",
+      "UE-067",
+      "UE-069",
+      "UE-071",
+      "UE-075",
+      "UE-087",
+      "UE-088"
     ],
     "contradictory_or_limiting_evidence": "Voice/AI may add repair cost (UE-001/009).",
     "competitor_reference": {
@@ -164,7 +271,23 @@
         "S-098",
         "S-100"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-001",
+          "UE-007",
+          "UE-008",
+          "UE-018",
+          "UE-004",
+          "UE-005",
+          "UE-010",
+          "UE-012"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-05",
@@ -177,7 +300,30 @@
       "UE-005",
       "UE-011",
       "UE-012",
-      "UE-016"
+      "UE-016",
+      "UE-020",
+      "UE-022",
+      "UE-024",
+      "UE-025",
+      "UE-026",
+      "UE-029",
+      "UE-030",
+      "UE-031",
+      "UE-032",
+      "UE-033",
+      "UE-035",
+      "UE-036",
+      "UE-037",
+      "UE-038",
+      "UE-039",
+      "UE-040",
+      "UE-043",
+      "UE-044",
+      "UE-045",
+      "UE-048",
+      "UE-064",
+      "UE-065",
+      "UE-081"
     ],
     "contradictory_or_limiting_evidence": "Positive UE-011; old UE-016 is not current failure.",
     "competitor_reference": {
@@ -205,7 +351,19 @@
         "S-113",
         "S-117"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-005",
+          "UE-011",
+          "UE-012",
+          "UE-016"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-06",
@@ -215,7 +373,10 @@
     ],
     "underlying_user_problem": "Store organization may not match the shopping route",
     "supporting_evidence_ids": [
-      "UE-015"
+      "UE-015",
+      "UE-021",
+      "UE-025",
+      "UE-028"
     ],
     "contradictory_or_limiting_evidence": "Aisle layouts change; manual ordering may be sufficient.",
     "competitor_reference": {
@@ -240,7 +401,16 @@
         "S-100",
         "S-117"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-015"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-07",
@@ -253,7 +423,12 @@
     "supporting_evidence_ids": [
       "UE-002",
       "UE-008",
-      "UE-009"
+      "UE-009",
+      "UE-031",
+      "UE-041",
+      "UE-044",
+      "UE-047",
+      "UE-061"
     ],
     "contradictory_or_limiting_evidence": "UE-002 reports resolution; compare current versions.",
     "competitor_reference": {
@@ -280,7 +455,18 @@
         "S-114",
         "S-027"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-002",
+          "UE-008",
+          "UE-009"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-08",
@@ -300,7 +486,37 @@
       "UE-004",
       "UE-005",
       "UE-010",
-      "UE-012"
+      "UE-012",
+      "UE-020",
+      "UE-022",
+      "UE-023",
+      "UE-024",
+      "UE-026",
+      "UE-030",
+      "UE-031",
+      "UE-033",
+      "UE-038",
+      "UE-041",
+      "UE-046",
+      "UE-049",
+      "UE-050",
+      "UE-052",
+      "UE-055",
+      "UE-056",
+      "UE-058",
+      "UE-060",
+      "UE-062",
+      "UE-063",
+      "UE-064",
+      "UE-065",
+      "UE-067",
+      "UE-068",
+      "UE-069",
+      "UE-071",
+      "UE-075",
+      "UE-085",
+      "UE-087",
+      "UE-088"
     ],
     "contradictory_or_limiting_evidence": "Remembering the wrong variant can amplify mistakes.",
     "competitor_reference": {
@@ -324,7 +540,24 @@
         "UE-041",
         "S-098"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-001",
+          "UE-007",
+          "UE-008",
+          "UE-018",
+          "UE-006",
+          "UE-004",
+          "UE-005",
+          "UE-010",
+          "UE-012"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-09",
@@ -336,8 +569,12 @@
     "supporting_evidence_ids": [
       "UE-003",
       "UE-005",
-      "UE-006",
-      "UE-012"
+      "UE-012",
+      "UE-027",
+      "UE-037",
+      "UE-059",
+      "UE-069",
+      "UE-070"
     ],
     "contradictory_or_limiting_evidence": "PantryFlow Free release has no paid entitlement to benchmark.",
     "competitor_reference": {
@@ -358,7 +595,19 @@
         "UE-003",
         "UE-059"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-003",
+          "UE-005",
+          "UE-006",
+          "UE-012"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-10",
@@ -369,7 +618,9 @@
     "underlying_user_problem": "Connectivity resilience and readable controls are design requirements with adjacent user signals",
     "supporting_evidence_ids": [
       "UE-008",
-      "UE-009"
+      "UE-009",
+      "UE-044",
+      "UE-061"
     ],
     "contradictory_or_limiting_evidence": "Provider large-text fixes are not certification; no user study yet.",
     "competitor_reference": {
@@ -389,7 +640,17 @@
       "evidence_ids": [
         "S-003"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-008",
+          "UE-009"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-11",
@@ -437,7 +698,18 @@
     "supporting_evidence_ids": [
       "UE-014",
       "UE-006",
-      "UE-018"
+      "UE-018",
+      "UE-043",
+      "UE-049",
+      "UE-056",
+      "UE-058",
+      "UE-060",
+      "UE-062",
+      "UE-065",
+      "UE-068",
+      "UE-075",
+      "UE-078",
+      "UE-085"
     ],
     "contradictory_or_limiting_evidence": "UE-014 shows effort may remain high.",
     "competitor_reference": {
@@ -462,7 +734,18 @@
         "S-117",
         "S-121"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-014",
+          "UE-006",
+          "UE-018"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-13",
@@ -471,7 +754,11 @@
       "UP-10"
     ],
     "underlying_user_problem": "Useful financial advice may lack current prices",
-    "supporting_evidence_ids": [],
+    "supporting_evidence_ids": [
+      "UE-021",
+      "UE-029",
+      "UE-084"
+    ],
     "contradictory_or_limiting_evidence": "No direct financial-assistance user study.",
     "competitor_reference": {
       "source_id": "S-009",
@@ -491,7 +778,14 @@
         "UE-021",
         "S-100"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": []
+      }
+    ]
   },
   {
     "ce_id": "CE-14",
@@ -503,8 +797,12 @@
     "supporting_evidence_ids": [
       "UE-003",
       "UE-005",
-      "UE-006",
-      "UE-012"
+      "UE-012",
+      "UE-027",
+      "UE-037",
+      "UE-059",
+      "UE-069",
+      "UE-070"
     ],
     "contradictory_or_limiting_evidence": "Positive paid reports cannot estimate conversion.",
     "competitor_reference": {
@@ -529,7 +827,19 @@
         "S-110",
         "S-113"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-003",
+          "UE-005",
+          "UE-006",
+          "UE-012"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-15",
@@ -544,7 +854,17 @@
       "UE-014",
       "UE-017",
       "UE-019",
-      "UE-015"
+      "UE-015",
+      "UE-056",
+      "UE-073",
+      "UE-080",
+      "UE-081",
+      "UE-082",
+      "UE-083",
+      "UE-084",
+      "UE-085",
+      "UE-086",
+      "UE-087"
     ],
     "contradictory_or_limiting_evidence": "Some users prefer structured inventory setup.",
     "competitor_reference": {
@@ -568,7 +888,20 @@
         "S-101",
         "S-117"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-014",
+          "UE-017",
+          "UE-019",
+          "UE-015"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-16",
@@ -580,7 +913,15 @@
     "underlying_user_problem": "Accidental actions are difficult to identify or undo; Uncertain inventory motivates testing how estimates are communicated",
     "supporting_evidence_ids": [
       "UE-002",
-      "UE-019"
+      "UE-019",
+      "UE-031",
+      "UE-041",
+      "UE-047",
+      "UE-060",
+      "UE-062",
+      "UE-068",
+      "UE-075",
+      "UE-082"
     ],
     "contradictory_or_limiting_evidence": "No evidence that automation must always auto-apply.",
     "competitor_reference": {
@@ -602,7 +943,17 @@
         "S-092",
         "S-114"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-002",
+          "UE-019"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-17",
@@ -611,7 +962,11 @@
       "UP-10"
     ],
     "underlying_user_problem": "Useful financial advice may lack current prices",
-    "supporting_evidence_ids": [],
+    "supporting_evidence_ids": [
+      "UE-021",
+      "UE-029",
+      "UE-084"
+    ],
     "contradictory_or_limiting_evidence": "Competitor total is documented, incomplete-data behavior unmeasured.",
     "competitor_reference": {
       "source_id": "S-009",
@@ -634,7 +989,14 @@
         "S-102",
         "S-110"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": []
+      }
+    ]
   },
   {
     "ce_id": "CE-18",
@@ -647,7 +1009,17 @@
     "supporting_evidence_ids": [
       "UE-013",
       "UE-017",
-      "UE-019"
+      "UE-019",
+      "UE-027",
+      "UE-048",
+      "UE-054",
+      "UE-060",
+      "UE-062",
+      "UE-068",
+      "UE-072",
+      "UE-075",
+      "UE-082",
+      "UE-084"
     ],
     "contradictory_or_limiting_evidence": "No current user evidence beyond inventory skepticism.",
     "competitor_reference": {
@@ -670,7 +1042,18 @@
         "S-094",
         "S-114"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-013",
+          "UE-017",
+          "UE-019"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-19",
@@ -682,7 +1065,11 @@
     "supporting_evidence_ids": [
       "UE-001",
       "UE-009",
-      "UE-015"
+      "UE-015",
+      "UE-045",
+      "UE-047",
+      "UE-049",
+      "UE-072"
     ],
     "contradictory_or_limiting_evidence": "UE-001/009 complaints need current reproduction.",
     "competitor_reference": {
@@ -706,7 +1093,18 @@
         "S-098",
         "S-114"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-001",
+          "UE-009",
+          "UE-015"
+        ]
+      }
+    ]
   },
   {
     "ce_id": "CE-20",
@@ -717,7 +1115,15 @@
     "underlying_user_problem": "Products may be hard to find or identify consistently",
     "supporting_evidence_ids": [
       "UE-006",
-      "UE-018"
+      "UE-018",
+      "UE-049",
+      "UE-056",
+      "UE-058",
+      "UE-060",
+      "UE-062",
+      "UE-065",
+      "UE-068",
+      "UE-085"
     ],
     "contradictory_or_limiting_evidence": "UE-006 suggests route mismatch; cause unverified.",
     "competitor_reference": {
@@ -742,6 +1148,16 @@
         "UE-085",
         "S-125"
       ]
-    }
+    },
+    "previous_observations": [
+      {
+        "recorded_on": "2026-12-07",
+        "field": "supporting_evidence_ids",
+        "value": [
+          "UE-006",
+          "UE-018"
+        ]
+      }
+    ]
   }
 ]
