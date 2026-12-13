@@ -19,7 +19,7 @@ For each concept the page separates three things, as KAN-250 asks:
 **Test priority** says which concepts go into the first concept-test round. It is not a product priority and not a ranking of problems in the population.
 
 - **T1: in the first round.** The first round shows at most five cards, so that sessions stay short. T1 takes the concepts aimed at the problems the owner's brief names (shopping without a complete inventory, reuse, a light routine: C-01 to C-03), the suggestion that MR-08 analyses (C-04), and the correction and labelling that MR-08 section 4 requires of any suggestion (C-05). The main cluster of each is rated moderate or limited. The C-10 questions are also T1; they need no card.
-- **T2: in the first round if session time allows; otherwise in the second.** The main cluster is rated moderate or limited, but the concept refines a T1 concept (C-06, how suggestions appear) or has little evidence of its own (C-07: two supporting records about several lists). C-09 is an exception: its cluster is weak, but it costs no card, because it is one probe inside the C-04 card.
+- **T2: in a second round, after the first round has reported.** The main cluster is rated moderate or limited, but the concept refines a T1 concept (C-06, how suggestions appear) or has little evidence of its own (C-07: two supporting records about several lists). C-09 is an exception: its cluster is weak, but it costs no card, because it is one probe inside the C-04 card.
 - **T3: not in the first round.** The main cluster is rated weak (C-08), or the concept depends on scope that has not been decided (C-11 sharing, C-12 prices).
 
 ## 2. Concept overview
@@ -34,7 +34,7 @@ For each concept the page separates three things, as KAN-250 asks:
 | C-04 | Smart replenishment suggestions | "Possibly due again", with its reason shown | UP-03: limited, medium | UP-14 (limited), UP-13 (limited) | Intelligent replenishment | CE-03 needs evidence (CE-01 merged into it) | Not present; needs purchase history and product identity (F2) | T1 |
 | C-05 | Trust, correction and control | See what changed, undo it, tell "you marked" from "estimated" | UP-06: limited, medium | UP-14 (limited) | Intelligent replenishment (dismiss and correct) | CE-07 keep (CE-16 merged into it); CE-18 needs evidence | Limited Undo after a cart removal (F0); durable correction and unknown or stale states are F2 | T1 |
 | C-06 | Optional intelligent automation | Help that stays out of the way and can be switched off | UP-13: limited, medium | UP-11 (limited) | Integrated assistance | CE-19 needs evidence | One deterministic offer: setting an item to Low or Out offers to add it to the list (F0); no other suggestions | T2 |
-| C-07 | Multiple named lists | Separate lists by store or occasion | UP-02: moderate, medium | UP-05 (weak) | none | CE-04 keep | One household list (F0); named lists are F2 and deferred as KAN-162 | T2 |
+| C-07 | Multiple named lists | Separate lists by store or occasion | UP-02: moderate, medium (cluster rating; only 2 of its records concern several lists) | UP-05 (weak) | none | CE-04 keep | One household list (F0); named lists are F2 and deferred as KAN-162 | T2 |
 | C-08 | Store preferences | A suggested store or store order, with override | UP-05: weak, low | UP-02 (moderate) | Retailer preferences | CE-06 needs evidence | Not present (F2) | T3 |
 | C-09 | Assistance without extra user data | Help that learns only from what is already entered | UP-15: weak, low | UP-13 (limited) | none | CE-11 needs evidence; CE-15 keep | No learning exists; data minimisation is a design principle | T2, as a probe inside C-04 |
 | C-10 | Motivation and pleasant everyday interaction | Why people keep using a list or stop (questions, no card) | UP-01: moderate, high | UP-04 (weak) | none | none | Not a capability | T1, as interview questions |
@@ -139,7 +139,8 @@ Each hypothesis is stated so that a session can support or contradict it. The cr
 
 ### C-12 A partial total when some prices are missing
 
-- **Problem.** UP-10 (weak, low): two adjacent records ask for price data (UE-029 last price paid; UE-084 a receipt price book). No record asks for advice on incomplete prices.
+- **Problem.** UP-10 (weak, low): two adjacent records. UE-029 asks for the last price paid; UE-084 is a thread where one reply keeps a receipt price book as a workaround. No record asks for advice on incomplete prices.
+- **Counterevidence.** UE-021 values running price totals in an existing app and recommends its subscription.
 - **Idea.** As in the Beta C card: a subtotal of the known prices, with the number of items that have no price.
 - **Why T3.** The historical PRD excludes price tracking, and financial research stays exploratory. Premium is on hold (G8); the card must never be used to test willingness to pay.
 - **H-12 (deferred).** People read a partial subtotal as covering only the priced items and do not draw conclusions it cannot support.
@@ -152,7 +153,7 @@ These materials are drafts. They are English only. A reviewed German version is 
 
 These criteria are fixed by the commit that adds this page. If they change after the first session, the change needs a new dated version of this page, and results are reported separately for each version. Criteria are never adjusted to fit results.
 
-**Unit and scale.** The unit is one participant. Thresholds are written for a cohort of five, the size BR-01 proposes. For a cohort of n other than five, each "k of 5" becomes k × n / 5 rounded up, and the report says that scaling was applied. Results are reported as counts of participants. They are not percentages, not significance tests and not estimates for the population.
+**Unit and scale.** The unit is one participant. Thresholds are written for a cohort of five, the size BR-01 proposes. For a cohort of n other than five, each "k of 5" becomes k × n / 5: a lower bound ("at least k") is rounded up, and an upper bound ("at most k", "fewer than k") is rounded down, so scaling never loosens a test. The report says that scaling was applied. Results are reported as counts of participants. They are not percentages, not significance tests and not estimates for the population.
 
 **What counts as evidence.** Three kinds, recorded separately:
 - (a) an unprompted report about the participant's own last shopping occasions, given in the current-behaviour part before any card is shown;
@@ -161,9 +162,9 @@ These criteria are fixed by the commit that adds this page. If they change after
 
 Liking a card without a concrete situation counts as inconclusive. This guards against politeness. Kind (a) counts only if it came before any card was shown.
 
-**Outcomes.** Each hypothesis is reported as supported, contradicted, inconclusive or not tested.
+**Outcomes.** Each hypothesis is reported as supported, contradicted, inconclusive or not tested. If a cohort meets both the supported and the contradicted test, the outcome is inconclusive, and the report shows both counts.
 
-**Harm signal.** If at least 2 of 5 participants say a concept would make them distrust or stop using the app, that concept is marked REVISE, whatever its support. Each harm signal is reported with its reason.
+**Harm signal.** Asked by core question 6 on every card. If at least 2 of 5 participants say a concept would make them trust the app less or stop using it, that concept is marked REVISE, whatever its support. Each harm signal is reported with its reason.
 
 | Hypothesis | Supported if | Contradicted if |
 | --- | --- | --- |
@@ -180,13 +181,13 @@ Liking a card without a concrete situation counts as inconclusive. This guards a
 | H-11 (C-11) | Deferred; criteria to be fixed with the Slice 4 plan | n/a |
 | H-12 (C-12) | At least 4 of 5 explain that the subtotal leaves out the unpriced items | At least 2 of 5 read it as the full cost (also a harm signal) |
 
-The thresholds are a judgement made before testing. They decide what counts as support in a small cohort; they do not make five sessions representative. A supported hypothesis means "worth a further test", not "validated".
+The thresholds are a judgement made before testing. They decide what counts as support in a small cohort; they do not make five sessions representative. H-07 and H-08 use a lower bar (2 of 5) because they concern a subgroup, people who shop in more than one store; their support is the weakest of the set. A supported hypothesis means "worth a further test", not "validated".
 
 ### 4.2 Session outline
 
 1. **Before the session.** Approved participant information and consent (not yet approved). Synthetic examples only. No real receipts, spending or personal preferences.
 2. **Current behaviour (before any card).** Ask about the last shopping occasions first, as the [BR-01 end-of-beta interview](br-01-beta-research-readiness-2026-12-07.md#end-of-beta-interview) does: how the list was made, what was checked at home, what was forgotten or bought twice, which tools or paper were used, who else took part. Then the C-10 block (4.4). Do not mention any concept in this part.
-3. **Cards.** Show the T1 cards (then T2 if time allows) in the rotated order of 4.5. Read the card text only; do not explain it further. Ask the same five core questions for every card, then the card's own probe.
+3. **Cards.** Show the five T1 cards in the rotated order of 4.5; T2 cards wait for a second round. Read the card text only; do not explain it further. Ask the same core questions for every card, then the card's own probe.
 4. **Close.** "Which of these, if any, would you have used last week, and why?" No ranking of all cards, no price, no Premium question.
 
 The session length is the owner's decision. Expiry or waste is not prompted (owner decision 2026-12-13). If a participant raises it unprompted, the moderator records that as an observation and does not follow it up with a card.
@@ -202,10 +203,11 @@ The session length is the owner's decision. Expiry or waste is not prompted (own
 
 **Core questions (every card):**
 1. What do you think this does? (comprehension)
-2. Was there a time on your recent shopping occasions when this would have helped? Tell me about it. (concrete situation)
+2. Think of your last shopping occasions. Would this have changed anything? If so, what; if not, why not? (concrete situation)
 3. When would this be wrong, or get in the way? (counterevidence)
 4. What would you do then? (control)
-5. What would the app need to know for this to work, and is that all right with you? (data)
+5. What would the app need to know for this to work? How do you feel about that? (data)
+6. Would this change how much you trust the app, or whether you keep using it? How? (harm signal)
 
 ### 4.4 Cards and question block
 
@@ -230,7 +232,7 @@ Probe: Which items would you watch, and when would you check them?
 > Below your list, the app shows: "Pasta — possibly due. You bought it about every 7 days; last time 8 days ago." You can add it, dismiss it for now, say "I still have it", or stop suggestions for pasta. The suggestion does not change anything you marked about your stock.
 
 Probe: What would make this suggestion trustworthy, and what would make you ignore it?
-C-09 probe, asked here: The app could also read your receipts to make this more accurate. Would you prefer that, or a suggestion based only on what you already tick off? Why?
+C-09 probe, asked here: The app could also use your receipts for this. Would you prefer that, or a suggestion based only on what you already tick off? Why?
 
 **Card C-05: See what changed, undo it, tell "you marked" from "estimated".**
 > The stock screen shows "Rice — you marked Low on Tuesday" and, separately, "Flour — estimated: possibly low". A "Recent changes" button lists the last changes, such as "You removed bread from the list, 10:42", each with "Undo".
@@ -277,7 +279,7 @@ Rotate the T1 cards so that no card is always first, using participant codes P1 
 | P4 | C-04, C-05, C-01, C-02, C-03 |
 | P5 | C-05, C-01, C-02, C-03, C-04 |
 
-T2 cards follow in the order C-06, C-07. A sixth participant starts again at P1's order, and the report states that the rotation repeated.
+A second round with the T2 cards (C-06, C-07) gets its own rotation, fixed before that round. A sixth participant starts again at P1's order, and the report states that the rotation repeated.
 
 ### 4.6 Recording template (per participant and card)
 
@@ -289,7 +291,7 @@ Concrete situation named: yes / no; situation type, without real products
 When wrong or in the way (Q3):
 Control action named (Q4):
 Data acceptable (Q5): yes / no / conditional; condition
-Harm signal (would distrust or stop): yes / no; reason
+Harm signal (Q6: would trust the app less or stop using it): yes / no; reason
 Card probe answer:
 Moderator interpretation, separate from the observation:
 ```
@@ -337,4 +339,4 @@ The [Beta C cards](br-01-beta-research-readiness-2026-12-07.md#beta-c-concept-ca
 | Integrated assistance | C-06 (help that stays out of the way) and C-01 (shopping first) | Split; the switch-off and no-interruption rules come from UP-13 |
 | none | C-05, C-07, C-09, C-10 | New, from the KAN-232 themes |
 
-All cards now share the five core questions, and every hypothesis has criteria fixed before testing (section 4.1).
+All cards now share the six core questions, and every hypothesis has criteria fixed before testing (section 4.1).
