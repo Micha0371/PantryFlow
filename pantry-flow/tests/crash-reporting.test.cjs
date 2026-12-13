@@ -113,6 +113,21 @@ test('events: a logentry has its message and formatted texts scrubbed and its pa
   assert.deepEqual(nonText.logentry, { message: 'Key ([redacted]) already exists.', formatted: 42 }, 'a non-text formatted is left as it is');
 });
 
+test('events: a parameterize message is scrubbed in the exception value as well as in logentry', () => {
+  const { parameterize } = require('@sentry/core');
+  const message = parameterize`sign-in failed for ${'pf.test.alice@example.com'}`;
+  const frames = [{ filename: 'app:///index.bundle', lineno: 1 }];
+  const out = scrub.scrubEvent({
+    level: 'info',
+    exception: { values: [{ value: message, stacktrace: { frames } }] },
+    logentry: { message: message.__sentry_template_string__, params: message.__sentry_template_values__ },
+  });
+  assert.equal(out.exception.values[0].value, 'sign-in failed for [email]');
+  assert.equal(typeof out.exception.values[0].value, 'string');
+  assert.deepEqual(out.logentry, { message: 'sign-in failed for %s' });
+  assert.deepEqual(out.exception.values[0].stacktrace, { frames });
+});
+
 test('events: an exception-only crash gets no message; a request without a URL keeps nothing; a non-text exception value is kept', () => {
   const frames = [{ filename: 'app:///index.bundle', lineno: 1 }];
   const out = scrub.scrubEvent({

@@ -110,7 +110,8 @@ export function scrubEvent<T extends Dict>(event: T): T {
   if (exception?.values) {
     out.exception = {
       ...exception,
-      values: exception.values.map(value => (typeof value.value === 'string' ? { ...value, value: scrubText(value.value) } : value)),
+      // A parameterize message is a String object holding the interpolated text (KAN-290 final review): scrub it, as a primitive.
+      values: exception.values.map(value => (typeof value.value === 'string' || value.value instanceof String ? { ...value, value: scrubText(String(value.value)) } : value)),
     };
   }
   if (out.contexts && typeof out.contexts === 'object') {
