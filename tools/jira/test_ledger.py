@@ -129,7 +129,10 @@ class LedgerTests(Base):
 
     def test_scope_is_site_and_project_only(self):
         site = SECRETS["site"]
-        self.assertEqual(jira_ledger.scope_id(site, "PF"), jira_ledger.scope_id(site, "PF"))
+        # Fixed contract: SHA-256 of b"pantryflow-jira-scope\nhttps://pantry-test.atlassian.net\nPF",
+        # precomputed once with hashlib so a change to the scope derivation cannot pass silently.
+        self.assertEqual(jira_ledger.scope_id("https://pantry-test.atlassian.net", "PF"),
+                         "98d2e08e63dd275cef9b4b76aa5141dd40b074ffbf2727928e68436fac9d1476")
         self.assertNotEqual(jira_ledger.scope_id(site, "PF"), jira_ledger.scope_id(site, "KAN"))
         self.assertNotEqual(jira_ledger.scope_id(site, "PF"), jira_ledger.scope_id("https://other.atlassian.net", "PF"))
         self.assertRegex(jira_ledger.scope_id(site, "PF"), r"^[0-9a-f]{64}$")
