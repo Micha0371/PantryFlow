@@ -72,6 +72,41 @@ test('events: no user, request body, cookies, headers, query, extra data or unkn
   assert.deepEqual(out.tags, { environment: 'production-beta' });
 });
 
+// KAN-285 (TEST-12): the shapes the event test above does not send. The coverage report (KAN-283) showed these branches unexecuted.
+test('events: an object-shaped message has its message and formatted texts scrubbed and keeps its shape', () => {
+  const out = scrub.scrubEvent({
+    message: { message: 'sign-in failed for pf.test.alice@example.com', formatted: `session ${JWT} rejected: password=Fake-Pass 1` },
+  });
+  assert.deepEqual(out.message, { message: 'sign-in failed for [email]', formatted: 'session [jwt] rejected: password=[redacted]' });
+
+  const nonText = scrub.scrubEvent({ message: { message: 'Key (name)=(oat milk) already exists.', formatted: 42 } });
+  assert.deepEqual(nonText.message, { message: 'Key ([redacted]) already exists.', formatted: 42 }, 'a non-text formatted is left as it is');
+
+  const input = { message: { formatted: 'failed for pf.test.alice@example.com' } };
+  scrub.scrubEvent(input);
+  assert.deepEqual(input.message, { formatted: 'failed for pf.test.alice@example.com' }, 'the caller\'s object is not changed');
+});
+
+test('events: an exception-only crash gets no message; a request without a URL keeps nothing; a non-text exception value is kept', () => {
+  const frames = [{ filename: 'app:///index.bundle', lineno: 1 }];
+  const out = scrub.scrubEvent({
+    request: { data: { name: 'Oat milk' }, headers: { Authorization: `Bearer ${JWT}` }, cookies: { a: 'b' } },
+    exception: { values: [{ type: 'Error', stacktrace: { frames } }, { type: 'Error', value: 42 },
+      { type: 'Error', value: 'failed for pf.test.alice@example.com' }] },
+  });
+  assert.equal('message' in out, false, 'no message key is added');
+  assert.deepEqual(out.request, {}, 'body, headers and cookies are dropped even without a URL');
+  assert.deepEqual(out.exception.values, [{ type: 'Error', stacktrace: { frames } }, { type: 'Error', value: 42 },
+    { type: 'Error', value: 'failed for [email]' }]);
+});
+
+test('breadcrumbs: a breadcrumb without a text category is dropped', () => {
+  for (const category of [undefined, null, 42, ['navigation'], { toString: () => 'navigation' }]) {
+    assert.equal(scrub.scrubBreadcrumb({ category, message: 'Oat milk' }), null, String(category));
+  }
+  assert.equal(scrub.scrubBreadcrumb({ message: 'Oat milk' }), null, 'no category at all');
+});
+
 test('init options: off without a DSN; errors only with one', () => {
   assert.equal(reporting.crashReportingOptions({}), null);
   assert.equal(reporting.crashReportingOptions({ EXPO_PUBLIC_SENTRY_DSN: '' }), null);

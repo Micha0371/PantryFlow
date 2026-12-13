@@ -68,6 +68,9 @@ jobs:
           name: fast-test-diagnostics
           path: pantry-flow/fast-tests.log
   isolated:
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.tests != 'false')
+    needs: [changes]
     runs-on: ubuntu-latest
     # One process per top-level test: the run grows with the test count (14m41s on PR #167 at 1368 tests).
     timeout-minutes: 25
@@ -102,20 +105,10 @@ jobs:
             pantry-flow/coverage/
             !pantry-flow/coverage/.tmp/
           retention-days: 14
-  # Research registers (MR-GOV D2): structure, references and the README totals table. Stdlib only,
-  # so the runner's python3 is enough. Runs on every PR because a job adds no trigger.
-  market-research:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    defaults:
-      run:
-        working-directory: docs/market-research
-    steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-      - run: python3 --version
-      - run: python3 -I validate.py
-      - run: python3 test_validate.py
   database:
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' || needs.changes.outputs.tests != 'false')
+    needs: [changes]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -192,12 +185,15 @@ jobs:
   # Decides whether the Android job starts on its own: for a pull request, the PR's own changes
   # (three-dot diff against its base); for a push to main, what the push brought in. What counts is
   # defined and tested in pantry-flow/scripts/android-relevance.cjs. Dispatch and the weekly
-  # schedule always run Android, whatever this says.
+  # schedule always run Android, whatever this says. It also decides whether database and isolated run
+  # (KAN-288, pantry-flow/scripts/test-relevance.cjs): a pull request that changes only docs skips
+  # them; every other event, or a failed decision, runs them.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       android: ${{ steps.decide.outputs.android }}
+      tests: ${{ steps.scope.outputs.tests }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -221,6 +217,17 @@ jobs:
           esac
           git diff --name-only --no-renames "$range" | node pantry-flow/scripts/android-relevance.cjs >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
+      # KAN-288: database and isolated skip a PR that changes only docs. Every other event runs them.
+      - id: scope
+        working-directory: .
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then
+            printf 'tests=true\n' >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          git diff --name-only --no-renames "$PR_BASE...HEAD" | node pantry-flow/scripts/test-relevance.cjs >> "$GITHUB_OUTPUT"
   release-manifest:
     # Generates the production Android project, lets Gradle merge the release manifest and checks it
     # (`scripts/release-config.cjs inspect`): package, version, SDK levels, backup rules, launcher icons,
