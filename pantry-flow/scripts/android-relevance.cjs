@@ -73,9 +73,9 @@ function gitTree(commit, { cwd = process.cwd(), gitPath = gitExecutable() } = {}
 }
 
 // The files the Android and release jobs can load, starting from ENTRIES.
-function reachable(tree) {
+function reachable(tree, entries = ENTRIES) {
   const seen = new Set();
-  const queue = ENTRIES.filter(entry => tree.has(entry));
+  const queue = entries.filter(entry => tree.has(entry));
   const resolve = (dir, spec) => {
     for (const suffix of SUFFIXES) {
       const candidate = path.posix.normalize(path.posix.join(dir, spec + suffix));
