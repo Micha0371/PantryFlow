@@ -49,12 +49,13 @@ with little memory use `npm test -- --test-concurrency=2`. Jest uses the SDK 58
 `jest-expo` preset and RNTL 14 with React 19. On Windows, use `npm.cmd` if
 PowerShell blocks `npm.ps1`.
 
-`test:fast` starts with `test:sonar`, which runs the JavaScript/TypeScript reliability (BUG) rules
-that SonarCloud applies and that eslint-plugin-sonarjs ships, split by Sonar scope (main code or test code),
+`test:fast` starts with `test:sonar`, which runs the subset of SonarCloud's JavaScript/TypeScript
+reliability (BUG) rules that eslint-plugin-sonarjs ships, split by Sonar scope (main code or test code),
 offline. The rule list and its source (SonarCloud API, retrieved 2026-12-13) are in
 `scripts/sonar-rules.cjs`. Any finding fails the gate. The check runs untyped: a typed probe took about 25 s
-and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions` outside the tsconfig), against
-about 9 s untyped.
+and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions` outside the tsconfig),
+against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
+untyped, so SonarCloud can still report findings the local check misses.
 
 ## Disposable Supabase
 
