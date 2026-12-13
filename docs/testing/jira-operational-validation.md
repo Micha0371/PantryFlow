@@ -59,3 +59,15 @@ Successful live writes prove this account could create, edit and complete a Task
 in the tested workflow at the time of validation. They do not prove permissions
 for other users/projects/issue types, all workflow validators, concurrency safety,
 or exactly-once delivery. Failure paths remain covered by the 22 fixture tests.
+
+## Update 2026-12-13 (KAN-5, fixture-only)
+
+The "single writer only" statement above is historical. KAN-5 adds host-local write
+coordination, durable operation IDs and explicit reconciliation, covered by
+deterministic fixture tests (multi-process lock contention, crash after durable
+intent, stale/duplicate/rate-limit/persistence-failure cases). No live Jira write was
+performed for KAN-5 and none is claimed; cross-host, web-UI and old-checkout writers
+remain uncoordinated. After fix round 4 the suite passed 146 fixture tests
+(`python tools/jira/run_tests.py`, 2026-12-13; 144 after round 3, 126 after round 2)
+— dated evidence, not a standing count; the "22 fixture tests" above is the count at
+the original validation. See [tools/jira/README.md](../../tools/jira/README.md).

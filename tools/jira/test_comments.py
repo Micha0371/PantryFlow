@@ -27,21 +27,25 @@ class CommentTests(unittest.TestCase):
         self.assertEqual(result["key"], "PF-1")
         paragraphs = result["body"]["content"]
         self.assertEqual(result["body"]["type"], "doc")
+        # The preview shows the exact applied payload: the user's text, then the operation marker last.
         self.assertEqual([p["content"][0]["text"] if p["content"] else "" for p in paragraphs],
-                         ["Progress (2026-11-12):", "", "- Step 3a merged – PR #29"])
+                         ["Progress (2026-11-12):", "", "- Step 3a merged – PR #29",
+                          "pf-op:" + result["operationId"]])
         self.assertEqual([c[0] for c in http.calls], ["GET"])
 
     def test_comment_apply_posts_once_to_the_verified_issue(self):
         with tempfile.TemporaryDirectory() as directory:
             file = write(directory, {"body": "Done"})
             api, http = client([(200, IDENTITY), (201, {"id": "10042"})])
-            result = jira.execute(args("comment", key="PF-1", input=file, apply=True), api, {"project": "PF"})
-        self.assertEqual(result, {"commented": "PF-1", "commentId": "10042",
+            command = args("comment", key="PF-1", input=file, apply=True)
+            result = jira.execute(command, api, {"project": "PF"})
+        self.assertEqual(result, {"commented": "PF-1", "commentId": "10042", "operationId": command.operation_id,
                                   "url": SECRETS["site"] + "/browse/PF-1?focusedCommentId=10042"})
         method, url, _auth, body = http.calls[-1]
         self.assertEqual((method, url), ("POST", api.base + "/issue/PF-1/comment"))
         self.assertEqual(body, {"body": {"type": "doc", "version": 1, "content": [
-            {"type": "paragraph", "content": [{"type": "text", "text": "Done"}]}]}})
+            {"type": "paragraph", "content": [{"type": "text", "text": "Done"}]},
+            {"type": "paragraph", "content": [{"type": "text", "text": "pf-op:" + command.operation_id}]}]}})
         self.assertEqual(len([c for c in http.calls if c[0] == "POST"]), 1)
 
     def test_comment_without_a_confirmed_id_is_an_unknown_write_outcome(self):
