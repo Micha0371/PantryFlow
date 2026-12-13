@@ -67,7 +67,7 @@ function fsTree(root) {
 
 function gitTree(commit, { cwd = process.cwd(), gitPath = gitExecutable() } = {}) {
   const git = (...args) => execFileSync(gitPath, args, { cwd, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
-  const names = new Set(git('ls-tree', '-r', '-z', '--name-only', commit, APP_ROOT).split('\0').filter(Boolean).map(name => name.slice(APP_ROOT.length)));
+  const names = new Set(git('ls-tree', '--full-tree', '-r', '-z', '--name-only', commit, APP_ROOT).split('\0').filter(Boolean).map(name => name.slice(APP_ROOT.length)));
   return { has: rel => names.has(rel), read: rel => git('show', `${commit}:${APP_ROOT}${rel}`) };
 }
 

@@ -227,3 +227,18 @@ test('a file moved out of an input area after the green run is relevant (--no-re
     assert.ok(result.files.includes('pantry-flow/app/r.tsx'), result.files.join());
   } finally { r.cleanup(); }
 });
+
+test('--since works from the pantry-flow/ working directory: unreached scripts are skipped, reached ones read through git show', () => {
+  const r = repo();
+  try {
+    r.git('checkout', '-q', '-b', 'feature');
+    const green = r.commit({
+      'pantry-flow/scripts/run-e2e.cjs': "require('./x.cjs')", 'pantry-flow/scripts/x.cjs': 'x1', 'pantry-flow/scripts/y.cjs': 'y1',
+    }, 'green');
+    const cwd = path.join(r.dir, 'pantry-flow');
+    r.commit({ 'pantry-flow/scripts/y.cjs': 'y2' }, 'unreached change');
+    assert.deepEqual(rerunNeeded({ green, head: 'HEAD', base: 'main', cwd }), { needed: false, files: [] });
+    r.commit({ 'pantry-flow/scripts/x.cjs': 'x2' }, 'reached change');
+    assert.deepEqual(rerunNeeded({ green, head: 'HEAD', base: 'main', cwd }), { needed: true, files: ['pantry-flow/scripts/x.cjs'] });
+  } finally { r.cleanup(); }
+});
