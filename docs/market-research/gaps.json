@@ -109,8 +109,15 @@
     "resolution": "Do not turn $ into USD/EUR/GBP; verify localized offers and renewal terms without purchasing.",
     "impact": "Blocks pricing/monetization comparison completion.",
     "status": "open",
-    "assessed_on": "2026-12-07",
-    "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+    "assessed_on": "2026-12-13",
+    "disposition": "Narrowed 2026-12-13 (MR-06A): competitors.json monetization now records App Store price lists with the storefront currency, region and date for US, GB and DE (FI for Fango) for 10 of the 12 apps with a paid or support offer; Pantry Check US and GB only, Out of Milk US only. Still unknown: every Google Play price (listing pages unreadable, S-054, S-058), the interval or user count of unlabelled purchases (Pantrist, Pantry Check, Out of Milk, most SeePantry items, some NoWaste and OurGroceries items), Out of Milk GB/DE and Pantry Check DE (HTTP 404, S-104, S-111, S-112), and renewal terms beyond provider statements. Provider '$' amounts stay un-normalized. No purchase or sign-up (D3).",
+    "previous_assessments": [
+      {
+        "assessed_on": "2026-12-07",
+        "status": "open",
+        "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      }
+    ]
   },
   {
     "gap_id": "GAP-10",
@@ -146,12 +153,17 @@
     "impact": "Blocks confident detailed boundary claim.",
     "status": "open",
     "assessed_on": "2026-12-13",
-    "disposition": "Refresh 2026-12-13 (S-049, S-050): plans and four guide sections agree (Free: unlimited barcode, 5 AI scans a month); one guide sentence still says scanning needs Pro or Family. Narrowed, not resolved: installed entitlement still to be recorded.",
+    "disposition": "Refresh 2026-12-13: App Store GB and DE descriptions (S-114, S-115) agree with the plans: barcode scans always free and unlimited, limited receipt/photo/voice uses on Free. The conflicting guide sentence (S-049) was not re-read today. Narrowed further, not resolved: installed entitlement still to be recorded (MR-P8; no sign-up in MR-P3, D3).",
     "previous_assessments": [
       {
         "assessed_on": "2026-12-07",
         "status": "open",
         "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "open",
+        "disposition": "Refresh 2026-12-13 (S-049, S-050): plans and four guide sections agree (Free: unlimited barcode, 5 AI scans a month); one guide sentence still says scanning needs Pro or Family. Narrowed, not resolved: installed entitlement still to be recorded."
       }
     ]
   },
@@ -186,12 +198,17 @@
     "impact": "Benchmark must use actually installed build.",
     "status": "open",
     "assessed_on": "2026-12-13",
-    "disposition": "Refresh 2026-12-13: changelog adds 6.1.0 (12/10/2026, S-053); App Store GB shows 6.0.0 '3 days ago' with entries one day after changelog dates (S-055); Play unreadable (S-054). Still requires the installed version and channel at benchmark time.",
+    "disposition": "Refresh 2026-12-13: App Store US and DE also show 6.0.0 '3 days ago' (S-090, S-091) while the changelog lists 6.1.0 dated 12/10/2026 (S-053). Store rollout of 6.1.0 not observed. Installed version and channel still required at benchmark time.",
     "previous_assessments": [
       {
         "assessed_on": "2026-12-07",
         "status": "open",
         "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "open",
+        "disposition": "Refresh 2026-12-13: changelog adds 6.1.0 (12/10/2026, S-053); App Store GB shows 6.0.0 '3 days ago' with entries one day after changelog dates (S-055); Play unreadable (S-054). Still requires the installed version and channel at benchmark time."
       }
     ]
   },
@@ -278,15 +295,28 @@
     "evidence": "competitors.json",
     "resolution": "Verify official-linked identifiers before installation. No similarly named app substitution.",
     "impact": "Partial competitor baseline.",
-    "status": "open",
+    "status": "closed_with_evidence",
     "assessed_on": "2026-12-13",
-    "disposition": "Narrowed 2026-12-13: iOS IDs verified by store page read for KitchenPal (also official-linked, S-045), Bring!, AnyList, NoWaste, OurGroceries, SeePantry and Fango; Fango seller identified (Valtteri Isokorpi, FI trader address, S-074). Still missing: OurGroceries and Fango Android packages (Fango only from search, S-089), and iOS IDs for Listonic, Out of Milk and Google Keep.",
+    "disposition": "Closed 2026-12-13 at identifier level. Android packages linked from the official sites: OurGroceries com.headcode.ourgroceries (S-120) and Fango fi.fango.app (S-122). iOS IDs read on store pages whose seller matches the profile: Listonic 331302745 (S-098), Out of Milk 564974992 (inMarket Media, S-110), Google Keep 1029207872 (S-118), Apple Reminders 1108187841 (S-119). Play pages were not read and no build was installed; the benchmark still pins installed builds (GAP-13 style).",
     "previous_assessments": [
       {
         "assessed_on": "2026-12-07",
         "status": "open",
         "disposition": "Unresolved; existing resolution/impact retained. R1 adds no stable-release prerequisite and waives no existing gate."
+      },
+      {
+        "assessed_on": "2026-12-13",
+        "status": "open",
+        "disposition": "Narrowed 2026-12-13: iOS IDs verified by store page read for KitchenPal (also official-linked, S-045), Bring!, AnyList, NoWaste, OurGroceries, SeePantry and Fango; Fango seller identified (Valtteri Isokorpi, FI trader address, S-074). Still missing: OurGroceries and Fango Android packages (Fango only from search, S-089), and iOS IDs for Listonic, Out of Milk and Google Keep."
       }
+    ],
+    "assessment_evidence": [
+      "S-120",
+      "S-122",
+      "S-098",
+      "S-110",
+      "S-118",
+      "S-119"
     ]
   },
   {

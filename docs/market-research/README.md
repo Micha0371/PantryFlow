@@ -7,10 +7,11 @@ Start with the [baseline and gate assessment](baseline-2026-12-07.md), including
 | Artifact | Purpose |
 | --- | --- |
 | [Source register](sources.json) | Stable S IDs, URL, retrieval/publication dates, access depth, locator and bounded paraphrase |
-| [Competitor register](competitors.json) | Fifteen named products and one adjacent acquisition benchmark; partial fields explicit |
+| [Competitor register](competitors.json) | Fifteen named products and one adjacent acquisition benchmark; partial fields explicit; monetization fields with per-storefront prices (MR-06A, 2026-12-13) |
 | [User evidence](user-evidence.json) | Traceable favorable, mixed and unfavorable reports; historical relevance and counterevidence |
 | [User problems](user-problems.json) | Fifteen new provisional UP clusters; not recovered historical clusters |
-| [Competitive Excellence](competitive-excellence.json) | Supplied CE-01–20 candidates, evidence, metrics, dependencies and validation limits |
+| [Competitive Excellence](competitive-excellence.json) | Supplied CE-01–20 candidates, evidence, metrics, dependencies and validation limits; dated MR-07A dispositions (2026-12-13) |
+| [Competitive comparison](competitive-comparison-2026-12-13.md) | MR-01B capability-by-app comparison marked verified, advertised or unknown, with evidence IDs; monetization summary; MR-07A shortlist (2026-12-13) |
 | [Benchmark protocol](benchmark-protocol.md) and [synthetic data](benchmark-dataset.json) | Eight Android workflows for four applications; no device results |
 | [Benchmark results](benchmark-results.json) | Empty until actual execution |
 | [Gaps and contradictions](gaps.json) | Missing originals, source conflicts, access and sampling limits |
@@ -24,10 +25,10 @@ This table is the one current statement of the register totals. `validate.py` de
 <!-- register-totals:start -->
 | Key | Count | Unit |
 | --- | ---: | --- |
-| `sources` | 89 | Source records (S IDs), not independent studies |
-| `page_reads` | 78 | Source records read as page or PDF text |
+| `sources` | 126 | Source records (S IDs), not independent studies |
+| `page_reads` | 112 | Source records read as page or PDF text |
 | `search_excerpts` | 5 | Source records seen only as search excerpts |
-| `access_failures` | 6 | Recorded access failures (no source text read; never cited as evidence) |
+| `access_failures` | 9 | Recorded access failures (no source text read; never cited as evidence) |
 | `competitor_profiles` | 15 | Requested product profiles |
 | `adjacent_profiles` | 1 | Adjacent profiles (not competitors) |
 | `competitor_reviews` | 75 | Competitor store reviews (UE records) |
@@ -36,11 +37,11 @@ This table is the one current statement of the register totals. `validate.py` de
 | `problem_clusters` | 15 | Provisional user-problem clusters (UP IDs) |
 | `ce_candidates` | 20 | Competitive Excellence candidates (CE IDs) |
 | `gap_records` | 21 | Gap records (GAP IDs) |
-| `gaps_open` | 12 | Gap records with status `open` |
+| `gaps_open` | 11 | Gap records with status `open` |
 | `gaps_resolved_by_disposition` | 2 | Gap records with status `resolved_by_disposition` |
 | `gaps_superseded` | 1 | Gap records with status `superseded` |
 | `gaps_accepted_limitation` | 1 | Gap records with status `accepted_limitation` |
-| `gaps_closed_with_evidence` | 5 | Gap records with status `closed_with_evidence` |
+| `gaps_closed_with_evidence` | 6 | Gap records with status `closed_with_evidence` |
 | `benchmark_runs` | 0 | Executed benchmark runs |
 | `review_target_remaining` | 75 | Competitor store reviews short of the future target of 150 |
 | `discussion_target_remaining` | 18 | Community discussions short of the future target of 30 |
@@ -50,7 +51,7 @@ This table is the one current statement of the register totals. `validate.py` de
 
 This is a purposive desk-research baseline, not a systematic/exhaustive review. Search terms combined each named application with official site, Play/App Store, pricing and release terms; user searches combined pantry/inventory with upkeep and shopping lists. Official sites and store records were preferred for product claims. Community threads and visible store reviews were read for reported experiences. Search-result excerpts are explicitly weaker than page reads. Retrieval through the web tool may use cached/indexed pages; a retrieval date is not a guarantee of server freshness or local storefront eligibility.
 
-Claims are classified as provider/store declarations, user reports, audit hypotheses or measured results. There are **no new measured results**. Store privacy declarations are not technical audits. Public price symbols without currency/region are not normalized. Missing documentation is unknown, not absent functionality. Provider-selected testimonials, founder promotion, syndicated press articles and repeated/localized page renderings are not independent user evidence.
+Claims are classified as provider/store declarations, user reports, audit hypotheses or measured results. There are **no new measured results**. Store privacy declarations are not technical audits. Public price symbols without currency/region are not normalized. Prices (MR-06A, 2026-12-13) live only in the `monetization` field of `competitors.json`: each price observation names its page-read S record, storefront, region, currency code (the App Store storefront's currency, or null with the reason) and the retrieval date, and amounts are never converted between currencies. A price that could not be read is listed under `unknown_prices` with the reason. No purchase, checkout or sign-up (D3). Missing documentation is unknown, not absent functionality. Provider-selected testimonials, founder promotion, syndicated press articles and repeated/localized page renderings are not independent user evidence.
 
 Source register summaries are bounded paraphrases, not full-page archives. Reproduce by reopening URL and locator, comparing date/wording, retaining a new dated revision and noting conflicts; identical content is not guaranteed. Before a decision, re-read price/release/entitlement information and capture approved redacted evidence. No claim is made that deleted reviews can be reconstructed from these locators alone.
 
@@ -60,13 +61,25 @@ Confidence has two axes: confidence a source actually makes the statement, and c
 
 Future sampling target is 150 unique competitor store reviews and 30 independent community discussions. Collect recent and historical, favorable/mixed/unfavorable, DE/UK where established, across all priority apps; record the actual sampling window/filter and missing metadata. Do not fill quotas with promotional posts or fabricate balance. Usernames are retained only as public locators, not identity research; private household/contact data and research participant data stay out of Git.
 
+## Recording competitor changes (MR-01C, 2026-12-13)
+
+A competitor change is recorded as a new dated observation; the earlier one stays. Material changes are changes to a capability cell of the dated comparison, a free/paid boundary, a price or plan, a platform or identifier, the seller identity or a store privacy declaration. Wording-only changes need no record.
+
+1. **Trigger.** The owner's weekly market-monitoring routine runs on Dot (owner decision D5, 2026-12-12). It is the only recurring check: this repository adds no second routine, job or schedule. A Dot report, or a change noticed during other research, is a lead, not evidence. Dot reports are not copied into Git; the PR or commit names the report date as its trigger.
+2. **Re-read.** The changed page is read again. Each read is a new S record with its retrieval date. A read of the same URL on a later date names the earlier record in `refreshes`; a second read on the same day gets its own record without `refreshes` and says so. A page that cannot be read becomes an `access_failed` record. The earlier record is never edited.
+3. **Profile.** A changed field in `competitors.json` keeps its earlier value in `previous_observations`. Prices are appended to `monetization.price_observations` and never edited; a price that disappears is recorded by a new observation or an `unknown_prices` entry, not by deleting the old one.
+4. **Comparison.** A dated comparison document is not rewritten. A material change adds a dated addendum, or a new dated comparison that names the cells it supersedes.
+5. **Gaps.** A change that affects a gap updates its status with `previous_assessments`, as for any gap.
+
+Example: NoWaste's provider page showed Pro at $9.99/year or $44.99 once on 2026-12-07 (S-022) and $6.99/year or $29.99 once on 2026-12-13 (S-121). Both records are kept, and the profile's monetization cites the later one.
+
 ## Scope and maintenance
 
 The owner's brief supplies research principles: useful Free, shopping assistance without complete inventory, financial help without complete price maintenance, learning from normal activity, understandable/optional/reversible automation, reinforcing capabilities and validated Warm Everyday positioning. These constrain hypotheses here; they do not amend existing approved product scope. Research should run alongside stable-release work and create no new release gate. Financial research is exploratory where the historical PRD excludes price tracking.
 
 Follow [documentation ownership](../README.md), [risk/review rules](../process/risk-tiers.md) and [approved product decisions](../planning/2026-11-19-slice-3-decision-record.md). This is a Tier L documentation package. Each package PR gets an independent sonnet diff review; the R1 review is recorded in GAP-19 (PR #208). Source checks and self-review are not that review. No external publication or gate transition is implied.
 
-Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, retrieval dates and refresh links, the date and rating notes of every evidence record (GAP-17), the D1 floor before GAP-08 can close, evidence for closed gaps, and the [current register totals](#current-register-totals) table against the JSON registers. It prints the SHA-256 value of each file (it does not compare them with stored values). Totals stated elsewhere in the Markdown prose are not compared; check any you change by hand. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. The `market-research` job of the PantryFlow behavioral regression workflow runs both on every pull request and push to `main` (Linux, the runner's `python3`); it is not a required check. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
+Run `python docs/market-research/validate.py` for structural references, reciprocal UE/UP links, CE crosswalks, fixture/mutation oracles, gap dispositions, empty results, local Markdown links, counts and arithmetic, retrieval dates and refresh links, the date and rating notes of every evidence record (GAP-17), the D1 floor before GAP-08 can close, evidence for closed gaps, the source, storefront, region, currency and date of every price observation (MR-06A), the dated CE dispositions and merge targets (MR-07A), and the [current register totals](#current-register-totals) table against the JSON registers. It prints the SHA-256 value of each file (it does not compare them with stored values). Totals stated elsewhere in the Markdown prose are not compared; check any you change by hand. Run `python docs/market-research/test_validate.py` for positive and deliberately invalid negative controls. The `market-research` job of the PantryFlow behavioral regression workflow runs both on every pull request and push to `main` (Linux, the runner's `python3`); it is not a required check. It does not verify external truth or device behavior. JSON null means unknown/not established; source access depth and row limitations qualify verification. `docs/market-research.zip` remains a historical export of the older two kits, not the maintained baseline.
 
 ## MR-BASELINE-R1 boundary (2026-12-07)
 

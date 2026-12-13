@@ -27,7 +27,22 @@
     "technical_dependencies": "Local event history; sparse-data model; reset/opt-out",
     "commercial_relevance_hypothesis": "Repeat use may improve usefulness without setup.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "merge",
+      "merge_into": "CE-03",
+      "reasons": "Same question as CE-03 (are learned suggestions useful?) with the same evidence need. Learned suggestions are advertised by pon, Listonic, SeePantry, Fango and Pantrist Premium, so only measured quality could differ. CE-01's trips 1/3/6 acceptance metric becomes the longitudinal part of CE-03.",
+      "evidence_ids": [
+        "S-094",
+        "S-100",
+        "S-101",
+        "S-114",
+        "S-116",
+        "S-092",
+        "UE-015"
+      ]
+    }
   },
   {
     "ce_id": "CE-02",
@@ -52,7 +67,23 @@
     "proposed_comparative_metric": "Maintenance seconds/trip at 0/partial/full stock; stale-state errors.",
     "technical_dependencies": "Provenance; optional tracking; uncertainty",
     "commercial_relevance_hypothesis": "Lower effort could widen usefulness.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "keep",
+      "reasons": "Inventory upkeep fatigue is the most repeated user signal (store and DE/UK community records), and the owner's brief asks for help without a complete inventory. Competitors document either full inventory (Pantry Check, NoWaste, KitchenPal) or other routes (pon estimates, Fango receipts); none documents partial tracking with stated uncertainty. Measurable with the B04 partial-stock fixture and maintenance seconds per trip. Not a superiority claim.",
+      "evidence_ids": [
+        "UE-013",
+        "UE-017",
+        "UE-080",
+        "UE-081",
+        "UE-082",
+        "UE-083",
+        "S-007",
+        "S-105",
+        "S-117"
+      ]
+    }
   },
   {
     "ce_id": "CE-03",
@@ -77,7 +108,19 @@
     "technical_dependencies": "History; confidence; explicit correction",
     "commercial_relevance_hypothesis": "Relevance may support repeat use.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Duplicate-buy reduction appears only as self-reports, and no comparative accuracy evidence exists. B04 can only diagnose five fresh observable states; it cannot show real-world recommendation quality. Absorbs CE-01. Needs measured suggestion acceptance over repeated trips (MR-P8 or the beta).",
+      "evidence_ids": [
+        "UE-048",
+        "UE-054",
+        "UE-072",
+        "S-094",
+        "S-114"
+      ]
+    }
   },
   {
     "ce_id": "CE-04",
@@ -108,7 +151,20 @@
     "commercial_relevance_hypothesis": "Immediate Free value.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
     "integrated_workflow_outcome": "B03 reuse arm: six intended products once each with target quantities/units retained after reopening, no unwanted extras; report total entry plus correction effort against the matched manual arm. Test memory and input together, not feature count. No recipes or new product capability required.",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "keep",
+      "reasons": "Entry effort is reported across apps (clunky entry, items not found, voice/AI repair cost). Fast entry is advertised everywhere (voice, AI assistants, catalogs), so only measured effort can differ. B02 and the B03 reuse arm measure it. Absorbs CE-08.",
+      "evidence_ids": [
+        "UE-001",
+        "UE-009",
+        "UE-031",
+        "UE-046",
+        "S-098",
+        "S-100"
+      ]
+    }
   },
   {
     "ce_id": "CE-05",
@@ -132,7 +188,22 @@
     "proposed_comparative_metric": "Second-device convergence p50/p95; lost/duplicate edits.",
     "technical_dependencies": "Membership; offline queue; conflict semantics",
     "commercial_relevance_hypothesis": "Coordination value may aid adoption.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "keep",
+      "reasons": "Kept as a parity requirement, not a differentiator: all 15 profiles advertise shared lists, and most sharing reports are favourable. A defect here would be disqualifying, and only B07 convergence and loss measurements can separate apps.",
+      "evidence_ids": [
+        "UE-030",
+        "UE-035",
+        "UE-036",
+        "UE-037",
+        "UE-039",
+        "S-106",
+        "S-113",
+        "S-117"
+      ]
+    }
   },
   {
     "ce_id": "CE-06",
@@ -153,7 +224,21 @@
     "proposed_comparative_metric": "Corrections and out-of-order items after repeated routes.",
     "technical_dependencies": "Store identity; sequence history; manual override",
     "commercial_relevance_hypothesis": "Could reduce shopping effort.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Learned or automatic store ordering is advertised by pon, Pantrist (Premium), Listonic and Fango. User evidence is thin (one coded record, a few uncoded requests), and whether learned beats manual ordering is unmeasured. B05 exists; keep it in the benchmark, but there is no case for prioritising it yet.",
+      "evidence_ids": [
+        "UE-015",
+        "UE-025",
+        "UE-028",
+        "S-090",
+        "S-094",
+        "S-100",
+        "S-117"
+      ]
+    }
   },
   {
     "ce_id": "CE-07",
@@ -178,7 +263,22 @@
     "technical_dependencies": "Undo state; idempotency; persistence",
     "commercial_relevance_hypothesis": "Trust supports retention hypothesis.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "keep",
+      "reasons": "Accidental deletion, cross-off and loss are reported for Listonic, OurGroceries, Bring! and NoWaste. Undo is documented by only two profiles (Pantrist: 14 days for signed-in users; SeePantry: 5 seconds). B06 and B07 measure recovery. Absorbs CE-16.",
+      "evidence_ids": [
+        "UE-002",
+        "UE-031",
+        "UE-034",
+        "UE-047",
+        "UE-061",
+        "S-092",
+        "S-114",
+        "S-027"
+      ]
+    }
   },
   {
     "ce_id": "CE-08",
@@ -211,7 +311,18 @@
     "commercial_relevance_hypothesis": "Less repeated work.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
     "integrated_workflow_outcome": "B03 reuse arm: six intended products once each with target quantities/units retained after reopening, no unwanted extras; report total entry plus correction effort against the matched manual arm. Test memory and input together, not feature count. No recipes or new product capability required.",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "merge",
+      "merge_into": "CE-04",
+      "reasons": "Shares CE-04's integrated B03 outcome and metric family; remembered quantities and items are one part of entry effort.",
+      "evidence_ids": [
+        "UE-029",
+        "UE-041",
+        "S-098"
+      ]
+    }
   },
   {
     "ce_id": "CE-09",
@@ -235,7 +346,17 @@
     "proposed_comparative_metric": "Correct restored entitlements / eligible account-device combinations.",
     "technical_dependencies": "Store receipts; account linkage; household rules",
     "commercial_relevance_hypothesis": "Reduces payment distrust if paid offer later exists.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "merge",
+      "merge_into": "CE-14",
+      "reasons": "Same user problem (UP-08) as CE-14, and both need a PantryFlow paid offer, which does not exist (G8 HOLD).",
+      "evidence_ids": [
+        "UE-003",
+        "UE-059"
+      ]
+    }
   },
   {
     "ce_id": "CE-10",
@@ -258,7 +379,16 @@
     "technical_dependencies": "Native semantics; flexible layout; motion preferences",
     "commercial_relevance_hypothesis": "Broader useful access.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "keep",
+      "reasons": "Kept as a quality obligation measured by B08, not as a market differentiator: only Pantrist documents accessibility work (large-text fixes), and user evidence is adjacent only.",
+      "evidence_ids": [
+        "UE-009",
+        "S-003"
+      ]
+    }
   },
   {
     "ce_id": "CE-11",
@@ -280,7 +410,20 @@
     "technical_dependencies": "Data minimization; local processing; deletion",
     "commercial_relevance_hypothesis": "Trust may support adoption.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "No-account or local-first use is advertised by several profiles (Listonic, Fango, Running Low, pon, Pantrist guest mode). Privacy claims are declarations, and the only coded user record is adjacent. Separating apps would need an egress measurement, which B01 to B08 do not include.",
+      "evidence_ids": [
+        "UE-015",
+        "S-047",
+        "S-092",
+        "S-094",
+        "S-101",
+        "S-117"
+      ]
+    }
   },
   {
     "ce_id": "CE-12",
@@ -304,7 +447,21 @@
     "proposed_comparative_metric": "Correct line/quantity/price recall; repair seconds; duplicate receipts.",
     "technical_dependencies": "OCR; product match; price/date parser; privacy",
     "commercial_relevance_hypothesis": "May reduce maintenance.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Receipt or photo capture is advertised by Pantrist, NoWaste, SeePantry and Fango (Listonic via AI photo-to-list). User reports are mixed (unreadable receipts versus working scans), PantryFlow has no capture route, and no benchmark scenario exists.",
+      "evidence_ids": [
+        "UE-014",
+        "UE-062",
+        "UE-078",
+        "S-093",
+        "S-114",
+        "S-117",
+        "S-121"
+      ]
+    }
   },
   {
     "ce_id": "CE-13",
@@ -323,7 +480,17 @@
     "proposed_comparative_metric": "Error on priced subset; coverage and manual price entries/trip.",
     "technical_dependencies": "Amounts; currencies; normalized units",
     "commercial_relevance_hypothesis": "Budget utility hypothesis.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "merge",
+      "merge_into": "CE-17",
+      "reasons": "Same user problem (UP-10) and metric family as CE-17, which is the incomplete-data variant the owner's brief asks for.",
+      "evidence_ids": [
+        "UE-021",
+        "S-100"
+      ]
+    }
   },
   {
     "ce_id": "CE-14",
@@ -347,7 +514,21 @@
     "proposed_comparative_metric": "Offer comprehension and unexpected-paywall encounters.",
     "technical_dependencies": "Entitlement design; localized offer; cancellation info",
     "commercial_relevance_hypothesis": "Paid trust hypothesis; not authorization.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Opaque storefront presentation is observable (identically named purchases without intervals; provider 'free' versus store Premium), and payment complaints exist. But PantryFlow has no paid offer and Premium is HOLD (G8). Absorbs CE-09. Revisit only with G8.",
+      "evidence_ids": [
+        "UE-003",
+        "UE-059",
+        "UE-069",
+        "S-090",
+        "S-102",
+        "S-110",
+        "S-113"
+      ]
+    }
   },
   {
     "ce_id": "CE-15",
@@ -374,7 +555,19 @@
     "technical_dependencies": "Guest/account options; progressive disclosure",
     "commercial_relevance_hypothesis": "Earlier value hypothesis.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "keep",
+      "reasons": "Fits the brief's useful-Free principle and the upkeep evidence. Several competitors advertise starting without an account or in a shopping-only mode, so time to first useful action is comparable in B01.",
+      "evidence_ids": [
+        "UE-013",
+        "UE-080",
+        "S-005",
+        "S-101",
+        "S-117"
+      ]
+    }
   },
   {
     "ce_id": "CE-16",
@@ -398,7 +591,17 @@
     "technical_dependencies": "Confidence; provenance; undo; event log",
     "commercial_relevance_hypothesis": "Predictability may improve trust.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "merge",
+      "merge_into": "CE-07",
+      "reasons": "Shares UP-06 and the undo/provenance dependency with CE-07. The confidence-display part is covered by CE-18.",
+      "evidence_ids": [
+        "S-092",
+        "S-114"
+      ]
+    }
   },
   {
     "ce_id": "CE-17",
@@ -417,7 +620,20 @@
     "proposed_comparative_metric": "Useful subtotal with 8/15 prices; unknown-as-zero errors.",
     "technical_dependencies": "Coverage; currency/date; interval estimate",
     "commercial_relevance_hypothesis": "Potential value before full setup.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Totals are advertised by many profiles, but all depend on entered prices, and no coded user record exists for UP-10. The historical PRD excludes price tracking. Absorbs CE-13. Needs user evidence before any priority.",
+      "evidence_ids": [
+        "UE-021",
+        "UE-029",
+        "S-092",
+        "S-100",
+        "S-102",
+        "S-110"
+      ]
+    }
   },
   {
     "ce_id": "CE-18",
@@ -442,7 +658,18 @@
     "technical_dependencies": "Timestamps; expiry of confidence; corrections",
     "commercial_relevance_hypothesis": "Trust in recommendations hypothesis.",
     "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
-    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective."
+    "evidence_interpretation": "Includes adjacent signals or inferred requirements: consult each UP observed_user_signal and inferred_design_requirement. These evidence IDs are not independent validation of this CE objective.",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "No profile in the reads documents observation age or estimate-versus-fact display. That is an unknown across the profiles, not proven absence. User signals are indirect (forgotten updates, stale lists). B04's freshness contract tests only part of it.",
+      "evidence_ids": [
+        "UE-083",
+        "UE-085",
+        "S-094",
+        "S-114"
+      ]
+    }
   },
   {
     "ce_id": "CE-19",
@@ -465,7 +692,20 @@
     "proposed_comparative_metric": "Obstructed actions, unsolicited prompts and opt-out persistence.",
     "technical_dependencies": "Preferences; contextual UI; progressive assistance",
     "commercial_relevance_hypothesis": "Useful Free experience may retain users.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Intrusion complaints are historical and unreplicated. AI assistance is now advertised by Listonic, Pantrist and SeePantry. No benchmark scenario measures obstruction.",
+      "evidence_ids": [
+        "UE-001",
+        "UE-009",
+        "UE-047",
+        "S-090",
+        "S-098",
+        "S-114"
+      ]
+    }
   },
   {
     "ce_id": "CE-20",
@@ -487,6 +727,20 @@
     "proposed_comparative_metric": "Unknown/ambiguous match recovery; wrong merges; round-trip fields.",
     "technical_dependencies": "Catalog provenance; local aliases; manual fallback",
     "commercial_relevance_hypothesis": "Entry reliability hypothesis.",
-    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization"
+    "validation_status": "candidate_unvalidated; no superiority claim; no implementation authorization",
+    "mr07a_disposition": {
+      "assessed_on": "2026-12-13",
+      "status": "needs_evidence",
+      "reasons": "Barcode and catalog misses are reported for KitchenPal, NoWaste and Grocy. Relevance to PantryFlow depends on whether a catalog route is ever adopted, and no benchmark scenario exists.",
+      "evidence_ids": [
+        "UE-006",
+        "UE-056",
+        "UE-057",
+        "UE-060",
+        "UE-068",
+        "UE-085",
+        "S-125"
+      ]
+    }
   }
 ]
