@@ -64,15 +64,20 @@ function elements(tree) {
 }
 function pullPath(tree, [w, h]) {
     // Walk the raw dump: scroll containers often carry no text, so elements() drops them.
+    // Rank: scrollable first, then a resource-id (RN testID), then area. On a real dump a full-screen,
+    // non-scrollable ScrollView without an ID wraps each tab and would otherwise win by area.
     let best = null;
+    const rank = c => [c.scrollable, c.named, c.area];
+    const better = (c, b) => { const x = rank(c), y = rank(b); const i = x.findIndex((v, n) => v !== y[n]); return i >= 0 && x[i] > y[i]; };
     function visit(node) {
         const a = node.$ || {}, cls = a.class || '';
         const vertical = cls !== 'android.widget.HorizontalScrollView' && !cls.endsWith('.HorizontalScrollView') &&
             (a.scrollable === 'true' || cls === 'android.widget.ScrollView' || cls.endsWith('RecyclerView') || cls.endsWith('ListView'));
         const b = (a.bounds || '').match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/);
         if (vertical && b) {
-            const [x1, y1, x2, y2] = b.slice(1).map(Number), area = (x2 - x1) * (y2 - y1);
-            if (x2 > x1 && y2 > y1 && (!best || area > best.area)) best = { x1, y1, x2, y2, area };
+            const [x1, y1, x2, y2] = b.slice(1).map(Number);
+            const candidate = { x1, y1, x2, y2, area: (x2 - x1) * (y2 - y1), scrollable: a.scrollable === 'true' ? 1 : 0, named: a['resource-id'] ? 1 : 0 };
+            if (x2 > x1 && y2 > y1 && (!best || better(candidate, best))) best = candidate;
         }
         for (const child of node.node || []) visit(child);
     }
