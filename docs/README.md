@@ -12,14 +12,15 @@ Approved decisions and specifications define required behavior; code shows what 
 | AI-assisted usability scenarios A-K | [Agent runbook](../pantry-flow/scripts/usability/README.md) |
 | Behavior and regression contracts | [Coverage matrix](testing/coverage-matrix.md) |
 | Product decisions | [Slice 3 decision record](planning/2026-11-19-slice-3-decision-record.md), amended by the approved feature specs |
-| Market research and evidence | [Research baseline](market-research/README.md), including R-GEO-001 and R-BRAND-001 |
+| Market research and evidence | Owner's private documentation repository since 2026-12-13 (KAN-289), including R-GEO-001 and R-BRAND-001 |
 | Password recovery contract | [Recovery specification](planning/2026-11-19-password-recovery-session-spec.md) |
 | Deletion contract | [Deletion specification](planning/2026-11-19-account-deletion-spec.md) and [approval summary](planning/2026-12-04-kan57-approval-summary.md) |
 | Deletion operations (local draft, hosted run 2026-12-11, not activated) | [In-app deletion operator guide](release-readiness/2026-12-06-in-app-deletion-operator-guide.md) |
 | Release operations | [Android build runbook](release-readiness/2026-11-27-android-release-build.md) and [hosted CLI guide](testing/hosted-cli3.md) |
-| Beta round preparation | [BR-01-R1 operational decisions and conditional rehearsal](release-readiness/2026-12-07-beta-operational-readiness.md); [single EN/DE tester pack](release-readiness/2026-11-29-beta-tester-pack-draft.md), not for distribution pending candidate and operational decisions |
+| Beta round preparation | BR-01-R1 operational decisions and the EN/DE tester pack draft: owner's private documentation repository since 2026-12-13 (KAN-289) |
 | Outstanding release gates | [Production follow-ups](testing/production-follow-ups.md), with links to Jira |
 | Dependency risk | [Dated advisory register](security/tooling-advisories.md) |
+| Jira, GitHub and Confluence CLIs | Source in MWSoftworks `tooling/`; `tools/` holds a pinned vendored copy ([AGENTS.md](../AGENTS.md), `tools/TOOLING-PIN.json`) |
 
 ## Release position
 
@@ -35,7 +36,7 @@ Password recovery is implemented locally (KAN-54/55 Fertig); hosted/device quali
 - Keep task descriptions and progress in Jira. Link to tickets instead of copying their payloads, acceptance criteria or full backlog into Markdown/JSON.
 - Record a decision once. Link to it from plans and evidence; preserve the date and scope of historical observations instead of rewriting their original verdicts.
 - Keep reproducible test contracts and artifact/device/hosted evidence in Git. Meeting notes, stakeholder summaries and exploratory planning may live outside the repo; avoid maintaining copies in both places.
-- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Git history retains the originals. Existing owner approval, security and release gates still apply.
+- The imported Jira payloads, duplicate issue-description sections and obsolete day-one setup/build recipes were retired from the working tree; immutable links at their existing paths preserve them. Finished package and feature plans followed on 2026-12-12: each keeps a short pointer at its path, and decisions or evidence that no other document carried were first moved to the decision record, the coverage matrix or the testing README. Git history retains the originals. Existing owner approval, security and release gates still apply.
 
 ## Ticket check before implementation
 

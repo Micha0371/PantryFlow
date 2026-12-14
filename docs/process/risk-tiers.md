@@ -12,10 +12,12 @@ KAN-113 (GOV-01). Records the practice as of 2026-12-06; it does not redesign it
 
 - **Models:** implementers run on sonnet. Haiku only for a scoped re-review of one fix round (diff under about 20 KB), single-file mechanical edits whose content is given, and a first task review of a diff under about 10 KB that touches no app logic. Fix rounds 4 and 5 run on opus. The model is always named explicitly. This rule replaces the older wording "Opus only for final reviews of app-code branches" (KAN-113 Jira comment, 2026-12-01) and "Opus only for app code" in earlier plans (owner decision, 2026-12-06).
 - **Credential and irreversible-action tooling (owner decision, 2026-12-07):** tooling stays tier L by path. A diff that adds or changes code which reads a non-public secret, or which performs an irreversible action on a hosted or external system (a merge, a hosted deletion, real mail), gets its final review on opus and no haiku review; a later fix to such code gets an opus review of the fix diff. The criterion is what the code does, not which script it is.
+- **Review rounds (owner decision, 2026-12-12):** tier L documents (records, run sheets, go requests and other docs) get one sonnet review. A re-review follows only when that review leaves a Critical or Important finding. Opus refute passes are reserved for tier H work and for diffs that meet the credential and irreversible-action criterion above. This changes neither tier H's opus final review nor that criterion's opus reviews; the model rule above still picks the re-review model, except that a diff meeting the credential and irreversible-action criterion gets opus, never haiku. Reason: the 2026-12-12 quality assessment graded 12.7 (efficiency) C+ (78): review and documentation loops are heavy for the product size.
 - **Workflow changes (owner decision, 2026-12-07):** a change under `.github/workflows/` that only adds or edits `run:` steps or timeouts follows the tier of the PR that carries it, with M as the minimum. A change to `permissions`, triggers or secrets, or a new or re-pinned third-party action, is tier H.
 - **SDK or native dependency upgrades**, whatever the tier: their own branch, the full harness, a fresh Android build and a physical-device smoke test ([testing guide](../testing/README.md)).
 - **Android reruns:** after a green run, rerun only if `node scripts/android-relevance.cjs --since <green> --head <head> --base origin/main` says so.
 - **Design depth (owner decision D4, 2026-11-20):** a technical design stops at the first review without a High finding, unless the owner asks for more.
+- **Estimate first (owner decision, 2026-12-13):** every package, whatever its tier or kind (docs, research and tooling included), gets a time estimate before its first implementation dispatch or edit: "~X h, range A-B h of active agent runtime" with the time it was written. The agent proposes it and the owner approves it with the plan. It goes in the plan; tier L, which writes no plan, puts it in the message that asks the owner to start. A size label (S, M, L) is not an estimate. The [metrics README](../metrics/README.md) records how a late or missing estimate is treated (`calibration_sample = no`).
 
 ## Who decides the tier
 
@@ -25,8 +27,8 @@ The tier follows from what the change touches (table above); a branch that touch
 
 - Push only after the local test gate passed, chained on its exit code; a failed gate never allows a push. A change no test or guard reads (L) may be pushed with the gate recorded as skipped, with the reason. A gate not run is reported as skipped, never as passed.
 - Branch from `main` and open a PR back to it; never push to `main`.
-- Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md)).
-- Jira and GitHub writes are previewed first and applied with `--apply` only when authorized. Creating a PR is a standing owner approval; it is still previewed first.
+- Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md)). Confluence has no credentials of its own: `tools/confluence` reuses the Jira credentials only through the `tools/jira` helper.
+- Jira, Confluence and GitHub writes are previewed first and applied with `--apply` only when authorized. A remote Confluence mutation needs the owner's explicit authorization of the named pages and actions (or a clearly scoped batch); having the CLI grants no remote write. Creating a PR is a standing owner approval; it is still previewed first.
 - The owner's explicit go is required for each of these, and an approval in one context does not extend to the next: merging a PR (named, pinned to the reviewed head), Jira status changes, release AAB builds, hosted-environment actions, paid or macOS CI, and any spending.
 - Tests are independent ([test independence](../testing/test-independence.md)).
 - Review the full diff before committing, and stage named paths only.
@@ -46,13 +48,24 @@ The [PR template](../../.github/pull_request_template.md) covers fields 2 and 3.
 
 - **Self-review** is the implementer checking their own work: tests, a re-read of the diff. It is evidence, not review.
 - **Independent review** is done by someone other than the implementer: a reviewer subagent started with a fresh context and no stake in the change, on the model its tier requires, or a Codex review or assessment. Findings are fixed or answered in the PR before it is handed to the owner.
+- **Quality assessments (owner decision, 2026-12-12):** a quality assessment of the project runs in a fresh context with no work history (a Codex assessment or a fresh read-only opus session), never in a session that did the work it grades.
 - **Not enforced by GitHub:** branch protection requires the `fast`, `database` and `SonarCloud Code Analysis` checks but no approving review (Codex QA-09, 2026-11-18; confirmed by Codex Q26-08, 2026-12-05). The owner's merge go, given per PR, is the gate.
+
+## Package close
+
+Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 (efficiency) C+ (78): token and cost data were not verifiable, and review and documentation loops are heavy for the product size.
+
+- **Fold the plan.** When a package closes, its plan is folded: correction and supersession blocks become one short final text per task, and the full history is archived. A new package rewrites an affected task instead of appending correction blocks.
+- **Record the cost.** At package close, after the merge, the agent adds the package's rows to [`ticket-effort.csv`](../metrics/ticket-effort.csv) under the rules in the [metrics README](../metrics/README.md): `agent_runtime_min` filled, and the session cost in `notes` where available. Package I-c is the first.
 
 ## Review of this page
 
 KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after the first packages that use these tiers, the tiered process is reviewed and adjusted, and the changes are recorded here with their date.
 
 - **2026-12-07 (package I-c, KAN-59; owner decisions at Task 0):** the workflow rule and the credential and irreversible-action criterion were added under "Tiers", "Who decides the tier" was edited, the L row points to the criterion, and the open question on credential-handling tooling was closed.
+- **2026-12-12 (quality assessment follow-up; owner decision):** the review-rounds rule was added under "Tiers".
+- **2026-12-12 (quality assessment follow-up, second part; owner decision):** the "Package close" section and the quality-assessment rule under "Independent review versus self-review" were added.
+- **2026-12-13 (KAN-289 close; owner decision):** the estimate-first rule was added under "Tiers" and the metrics README aligned with it. The research packages MR-P3, MR-P4 and MR-P6 had recorded only a size label, and KAN-289 no estimate, so none of their rows can calibrate.
 
 ## Open questions
 

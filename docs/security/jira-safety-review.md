@@ -60,3 +60,43 @@ concurrency debt is recorded as non-blocking KAN-5. See the separate
 [operational validation record](../testing/jira-operational-validation.md).
 The earlier live-write limitation above describes the audit's original scope;
 concurrency and exactly-once limitations still apply.
+
+## Update 2026-12-13 (KAN-5, fixture-only)
+
+The "no local writer lock, optimistic precondition or idempotency ledger" limits above
+describe the audit's original scope. KAN-5 (protect Jira CLI concurrent writers and
+ambiguous retries) adds single-host coordination: a per-site/project write lock, a
+SQLite operation ledger with keyed intent fingerprints, a single-use dispatch token at
+the request layer, `--expected-updated` stale-edit detection, and local-only
+`ops`/`reconcile`. Still true: no exactly-once delivery; no protection from other
+hosts, other OS users, older checkouts, the Jira web UI or deleted local state; the
+freshness check and the write are not atomic (Jira offers no compare-and-set); the
+ledger is not a security boundary against the same OS user. This was verified with
+fixture tests only; no live write was performed or claimed. Fix round 2 hardened
+reconciliation and persistence: a canonical key-and-project read precedes every
+comment read; "not applied" never uses a narrowing hint and fails closed on malformed
+or inconsistent readbacks; an existing empty ledger file is never re-keyed; a
+mutation counts as confirmed only on its documented status (201 create/comment, 204
+update/transition); only issue keys and numeric IDs are persisted; a cooldown that
+cannot be stored is an error, not silence. Fix round 3 closed two review findings:
+negative evidence (absence, prior-marker recheck) now refuses on any possible marker
+(quoted, embedded, inline, raw attribute, split or foreign-author copy) while positive
+evidence still needs the exact final paragraph by the verified actor; and an unknown
+that the owner judges unreconcilable can be retired locally with its own explicit
+owner flag (`retired_unknown`, outcome still unknown), which releases unrelated
+intents but permanently blocks the same change under any ID. Also: `reconcile
+--apply` recovers a hot journal as the writer, lineage no longer stops at a
+definitive rejection, and an unrecorded rejection is reported. Fix round 4 closed a
+final-review finding: retirement of every kind now waits the same 15 minutes after the
+attempt as "not applied", checked before any Jira read or ledger change, because
+releasing the fence early let a delayed request of the attempt overwrite an unrelated
+later write. That wait is a heuristic, not a guarantee that no delayed request can
+still arrive. Retirement is the owner's judgment, not code proof that the operation is
+unreconcilable: its readback also accepts a still-present target (`present`) and, for
+a create, a readable project (`project_readable`). Negative evidence is still no proof
+of absence: a create's search is limited to the configured project (a removed marker
+label or an issue moved to another project is not seen), and paginated scans are not
+atomic. Dated evidence, not a standing promise: `python tools/jira/run_tests.py`: 146
+tests pass locally (2026-12-13, after fix round 4; 144 after round 3, 126 after round
+2). See
+[tools/jira/README.md](../../tools/jira/README.md).

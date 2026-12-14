@@ -1,6 +1,6 @@
 # Hosted read-only catalog read for the deletion design — 2026-12-04
 
-**What this is:** the hosted read of package I-a, task 3 ([plan](../planning/2026-12-04-package-i-a-plan.md)), for deletion spec v0.11.5:
+**What this is:** the hosted read of package I-a, task 3 ([plan](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/2026-12-04-package-i-a-plan.md)), for deletion spec v0.11.5:
 - FV-B3 (the auth-schema foreign keys);
 - FV-B1, B9 and B10 by privileges;
 - the hosted timeouts for FV-B8;

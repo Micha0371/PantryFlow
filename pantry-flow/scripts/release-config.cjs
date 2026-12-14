@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { XML } = require('@expo/config-plugins');
 const { DOMAINS, RULES_RESOURCE } = require('../plugins/with-backup-exclusion.cjs');
+const { launcherActivity, hasFontScale, FONT_SCALE_PLUGIN } = require('../plugins/with-font-scale-config.cjs');
 
 const PRODUCTION = { package: 'com.householdkit.pantryflow', scheme: 'pantryflow' }; // the Play Console app (owner, 2026-11-27)
 const BACKUP_PLUGIN = './plugins/with-backup-exclusion.cjs';
@@ -70,6 +71,7 @@ function appConfigProblems(config) {
     if (!blocked.includes(permission)) problems.push(`android.blockedPermissions is missing ${permission}`);
   }
   if (!(expo.plugins || []).includes(BACKUP_PLUGIN)) problems.push(`plugins must include ${BACKUP_PLUGIN} (with-backup-exclusion)`);
+  if (!(expo.plugins || []).includes(FONT_SCALE_PLUGIN)) problems.push(`plugins must include ${FONT_SCALE_PLUGIN} (with-font-scale-config)`);
   return problems;
 }
 
@@ -132,6 +134,10 @@ async function manifestProblems(xml, expected) {
     }
     problems.push(`permission ${name} is not reviewed`);
   }
+  // A system font-size change must not recreate the activity and drop the open screen (KAN-270).
+  const launcher = launcherActivity(application);
+  if (!launcher) problems.push('no launcher activity in the manifest');
+  else if (!hasFontScale(launcher)) problems.push('launcher activity configChanges lacks fontScale (KAN-270)');
   const schemes = [];
   for (const kind of COMPONENTS) {
     for (const component of application[kind] || []) {

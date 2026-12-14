@@ -120,6 +120,11 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
     await assertSeeded(stack, alice, { pantry: [milkOut, stocked[0]],
       shopping: [{ name: 'Bread', linked: false, checked: false }, { name: 'Cheddar', linked: false, checked: false }] });
   },
+  // KAN-270: Alice's one Milk row; the flow types a name on Add Item and never saves it.
+  'font-scale-change': async (stack, alice) => {
+    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
+    await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
+  },
   // The confirmation scenario is one test: the PKCE link only opens in the app that registered.
   // Alice owns one row in another household, so the new user's "empty household" (the flow's
   // "Your pantry is empty" and verify:confirmation) also proves it cannot see foreign rows.
@@ -487,6 +492,20 @@ async function verifyLargeFont(stack: Stack) {
   console.log('Verified the large-font flow wrote nothing: Milk, Rice, Bread and Cheddar unchanged.');
 }
 
+async function verifyFontScaleChange(stack: Stack) {
+  // The flow discards the typed item, so nothing may have changed. Ordinary clients only.
+  const alice = stack.client();
+  assert.equal((await alice.auth.signInWithPassword({ email: emails[0], password })).error, null);
+  const pantry = await alice.from('pantry_items').select('name, category, status').order('name');
+  assert.equal(pantry.error, null);
+  assert.deepEqual(pantry.data, [milkLow], 'The typed name was never saved: the font-scale-change flow must leave only Milk');
+  const shopping = await alice.from('pantry_shopping_items').select('name');
+  assert.equal(shopping.error, null);
+  assert.deepEqual(shopping.data, [], 'The font-scale-change flow must not create shopping rows');
+  await alice.auth.signOut();
+  console.log('Verified the font-scale-change flow wrote nothing: only Milk, no shopping rows.');
+}
+
 // The flow reset Alice's password on the app. Prove it through independent clients, then put the fixture password back so a later
 // flow's login helper still works. Only the reserved accounts Alice and Bob are touched. The restore runs in a finally, but only once
 // the sign-in with the recovered password has shown that the password really was changed; a failed restore fails the command.
@@ -592,6 +611,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:account-deletion': verifyAccountDeletion,
   'verify:account-deletion-paused': verifyAccountDeletionPaused,
   'verify:large-font': verifyLargeFont,
+  'verify:font-scale-change': verifyFontScaleChange,
   'outside-write': outsideWrite,
   'cleanup': cleanupCommand,
 };

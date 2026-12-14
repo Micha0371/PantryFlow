@@ -160,9 +160,17 @@ export const ticketFor = async (stack: Stack, token: string) => {
 // Holds the first intent message of one user until release(). The edge function treats a ledger
 // call that stays open as in flight, so a held intent must be released within HOLD_BUDGET_MS of its arrival
 // (the lease the race tests exercise outlives that). Later intents for the user are counted as retries and answered 200.
-export function parkAtSink(user: string, now: () => number = Date.now, schedule: (run: () => void, ms: number) => { unref(): unknown } = setTimeout): { reached: Promise<Sent>; release(status?: number): void; retries(): number } {
+export const PARK_REACH_MS = 15000;
+
+type Scheduler = (run: () => void, ms: number) => { unref(): unknown };
+
+export function parkAtSink(user: string, now: () => number = Date.now, schedule: Scheduler = setTimeout, reachSchedule: Scheduler = setTimeout): { reached: Promise<Sent>; release(status?: number): void; retries(): number } {
   let reach!: (message: Sent) => void;
-  const reached = new Promise<Sent>(resolve => { reach = resolve; });
+  let giveUp!: (error: Error) => void;
+  const reached = new Promise<Sent>((resolve, reject) => { reach = resolve; giveUp = reject; });
+  reached.catch(() => undefined); // a caller that never awaits reached must not see an unhandled rejection
+  // The intent may never arrive (the function can refuse every call); an unbounded wait would hang the test to its timeout.
+  reachSchedule(() => giveUp(new Error(`the intent never reached the sink within ${PARK_REACH_MS} ms`)), PARK_REACH_MS).unref();
   let open!: (status: number) => void;
   const gate = new Promise<number>(resolve => { open = resolve; });
   let arrivedAt: number | null = null;

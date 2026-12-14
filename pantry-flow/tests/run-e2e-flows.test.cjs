@@ -2,13 +2,13 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, selectFlows, flowFiles, fontScaleSteps } = require('../scripts/e2e-flows.cjs');
+const { FLOWS, CONFIRMATION_FILES, RECOVERY_FILES, FONT_CHANGE_FILES, selectFlows, flowFiles, fontScaleSteps } = require('../scripts/e2e-flows.cjs');
 
 const names = FLOWS.map(flow => flow.name);
 
 test('no --flow selects every flow in the fixed order', () => {
   assert.deepEqual(selectFlows([]).map(flow => flow.name),
-    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'large-font']);
+    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'large-font', 'font-scale-change']);
 });
 
 test('--flow <name> and --flow=<name> select exactly that flow', () => {
@@ -43,8 +43,9 @@ test('every flow names a Maestro file that exists and a debug folder, and report
   assert.equal(new Set(FLOWS.map(flow => flow.xml)).size, FLOWS.length);
 });
 
-test('every flow header names its own seed; the three confirmation files name seed:confirmation', () => {
-  for (const flow of FLOWS.filter(flow => !['confirmation', 'recovery'].includes(flow.name))) {
+// The multi-file flows (confirmation, recovery, font-scale-change) have their own header tests.
+test('every single-file flow header names its own seed; the three confirmation files name seed:confirmation', () => {
+  for (const flow of FLOWS.filter(flow => !['confirmation', 'recovery', 'font-scale-change'].includes(flow.name))) {
     const text = fs.readFileSync(path.join(__dirname, '../.maestro', `${flow.file}.yaml`), 'utf8');
     assert.ok(text.includes(`Seed: seed:${flow.name}`), `${flow.file}.yaml must name Seed: seed:${flow.name}`);
   }
@@ -65,6 +66,15 @@ test('the recovery flow starts with its request file, and both files name seed:r
   }
 });
 
+test('the font-change flow starts with its open file, and both files name seed:font-scale-change', () => {
+  assert.deepEqual(Object.values(FONT_CHANGE_FILES), ['font-scale-change-open', 'font-scale-change-check']);
+  assert.equal(FLOWS.find(flow => flow.name === 'font-scale-change').file, FONT_CHANGE_FILES.open);
+  for (const file of Object.values(FONT_CHANGE_FILES)) {
+    const text = fs.readFileSync(path.join(__dirname, '../.maestro', `${file}.yaml`), 'utf8');
+    assert.ok(text.includes('Seed: seed:font-scale-change'), `${file}.yaml must name Seed: seed:font-scale-change`);
+  }
+});
+
 test('every flow has a seed and a verify command in e2e-fixtures', () => {
   const source = fs.readFileSync(path.join(__dirname, '../scripts/e2e-fixtures.ts'), 'utf8');
   for (const flow of FLOWS) {
@@ -75,7 +85,7 @@ test('every flow has a seed and a verify command in e2e-fixtures', () => {
 
 test('flowFiles names every Maestro file the runner starts, each once', () => {
   assert.deepEqual(flowFiles(), ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry',
-    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'large-font', 'confirmation-complete', 'confirmation-resend', 'recovery-reset']);
+    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'large-font', 'font-scale-change-open', 'confirmation-complete', 'confirmation-resend', 'recovery-reset', 'font-scale-change-check']);
 });
 
 // Source-text pins for the wiring between the recovery files. Each check is a function of the three texts, so the tests below also
@@ -172,8 +182,8 @@ test('the deletion flows target real test ids and the helper types the fixture p
 });
 
 // TEST-08 (KAN-192, ruling H2-5): the large-font flow runs at font scale 2.0; only flows with a fontScale change the device font.
-test('large-font is the last flow and the only one with a fontScale, 2', () => {
-  const flow = FLOWS.at(-1);
+test('large-font is the only flow with a fontScale, 2, and sits before the font-change flow', () => {
+  const flow = FLOWS.at(-2);
   assert.deepEqual(flow, { name: 'large-font', file: 'large-font', xml: 'large-font.xml', debug: 'large-font', fontScale: 2 });
   assert.deepEqual(FLOWS.filter(f => f.fontScale !== undefined).map(f => f.name), ['large-font']);
 });
@@ -184,7 +194,53 @@ test('fontScaleSteps sets the scale for a flow with fontScale and restores 1.0, 
     restore: ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
   });
   assert.equal(fontScaleSteps({ name: 'slice-1-1' }), null);
-  for (const flow of FLOWS.filter(f => f.fontScale === undefined)) assert.equal(fontScaleSteps(flow), null);
+  for (const flow of FLOWS.filter(f => f.fontScale === undefined && f.fontScaleChange === undefined)) assert.equal(fontScaleSteps(flow), null);
+});
+
+// KAN-270: a flow with fontScaleChange starts at 1.0, changes the font while the app is open, and restores 1.0.
+test('fontScaleSteps: a font-change flow starts at 1.0, changes to its scale, and restores 1.0', () => {
+  const put = value => ['shell', 'settings', 'put', 'system', 'font_scale', value];
+  const flow = FLOWS.at(-1);
+  assert.deepEqual(flow, { name: 'font-scale-change', file: 'font-scale-change-open', xml: 'font-scale-change-open.xml', debug: 'font-scale-change-open', fontScaleChange: 1.3 });
+  assert.deepEqual(fontScaleSteps(flow), { set: put('1.0'), change: put('1.3'), restore: put('1.0') });
+  assert.equal('change' in fontScaleSteps({ name: 'large-font', fontScale: 2 }), false);
+});
+
+// Source pins: inside the font-scale-change branch the runner runs the open file, then the adb font change, then the check file.
+function fontChangeWiringProblems(runner) {
+  const inBranch = '(?:(?!\\} else)[\\s\\S])*?';
+  const branch = new RegExp(`flow\\.name === 'font-scale-change'\\) \\{${inBranch}maestroFlow\\(FONT_CHANGE_FILES\\.open${inBranch}run\\(adb, fontSteps\\.change\\)${inBranch}maestroFlow\\(FONT_CHANGE_FILES\\.check`);
+  return branch.test(runner) ? [] : ["run-e2e.cjs must, in the font-scale-change branch, run the open file, then the adb font change, then the check file"];
+}
+// The red-proof property: the check file never relaunches or clears state, and its first wait is for the text the open file typed.
+function fontChangeYamlProblems(open, check) {
+  const problems = [];
+  const code = text => text.replace(/\r\n/g, '\n').split('\n').filter(line => !/^\s*#/.test(line)).join('\n');
+  const typed = /^- inputText: (.+)$/m.exec(code(open))?.[1];
+  if (!typed) problems.push('font-scale-change-open.yaml must type a name with inputText');
+  if (/launchApp|clearState/.test(code(check))) problems.push('font-scale-change-check.yaml must not launchApp or clearState');
+  const firstWait = /extendedWaitUntil:\n\s+visible:\n\s+id: (\S+)\n\s+text: (.+)/.exec(code(check));
+  if (!firstWait || firstWait[1] !== 'add-item-name' || firstWait[2].trim() !== typed) problems.push('the check file must first wait for add-item-name with the text the open file typed');
+  else if (code(check).indexOf(firstWait[0]) > code(check).search(/^- tapOn/m)) problems.push('the check file must wait before it taps anything');
+  return problems;
+}
+test('font-change wiring: open file, then the adb change, then the check file, inside the branch', () => {
+  assert.deepEqual(fontChangeWiringProblems(read('scripts/run-e2e.cjs')), []);
+});
+test('font-change check file keeps the app and waits for the typed text', () => {
+  assert.deepEqual(fontChangeYamlProblems(read('.maestro/font-scale-change-open.yaml'), read('.maestro/font-scale-change-check.yaml')), []);
+});
+test('font-change pins fail on broken copies', () => {
+  const runner = read('scripts/run-e2e.cjs');
+  const open = read('.maestro/font-scale-change-open.yaml');
+  const check = read('.maestro/font-scale-change-check.yaml');
+  assert.match(fontChangeWiringProblems(runner.replace('run(adb, fontSteps.change);', '/* removed */')).join(), /open file, then the adb/);
+  const swapped = runner.replace('run(adb, fontSteps.change);', '').replace(/(maestroFlow\(FONT_CHANGE_FILES\.open)/, 'run(adb, fontSteps.change); $1');
+  assert.match(fontChangeWiringProblems(swapped).join(), /open file, then the adb/);
+  assert.match(fontChangeWiringProblems(runner.replace(/(\n\s*)run\(adb, fontSteps\.change\);/, '$1/* removed */').replace("if (flow.name === 'confirmation') {", "run(adb, fontSteps.change);\n      if (flow.name === 'confirmation') {")).join(), /open file, then the adb/);
+  assert.match(fontChangeYamlProblems(open, check.replace('- extendedWaitUntil:', '- launchApp\n- extendedWaitUntil:')).join(), /must not launchApp/);
+  assert.match(fontChangeYamlProblems(open, check.replace(/text: Oats/, 'text: Tea')).join(), /first wait/);
+  assert.match(fontChangeYamlProblems(open.replace('inputText: Oats', 'inputText: Tea'), check).join(), /first wait/);
 });
 
 // Source pins on the runner: set before the flow, restore in a finally around that flow and again in the outer finally.
