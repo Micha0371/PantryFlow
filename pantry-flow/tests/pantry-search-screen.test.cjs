@@ -895,17 +895,28 @@ for (const [name, id, enter] of [['search', 'pantry-search-no-match', searchNoMa
       assert.equal(h.by('pantry-no-match-scroll').props.refreshControl.props.refreshing, true);
     } finally { h.unmount(); }
   });
-}
 
-test('KAN-294: with a load error the no-match view shows the retry hint and a pull retries', () => {
-  const h = render(mixed());
-  try {
-    searchNoMatch(h);
-    h.set(() => { h.store.refreshError = 'err_load_items'; });
-    assert.equal(h.has('pantry-search-no-match'), true);
-    assert.equal(h.has('pantry-refresh-error'), true);
-    assert.equal(h.by('pantry-refresh-hint').props.children, 'refresh_error_hint');
-    act(() => h.by('pantry-no-match-scroll').props.refreshControl.props.onRefresh());
-    assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
-  } finally { h.unmount(); }
-});
+  test(`KAN-294: the ${name} no-match scroll frame ends above the keyboard (KAN-184)`, () => {
+    const h = render(mixed());
+    try {
+      enter(h);
+      const frame = () => flat(h.by('pantry-no-match-scroll').props.style).marginBottom || 0;
+      assert.equal(frame(), 0);
+      act(() => h.log.emit('keyboardDidShow', { endCoordinates: { height: 300, screenY: 10 } }));
+      assert.equal(frame(), 50);
+    } finally { h.unmount(); }
+  });
+
+  test(`KAN-294: with a load error the ${name} no-match view shows the retry hint and a pull retries`, () => {
+    const h = render(mixed());
+    try {
+      enter(h);
+      h.set(() => { h.store.refreshError = 'err_load_items'; });
+      assert.equal(h.has(id), true);
+      assert.equal(h.has('pantry-refresh-error'), true);
+      assert.equal(h.by('pantry-refresh-hint').props.children, 'refresh_error_hint');
+      act(() => h.by('pantry-no-match-scroll').props.refreshControl.props.onRefresh());
+      assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
+    } finally { h.unmount(); }
+  });
+}
