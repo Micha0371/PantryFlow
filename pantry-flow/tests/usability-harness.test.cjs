@@ -7,6 +7,7 @@ const core=require('../scripts/usability/core.cjs');
 const {execute}=require('../scripts/usability/ui.cjs');
 const {evaluate}=require('../scripts/usability/oracle.cjs');
 const {comparison,renderPrompt}=require('../scripts/usability/run.cjs');
+const {XML}=require('@expo/config-plugins');
 const xml=(text='Save',x=0)=>`<hierarchy><node class="android.widget.Button" text="${text}" clickable="true" enabled="true" bounds="[${x},0][${x+100},80]"/></hierarchy>`;
 function session(t,scenario='A') {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pf-usability-'));
@@ -180,4 +181,56 @@ test('device output above the 1 MiB child-process default is captured whole (log
   assert.equal(out.length,size);
   const bin=core.capture(process.execPath,['-e',`process.stdout.write(Buffer.alloc(${size},1))`],{timeout:30000,encoding:null});
   assert.ok(Buffer.isBuffer(bin));assert.equal(bin.length,size);
+});
+const box=(cls,b,extra='',kids='')=>`<node class="${cls}" ${extra} bounds="[${b[0]},${b[1]}][${b[2]},${b[3]}]">${kids}</node>`;
+const dump=inner=>`<hierarchy>${inner}</hierarchy>`;
+// Shaped like the real emulator dump (2026-12-14): a full-screen, non-scrollable ScrollView without an ID wraps the tab.
+const screenWrapper=kids=>dump(box('android.widget.FrameLayout',[0,0,1080,1920],'',box('android.widget.ScrollView',[0,0,1080,1920],'scrollable="false"',kids)));
+const pantryDump=()=>screenWrapper(
+  box('android.widget.EditText',[40,400,1040,520],'text="Search" clickable="true"')+
+  box('android.view.ViewGroup',[0,520,1080,640])+
+  box('android.widget.ScrollView',[0,640,1080,1700],'resource-id="pantry-list" scrollable="true"',
+    box('android.view.ViewGroup',[0,640,1080,800],'text="Milk" clickable="true"')+box('android.view.ViewGroup',[0,800,1080,960],'text="Eggs" clickable="true"')));
+const pullFor=async(xmlText,size=[1080,1920])=>core.pullPath(await XML.parseXMLAsync(xmlText),size);
+test('pull path starts inside the Pantry list, below the search field, and ends within it',async()=>{
+  const p=await pullFor(pantryDump());
+  // 10% into the 1060 px list (y 746, below the search field), then 36% of 1920 px down.
+  assert.deepEqual(p,{from:[540,746],to:[540,1437],start:'list'});
+});
+test('pull path on a Pantry no-match view starts in its scroll container above the keyboard',async()=>{
+  // KAN-294: the no-match ScrollView ends at y 1048 while the search keyboard is open.
+  const p=await pullFor(screenWrapper(box('android.widget.ScrollView',[0,572,1080,1048],'resource-id="pantry-no-match-scroll" scrollable="true"')));
+  assert.deepEqual(p,{from:[540,620],to:[540,1047],start:'list'});
+});
+test('a scrollable container wins over a larger one that cannot scroll',async()=>{
+  const p=await pullFor(dump(box('android.widget.ScrollView',[0,0,1080,1920])+box('android.widget.ScrollView',[0,1000,1080,1300],'scrollable="true"')));
+  assert.deepEqual(p,{from:[540,1030],to:[540,1299],start:'list'});
+});
+test('without a scrollable container, one with an ID wins over a larger anonymous one',async()=>{
+  const p=await pullFor(dump(box('android.widget.ScrollView',[0,0,1080,1920])+box('android.widget.ScrollView',[0,500,1080,1800],'resource-id="shopping-list"')));
+  assert.deepEqual(p,{from:[540,630],to:[540,1321],start:'list'});
+});
+test('among equally ranked containers the largest wins',async()=>{
+  const p=await pullFor(dump(box('android.widget.ScrollView',[0,100,500,400],'scrollable="true"')+box('androidx.recyclerview.widget.RecyclerView',[0,500,1080,1800],'scrollable="true"')));
+  assert.deepEqual(p,{from:[540,630],to:[540,1321],start:'list'});
+});
+test('a short container clamps the end of the pull inside its bounds',async()=>{
+  const p=await pullFor(dump(box('android.widget.ScrollView',[0,1000,1080,1300])));
+  assert.deepEqual(p,{from:[540,1030],to:[540,1299],start:'list'});
+});
+test('pull path ignores a horizontal scroll view and falls back to the fixed path',async()=>{
+  const p=await pullFor(dump(box('android.widget.HorizontalScrollView',[0,600,1080,900],'scrollable="true"')));
+  assert.deepEqual(p,{from:[540,480],to:[540,1440],start:'fixed'});
+});
+test('pull path without any container is the old fixed 25%-75% path',async()=>{
+  const p=await pullFor(xml());
+  assert.deepEqual(p,{from:[540,480],to:[540,1440],start:'fixed'});
+});
+test('pull command sends one swipe inside the list and logs the start kind',async t=>{
+  const {dir,device,calls}=session(t);device.tree=async()=>pantryDump();device.size=async()=>[1080,1920];
+  await execute(dir,'pull',[],device);
+  const swipes=calls.filter(s=>String(s).startsWith('input swipe'));assert.equal(swipes.length,1);
+  const [x1,y1,x2,y2]=swipes[0].split(' ').slice(2,6).map(Number);
+  assert.ok(y1>=640&&y1<1700&&y2<=1699&&y2>y1&&x1===x2);assert.ok(swipes[0].endsWith(' 300'));
+  const d=actions(dir)[0].detail;assert.equal(d.start,'list');assert.equal(d.direction,'down');assert.deepEqual(d.from,[x1,y1]);assert.deepEqual(d.to,[x2,y2]);
 });
