@@ -44,7 +44,7 @@ configuration, explicitly accepted by the owner before adoption:
 
 | Object | Observed definition / effect |
 | --- | --- |
-| `public.rls_auto_enable()` | No arguments, owner postgres, SECURITY DEFINER, search_path pg_catalog; enables RLS for newly created public tables. Errors are logged and swallowed. Normalized function-definition SHA-256: `dd9ce3fd3905d621611cf0ea2e7591bada6d61f827445cfa2afe27e69b03f271`. |
+| `public.rls_auto_enable()` | No arguments, owner postgres, SECURITY DEFINER, search_path pg_catalog; enables RLS for newly created public tables. Errors are logged and swallowed. Normalized function-definition SHA-256: `dd9ce3fd3905d621611cf0ea2e7591bada6d61f827445cfa2afe27e69b03f271`. Since 2026-12-14 (KAN-275), ACL `{postgres=X/postgres,service_role=X/postgres}`: client EXECUTE revoked, definition unchanged (section "KAN-275 revoke of client EXECUTE — 2026-12-14"). |
 | `ensure_rls` | Owner postgres, enabled `O`, event ddl_command_end, tags CREATE TABLE / CREATE TABLE AS / SELECT INTO, invokes rls_auto_enable. |
 
 The helper's purpose corresponds to the official [event-trigger example](https://supabase.com/docs/guides/database/postgres/event-triggers).
@@ -89,6 +89,12 @@ ACLs: `=X/postgres`, `postgres=X/postgres`, `anon=X/postgres`,
 `rls_auto_enable()` had the same ACL entries. This records existing grants; it
 does not harden or widen them. The preserved helper and `ensure_rls` exception
 above still apply, with `function_schema = public` for the event trigger.
+
+2026-12-14 (KAN-275): client EXECUTE on the hosted-only `rls_auto_enable()` was
+revoked from PUBLIC, `anon` and `authenticated`. Its ACL is now
+`postgres=X/postgres`, `service_role=X/postgres`. Only this function's grants
+changed. The paragraph above stays as the 2026-11-11 record. See "KAN-275 revoke
+of client EXECUTE — 2026-12-14" below.
 
 The newly visible platform entries below are enabled `O`, owned by
 `supabase_admin`, and invoke functions in `extensions`. They are reviewed by
@@ -241,6 +247,11 @@ The owner explicitly authorized:
 > on `oiqteedkfwmcertgxqga` from the merged commit, after a clean drift check.
 > Read back the ledger and schema. Nothing else; stop on any unexpected result.
 
+Note (2026-12-14, KAN-275): the function body and the event trigger are still
+preserved unchanged. On a separate owner decision (Jira comment 10239), the
+client EXECUTE grants on the function were revoked. See "KAN-275 revoke of
+client EXECUTE — 2026-12-14" below.
+
 | Event | UTC timestamp (2026-11-11) | Europe/Berlin (CET) |
 | --- | --- | --- |
 | Clean preflight saved | 10:41:05.875 | 11:41:05.875 |
@@ -304,3 +315,70 @@ scope and the absence of application migration SQL replay.
 
 KAN-29's hosted adoption acceptance is satisfied. Later hosted migrations still
 require their own fresh drift check, exact migration review and authorization.
+
+## KAN-275 revoke of client EXECUTE — 2026-12-14
+
+KAN-275 (SEC: Decide hosted rls_auto_enable client EXECUTE exposure, Q27-10).
+Owner decision 2026-12-13 (Jira comment 10239): revoke client EXECUTE on
+`public.rls_auto_enable()` with a hosted-only SQL statement, not a migration,
+because the function does not exist locally. `postgres` and `service_role` keep
+EXECUTE. The function body and `ensure_rls` stay the accepted KAN-29 exception.
+The reasons: no client role needs the function, and Supabase advisor lints 0028
+and 0029 recommend this revoke.
+
+The statement, sent once by the owner:
+
+```sql
+revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+```
+
+**Local rehearsal (2026-12-14, local PostgreSQL 17.12, scratch database, no
+hosted contact).** The helper was installed from the hosted definition recorded
+by KAN-29. It reproduces the hash `dd9ce3fd…` above, and the trigger and ACL
+matched the recorded hosted state. Results:
+
+- After the revoke, `anon` and `authenticated` get `42501` on a direct call.
+  CREATE TABLE, CREATE TABLE AS and SELECT INTO by `postgres` still get RLS
+  enabled.
+- A role without EXECUTE that creates a public table still has the trigger
+  body run after the revoke: the server log shows its "failed to enable RLS"
+  line, exactly as before the revoke. That role's table stays without RLS
+  because the definer `postgres` does not own it. So the event-trigger fire path
+  does no EXECUTE check on the creating role.
+- Before the revoke, a direct client call was not reliably refused. Under
+  `SET ROLE anon` it returned without an error and without running the body.
+  With no `SET ROLE`, or as `postgres`, PL/pgSQL refused it ("trigger functions
+  can only be called as triggers"). The mechanism was not investigated.
+- The trigger did not fire for `supabase_auth_admin`, before or after the
+  revoke. The platform-role case is therefore not proven.
+
+**Hosted run** (CLI 3.2.0; an isolated workdir holding only the
+`ops/hosted-baseline` `config.toml`; a hash check and an empty names-only
+`SUPABASE_*` check before each command; one owner go per step):
+
+| Step | UTC (2026-12-14) | Result |
+| --- | --- | --- |
+| H1 read-only check (`--read-only --output-format json`, as `supabase_read_only_user`) | 01:28:05–01:28:13 | Equal to the recorded state: `plpgsql`, returns `event_trigger`, SECURITY DEFINER, `search_path=pg_catalog`, owner `postgres`, ACL `=X/postgres, postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres`, hash `dd9ce3fd…`, `ensure_rls` unchanged, server 170011. The `Target:` line showed the ref only, and the owner accepted the result |
+| H2 revoke (owner's PowerShell, write path, `--output-format text`, consent prompt answered in person, as `postgres`) | 01:29:25–01:29:35 | Prompt named the project, exit 0. No command tag was printed, so H3 is the proof |
+| H3 read-back | 01:31:08–01:31:10 | Exactly three changes against H1: ACL `{postgres=X/postgres,service_role=X/postgres}`, `anon` and `authenticated` EXECUTE false. Hash, `ensure_rls` and `service_role` EXECUTE unchanged |
+| H4 probe that cannot commit (one `DO` block, owner-sent): create `public.pf_probe_kan275`, read `relrowsecurity`, always `RAISE EXCEPTION` | 01:31:55–01:32:03 | `ERROR: P0001: pf_probe relrowsecurity=t user=postgres`, exit 1, so the trigger still enables RLS. Read-back at 01:32:26: no `pf_probe%` table, every column equal to H3 |
+| H5 `verify-hosted --run` (users A and B, public key) | 01:33:15–01:33:24 | 17 passed, 0 failed, `fatal` false, `cleanupFailures` 0 |
+
+Security Advisor (owner-reported, dashboard, 2026-12-14 about 02:35 CET, no
+evidence file): the "Public Can Execute" and "Signed-In Users Can Execute
+SECURITY DEFINER Function" warnings on `rls_auto_enable()` are gone. Four remain,
+on `handle_new_user()` and `handle_new_profile()` (KAN-133).
+
+File SHA-256: read file `2d7cf92b4dd391a9d002eefebe11ddc199afa22a9c02e8431e62ae9df2708874`,
+revoke `9d135ad34cb1d5f6a5a2d9ea39c6a59a6cedf3013fe55fd2be4d8a0dbb4d4111`, probe
+`e06fd8c4b75e005a13758b4d87cf4feba694d9816d6180ac11ad36e6d754422d`. Evidence
+(SQL files, raw outputs, summaries) is in the ignored
+`.superpowers/sdd/2026-12-14-kan275-revoke/` folder.
+
+Limits: the hosted probe ran as `postgres`, which keeps EXECUTE. That a creator
+without EXECUTE still fires the trigger is proven only locally. If the platform
+recreates the helper, the old grants may return; the SEC-02 drift check reads
+this ACL ([next check](2026-11-21-sec02-hosted-drift-check.md)). The KAN-8 rule
+above is unchanged: application migrations enable and test RLS explicitly and
+never rely on this helper. Contingency, which would need its own owner go:
+`grant execute on function public.rls_auto_enable() to public, anon, authenticated;`.
