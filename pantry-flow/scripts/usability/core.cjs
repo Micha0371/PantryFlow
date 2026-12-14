@@ -62,7 +62,6 @@ function elements(tree) {
         visit(node);
     return result;
 }
-// Disabled countdown text and the system clock do not invalidate otherwise unchanged targets.
 function pullPath(tree, [w, h]) {
     // Walk the raw dump: scroll containers often carry no text, so elements() drops them.
     let best = null;
@@ -83,6 +82,7 @@ function pullPath(tree, [w, h]) {
     const endY = Math.min(startY + Math.round(h * .36), best.y2 - 1);
     return { from: [x, startY], to: [x, endY], start: 'list' };
 }
+// Disabled countdown text and the system clock do not invalidate otherwise unchanged targets.
 function fingerprint(items) { return hash(JSON.stringify(items.filter(e => e.interactive))); }
 function assertFresh(state, live) {
     if (!state.observation || state.observation.used || state.observation.fingerprint !== fingerprint(live)) {

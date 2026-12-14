@@ -7,6 +7,7 @@ const core=require('../scripts/usability/core.cjs');
 const {execute}=require('../scripts/usability/ui.cjs');
 const {evaluate}=require('../scripts/usability/oracle.cjs');
 const {comparison,renderPrompt}=require('../scripts/usability/run.cjs');
+const {XML}=require('@expo/config-plugins');
 const xml=(text='Save',x=0)=>`<hierarchy><node class="android.widget.Button" text="${text}" clickable="true" enabled="true" bounds="[${x},0][${x+100},80]"/></hierarchy>`;
 function session(t,scenario='A') {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pf-usability-'));
@@ -188,18 +189,19 @@ const pantryDump=()=>dump(box('android.widget.FrameLayout',[0,0,1080,1920],'',
   box('android.view.ViewGroup',[0,520,1080,640])+
   box('android.widget.ScrollView',[0,640,1080,1700],'resource-id="pantry-list" scrollable="true"',
     box('android.view.ViewGroup',[0,640,1080,800],'text="Milk" clickable="true"')+box('android.view.ViewGroup',[0,800,1080,960],'text="Eggs" clickable="true"'))));
-const pullFor=async(xmlText,size=[1080,1920])=>{
-  const {XML}=require('@expo/config-plugins');
-  return core.pullPath(await XML.parseXMLAsync(xmlText),size);
-};
+const pullFor=async(xmlText,size=[1080,1920])=>core.pullPath(await XML.parseXMLAsync(xmlText),size);
 test('pull path starts inside the Pantry list, below the search field, and ends within it',async()=>{
   const p=await pullFor(pantryDump());
-  assert.equal(p.start,'list');assert.ok(p.from[1]>=640&&p.from[1]<1700&&p.from[1]>520);
-  assert.ok(p.to[1]<=1699&&p.to[1]>p.from[1]);assert.equal(p.from[0],540);assert.equal(p.to[0],540);
+  // 10% into the 1060 px list (y 746, below the search field), then 36% of 1920 px down.
+  assert.deepEqual(p,{from:[540,746],to:[540,1437],start:'list'});
 });
 test('pull path picks the largest vertical scroll container',async()=>{
   const p=await pullFor(dump(box('android.widget.ScrollView',[0,100,500,400],'scrollable="true"')+box('androidx.recyclerview.widget.RecyclerView',[0,500,1080,1800])));
-  assert.equal(p.start,'list');assert.ok(p.from[1]>=500);assert.equal(p.from[0],540);
+  assert.deepEqual(p,{from:[540,630],to:[540,1321],start:'list'});
+});
+test('a short container clamps the end of the pull inside its bounds',async()=>{
+  const p=await pullFor(dump(box('android.widget.ScrollView',[0,1000,1080,1300])));
+  assert.deepEqual(p,{from:[540,1030],to:[540,1299],start:'list'});
 });
 test('pull path ignores a horizontal scroll view and falls back to the fixed path',async()=>{
   const p=await pullFor(dump(box('android.widget.HorizontalScrollView',[0,600,1080,900],'scrollable="true"')));
