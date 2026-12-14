@@ -57,11 +57,13 @@ Wait for each command's final output before issuing another, including when a to
 
 `pull` starts inside the vertical scroll container found in the current UI dump, preferring a scrollable one, then one with a resource ID, then the largest (a full-screen, non-scrollable wrapper surrounds each tab). Without one it falls back to the fixed 25%-75% screen-height path. It logs `start` as `list` or `fixed`.
 
+`swipe up` and `swipe down` start inside the same container (10% in from the edge the finger leaves, moving 36% of the screen height, clamped inside it), so a chip row or button above the list at large font sizes is not the start point. Without a container they keep the fixed 30%-70% path; `swipe left|right` always use the fixed path. Each swipe logs `start`, `from` and `to`.
+
 A successful `screen` brackets its image with matching interactive-layout dumps. Each tap checks that the current layout still matches an unused observation. Every action that changes the UI consumes that observation. After typing, scrolling, navigation or a rejection, request and inspect a new screenshot before tapping. A failed dump discards old targets; do not fall back to an older PNG or element list. These safeguards reduce stale actions but cannot make Android capture/input atomic.
 
 Use `mark signed-in` only after observing successful sign-in; it creates the optional post-login metric boundary. The marker is participant-reported, not independently authenticated evidence. The bridge records attempts, dispatched taps, character counts and image references without recording typed values in its action log. Rejected attempts consume the command budget; screenshots and explicit stress bursts are commands too.
 
-Scenario I exposes only `mail` and `mail open`. The watcher resolves new local reset emails promptly and keeps link values private. If mail has not arrived/resolved, a brief wait and retry is appropriate; do not scrape the mailbox or inspect `mail.json`. Scenario K alone permits `rapid-tap`: record its actual duration and tap count separately. Ordinary bridge round trips cannot establish sub-1.5-second coverage, and a requested burst interval is not proof of its achieved duration.
+Scenario I exposes only `mail` and `mail open`. The watcher resolves new local reset emails promptly and keeps link values private. If mail has not arrived/resolved, a brief wait and retry is appropriate; do not scrape the mailbox or inspect `mail.json`. Scenario K alone permits `rapid-tap`: it prints the tap count and the transport duration to the participant; record its actual duration and tap count separately. Ordinary bridge round trips cannot establish sub-1.5-second coverage, and a requested burst interval is not proof of its achieved duration.
 
 ## 4. Capture the report, finish and interpret
 
