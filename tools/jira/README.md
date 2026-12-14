@@ -42,8 +42,39 @@ python tools/jira/jira.py check
 
 Initial `check` without a configured project lists up to 50 accessible project
 keys/names. Choose the intended project explicitly. `configure` writes only the
-project key and authentication mode to ignored `tools/jira/config.local.json`;
+project key, the optional `projects` allowlist and authentication mode to ignored
+`tools/jira/config.local.json`;
 it performs no remote mutation. `config.example.json` is a non-secret template.
+
+### Multiple projects (KAN-227)
+
+The configured `project` is the default. An optional `projects` allowlist (1-10
+distinct keys) admits further projects, chosen per command with `--project KEY`:
+
+```text
+python tools/jira/jira.py configure --project KAN --allow RES --auth-mode scoped
+python tools/jira/jira.py list --project RES
+python tools/jira/jira.py get RES-5 --project RES
+```
+
+`configure --allow KEY` (repeatable) writes
+`{"project": "KAN", "projects": ["KAN", "RES"], "auth_mode": "scoped"}`; without
+`--allow` it writes the single-project shape, which keeps working unchanged and
+allows only its project. If both are set, `project` must be in `projects`; a
+`projects` list without `project` has no default, so every project command then
+needs `--project`. `--project` exists on `check`, `metadata`, `list`, `get`,
+`edit-metadata`, `comments`, `transitions`, `create`, `update`, `comment`,
+`transition`, `reconcile` and `ops`, not on `configure` or `validate-project-key`.
+A key outside the allowlist fails with a fixed message before any credential read
+or request. The project is never inferred from an issue key: `get RES-5` without
+`--project RES` fails the key check against the default project. `check` adds
+`allowedProjects` when an allowlist is configured.
+
+Each project has its own write ledger, lock, fence and cooldown (the scope is
+site + project, see [Write coordination](#write-coordination-kan-5)): an unknown
+write in one project blocks only that project's writes. Run `ops` and `reconcile`
+with the same `--project` as the write. Elsewhere in this document, "the configured
+project" means the selected one.
 
 Read-only live verification on 2026-11-09 identified **PantryFlow**, key **KAN**,
 with scoped-token authentication. Task issue-type ID was `10008`; use `check` to
@@ -86,13 +117,13 @@ requires `--operation-id` (a lowercase UUIDv4), and applied update/transition al
 require `--expected-updated`. Run the preview first: it prints a suggested
 `operationId` (or echoes the one you pass with `--operation-id`) and, for update and
 transition, the issue's current `expectedUpdated`; pass both unchanged to `--apply`.
-`--apply` stays exact (no abbreviations), the project is still injected from the
-configuration, and output is still redacted. `--retry-of <uuid>` is explained under
+`--apply` stays exact (no abbreviations), the project is still injected by the tool
+(the configured default or an allowlisted `--project`), and output is still redacted. `--retry-of <uuid>` is explained under
 [retries](#retries-and-reconciliation).
 
 Status and transition names are Jira's actual workflow names, which may be
 localized. Use `get`/`transitions` to discover them. `list` uses enhanced JQL search
-and always includes the configured project; arbitrary JQL is not accepted. Page
+and always includes the selected project; arbitrary JQL is not accepted. Page
 through results with `--page` using the previous output's `nextPage` token.
 
 `validate-project-key KEY` performs only a GET to Jira's project-key validation
@@ -136,8 +167,8 @@ Create input (`tools/jira/task.local.json`, ignored):
 Update input supports `summary`, plain-text `description`, `labels`, and `priorityId`
 (a numeric ID string, for example `{"priorityId": "2"}`). Creation
 also requires `issueTypeId` and optionally supports `parentKey` and `priorityId`.
-The project is injected by the tool and cannot be overridden. Descriptions are
-converted to Atlassian Document Format, one paragraph per line.
+The project is injected by the tool (the default or `--project`), never read from the
+input file. Descriptions are converted to Atlassian Document Format, one paragraph per line.
 
 Comment input (`tools/jira/comment.local.json`, ignored) holds only a plain-text
 `body` of 1–30000 characters, converted to Atlassian Document Format the same way:

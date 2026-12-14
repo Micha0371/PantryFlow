@@ -1,5 +1,5 @@
 {
-  "commit": "438756a1e17836f1ff91897a7109401906c343d6",
+  "commit": "268c4077e61d556d4e93a836c278d3c4bd4edfea",
   "files": {
     "confluence/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "confluence/README.md": "8beafbc93968a1b9fdc1a05fbf8f19449e46220a81b9afdee82a9e9d67d1af52",
@@ -16,9 +16,9 @@
     "github/test_merge.py": "3d4073323018c33195f938ba7e3179ddd6e93f2d69736703173b20f14c2e8025",
     "github/test_safety.py": "a78c6c3ed26c1bb64080ec2061d09eaffb0bf74c0cc5b1eb558f609301fc15db",
     "jira/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
-    "jira/README.md": "10fdc09eca8d075206f112a02201a0da93e322633ff06ca442901849f1bade17",
+    "jira/README.md": "88a8064dbe4df5c9a33c9dd327d6d86c64632c262bf70d77e04c83c19abdfa6f",
     "jira/config.example.json": "4a578e3c031cd029105d655104aa78206a158d82a1d4ecdd61d19fd46ad7c91e",
-    "jira/jira.py": "26e4a2f914667f03cdeb24a5d33edbe993766657b1c86c6828d7c1374fad5031",
+    "jira/jira.py": "cfa7220dfabbcee054a11f6523ab676a0e75efc8e679219f39da9ad3c4a94900",
     "jira/jira_ledger.py": "73c0273b1761c872ff5e4649214fca44417222c6a6adf058f35e3417f1749238",
     "jira/run_tests.py": "9c7fb5c45c2b84a2f77d27c57f0f493ad52d3754c5badf5393ad1fdf7d3d1f12",
     "jira/test_comments.py": "e40a6870ce441f77f24457e8c37966e0cac00a579debca569431bff2db2376dc",
@@ -26,10 +26,11 @@
     "jira/test_jira.py": "cd6b84a760bb3c936e112d5170dba56ef5f33c800fc7bfa8878cc09635c98608",
     "jira/test_ledger.py": "17d3c998341b7c9e74cf0dfaf5da15caaabb4df2c021072c2a0b82261f0d11e2",
     "jira/test_priority.py": "f2b75340dda774dd2c9740122a3dd71666713cdcebdc990099aa64d6ce4b2c01",
+    "jira/test_projects.py": "d2234e257766580b846868fad8312a1bc7c0fe880f1f93ba1726c7525dffe5de",
     "jira/test_safety.py": "528784fdc39225b7031bca77eb5bacaadf12429a4326cbbfc65bc692c3ef0cbb",
     "jira/test_writes.py": "4eaa92ce422b7e8a344be0f25854974667fbec8b335068c906363c83ae8256c7",
     "pin_tool.py": "69e69e1e1bbd456d2f9a0155ed86d584ca3e0789818c4399fe7e617f34956aa3"
   },
   "source": "MWSoftworks/tooling",
-  "tag": "tooling-v1.0.0"
+  "tag": "tooling-v1.1.0"
 }
