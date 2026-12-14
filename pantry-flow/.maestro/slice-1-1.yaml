@@ -171,12 +171,29 @@ name: Slice 1.1 critical behavioral journey
 # Since Slice 2 step 4 a save to low or out offers a shopping add; Not now.
 - tapOn:
     id: android:id/button2
+# KAN-291: Edit Item closes only after its save (and the shopping question). Its own
+# status options and name field ("Milk") would otherwise satisfy the next assertion,
+# and the next tap could hit them while it closes. Wait for the name field to go (not
+# Save: see the KAN-38 note above), then check the list.
+- extendedWaitUntil:
+    notVisible:
+      id: edit-item-name
+    timeout: 15000
+- assertVisible:
+    id: pantry-screen
 - assertVisible: Out
 - tapOn: Milk
 - tapOn:
     id: edit-item-status-in_stock
 - tapOn:
     id: edit-item-save
+# KAN-291: wait for Edit Item to close, as above.
+- extendedWaitUntil:
+    notVisible:
+      id: edit-item-name
+    timeout: 15000
+- assertVisible:
+    id: pantry-screen
 - assertVisible: In Stock
 - tapOn: Milk
 - tapOn:
@@ -190,6 +207,13 @@ name: Slice 1.1 critical behavioral journey
 # Since Slice 2 step 4 a save to low or out offers a shopping add; Not now.
 - tapOn:
     id: android:id/button2
+# KAN-291: wait for Edit Item to close, as above.
+- extendedWaitUntil:
+    notVisible:
+      id: edit-item-name
+    timeout: 15000
+- assertVisible:
+    id: pantry-screen
 - assertVisible: Low
 # Reproduce the prior abandoned-save defect through real delayed HTTP.
 - runScript: helpers/delay-write.js
@@ -243,6 +267,13 @@ name: Slice 1.1 critical behavioral journey
 - hideKeyboard
 - tapOn:
     id: edit-item-save
+# KAN-291: wait for Edit Item to close, as above; its name field also reads "Milk".
+- extendedWaitUntil:
+    notVisible:
+      id: edit-item-name
+    timeout: 15000
+- assertVisible:
+    id: pantry-screen
 - assertVisible: Milk
 - openLink: pantryflowtest://settings
 - scrollUntilVisible:
