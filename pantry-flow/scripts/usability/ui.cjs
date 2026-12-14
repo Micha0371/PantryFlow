@@ -51,7 +51,9 @@ async function tap({ state, command, args, device, spec }) {
   const script = core.burstScript(x, y, count, interval);
   const started = Date.now();
   await device.shell(script);
-  return { detail: { count, intervalMs: interval, elapsedMs: Date.now() - started, deliberateStress: true } };
+  const elapsedMs = Date.now() - started;
+  console.log(`Rapid taps: ${count} sent in one burst; the transport took ${elapsedMs} ms (not proof of the achieved interval)`);
+  return { detail: { count, intervalMs: interval, elapsedMs, deliberateStress: true } };
 }
 async function type({ args, device }) {
   const text = args.join(' ');
@@ -75,21 +77,15 @@ async function pause({ command, args, device }) {
   if (command === 'background') await device.shell('monkey -p ' + core.APP + ' -c android.intent.category.LAUNCHER 1');
   return { detail: { seconds } };
 }
-async function pull(device) {
-  // Start inside the list that owns the RefreshControl, not on the search field above it.
-  const path = core.pullPath(await XML.parseXMLAsync(await device.tree()), await device.size());
-  await device.shell(`input swipe ${path.from.join(' ')} ${path.to.join(' ')} 300`);
-  return { detail: { direction: 'down', start: path.start, from: path.from, to: path.to } };
-}
 async function swipe({ command, args, device }) {
-  if (command === 'pull') return pull(device);
-  const [w, h] = await device.size();
-  const moves = { up: [.5, .7, .5, .3], down: [.5, .3, .5, .7], left: [.8, .5, .2, .5], right: [.2, .5, .8, .5] };
-  const move = moves[args[0]];
-  if (!move) throw new Error('Unknown swipe');
-  const points = move.map((value, i) => Math.round(value * (i % 2 ? h : w)));
-  await device.shell('input swipe ' + points.join(' ') + ' 300');
-  return { detail: { direction: args[0] } };
+  // pull and swipe up/down start inside the vertical scroll container, not on the search field or chips above it.
+  const pull = command === 'pull', direction = pull ? 'down' : args[0];
+  if (!pull && !Object.hasOwn(core.SWIPES, direction)) throw new Error('Unknown swipe'); // before touching the device
+  // Only vertical moves need the UI dump; left/right keep the fixed path without one.
+  const dumped = direction === 'up' || direction === 'down' ? await XML.parseXMLAsync(await device.tree()) : null, size = await device.size();
+  const path = pull ? core.pullPath(dumped, size) : core.swipePath(dumped, size, direction);
+  await device.shell(`input swipe ${path.from.join(' ')} ${path.to.join(' ')} 300`);
+  return { detail: { direction, start: path.start, from: path.from, to: path.to } };
 }
 function mark({ args }) {
   if (args[0] !== 'signed-in') throw new Error('Unknown marker');

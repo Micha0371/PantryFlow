@@ -234,3 +234,76 @@ test('pull command sends one swipe inside the list and logs the start kind',asyn
   assert.ok(y1>=640&&y1<1700&&y2<=1699&&y2>y1&&x1===x2);assert.ok(swipes[0].endsWith(' 300'));
   const d=actions(dir)[0].detail;assert.equal(d.start,'list');assert.equal(d.direction,'down');assert.deepEqual(d.from,[x1,y1]);assert.deepEqual(d.to,[x2,y2]);
 });
+// KAN-297: trimmed from real emulator dumps (2026-12-14, 1080x1920), keeping the full-screen non-scrollable wrapper.
+// Pantry, font 2.0, "Low or out" active: the chip row spans y 457-614, so the old fixed swipe down start (y 576) hit the chip.
+const realPantryFont2=()=>screenWrapper(
+  box('android.widget.EditText',[129,275,1036,433],'resource-id="pantry-search" text="Search items" clickable="true"')+
+  box('android.view.ViewGroup',[0,457,1080,614],'resource-id="pantry-filter-row"')+
+  box('android.widget.CheckBox',[42,468,422,603],'resource-id="pantry-filter-restock" content-desc="Low or out" checked="true" clickable="true"')+
+  box('android.widget.Button',[443,468,755,603],'resource-id="pantry-filter-open" content-desc="Filters" clickable="true"')+
+  box('android.view.ViewGroup',[0,614,1080,1537],'',box('android.widget.ScrollView',[0,614,1080,1537],'resource-id="pantry-list" scrollable="true"',
+    box('android.widget.Button',[45,659,1035,939],'content-desc="Flour, Grains, Pantry" clickable="true"')))+
+  box('android.view.View',[0,1538,360,1794],'content-desc=", Pantry" clickable="true"'));
+// Einkauf, font 1.3, German UI, empty list: the add-from-pantry button spans y 464-655 (old start y 576 hit it).
+const realEinkaufFont13=()=>screenWrapper(
+  box('android.widget.Button',[42,464,1038,655],'resource-id="shopping-add-from-pantry" content-desc="Knappe und fehlende Artikel hinzufügen" clickable="true"')+
+  box('android.view.ViewGroup',[0,655,1080,1627],'',box('android.widget.ScrollView',[0,655,1080,1627],'resource-id="shopping-list" scrollable="true"',
+    box('android.view.ViewGroup',[0,655,1080,1627],'resource-id="empty-state"'))));
+// Status menu modal, font 1.3: the dump holds only the modal window, with no scroll container (negative control).
+const realStatusMenu=()=>dump(box('android.widget.FrameLayout',[0,0,1080,1920],'',box('android.view.ViewGroup',[0,0,1080,1920],'resource-id="status-modal"',
+  box('android.view.View',[479,847,899,1251],'content-desc="Status, Cheese"',
+    box('android.widget.RadioButton',[482,860,896,986],'resource-id="status-option-in_stock" clickable="true"')+
+    box('android.widget.RadioButton',[482,986,896,1112],'resource-id="status-option-low" clickable="true"')))));
+const swipeFor=async(xmlText,direction,size=[1080,1920])=>core.swipePath(await XML.parseXMLAsync(xmlText),size,direction);
+test('swipe down on the real font-2.0 Pantry starts inside pantry-list, below the chip row',async()=>{
+  // 10% into the 923 px list (y 706), then 36% of 1920 px down.
+  const p=await swipeFor(realPantryFont2(),'down');
+  assert.deepEqual(p,{from:[540,706],to:[540,1397],start:'list'});
+  assert.ok(p.from[1]>603,'starts below the Low or out chip');
+});
+test('swipe up on the real font-2.0 Pantry starts near the list bottom and stays inside it',async()=>{
+  const p=await swipeFor(realPantryFont2(),'up');
+  assert.deepEqual(p,{from:[540,1445],to:[540,754],start:'list'});
+});
+test('swipe up and down on the real font-1.3 Einkauf stay inside shopping-list, below its add button',async()=>{
+  assert.deepEqual(await swipeFor(realEinkaufFont13(),'down'),{from:[540,752],to:[540,1443],start:'list'});
+  assert.deepEqual(await swipeFor(realEinkaufFont13(),'up'),{from:[540,1530],to:[540,839],start:'list'});
+});
+test('swipe up and down fall back to the old fixed 30%-70% path on the real status menu without a scroll container',async()=>{
+  assert.deepEqual(await swipeFor(realStatusMenu(),'down'),{from:[540,576],to:[540,1344],start:'fixed'});
+  assert.deepEqual(await swipeFor(realStatusMenu(),'up'),{from:[540,1344],to:[540,576],start:'fixed'});
+});
+test('swipe left and right keep the fixed horizontal path even when a list exists',async()=>{
+  assert.deepEqual(await swipeFor(realPantryFont2(),'left'),{from:[864,960],to:[216,960],start:'fixed'});
+  assert.deepEqual(await swipeFor(realPantryFont2(),'right'),{from:[216,960],to:[864,960],start:'fixed'});
+});
+test('swipe on a short list clamps its end inside the container',async()=>{
+  const short=dump(box('android.widget.ScrollView',[0,1000,1080,1300],'scrollable="true"'));
+  assert.deepEqual(await swipeFor(short,'down'),{from:[540,1030],to:[540,1299],start:'list'});
+  assert.deepEqual(await swipeFor(short,'up'),{from:[540,1270],to:[540,1001],start:'list'});
+});
+test('pull and swipe down share the container choice on the real Pantry dump',async()=>{
+  const pull=await pullFor(realPantryFont2()),down=await swipeFor(realPantryFont2(),'down');
+  assert.deepEqual(pull,down);
+});
+test('swipe command sends one swipe inside the list and logs start, from and to',async t=>{
+  const {dir,device,calls}=session(t);device.tree=async()=>realPantryFont2();device.size=async()=>[1080,1920];
+  await execute(dir,'swipe',['down'],device);
+  const swipes=calls.filter(s=>String(s).startsWith('input swipe'));
+  assert.deepEqual(swipes,['input swipe 540 706 540 1397 300']);
+  assert.deepEqual(actions(dir)[0].detail,{direction:'down',start:'list',from:[540,706],to:[540,1397]});
+});
+test('a horizontal swipe logs the fixed start and an unknown direction sends nothing',async t=>{
+  const {dir,device,calls}=session(t);device.size=async()=>[1080,1920];
+  await execute(dir,'swipe',['left'],device);assert.ok(!calls.includes('tree'),'a horizontal swipe needs no UI dump');
+  assert.deepEqual(actions(dir)[0].detail,{direction:'left',start:'fixed',from:[864,960],to:[216,960]});
+  await assert.rejects(execute(dir,'swipe',['diagonal'],device),/Unknown swipe/);
+  assert.equal(calls.filter(s=>String(s).startsWith('input swipe')).length,1);
+});
+test('rapid-tap tells the participant how many taps were sent and how long the transport took',async t=>{
+  const {dir,device}=session(t,'K');await execute(dir,'screen',[],device);
+  const printed=[];t.mock.method(console,'log',line=>printed.push(String(line)));
+  await execute(dir,'rapid-tap',['0','3','100'],device);
+  const d=actions(dir).at(-1).detail;
+  assert.deepEqual(printed,[`Rapid taps: 3 sent in one burst; the transport took ${d.elapsedMs} ms (not proof of the achieved interval)`]);
+});

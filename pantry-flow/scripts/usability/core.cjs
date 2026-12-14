@@ -62,7 +62,7 @@ function elements(tree) {
         visit(node);
     return result;
 }
-function pullPath(tree, [w, h]) {
+function scrollContainer(tree) {
     // Walk the raw dump: scroll containers often carry no text, so elements() drops them.
     // Rank: scrollable first, then a resource-id (RN testID), then area. On a real dump a full-screen,
     // non-scrollable ScrollView without an ID wraps each tab and would otherwise win by area.
@@ -82,10 +82,29 @@ function pullPath(tree, [w, h]) {
         for (const child of node.node || []) visit(child);
     }
     for (const root of tree?.hierarchy?.node || []) visit(root);
-    if (!best) return { from: [Math.round(w * .5), Math.round(h * .25)], to: [Math.round(w * .5), Math.round(h * .75)], start: 'fixed' };
-    const x = Math.round((best.x1 + best.x2) / 2), startY = best.y1 + Math.round((best.y2 - best.y1) * .1);
-    const endY = Math.min(startY + Math.round(h * .36), best.y2 - 1);
-    return { from: [x, startY], to: [x, endY], start: 'list' };
+    return best;
+}
+// A vertical path inside the container: start 10% in from the edge the finger leaves, move 36% of the
+// screen height, and clamp the end inside the container.
+function listPath(c, h, direction) {
+    const x = Math.round((c.x1 + c.x2) / 2), inset = Math.round((c.y2 - c.y1) * .1), length = Math.round(h * .36);
+    if (direction === 'down') { const y = c.y1 + inset; return { from: [x, y], to: [x, Math.min(y + length, c.y2 - 1)], start: 'list' }; }
+    const y = c.y2 - inset;
+    return { from: [x, y], to: [x, Math.max(y - length, c.y1 + 1)], start: 'list' };
+}
+function fixedPath([w, h], [x1, y1, x2, y2]) {
+    return { from: [Math.round(w * x1), Math.round(h * y1)], to: [Math.round(w * x2), Math.round(h * y2)], start: 'fixed' };
+}
+function pullPath(tree, size) {
+    const c = scrollContainer(tree);
+    return c ? listPath(c, size[1], 'down') : fixedPath(size, [.5, .25, .5, .75]);
+}
+const SWIPES = { up: [.5, .7, .5, .3], down: [.5, .3, .5, .7], left: [.8, .5, .2, .5], right: [.2, .5, .8, .5] };
+// up/down start inside the same container as pull (KAN-297); left/right and screens without one keep the fixed path.
+function swipePath(tree, size, direction) {
+    if (!Object.hasOwn(SWIPES, direction)) throw new Error('Unknown swipe');
+    const c = (direction === 'up' || direction === 'down') && scrollContainer(tree);
+    return c ? listPath(c, size[1], direction) : fixedPath(size, SWIPES[direction]);
 }
 // Disabled countdown text and the system clock do not invalidate otherwise unchanged targets.
 function fingerprint(items) { return hash(JSON.stringify(items.filter(e => e.interactive))); }
@@ -132,4 +151,4 @@ function summarize(actions) {
         screenshots: dispatched.filter(a => a.command === 'screen').length, deliberateBursts: dispatched.filter(a => a.command === 'rapid-tap').length,
         elapsedSeconds: actions.length > 1 ? (actions.at(-1).time - actions[0].time) / 1000 : 0 };
 }
-module.exports = { appRoot, APP, CAPTURE_MAX_BUFFER, capture, scenarios, runPath, existingRunPath, assertEvidencePath, read, write, append, hash, elements, pullPath, fingerprint, assertFresh, shellQuote, burstScript, summarize, sanitizeDiagnostics, localVerifyLink, localAppTarget };
+module.exports = { appRoot, APP, CAPTURE_MAX_BUFFER, capture, scenarios, runPath, existingRunPath, assertEvidencePath, read, write, append, hash, elements, pullPath, swipePath, SWIPES, fingerprint, assertFresh, shellQuote, burstScript, summarize, sanitizeDiagnostics, localVerifyLink, localAppTarget };

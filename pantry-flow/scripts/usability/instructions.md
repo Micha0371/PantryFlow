@@ -9,7 +9,7 @@ Commands (append to the generated command prefix):
 - `swipe up|down|left|right`, `pull`, `background <seconds>` (0–120), `wait <seconds>` (0–10).
 - `mark signed-in`: after observing successful sign-in, mark the login boundary for interaction counts.
 - I only: `mail`, then `mail open`. The watcher handles local delivery timing; it never exposes a URL or token. An expired harness link makes the attempt invalid, rather than a product finding.
-- K only: `rapid-tap <n> <count 2–5> <interval-ms 0–1000>` performs one deliberate stress burst. Capture a new screen afterward. Its measured duration includes device-command overhead; do not infer sub-1.5-second coverage unless the recorded burst actually fits that window.
+- K only: `rapid-tap <n> <count 2–5> <interval-ms 0–1000>` performs one deliberate stress burst and prints the tap count and transport duration. Capture a new screen afterward. Its measured duration includes device-command overhead; do not infer sub-1.5-second coverage unless the recorded burst actually fits that window.
 
 Behave naturally for the task; explain any guessed gesture. Stop after about five unsuccessful attempts at a sub-goal or the command budget. Do not invent feelings. Never enter real personal data or credentials: all accounts and data are disposable local fixtures.
 
