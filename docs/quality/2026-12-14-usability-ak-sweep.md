@@ -69,7 +69,7 @@ Every claim below was checked against the run's screenshots, `actions.jsonl` or 
 **Stress (K)**
 
 - Bursts, as recorded by the tool (the participant saw no output): Sign In 3 taps in 461 ms; a pantry cart icon 3 in 352 ms and 2 in 244 ms; Shopping Add 4 in 406 ms; a checkbox 3 in 298 ms; CLEAR 3 in 340 ms; Add Item 4 in 395 ms; DISCARD 3 in 390 ms. The participant asked for 30–100 ms intervals, but the bursts took about 100–155 ms per tap (elapsed time divided by taps), so this is a fast-repeat test, not a sub-100 ms one.
-- **200-character name** (shopping list): accepted and shown on two lines ending in "…" (screen-043). Whether the stored name stopped at the 120-character limit (KAN-208, length limit visible, Fertig) is not visible there and was not checked.
+- **Long name** (shopping list; the card asks for about 200 characters, 215 were typed): accepted and shown on two lines ending in "…" (screen-043). Whether the stored name stopped at the 120-character limit (KAN-208, names cut at 120 characters without a message, Fertig) is not visible there and was not checked.
 - Each produced one result: one Bananas entry, one shopping add, one "banana" pantry item. Duplicates were refused in both lists, also case-insensitively ("bananas"). A spaces-only name kept Add disabled. Back on "Clear completed items?" closed it with no change. Back on the Pantry list left the app, and the relaunch kept the session.
 - The participant's "Pasta stayed on the list after 2 taps, so taps are debounced" is a hypothesis: only the final state was seen.
 - **Open question for the owner, not a finding:** a punctuation-only name ("," above) is accepted as a shopping item.
