@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawn, fork, execFileSync } = require('node:child_process');
+const { spawn, fork } = require('node:child_process');
 const core = require('./core.cjs');
 const locks = require('../e2e-lock.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -51,7 +51,7 @@ function createContext(scenario, id, opts) {
   const env = { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) };
   const adb = process.env.ADB || (process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || '', 'Android/Sdk/platform-tools/adb.exe') : 'adb');
   const ctx = { scenario, id, opts, dir, env, adb, serial: opts['--serial'], spec: core.scenarios[scenario], previous: {}, ready: false, proxyReady: false, seedStarted: false, interrupted: false };
-  ctx.run = (exe, args, timeout = 30000) => execFileSync(exe, args, { cwd: core.appRoot, env, timeout, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' });
+  ctx.run = (exe, args, timeout = 30000) => core.capture(exe, args, { cwd: core.appRoot, env, timeout });
   ctx.fixture = mode => ctx.run(process.execPath, ['--import', 'tsx', path.join(__dirname, 'fixtures.ts'), mode, id], 90000);
   ctx.device = (...args) => ctx.run(adb, ['-s', ctx.serial, ...args]);
   return ctx;

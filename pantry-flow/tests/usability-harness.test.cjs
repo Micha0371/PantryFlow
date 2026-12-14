@@ -174,3 +174,10 @@ test('viewport parsing uses the override and rejects malformed device output',()
   assert.deepEqual(viewport('Physical size: 720x1280'),[720,1280]);
   for(const raw of ['garbage','Physical size: 0x1920','Physical size: 1080xNaN'])assert.throws(()=>viewport(raw),/Unknown viewport/);
 });
+test('device output above the 1 MiB child-process default is captured whole (logcat of a long run)',()=>{
+  const size=3*1024*1024;
+  const out=core.capture(process.execPath,['-e',`process.stdout.write('x'.repeat(${size}))`],{timeout:30000});
+  assert.equal(out.length,size);
+  const bin=core.capture(process.execPath,['-e',`process.stdout.write(Buffer.alloc(${size},1))`],{timeout:30000,encoding:null});
+  assert.ok(Buffer.isBuffer(bin));assert.equal(bin.length,size);
+});

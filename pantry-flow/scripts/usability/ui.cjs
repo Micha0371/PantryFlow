@@ -151,7 +151,7 @@ function viewport(output) {
   return size;
 }
 function liveDevice(cfg) {
-  const adb = (args, binary = false) => execFileSync(cfg.adb, ['-s', cfg.serial, ...args], { encoding: binary ? undefined : 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'pipe'] });
+  const adb = (args, binary = false) => core.capture(cfg.adb, ['-s', cfg.serial, ...args], { encoding: binary ? null : 'utf8', timeout: 15000 });
   return {
     tree: () => {
       adb(['shell', 'rm', '-f', '/sdcard/pantryflow-usability.xml']);

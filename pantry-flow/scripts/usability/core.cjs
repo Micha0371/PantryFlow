@@ -1,9 +1,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { execFileSync } = require('node:child_process');
 const scenarios = require('./scenarios.json');
 const appRoot = path.resolve(__dirname, '../..');
 const APP = 'com.pantryflow.test';
+// Child output is buffered whole. Node's 1 MiB default made long runs lose their logcat
+// ("Diagnostic capture failed", run d-19b-dffbce3-1: about 1.35 MB), so allow far more.
+const CAPTURE_MAX_BUFFER = 64 * 1024 * 1024;
+function capture(exe, args, { encoding = 'utf8', ...options } = {}) {
+    return execFileSync(exe, args, { stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: CAPTURE_MAX_BUFFER, ...options, encoding: encoding ?? undefined });
+}
 function runPath(id, root = appRoot, output = process.env.PF_USABILITY_OUT || '.verification/usability') {
     if (!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(id || ''))
         throw new Error('Use a new run ID containing letters, digits, hyphens or underscores');
@@ -100,4 +107,4 @@ function summarize(actions) {
         screenshots: dispatched.filter(a => a.command === 'screen').length, deliberateBursts: dispatched.filter(a => a.command === 'rapid-tap').length,
         elapsedSeconds: actions.length > 1 ? (actions.at(-1).time - actions[0].time) / 1000 : 0 };
 }
-module.exports = { appRoot, APP, scenarios, runPath, existingRunPath, assertEvidencePath, read, write, append, hash, elements, fingerprint, assertFresh, shellQuote, burstScript, summarize, sanitizeDiagnostics, localVerifyLink, localAppTarget };
+module.exports = { appRoot, APP, CAPTURE_MAX_BUFFER, capture, scenarios, runPath, existingRunPath, assertEvidencePath, read, write, append, hash, elements, fingerprint, assertFresh, shellQuote, burstScript, summarize, sanitizeDiagnostics, localVerifyLink, localAppTarget };
