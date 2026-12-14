@@ -295,7 +295,7 @@ test('swipe command sends one swipe inside the list and logs start, from and to'
 });
 test('a horizontal swipe logs the fixed start and an unknown direction sends nothing',async t=>{
   const {dir,device,calls}=session(t);device.size=async()=>[1080,1920];
-  await execute(dir,'swipe',['left'],device);
+  await execute(dir,'swipe',['left'],device);assert.ok(!calls.includes('tree'),'a horizontal swipe needs no UI dump');
   assert.deepEqual(actions(dir)[0].detail,{direction:'left',start:'fixed',from:[864,960],to:[216,960]});
   await assert.rejects(execute(dir,'swipe',['diagonal'],device),/Unknown swipe/);
   assert.equal(calls.filter(s=>String(s).startsWith('input swipe')).length,1);

@@ -81,7 +81,8 @@ async function swipe({ command, args, device }) {
   // pull and swipe up/down start inside the vertical scroll container, not on the search field or chips above it.
   const pull = command === 'pull', direction = pull ? 'down' : args[0];
   if (!pull && !Object.hasOwn(core.SWIPES, direction)) throw new Error('Unknown swipe'); // before touching the device
-  const dumped = await XML.parseXMLAsync(await device.tree()), size = await device.size();
+  // Only vertical moves need the UI dump; left/right keep the fixed path without one.
+  const dumped = direction === 'up' || direction === 'down' ? await XML.parseXMLAsync(await device.tree()) : null, size = await device.size();
   const path = pull ? core.pullPath(dumped, size) : core.swipePath(dumped, size, direction);
   await device.shell(`input swipe ${path.from.join(' ')} ${path.to.join(' ')} 300`);
   return { detail: { direction, start: path.start, from: path.from, to: path.to } };
