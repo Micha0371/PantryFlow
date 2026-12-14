@@ -264,20 +264,62 @@ class Jira:
         return encoded
 
 
+MAX_PROJECTS = 10
+
+
+def project_list(value):
+    """The allowlist: 1-10 distinct, valid project keys."""
+    if not isinstance(value, list) or not 0 < len(value) <= MAX_PROJECTS or len(set(map(str, value))) != len(value):
+        raise ValueError()
+    for key in value:
+        project_key(key)
+    return value
+
+
 def config():
     if not CONFIG.exists():
         return {"auth_mode": "auto"}
     try:
         value = json.loads(CONFIG.read_text(encoding="utf-8"))
-        if not isinstance(value, dict) or set(value) - {"project", "auth_mode"}:
+        if not isinstance(value, dict) or set(value) - {"project", "projects", "auth_mode"}:
             raise ValueError()
         if value.get("auth_mode", "auto") not in ("auto", "classic", "scoped"):
             raise ValueError()
         if "project" in value:
             project_key(value["project"])
+        if "projects" in value:
+            project_list(value["projects"])
+            if "project" in value and value["project"] not in value["projects"]:
+                raise ValueError()
         return value
-    except (ValueError, OSError):
-        raise Failure("Invalid config.local.json; use only project and auth_mode") from None
+    except (ValueError, OSError, Failure):
+        raise Failure("Invalid config.local.json; use only project, projects and auth_mode") from None
+
+
+def allowed_projects(settings):
+    """The configured allowlist; the single-project shape allows only its project."""
+    if "projects" in settings:
+        return list(settings["projects"])
+    return [settings["project"]] if settings.get("project") else []
+
+
+def select_project(settings, requested=None):
+    """--project KEY must be on the allowlist; otherwise the configured default (or None)."""
+    if requested is None:
+        return settings.get("project")
+    if project_key(requested) not in allowed_projects(settings):
+        # Fixed text: the requested key is not echoed.
+        raise Failure("Project is not in the configured allowlist; see tools/jira/README.md")
+    return requested
+
+
+def require_project(settings, requested=None):
+    project = select_project(settings, requested)
+    if project:
+        return project_key(project)
+    if allowed_projects(settings):
+        raise Failure("No default project is configured; choose one with --project KEY from the allowlist")
+    raise Failure("Configure a project first: jira.py configure --project KEY")
 
 
 def jql_string(value):
@@ -546,17 +588,18 @@ def validate_project_key(jira, key):
             "reserved": False, "validationErrors": bool(errors or messages)}
 
 
-def check_connection(jira, project):
+def check_connection(jira, project, allowlist=None):
+    extra = {"allowedProjects": allowlist} if allowlist else {}
     if not project:
         result = jira.call("GET", "/project/search?maxResults=50")
         return {"connected": True, "authMode": jira.mode, "projectConfigured": False,
                 "projects": [{"key": p["key"], "name": p["name"]} for p in result.get("values", [])],
-                "moreProjects": not result.get("isLast", True)}
+                "moreProjects": not result.get("isLast", True), **extra}
     info = jira.call("GET", "/project/" + project)
     if info.get("key") != project:
         raise Failure("Jira project identity did not match configuration")
     return {"connected": True, "authMode": jira.mode, "project": project, "name": info.get("name"),
-            "issueTypes": [{"id": t["id"], "name": t["name"]} for t in info.get("issueTypes", [])]}
+            "issueTypes": [{"id": t["id"], "name": t["name"]} for t in info.get("issueTypes", [])], **extra}
 
 
 def list_issues(args, jira, project):
@@ -1353,14 +1396,13 @@ ISSUE_COMMANDS = {"get": get_issue, "comments": list_comments, "edit-metadata": 
 
 
 def execute(args, jira, settings):
-    project = settings.get("project")
-    if args.command == "check":
-        return check_connection(jira, project)
     if args.command == "validate-project-key":
         return validate_project_key(jira, args.key)
-    if not project:
-        raise Failure("Configure a project first: jira.py configure --project KEY")
-    project_key(project)
+    requested = getattr(args, "project", None)
+    if args.command == "check":
+        return check_connection(jira, select_project(settings, requested),
+                                settings["projects"] if "projects" in settings else None)
+    project = require_project(settings, requested)
     if args.command == "metadata":
         return creation_metadata(jira, project, args.issue_type)
     if args.command == "list":
@@ -1377,23 +1419,31 @@ def execute(args, jira, settings):
     return ISSUE_COMMANDS[args.command](args, jira, key, route)
 
 
+PROJECT_HELP = "Project key from the configured allowlist (default: the configured project)"
+
+
 def parser():
     p = SafeParser(description=__doc__)
+    # Every command that works in a project takes --project; it is checked against the allowlist.
+    scoped = SafeParser(add_help=False)
+    scoped.add_argument("--project", type=project_key, help=PROJECT_HELP)
     sub = p.add_subparsers(dest="command", required=True)
-    sub.add_parser("check")
+    sub.add_parser("check", parents=[scoped])
     validation = sub.add_parser("validate-project-key", help="Read-only key syntax/availability check; does not reserve it")
     validation.add_argument("key", type=project_key)
-    meta = sub.add_parser("metadata")
+    meta = sub.add_parser("metadata", parents=[scoped])
     meta.add_argument("--issue-type", type=numeric_id)
     cfg = sub.add_parser("configure")
-    cfg.add_argument("--project", required=True, type=project_key)
+    cfg.add_argument("--project", required=True, type=project_key, help="The default project")
+    cfg.add_argument("--allow", action="append", type=project_key, default=[],
+                     help="A further allowlisted project (repeatable)")
     cfg.add_argument("--auth-mode", choices=["auto", "classic", "scoped"], default="auto")
-    listing = sub.add_parser("list")
+    listing = sub.add_parser("list", parents=[scoped])
     listing.add_argument("--status")
     listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     listing.add_argument("--page")
     for name in ["get", "edit-metadata", "create", "update", "transitions", "transition", "comment", "comments"]:
-        command = sub.add_parser(name)
+        command = sub.add_parser(name, parents=[scoped])
         if name != "create":
             command.add_argument("key")
         if name in ("create", "update", "comment"):
@@ -1411,7 +1461,8 @@ def parser():
         if name in ("update", "transition"):
             command.add_argument("--expected-updated", type=timestamp_arg,
                                  help="The issue's 'updated' timestamp from the preview (required with --apply)")
-    reconcile = sub.add_parser("reconcile", help="Record the true outcome of an unknown write in the LOCAL ledger")
+    reconcile = sub.add_parser("reconcile", parents=[scoped],
+                               help="Record the true outcome of an unknown write in the LOCAL ledger")
     reconcile.add_argument("operation", type=operation_id)
     reconcile.add_argument("--outcome", required=True, choices=["applied", "not-applied", "retired-unknown"])
     reconcile.add_argument("--apply", action="store_true", help="Record the outcome locally; never writes to Jira")
@@ -1420,9 +1471,24 @@ def parser():
                            help="Separate owner decision: quarantine the unknown write locally (outcome stays unknown)")
     reconcile.add_argument("--issue", help="Created issue key to check directly (create only)")
     reconcile.add_argument("--comment-id", help="Comment ID to check directly (comment only)")
-    operations = sub.add_parser("ops", help="Offline, read-only list of operations with an unknown outcome")
+    operations = sub.add_parser("ops", parents=[scoped],
+                                help="Offline, read-only list of operations with an unknown outcome")
     operations.add_argument("--limit", type=int, choices=range(1, 101), default=20)
     return p
+
+
+def configure_command(args):
+    """Writes only the local config; without --allow exactly the single-project shape."""
+    written = {"project": args.project, "auth_mode": args.auth_mode}
+    if args.allow:
+        # The default first, then each further key once; the same limit config() enforces.
+        projects = list(dict.fromkeys([args.project, *args.allow]))
+        if len(projects) > MAX_PROJECTS:
+            raise Failure("The allowlist holds at most %d projects" % MAX_PROJECTS)
+        written = {"project": args.project, "projects": projects, "auth_mode": args.auth_mode}
+    CONFIG.write_text(json.dumps(written, indent=2) + "\n", encoding="utf-8")
+    return {"configured": True, "project": args.project,
+            **({"projects": written["projects"]} if "projects" in written else {})}
 
 
 def main():
@@ -1433,15 +1499,17 @@ def main():
     try:
         args = parser().parse_args()
         if args.command == "configure":
-            CONFIG.write_text(json.dumps({"project": args.project, "auth_mode": args.auth_mode}, indent=2) + "\n", encoding="utf-8")
-            print(json.dumps({"configured": True, "project": args.project}))
+            print(json.dumps(configure_command(args)))
             return 0
         settings = config()
+        if args.command not in ("check", "validate-project-key"):
+            # A project outside the allowlist fails before any credential read or request.
+            project = require_project(settings, getattr(args, "project", None))
+        elif args.command == "check":
+            select_project(settings, args.project)
         if args.command == "ops":
             # Offline: needs only the site (for the scope), never connects or reads the token.
-            if not settings.get("project"):
-                raise Failure("Configure a project first: jira.py configure --project KEY")
-            print(json.dumps(ops_command(args, site_url(credential(TARGETS["site"])), settings["project"])))
+            print(json.dumps(ops_command(args, site_url(credential(TARGETS["site"])), project)))
             return 0
         if args.command in WRITE_COMMANDS and getattr(args, "apply", False) is True:
             validate_apply_args(args)  # missing flags fail before any credential read or request
