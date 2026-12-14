@@ -20,6 +20,9 @@ MAX_BODY = 90_000
 def _load_core():
     # Reuse the Jira credential reader, safe HTTP layer and redaction (same credential targets).
     path = HOME.parent / "jira" / "jira.py"
+    # jira.py imports its sibling jira_ledger, which is only importable from its own folder.
+    if str(path.parent) not in sys.path:
+        sys.path.insert(0, str(path.parent))
     spec = importlib.util.spec_from_file_location("pantryflow_jira_core", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
