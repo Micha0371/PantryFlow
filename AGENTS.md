@@ -1,5 +1,12 @@
 # PantryFlow development tools
 
+`tools/jira`, `tools/github` and `tools/confluence` are **vendored copies** of the shared
+tooling in the private repository MWSoftworks (`tooling/`, KAN-227), pinned by
+`tools/TOOLING-PIN.json` (tag and SHA-256 per file). Do not edit them here: change them in
+MWSoftworks, tag a release, and bump the copy and the pin in a reviewed PR. CI runs
+`python tools/pin_tool.py verify` and fails on drift. Credential names, `config.local.json`
+and the `*.local.json` inputs stay local to this repository and git-ignored.
+
 Jira issue tracking uses the local CLI documented in [tools/jira/README.md](tools/jira/README.md).
 Read that document before using Jira. Run `python tools/jira/jira.py check` to
 verify local configuration; the PantryFlow Jira project key is KAN.

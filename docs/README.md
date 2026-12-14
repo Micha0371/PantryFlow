@@ -20,6 +20,7 @@ Approved decisions and specifications define required behavior; code shows what 
 | Beta round preparation | BR-01-R1 operational decisions and the EN/DE tester pack draft: owner's private documentation repository since 2026-12-13 (KAN-289) |
 | Outstanding release gates | [Production follow-ups](testing/production-follow-ups.md), with links to Jira |
 | Dependency risk | [Dated advisory register](security/tooling-advisories.md) |
+| Jira, GitHub and Confluence CLIs | Source in MWSoftworks `tooling/`; `tools/` holds a pinned vendored copy ([AGENTS.md](../AGENTS.md), `tools/TOOLING-PIN.json`) |
 
 ## Release position
 
