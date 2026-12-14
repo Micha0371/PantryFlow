@@ -17,6 +17,7 @@ KAN-113 (GOV-01). Records the practice as of 2026-12-06; it does not redesign it
 - **SDK or native dependency upgrades**, whatever the tier: their own branch, the full harness, a fresh Android build and a physical-device smoke test ([testing guide](../testing/README.md)).
 - **Android reruns:** after a green run, rerun only if `node scripts/android-relevance.cjs --since <green> --head <head> --base origin/main` says so.
 - **Design depth (owner decision D4, 2026-11-20):** a technical design stops at the first review without a High finding, unless the owner asks for more.
+- **Single-task branches (owner decision, 2026-12-14):** when a tier M branch carries one task, its sonnet task review also serves as the whole-branch final review, provided it reviewed the complete branch diff against the acceptance criteria. Fix rounds after it follow the review-rounds and model rules above. Tier H keeps its separate opus final review. Reason: in the KAN-293 + KAN-294 package the task review and the final review of the one-task KAN-294 branch read the same diff on the same model, and neither found a Critical or Important issue.
 - **Estimate first (owner decision, 2026-12-13):** every package, whatever its tier or kind (docs, research and tooling included), gets a time estimate before its first implementation dispatch or edit: "~X h, range A-B h of active agent runtime" with the time it was written. The agent proposes it and the owner approves it with the plan. It goes in the plan; tier L, which writes no plan, puts it in the message that asks the owner to start. A size label (S, M, L) is not an estimate. The [metrics README](../metrics/README.md) records how a late or missing estimate is treated (`calibration_sample = no`).
 
 ## Who decides the tier
@@ -57,6 +58,7 @@ Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 
 
 - **Fold the plan.** When a package closes, its plan is folded: correction and supersession blocks become one short final text per task, and the full history is archived. A new package rewrites an affected task instead of appending correction blocks.
 - **Record the cost.** At package close, after the merge, the agent adds the package's rows to [`ticket-effort.csv`](../metrics/ticket-effort.csv) under the rules in the [metrics README](../metrics/README.md): `agent_runtime_min` filled, and the session cost in `notes` where available. Package I-c is the first.
+- **Batch the metrics rows (owner decision, 2026-12-14).** Effort rows no longer get one PR per package: one metrics PR per day collects the rows of every package closed that day, and the dashboard refresh follows its merge. The rows cannot ride in a package's own last PR, because `cycle_done` is that PR's merge time. Reason: 23 of the 56 PRs merged on main from 2026-12-12 to 2026-12-14 only added effort rows, each with its own CI run, merge go and, when main moved, branch update.
 
 ## Review of this page
 
@@ -66,6 +68,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-12 (quality assessment follow-up; owner decision):** the review-rounds rule was added under "Tiers".
 - **2026-12-12 (quality assessment follow-up, second part; owner decision):** the "Package close" section and the quality-assessment rule under "Independent review versus self-review" were added.
 - **2026-12-13 (KAN-289 close; owner decision):** the estimate-first rule was added under "Tiers" and the metrics README aligned with it. The research packages MR-P3, MR-P4 and MR-P6 had recorded only a size label, and KAN-289 no estimate, so none of their rows can calibrate.
+- **2026-12-14 (KAN-293 + KAN-294 package; owner decisions after a proportionality sweep):** the single-task branch rule was added under "Tiers" and the batching rule under "Package close"; the metrics README aligned with the batching.
 
 ## Open questions
 
