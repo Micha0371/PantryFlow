@@ -55,6 +55,8 @@ node scripts/usability/ui.cjs a-repeat-1 tap 4
 
 Wait for each command's final output before issuing another, including when a tool yields a running session ID. Do not run simultaneous bridge commands or send direct ADB/UI-automation input around the bridge. Its per-run command lock prevents overlapping commands, and direct input would bypass the recorded budget and action evidence.
 
+`pull` starts inside the largest vertical scroll container found in the current UI dump (falling back to the fixed 25%-75% screen-height path) and logs `start` as `list` or `fixed`.
+
 A successful `screen` brackets its image with matching interactive-layout dumps. Each tap checks that the current layout still matches an unused observation. Every action that changes the UI consumes that observation. After typing, scrolling, navigation or a rejection, request and inspect a new screenshot before tapping. A failed dump discards old targets; do not fall back to an older PNG or element list. These safeguards reduce stale actions but cannot make Android capture/input atomic.
 
 Use `mark signed-in` only after observing successful sign-in; it creates the optional post-login metric boundary. The marker is participant-reported, not independently authenticated evidence. The bridge records attempts, dispatched taps, character counts and image references without recording typed values in its action log. Rejected attempts consume the command budget; screenshots and explicit stress bursts are commands too.

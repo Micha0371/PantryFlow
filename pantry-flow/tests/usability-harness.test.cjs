@@ -181,3 +181,39 @@ test('device output above the 1 MiB child-process default is captured whole (log
   const bin=core.capture(process.execPath,['-e',`process.stdout.write(Buffer.alloc(${size},1))`],{timeout:30000,encoding:null});
   assert.ok(Buffer.isBuffer(bin));assert.equal(bin.length,size);
 });
+const box=(cls,b,extra='',kids='')=>`<node class="${cls}" ${extra} bounds="[${b[0]},${b[1]}][${b[2]},${b[3]}]">${kids}</node>`;
+const dump=inner=>`<hierarchy>${inner}</hierarchy>`;
+const pantryDump=()=>dump(box('android.widget.FrameLayout',[0,0,1080,1920],'',
+  box('android.widget.EditText',[40,400,1040,520],'text="Search" clickable="true"')+
+  box('android.view.ViewGroup',[0,520,1080,640])+
+  box('android.widget.ScrollView',[0,640,1080,1700],'resource-id="pantry-list" scrollable="true"',
+    box('android.view.ViewGroup',[0,640,1080,800],'text="Milk" clickable="true"')+box('android.view.ViewGroup',[0,800,1080,960],'text="Eggs" clickable="true"'))));
+const pullFor=async(xmlText,size=[1080,1920])=>{
+  const {XML}=require('@expo/config-plugins');
+  return core.pullPath(await XML.parseXMLAsync(xmlText),size);
+};
+test('pull path starts inside the Pantry list, below the search field, and ends within it',async()=>{
+  const p=await pullFor(pantryDump());
+  assert.equal(p.start,'list');assert.ok(p.from[1]>=640&&p.from[1]<1700&&p.from[1]>520);
+  assert.ok(p.to[1]<=1699&&p.to[1]>p.from[1]);assert.equal(p.from[0],540);assert.equal(p.to[0],540);
+});
+test('pull path picks the largest vertical scroll container',async()=>{
+  const p=await pullFor(dump(box('android.widget.ScrollView',[0,100,500,400],'scrollable="true"')+box('androidx.recyclerview.widget.RecyclerView',[0,500,1080,1800])));
+  assert.equal(p.start,'list');assert.ok(p.from[1]>=500);assert.equal(p.from[0],540);
+});
+test('pull path ignores a horizontal scroll view and falls back to the fixed path',async()=>{
+  const p=await pullFor(dump(box('android.widget.HorizontalScrollView',[0,600,1080,900],'scrollable="true"')));
+  assert.deepEqual(p,{from:[540,480],to:[540,1440],start:'fixed'});
+});
+test('pull path without any container is the old fixed 25%-75% path',async()=>{
+  const p=await pullFor(xml());
+  assert.deepEqual(p,{from:[540,480],to:[540,1440],start:'fixed'});
+});
+test('pull command sends one swipe inside the list and logs the start kind',async t=>{
+  const {dir,device,calls}=session(t);device.tree=async()=>pantryDump();device.size=async()=>[1080,1920];
+  await execute(dir,'pull',[],device);
+  const swipes=calls.filter(s=>String(s).startsWith('input swipe'));assert.equal(swipes.length,1);
+  const [x1,y1,x2,y2]=swipes[0].split(' ').slice(2,6).map(Number);
+  assert.ok(y1>=640&&y1<1700&&y2<=1699&&y2>y1&&x1===x2);assert.ok(swipes[0].endsWith(' 300'));
+  const d=actions(dir)[0].detail;assert.equal(d.start,'list');assert.equal(d.direction,'down');assert.deepEqual(d.from,[x1,y1]);assert.deepEqual(d.to,[x2,y2]);
+});

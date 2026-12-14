@@ -63,6 +63,26 @@ function elements(tree) {
     return result;
 }
 // Disabled countdown text and the system clock do not invalidate otherwise unchanged targets.
+function pullPath(tree, [w, h]) {
+    // Walk the raw dump: scroll containers often carry no text, so elements() drops them.
+    let best = null;
+    function visit(node) {
+        const a = node.$ || {}, cls = a.class || '';
+        const vertical = cls !== 'android.widget.HorizontalScrollView' && !cls.endsWith('.HorizontalScrollView') &&
+            (a.scrollable === 'true' || cls === 'android.widget.ScrollView' || cls.endsWith('RecyclerView') || cls.endsWith('ListView'));
+        const b = (a.bounds || '').match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/);
+        if (vertical && b) {
+            const [x1, y1, x2, y2] = b.slice(1).map(Number), area = (x2 - x1) * (y2 - y1);
+            if (x2 > x1 && y2 > y1 && (!best || area > best.area)) best = { x1, y1, x2, y2, area };
+        }
+        for (const child of node.node || []) visit(child);
+    }
+    for (const root of tree?.hierarchy?.node || []) visit(root);
+    if (!best) return { from: [Math.round(w * .5), Math.round(h * .25)], to: [Math.round(w * .5), Math.round(h * .75)], start: 'fixed' };
+    const x = Math.round((best.x1 + best.x2) / 2), startY = best.y1 + Math.round((best.y2 - best.y1) * .1);
+    const endY = Math.min(startY + Math.round(h * .36), best.y2 - 1);
+    return { from: [x, startY], to: [x, endY], start: 'list' };
+}
 function fingerprint(items) { return hash(JSON.stringify(items.filter(e => e.interactive))); }
 function assertFresh(state, live) {
     if (!state.observation || state.observation.used || state.observation.fingerprint !== fingerprint(live)) {
@@ -107,4 +127,4 @@ function summarize(actions) {
         screenshots: dispatched.filter(a => a.command === 'screen').length, deliberateBursts: dispatched.filter(a => a.command === 'rapid-tap').length,
         elapsedSeconds: actions.length > 1 ? (actions.at(-1).time - actions[0].time) / 1000 : 0 };
 }
-module.exports = { appRoot, APP, CAPTURE_MAX_BUFFER, capture, scenarios, runPath, existingRunPath, assertEvidencePath, read, write, append, hash, elements, fingerprint, assertFresh, shellQuote, burstScript, summarize, sanitizeDiagnostics, localVerifyLink, localAppTarget };
+module.exports = { appRoot, APP, CAPTURE_MAX_BUFFER, capture, scenarios, runPath, existingRunPath, assertEvidencePath, read, write, append, hash, elements, pullPath, fingerprint, assertFresh, shellQuote, burstScript, summarize, sanitizeDiagnostics, localVerifyLink, localAppTarget };
