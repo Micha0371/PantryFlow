@@ -872,3 +872,40 @@ test('the pantry filter row renders the same testIDs as before the shared contro
     assert.equal(h.has('pantry-filter-active-category'), false);
   } finally { h.unmount(); }
 });
+
+// KAN-294: a no-match view is pullable, so a load error can be retried from it.
+const filterNoMatch = h => { chip(h, 'pantry-filter-restock'); pick(h, 'pantry-filter-bakery'); closeSheet(h); };
+const searchNoMatch = h => h.type('zzz');
+for (const [name, id, enter] of [['search', 'pantry-search-no-match', searchNoMatch], ['filter', 'pantry-filter-no-match', filterNoMatch]]) {
+  test(`KAN-294: the ${name} no-match view sits in a scroll container that pulls to refresh`, () => {
+    const h = render(mixed());
+    try {
+      enter(h);
+      const scroll = h.by('pantry-no-match-scroll');
+      assert.equal(scroll.type, 'ScrollView');
+      assert.equal(scroll.findAll(n => n.props.testID === id).length > 0, true, 'the no-match view is inside the scroll container');
+      assert.equal(scroll.props.refreshControl.type, 'RefreshControl');
+      assert.equal(scroll.props.refreshControl.props.refreshing, false);
+      assert.equal(scroll.props.keyboardShouldPersistTaps, 'handled');
+      assert.equal(scroll.props.keyboardDismissMode, 'on-drag');
+      assert.equal(scroll.props.contentContainerStyle.flexGrow, 1);
+      act(() => scroll.props.refreshControl.props.onRefresh());
+      assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
+      h.set(() => { h.store.refreshing = true; });
+      assert.equal(h.by('pantry-no-match-scroll').props.refreshControl.props.refreshing, true);
+    } finally { h.unmount(); }
+  });
+}
+
+test('KAN-294: with a load error the no-match view shows the retry hint and a pull retries', () => {
+  const h = render(mixed());
+  try {
+    searchNoMatch(h);
+    h.set(() => { h.store.refreshError = 'err_load_items'; });
+    assert.equal(h.has('pantry-search-no-match'), true);
+    assert.equal(h.has('pantry-refresh-error'), true);
+    assert.equal(h.by('pantry-refresh-hint').props.children, 'refresh_error_hint');
+    act(() => h.by('pantry-no-match-scroll').props.refreshControl.props.onRefresh());
+    assert.deepEqual(h.log.refreshes, ['focus', 'pull']);
+  } finally { h.unmount(); }
+});

@@ -384,26 +384,38 @@ export default function PantryScreen() {
             onClearAll={() => { setCategoryFilter('all'); setNotOnList(false); setRestock(false); }}
             returnFocusTo={filterButton}
           />
-          {filtersActive && results.length === 0 ? (
-            <View style={styles.noMatch} testID="pantry-filter-no-match">
-              <Text style={styles.noMatchTitle}>{t(filterNoMatchKey)}</Text>
-              {trimmedQuery ? <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text> : null}
-              <Button
-                label={t('filter_show_all')}
-                onPress={() => { setQuery(''); clearFilters(); }}
-                testID="pantry-filter-show-all"
-              />
-            </View>
-          ) : trimmedQuery && results.length === 0 ? (
-            <View style={styles.noMatch} testID="pantry-search-no-match">
-              <Text style={styles.noMatchTitle}>{t('pantry_search_no_match_title')}</Text>
-              <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text>
-              <Button
-                label={t('pantry_search_clear')}
-                onPress={() => setQuery('')}
-                testID="pantry-search-no-match-clear"
-              />
-            </View>
+          {(filtersActive || trimmedQuery) && results.length === 0 ? (
+            // Scrollable so a no-match view can be pulled to retry a load error (KAN-294).
+            <ScrollView
+              testID="pantry-no-match-scroll"
+              style={{ marginBottom: keyboardOverlap }}
+              contentContainerStyle={styles.emptyScroll}
+              refreshControl={refreshControl}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+            >
+              {filtersActive ? (
+                <View style={styles.noMatch} testID="pantry-filter-no-match">
+                  <Text style={styles.noMatchTitle}>{t(filterNoMatchKey)}</Text>
+                  {trimmedQuery ? <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text> : null}
+                  <Button
+                    label={t('filter_show_all')}
+                    onPress={() => { setQuery(''); clearFilters(); }}
+                    testID="pantry-filter-show-all"
+                  />
+                </View>
+              ) : (
+                <View style={styles.noMatch} testID="pantry-search-no-match">
+                  <Text style={styles.noMatchTitle}>{t('pantry_search_no_match_title')}</Text>
+                  <Text style={styles.noMatchQuery}>{`"${trimmedQuery}"`}</Text>
+                  <Button
+                    label={t('pantry_search_clear')}
+                    onPress={() => setQuery('')}
+                    testID="pantry-search-no-match-clear"
+                  />
+                </View>
+              )}
+            </ScrollView>
           ) : (
             <FlatList
               ref={listRef}
