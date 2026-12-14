@@ -12,7 +12,7 @@
 
 **Earlier runs:** [2026-12-04](2026-12-04-usability-rerun.md), [2026-12-05](2026-12-05-usability-rerun.md) (ad hoc kit) and the [MR-P5 runs](2026-12-14-usability-rerun.md) (B, G, E on `dffbce3` with the maintained tool). Only the MR-P5 runs used the same tool, so the comparisons with 4/5 December are about behaviour, not numbers.
 
-**What this sweep changed:** nothing in the app, the tool, the hosted system or Google Play. No Jira ticket was created.
+**What this sweep changed:** nothing in the app, the tool, the hosted system or Google Play. The proposal in §5 was created afterwards as KAN-297 (TEST-18), with the owner's go.
 
 **Local evidence:** `.verification/usability/<run>/` for runs `a-ak-1` … `k-ak-1` (participant.md, observer.md, actions.jsonl, screenshots, device-logcat.txt, result.json) on the owner's machine. None of it is committed.
 
@@ -89,9 +89,9 @@ Every claim below was checked against the run's screenshots, `actions.jsonl` or 
 
 Effect: J could not scroll back and worried that a fifth Low item was skipped; its data checks passed. Earlier "cannot scroll back up" reports at large fonts may be unreliable for the same reason.
 
-## 5. Ticket proposals (owner's go needed; preview before any create)
+## 5. Ticket proposals
 
-1. **TEST-18: usability bridge `swipe` starts inside the scroll container** (next free key KAN-296, checked free 2026-12-14). Subtask under KAN-88, labels `pantryflow slice-3 engineering testing p3 usability-ak-sweep-2026-12-14`. Like KAN-293: `swipe up/down` start and end inside the vertical scroll container found in the UI dump (same ranking as `pull`) and fall back to the fixed path only without one; the action log records the start. Fixtures from real dumps (Pantry with chips at font 2.0, Einkauf at 1.3), a negative control for the fallback, a device check that `swipe down` scrolls J's filtered Pantry back up, and a runbook line.
+1. **KAN-297 (TEST-18): usability bridge `swipe` starts inside the scroll container** (created as KAN-297 on 2026-12-14 with the owner's go). Subtask under KAN-88, labels `pantryflow slice-3 engineering testing p3 usability-ak-sweep-2026-12-14`. Like KAN-293: `swipe up/down` start and end inside the vertical scroll container found in the UI dump (same ranking as `pull`) and fall back to the fixed path only without one; the action log records the start. Fixtures from real dumps (Pantry with chips at font 2.0, Einkauf at 1.3), a negative control for the fallback, a device check that `swipe down` scrolls J's filtered Pantry back up, and a runbook line.
 2. **No new app tickets.** Every app observation is already ticketed (KAN-207, 209, 210, 214, 217) or by design. The punctuation-only name is a question for the owner.
 
 ## 6. Harness notes
