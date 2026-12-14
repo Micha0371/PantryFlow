@@ -346,21 +346,25 @@ matched the recorded hosted state. Results:
   because the definer `postgres` does not own it. So the event-trigger fire path
   does no EXECUTE check on the creating role.
 - Before the revoke, a direct client call was not reliably refused. Under
-  `SET ROLE anon`, a `PERFORM` or `... IS NULL` call returned without an error
-  and without running the body; a plain `SELECT` failed only when displaying
-  the result. With no `SET ROLE`, or as `postgres`, PL/pgSQL refused it
-  ("trigger functions can only be called as triggers"). The mechanism was not
-  investigated.
+  `SET ROLE anon` (and `SET ROLE supabase_admin`), a `PERFORM` or `... IS NULL`
+  call returned without an error and without running the body; a plain
+  `SELECT` failed only when displaying the result. Under `SET ROLE postgres`,
+  PL/pgSQL refused it ("trigger functions can only be called as triggers"). The
+  behaviour also depended on the function's owner: new test functions owned by
+  the superuser were refused when called without `SET ROLE`, while a
+  `postgres`-owned test function called as `anon` was not. The mechanism was
+  not investigated.
 - The trigger did not fire for `supabase_auth_admin`, before or after the
   revoke. The platform-role case is therefore not proven.
 
 **Hosted run** (CLI 3.2.0; an isolated workdir holding only the
-`ops/hosted-baseline` `config.toml`; a hash check and an empty names-only
-`SUPABASE_*` check before each command; one owner go per step):
+`ops/hosted-baseline` `config.toml`; before each command a file hash check (for
+H5 a script guard instead) and an empty names-only `SUPABASE_*` check; one owner
+go per step):
 
 | Step | UTC (2026-12-14) | Result |
 | --- | --- | --- |
-| H1 read-only check (`--read-only --output-format json`, as `supabase_read_only_user`) | 01:28:05–01:28:13 | Equal to the recorded state: `plpgsql`, returns `event_trigger`, SECURITY DEFINER, `search_path=pg_catalog`, owner `postgres`, ACL `=X/postgres, postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres`, hash `dd9ce3fd…`, `ensure_rls` unchanged, server 170011. The `Target:` line showed the ref only, and the owner accepted the result |
+| H1 read-only check (`--read-only --output-format json`, as `supabase_read_only_user`) | 01:28:05–01:28:13 | Equal to the recorded state: `plpgsql`, returns `event_trigger`, SECURITY DEFINER, `search_path=pg_catalog`, owner `postgres`, ACL `=X/postgres, postgres=X/postgres, anon=X/postgres, authenticated=X/postgres, service_role=X/postgres`, hash `dd9ce3fd…`, `ensure_rls` unchanged, server 170011. The `Target:` line showed the ref only (the go request had expected the project name too); the owner proceeded to H2 without objection |
 | H2 revoke (owner's PowerShell, write path, `--output-format text`, consent prompt answered in person; this path runs as `postgres`, see H4) | 01:29:25–01:29:35 | Prompt named the project, exit 0. No command tag was printed, so H3 is the proof |
 | H3 read-back | 01:31:08–01:31:10 | Exactly three changes against H1: ACL `{postgres=X/postgres,service_role=X/postgres}`, `anon` and `authenticated` EXECUTE false. Hash, `ensure_rls` and `service_role` EXECUTE unchanged |
 | H4 probe that cannot commit (one `DO` block, owner-sent): create `public.pf_probe_kan275`, read `relrowsecurity`, always `RAISE EXCEPTION` | 01:31:55–01:32:03 | `ERROR: P0001: pf_probe relrowsecurity=t user=postgres`, exit 1, so the trigger still enables RLS. Read-back at 01:32:26: no `pf_probe%` table, every column equal to H3 |
@@ -369,8 +373,8 @@ matched the recorded hosted state. Results:
 Security Advisor (owner-reported from the dashboard, 2026-12-14 about 02:35
 CET, no screenshot): the warnings on `rls_auto_enable()` are gone (the two lints
 named in the [SEC-02 table](2026-11-21-sec02-hosted-drift-check.md)). Four remain,
-on the two trigger functions `handle_new_user()` and `handle_new_profile()`
-(KAN-133).
+on "the two trigger functions" (owner's words), which the SEC-02 table names as
+`handle_new_user()` and `handle_new_profile()` (KAN-133).
 
 File SHA-256: read file `2d7cf92b4dd391a9d002eefebe11ddc199afa22a9c02e8431e62ae9df2708874`,
 revoke `9d135ad34cb1d5f6a5a2d9ea39c6a59a6cedf3013fe55fd2be4d8a0dbb4d4111`, probe
@@ -379,7 +383,11 @@ revoke `9d135ad34cb1d5f6a5a2d9ea39c6a59a6cedf3013fe55fd2be4d8a0dbb4d4111`, probe
 `.superpowers/sdd/2026-12-14-kan275-revoke/` folder.
 
 Limits: the hosted probe ran as `postgres`, which keeps EXECUTE. That a creator
-without EXECUTE still fires the trigger is proven only locally. If the platform
+without EXECUTE still fires the trigger is proven only locally;
+`supabase_storage_admin` was not tested. If hosted did check EXECUTE on the fire
+path, the first sign would be `42501 permission denied for function
+rls_auto_enable` on a CREATE TABLE by such a role (for example during a platform
+Auth or Storage upgrade). That error is the trigger for the contingency below. If the platform
 recreates the helper, the old grants may return; the SEC-02 drift check reads
 this ACL ([next check](2026-11-21-sec02-hosted-drift-check.md)). The KAN-8 rule
 above is unchanged: application migrations enable and test RLS explicitly and
