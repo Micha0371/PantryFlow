@@ -1,6 +1,5 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
 const { XML } = require('@expo/config-plugins');
 const core = require('./core.cjs');
 const locks = require('../e2e-lock.cjs');
@@ -162,7 +161,7 @@ function liveDevice(cfg) {
     shell: s => adb(['shell', s]),
     size: () => viewport(adb(['shell', 'wm', 'size'])),
     mail: sub => {
-      const out = execFileSync(process.execPath, ['--import', 'tsx', path.join(__dirname, 'fixtures.ts'), 'mail', cfg.id, ...(sub ? [sub] : [])], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(cfg.pid) }, stdio: ['ignore', 'pipe', 'pipe'] });
+      const out = core.capture(process.execPath, ['--import', 'tsx', path.join(__dirname, 'fixtures.ts'), 'mail', cfg.id, ...(sub ? [sub] : [])], { timeout: 20000, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(cfg.pid) } });
       console.log(out.trim());
     },
   };
