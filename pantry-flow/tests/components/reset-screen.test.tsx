@@ -689,6 +689,15 @@ describe('ReauthRequired: a reset link with no session on the device (final revi
     expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/login');
   });
 
+  test('KAN-207 review: the wrong-account Forgot password carries no address although another user is signed in', async () => {
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u2', email: 'bob@example.test' } }, user: { id: 'u2', email: 'bob@example.test' } });
+    mockExchange.mockResolvedValue('wrong_account');
+    await render(<ResetPassword />);
+    await flush();
+    await press('reset-forgot');
+    expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+  });
+
   test('the recovery session was lost before the 204: back to sign-in', async () => {
     mockExchange.mockResolvedValue('reauth_required');
     await render(<ResetPassword />);

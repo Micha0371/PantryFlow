@@ -155,6 +155,7 @@ export default function ResetPassword() {
     });
   };
 
+  // (The wrong-account view opens it without an address: the signed-in user there is not the reset link's account.)
   const goForgot = () => {
     const known = user?.email ?? emailRef.current;
     if (known) router.replace({ pathname: '/(auth)/forgot-password', params: { email: known } });
@@ -177,7 +178,7 @@ export default function ResetPassword() {
   if (leaving || loading) body = <Progress />;
   else if (expired) body = <LinkProblem message={t('reset_session_expired')} onForgot={() => leaveExpired(goForgot)} onLogin={() => leaveExpired(goLogin)}
     busy={expiredBusy} error={expiredError} />;
-  else if (wrongAccount) body = <LinkProblem message={t('reauth_wrong_account')} onForgot={goForgot} onLogin={goLogin} />;
+  else if (wrongAccount) body = <LinkProblem message={t('reauth_wrong_account')} onForgot={() => router.replace('/(auth)/forgot-password')} onLogin={goLogin} />;
   else if (reauthBusy) body = <Progress />;
   else if (result === 'reauth_required' || (credentialOp?.phase === 'reauth_required' && (session || !code))) return <Redirect href="/(auth)/login" />;
   else if ((credentialOp && credentialOp.phase !== 'reauth_required') || recoverySession || updating || cancelling) {
