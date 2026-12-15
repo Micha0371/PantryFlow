@@ -64,6 +64,8 @@ export default function LoginScreen() {
   // The marker's address is offered once, while the field is still empty. A marker with no address (unreadable) offers none.
   const markerEmail = reauth ? credentialOp?.email : '';
   useEffect(() => { if (markerEmail) setEmail(current => current || markerEmail); }, [markerEmail]);
+  // The address route parameter (KAN-207) fills the field at mount (initial state) and, if it arrives later, only while the field is empty.
+  useEffect(() => { if (emailParam) setEmail(current => current || emailParam); }, [emailParam]);
 
   const onSubmit = async () => {
     if (submitLock.current) return;

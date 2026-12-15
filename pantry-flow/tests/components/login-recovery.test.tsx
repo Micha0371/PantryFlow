@@ -189,3 +189,15 @@ test('KAN-207: the marker address does not overwrite a pre-filled email', async 
   await render(<LoginScreen />);
   expect(screen.getByTestId('login-email').props.value).toBe('param@example.test');
 });
+
+test('KAN-207: an email parameter that arrives after mount fills an empty field and never overwrites a typed value', async () => {
+  const view = await render(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('');
+  mockParams.mockReturnValue({ email: 'late@example.test' });
+  await view.rerender(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('late@example.test');
+  await fireEvent.changeText(screen.getByTestId('login-email'), 'typed@example.test');
+  mockParams.mockReturnValue({ email: 'other@example.test' });
+  await view.rerender(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('typed@example.test');
+});
