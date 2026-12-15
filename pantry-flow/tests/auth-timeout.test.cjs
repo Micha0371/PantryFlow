@@ -196,3 +196,34 @@ test('a buffered PUT /user answer without a body stays bodiless', async () => {
   assert.equal(response.status, 204);
   assert.equal(await response.text(), '');
 });
+
+// KAN-286 (TEST-13): supabase-js passes strings, but fetch also takes a URL object or a Request. Both are classified by their own URL
+// (and a Request by its own method), so they get the same timeouts and the same send-window refusal as a string.
+test('a URL object or a Request input is timed by its URL like a string', async () => {
+  const seen = [];
+  const timed = withRequestTimeouts(hanging(seen), { formMs: 50, dataMs: 50 });
+  const signIn = new URL('http://x/auth/v1/token?grant_type=password');
+  const read = new Request('http://x/rest/v1/pantry_items?select=*');
+  // A refresh is never timed (see above): with a URL or a Request it must still be told apart from a timed request by its URL.
+  const refreshUrl = new URL('http://x/auth/v1/token?grant_type=refresh_token');
+  const refreshRequest = new Request('http://x/auth/v1/token?grant_type=refresh_token', { method: 'POST' });
+  const ended = [timed(signIn, { method: 'POST' }), timed(read)].map(request => assert.rejects(within(request, 'the timeout must end it'), error => error.name === 'AbortError'));
+  // The untimed refreshes never settle against the hanging server; nothing waits for them.
+  void timed(refreshUrl, { method: 'POST' });
+  void timed(refreshRequest);
+  await Promise.all(ended);
+  assert.equal(seen.length, 4);
+  assert.ok(seen[0].signal instanceof AbortSignal, 'the sign-in URL got the form timeout');
+  assert.ok(seen[1].signal instanceof AbortSignal, 'the data Request got the data timeout');
+  assert.equal(seen[2].signal, undefined, 'a refresh URL gets no timeout');
+  assert.equal(seen[3].signal, undefined, 'a refresh Request gets no timeout');
+});
+
+test('a closed send window refuses a PUT /auth/v1/user Request by its own method, and the fetcher is not called', async () => {
+  let called = 0;
+  const timed = withRequestTimeouts(async () => { called++; return ok(); }, { formMs: 50, dataMs: 50 });
+  closeUserUpdateWindow();
+  await assert.rejects(timed(new Request('http://x/auth/v1/user', { method: 'PUT', body: '{}' })), error => error.name === 'AbortError');
+  await assert.rejects(timed(new URL('http://x/auth/v1/user'), { method: 'PUT' }), error => error.name === 'AbortError');
+  assert.equal(called, 0);
+});
