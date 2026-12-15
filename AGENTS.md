@@ -19,8 +19,10 @@ dumping scripts. Fixture tests run without live credentials.
 
 GitHub uses the local CLI documented in [tools/github/README.md](tools/github/README.md).
 Read that document before using GitHub. Run `python tools/github/github.py check`
-to verify local configuration; the repository is `Micha0371/PantryFlow`. Its
-token is the Windows Generic Credential
+to verify local configuration; the default repository is `Micha0371/PantryFlow`.
+The CLI serves only the configured allowlist of the owner's own repositories,
+selected per command with `--repo OWNER/NAME` and never inferred; never add an
+employer (SSI-IT) repository. Its token is the Windows Generic Credential
 `GitHub - https://api.github.com/Micha0371`, retrieved internally with the same
 secret-handling rules. Merge a pull request only with the owner's explicit go naming it, through `github.py merge` pinned to the reviewed head. Never read the GitHub credential or call the authenticated GitHub API outside `tools/github`.
 
