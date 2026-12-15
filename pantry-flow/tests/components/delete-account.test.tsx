@@ -299,6 +299,16 @@ test('a paused refusal is shown as a notice and not as the password field\'s err
 // The notice sits above the field: with the keyboard open or a large font it must be brought into view by the screen itself, at its measured y
 // (the layout event arrives after the commit that mounts the notice).
 const layoutAt = (y: number) => fireEvent(screen.getByTestId('delete-notice'), 'layout', { nativeEvent: { layout: { x: 0, y, width: 300, height: 40 } } });
+// A first paused refusal whose notice is measured at y 240 and scrolled to once.
+async function measuredPausedRefusal(scrollTo: jest.SpyInstance) {
+  const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+  await typePassword();
+  await press(submitButton());
+  await flush();
+  await act(async () => { layoutAt(240); });
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  return h;
+}
 
 test('the first paused refusal scrolls to the notice once it is measured', async () => {
   const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
@@ -320,12 +330,7 @@ test('the first paused refusal scrolls to the notice once it is measured', async
 test('a repeated paused refusal scrolls to the measured y again', async () => {
   const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
   try {
-    const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
-    await typePassword();
-    await press(submitButton());
-    await flush();
-    await act(async () => { layoutAt(240); });
-    expect(scrollTo).toHaveBeenCalledTimes(1);
+    const h = await measuredPausedRefusal(scrollTo);
     await press(submitButton());
     await flush();
     expect(h.deletion.snapshot().phase).toBe('confirming');
@@ -341,12 +346,7 @@ test('a repeated paused refusal scrolls to the measured y again', async () => {
 test('a layout event without a pending refusal does not scroll', async () => {
   const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
   try {
-    await openConfirming({ ticket: async () => answer(503, 'maintenance') });
-    await typePassword();
-    await press(submitButton());
-    await flush();
-    await act(async () => { layoutAt(240); });
-    expect(scrollTo).toHaveBeenCalledTimes(1);
+    await measuredPausedRefusal(scrollTo);
     await act(async () => { layoutAt(300); });
     expect(scrollTo).toHaveBeenCalledTimes(1);
   } finally {
@@ -477,12 +477,7 @@ test('the Sign out button is only on the Unknown screen', async () => {
 test('a republished paused refusal scrolls at once to the already measured notice, without a new layout event', async () => {
   const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
   try {
-    const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
-    await typePassword();
-    await press(submitButton());
-    await flush();
-    await act(async () => { layoutAt(240); });
-    expect(scrollTo).toHaveBeenCalledTimes(1);
+    const h = await measuredPausedRefusal(scrollTo);
     const before = h.deletion.snapshot();
     await act(async () => { await h.deletion.resume(); });
     const after = h.deletion.snapshot();
@@ -515,7 +510,7 @@ test('Try again on the not-deleted notice opens the confirmation form again, sen
   expect(screen.getByTestId('delete-password')).toBeTruthy();
   expect(submitButton()).toBeTruthy();
   expect(screen.queryByTestId('delete-notice')).toBeNull();
-  expect(h.call.mock.calls.length).toBe(calls);
+  expect(h.call.mock.calls).toHaveLength(calls);
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
