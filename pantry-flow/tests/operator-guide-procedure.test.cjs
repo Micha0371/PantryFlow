@@ -407,7 +407,7 @@ test('guide section 7 step 8 entry B account gone reads the ledger before any se
   assert.match(entryB, /Dated 2026-12-15 \(KAN-59, I-c Task 20; replaces the post-activation note of 2026-12-12\)/);
   assert.match(entryB, /List every `intent-\*` subject in Resend's sent list from the step 1 start time noted on tab 1, open each one in the ledger mailbox and read its `user_id`: those with this UUID, other than g, are the other generations\./);
   assert.match(entryB, /A generation that step 2 returned and resolved with `not_committed` counts as having `not_committed`\./);
-  assert.match(entryB, /if the only open point is an `intent-<g′>` without an outcome, wait 5 minutes and read once more\./);
+  assert.match(entryB, /for the routes after "Rolled back", if the only open point is an `intent-<g′>` without an outcome, wait 5 minutes and read once more\./);
   assert.doesNotMatch(s8, /Dated 2026-12-12: this reading holds only while the barrier is paused/);
   assert.match(s8, /decided by step 7 \(for entry B with the account gone, together with the ledger read below\), not by the editor message/);
   assert.match(s8, /A 409 on `account-deleted-<user id>` in this entry means the function's own message arrived first: it is not a resend and not a stop\./);
@@ -422,7 +422,8 @@ test('guide section 7 step 8 entry B account gone routes in order: rolled back, 
   assert.ok(order.every((i, k) => k === 0 || order[k - 1] < i), 'routes in order, before the still-there bullet');
   assert.match(bullet(s8, starts[0]), /Then the first of these that applies decides:$/);
   const back = bullet(s8, starts[1]);
-  assert.match(back, /step 5 returned an error that step 6 treats as a rollback \(any step 6 bullet except a lost connection, a timeout, a run without a prompt, and "no request row" after a step 5 that may have run\)\. g did not commit, whatever the read shows\./);
+  assert.match(back, /step 5 returned one of the errors of the step 6 bullets from `PF_DELETION_INELIGIBLE` to the block's own system faults \(not "no request row", and not the last bullet, "Any other error, a lost connection or an editor timeout"\)\. g did not commit, whatever the read shows\./);
+  assert.match(back, /send `account_deleted` only if Resend's sent list shows no `account-deleted-<user id>`\. Note on tab 1 which g′ the read shows as `committed`; if none, go to the owner after the sends\./);
   assert.match(back, /Send `not_committed` for g \(key `outcome-<g>`\)/);
   assert.doesNotMatch(back, /Send `committed`/);
   const own = bullet(s8, starts[2]);
