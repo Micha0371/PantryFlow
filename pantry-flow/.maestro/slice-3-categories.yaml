@@ -161,6 +161,9 @@ name: Slice 3 categories and filters journey
     notVisible: Cheese 14
     timeout: 15000
 - assertVisible: Milk
+# Milk is Out and not open on the shopping list, so the Shopping tab offers its bulk button and the Pantry points to it (KAN-214).
+- assertVisible:
+    id: pantry-restock-hint
 # Together with the Dairy category (picked in the Filters sheet; Done closes it) nothing matches: the filter's own empty state.
 - tapOn:
     id: pantry-filter-open

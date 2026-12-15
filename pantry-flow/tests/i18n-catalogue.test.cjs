@@ -152,3 +152,11 @@ test('the sign-out confirmation texts are the owner-approved wording in English 
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+
+// KAN-214 (UX-65): the screen tests echo keys, so the owner-approved wording of the Pantry restock hint is pinned here.
+test('the Pantry restock hint text is the owner-approved wording in English and German', () => {
+  const approved = {
+    pantry_restock_hint: ['Tip: on the Shopping tab you can add all low and out items at once.', 'Tipp: Auf dem Tab Einkauf kannst du alle knappen und fehlenden Artikel auf einmal hinzufügen.'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});
