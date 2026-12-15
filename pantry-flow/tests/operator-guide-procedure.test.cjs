@@ -93,7 +93,9 @@ test('guide section 7 keeps the account-gone path, the backend check and the one
   assert.match(s5, /Run it as one file, never statement by statement/);
   assert.match(s5, /db query --remote=oiqteedkfwmcertgxqga --workdir <isolated> --file <absolute path>/);
   assert.ok(!s5.replace('(no `--read-only`)', '').includes('--read-only'), 'the run form is not read-only');
-  assert.match(bullet(s5, '- **Command.**'), /answering the prompt in person; locally the same file runs through the local stack's psql\. Use the owner's database role at the default READ COMMITTED\.$/);
+  const command = bullet(s5, '- **Command.**');
+  rule(command, 'answering the prompt in person', ["local stack's psql"], 2, 'step 5 command');
+  rule(command, "owner's database role", ['READ COMMITTED'], 0, 'step 5 role');
   // One file, one statement: a single top-level DO ... END $$; with both post-checks raising inside the block.
   const sql = /```sql\n([\s\S]*?)```/.exec(s5)[1].replace(/^ {3}/gm, '');
   assert.match(sql, /^DO \$\$\n[\s\S]*\nEND \$\$;\n$/, 'exactly one DO block and nothing after it but a newline');
@@ -146,6 +148,53 @@ function bullet(text, start) {
   return text.slice(at, end < 0 ? undefined : end);
 }
 
+// Structural pins (KAN-278): instead of one exact sentence, a rule names its elements (its route, codes and numbers),
+// each must appear in the sentence that holds the anchor, in any order, and the sentence keeps its exact count of
+// polarity words. A rewording passes; a deleted rule, an added or removed negation or a changed number fails.
+const POLARITY = /\b(?:not|no|never|none|nothing|nor|neither|cannot|unless|without|except|excluding|instead|skip|only)\b/gi;
+
+function rule(text, anchor, elements, polarity, label) {
+  const found = sentence(text, anchor);
+  requireIn(found, elements, label);
+  assert.equal((found.match(POLARITY) || []).length, polarity, `${label}: ${polarity} polarity words (${POLARITY.source}) in: ${found}`);
+}
+
+function sentence(text, anchor) {
+  const at = text.toLowerCase().indexOf(anchor.toLowerCase());
+  assert.ok(at >= 0, `sentence with "${anchor}" exists`);
+  const stop = text.lastIndexOf('. ', at);
+  const from = Math.max(stop < 0 ? 0 : stop + 2, text.lastIndexOf('\n', at) + 1);
+  const ends = [text.indexOf('. ', at + anchor.length), text.indexOf('\n', at)].filter(i => i >= 0);
+  return text.slice(from, ends.length ? Math.min(...ends) + 1 : undefined);
+}
+
+// Case is ignored in anchors and elements, so a sentence may start with any of them. An element that starts or ends
+// with a digit does not match inside a longer number ("at most 5" is not found in "at most 50", "5,000" or "5.5").
+function contains(text, element) {
+  const hay = text.toLowerCase();
+  const needle = element.toLowerCase();
+  for (let at = hay.indexOf(needle); at >= 0; at = hay.indexOf(needle, at + 1)) {
+    const before = /^\d/.test(needle) && /\d[.,]?$/.test(hay.slice(Math.max(0, at - 2), at));
+    const after = /\d$/.test(needle) && /^[.,]?\d/.test(hay.slice(at + needle.length, at + needle.length + 2));
+    if (!before && !after) return true;
+  }
+  return false;
+}
+
+function requireIn(text, elements, label) {
+  for (const element of elements) assert.ok(contains(text, element), `${label}: needs "${element}"`);
+}
+
+function forbidIn(text, elements, label) {
+  for (const element of elements) assert.ok(!contains(text, element), `${label}: never "${element}"`);
+}
+
+function inOrder(text, markers, label) {
+  const at = markers.map(m => text.indexOf(m));
+  markers.forEach((m, k) => assert.ok(at[k] >= 0, `${label}: "${m}" exists`));
+  assert.ok(at.every((i, k) => k === 0 || at[k - 1] < i), `${label}: in this order: ${markers.join(' | ')}`);
+}
+
 test('guide section 7 checks the CLI version and SUPABASE_* before step 1', () => {
   const exec = executionText();
   const pre = exec.slice(0, exec.search(/^1\. \*\*/m));
@@ -160,15 +209,18 @@ test('guide section 7 step 5 routes on the prompt and the Target: line', () => {
   assert.match(s5, /`SUPABASE_YES` answers the prompt by itself/);
   assert.match(s5, /not piped or redirected, and never with `--yes`/);
   const prompt = bullet(s5, '- **Prompt and `Target:`.** Before you answer the prompt');
-  assert.match(prompt, /read the project name in it\. On any other project answer No: nothing ran\. This is the `Target:` rule of the preamble, and it is one rule: stop, give no verdict, do nothing more on this path, and go to the owner; the intent for g stays unresolved and the backstop \(section 4 step 4\) resolves it\./);
-  assert.match(prompt, /After the command, check that the `Target:` line names `oiqteedkfwmcertgxqga`\. If it names another project, give no verdict and go to the owner\./);
+  requireIn(prompt, ['read the project name'], 'prompt');
+  rule(prompt, 'any other project', ['answer No', 'nothing ran'], 2, 'wrong project at the prompt');
+  rule(prompt, 'one rule', ['stop', 'give no verdict', 'do nothing more on this path', 'go to the owner', 'unresolved', 'backstop (section 4 step 4)'], 2, 'Target: rule');
+  rule(prompt, '`Target:` line', ['After the command', '`oiqteedkfwmcertgxqga`'], 0, 'Target: line check');
+  rule(prompt, 'another project', ['give no verdict', 'go to the owner'], 1, 'wrong Target: line');
   assert.ok(prompt.indexOf('Before you answer') < prompt.indexOf('After the command'), 'the project check comes before the answer');
 });
 
 test('guide section 7 step 5 treats a run without a prompt as run', () => {
   const noPrompt = bullet(step(5), '- **No prompt.** The write path always shows a prompt.');
-  assert.match(noPrompt, /If no prompt appears and the command ends, treat it as run, unless it printed "Nothing was changed" \(the "Nothing ran" bullet below\): give no verdict, do not repeat it, and go to step 7 \(entry B; step 6 first if the command did not end with exit code 0\)\./);
-  assert.match(noPrompt, /A step 6 code in the output \(for example `PF_DELETION_CALL_BUSY`\) follows step 6, not this rule\./);
+  rule(noPrompt, 'no prompt appears', ['treat it as run', 'unless', '"Nothing was changed"', 'give no verdict', 'do not repeat', 'step 7 (entry B', 'step 6 first', 'not end with exit code 0'], 7, 'no prompt');
+  rule(noPrompt, 'step 6 code', ['follows step 6', 'not this rule'], 1, 'step 6 code without a prompt');
 });
 
 test('guide section 7 step 6 sends "no request row" after a possibly-run step 5 to entry B first', () => {
@@ -196,12 +248,15 @@ test('guide section 7 step 6 routes PF_DELETION_INELIGIBLE to not_committed', ()
   assert.match(inelig, /do not retry\. Go to step 7 \(entry B\) and send `not_committed` for g in step 8\./);
 });
 
-test('guide section 7 step 8 confirms each send and never resends', () => {
+// "Never resend" is pinned once, in the step 8 rule-list test below.
+test('guide section 7 step 8 confirms each send and reruns only a send without an attempt line', () => {
   const s8 = step(8);
-  assert.match(s8, /After each send, confirm `verdict: accepted` and that the subject arrived in the ledger mailbox\./);
-  assert.match(s8, /If it is not there within three minutes, Resend's sent list decides: absent, bounced, suppressed or failed is a stop for the owner; sent or delivered but not in the mailbox is a ledger gap \(section 3\)\./);
-  assert.match(s8, /Any output without an `attempt` line \(Refused or Failed\) sent nothing; fix the cause and run it again\./);
-  assert.match(s8, /After an `attempt` line, do not run the send again: a second run is a resend; go to the owner\./);
+  const confirm = bullet(s8, '- **Confirm.**');
+  rule(confirm, 'After each send', ['`verdict: accepted`', 'arrived in the ledger mailbox'], 0, 'confirm');
+  rule(confirm, 'three minutes', ["Resend's sent list decides", 'absent', 'bounced', 'suppressed', 'failed', 'stop for the owner', 'sent or delivered', 'not in the mailbox', 'ledger gap (section 3)'], 2, 'not in the mailbox');
+  inOrder(sentence(confirm, 'three minutes'), ['absent', 'stop for the owner', 'sent or delivered', 'ledger gap'], 'each Resend state keeps its route');
+  const noAttempt = bullet(s8, '- **No `attempt` line.**');
+  rule(noAttempt, 'without an `attempt` line', ['sent nothing', 'fix the cause', 'run it again'], 3, 'no attempt line');
 });
 
 // Branch completeness of section 7 (KAN-59, review of e8cc775 and its refute). Each pin fails when its rule is removed.
@@ -310,12 +365,12 @@ test('guide section 7 step 1 gives the ineligible stop a record and a reply, and
 
 test('guide section 7 sends the nothing-deleted reply in the challenge thread and never reuses g', () => {
   const reply = bullet(section7(), '- **Nothing deleted.**');
-  assert.match(reply, /the reply goes as a reply in the challenge thread and is short and neutral: the deletion is not complete yet and will be completed, or answered with reasons, within the period/);
-  assert.match(reply, /\(the step 1 ineligible stop, step 9 with the account still there, or a stop with the account gone and something left behind or step 7 incomplete \(step 9\), where the deletion is likewise not complete yet\)/);
-  assert.match(reply, /For an ineligible account the reply is reasoned and names what the user can do\. Wording subject to legal review/);
-  assert.match(reply, /No new challenge is issued while it is open and inside the period; the code stays `used`\. Each attempt is noted on tab 1\./);
-  assert.match(reply, /A later attempt restarts at step 1 and never reuses an earlier g; step 3 chooses a new one\./);
-  assert.match(reply, /The owner may close the case as `refused` \(see Closure\)\./);
+  rule(reply, 'without a deletion', ['step 1 ineligible stop', 'step 9 with the account still there', 'something left behind', 'step 7 incomplete', 'challenge thread', 'not complete yet', 'within the period'], 4, 'nothing-deleted reply');
+  rule(reply, 'ineligible account', ['reasoned', 'what the user can do'], 0, 'ineligible reply');
+  requireIn(reply, ['legal review', 'Each attempt is noted on tab 1'], 'nothing-deleted reply');
+  rule(reply, 'No new challenge', ['while it is open', 'inside the period', 'code stays `used`'], 1, 'no new challenge');
+  rule(reply, 'never reuses an earlier g', ['later attempt', 'step 1', 'step 3', 'new one'], 1, 'never reuse g');
+  rule(reply, '`refused`', ['owner', 'close the case', 'Closure'], 0, 'refused');
 });
 
 test('guide section 7 names the case closure states, when a case is refused, and the closure date', () => {
@@ -370,14 +425,22 @@ test('guide section 7 step 5 repeats or fences when nothing ran', () => {
 
 test('guide section 7 step 6 caps PF_DELETION_CALL_BUSY and bounds every other rolled-back error', () => {
   const s6 = step(6);
+  inOrder(s6, ['- `PF_DELETION_CALL_BUSY`', '- `PF_DELETION_STALE`', '- Any other error'], 'step 6 error bullets');
   const busy = bullet(s6, '- `PF_DELETION_CALL_BUSY`');
-  assert.match(busy, /Each repeat counts against the per-case cap of the `PF_DELETION_STALE` bullet below\. When the cap is reached, go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner\./);
-  assert.match(busy, /On a run the owner allowed after the cap, `PF_DELETION_CALL_BUSY` is not repeated with the same g: go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner; a further run needs a new go and restarts at step 1 with a new g and a new intent\.$/);
+  rule(busy, 'Wait a minute', ['repeat step 5', 'same g', '`outcome-<g>` check'], 0, 'CALL_BUSY repeat');
+  rule(busy, 'Each repeat', ['per-case cap', '`PF_DELETION_STALE`'], 0, 'CALL_BUSY counts against the cap');
+  rule(busy, 'cap is reached', ['step 7 (entry B)', '`not_committed` for g', 'go to the owner'], 0, 'CALL_BUSY at the cap');
+  rule(busy, 'allowed after the cap', ['not repeated', 'same g', 'step 7 (entry B)', '`not_committed` for g', 'go to the owner', 'new go', 'step 1', 'new g', 'new intent'], 1, 'CALL_BUSY after the cap');
   const stale = bullet(s6, '- `PF_DELETION_STALE`');
-  assert.match(stale, /`PF_DELETION_USE_FUNCTION`, SQLSTATE `40P01` and `57014` returned by step 5/);
-  assert.match(stale, /The cap is one counter per case: at most 3 runs of step 5 in total, the first run included, a minute apart, counting the `PF_DELETION_CALL_BUSY` repeats with the same g and the new-g attempts together\. Only the owner may allow a further run after the cap; it restarts at step 1 with a new g and a new intent, and is recorded on tab 1\. Each further run needs its own go from the owner; a go does not start a new count of 3 \(owner, 2026-12-15\)\. Between attempts of one sitting, note each attempt on tab 1 and send one "Nothing deleted" reply at the end of the sitting, not one per attempt\. After the cap, entry B with `not_committed` for g and the owner\. No unbounded loop\./);
-  assert.match(stale, /\(these win over the "any other error" bullet below; for `57014` do the backend lookup below first\)/);
-  assert.match(s6, /Any later run of step 5 in this case counts against the same cap as the `PF_DELETION_STALE` bullet above \(at most 3 runs of step 5 per case, the first run included, then the owner\)\./);
+  rule(stale, 'win over', ['`PF_DELETION_USE_FUNCTION`', '`40P01`', '`57014`', '"any other error" bullet', 'backend lookup below first', 'rolled back'], 0, 'STALE');
+  rule(stale, 'Go to step 7', ['step 7 (entry B)', '`not_committed` for g'], 0, 'STALE route');
+  rule(stale, 'unbounded loop', ['No unbounded loop'], 1, 'no unbounded loop');
+  rule(stale, 'one counter per case', ['at most 3 runs of step 5', 'first run included', 'a minute apart', '`PF_DELETION_CALL_BUSY`', 'new-g attempts'], 0, 'the cap');
+  rule(stale, 'Only the owner', ['only the owner may allow', 'further run', 'after the cap', 'step 1', 'new g', 'new intent', 'tab 1'], 1, 'run after the cap');
+  rule(stale, 'its own go', ['does not start a new count of 3'], 1, 'a go does not reset the cap');
+  rule(stale, 'one "Nothing deleted" reply', ['end of the sitting', 'not one per attempt'], 2, 'one reply per sitting');
+  rule(stale, 'After the cap, entry B', ['`not_committed` for g and the owner'], 0, 'STALE at the cap');
+  rule(bullet(s6, '- Any other error'), 'later run of step 5', ['same cap', '`PF_DELETION_STALE`', 'at most 3 runs', 'first run included', 'owner'], 0, 'any other error shares the cap');
 });
 
 test('guide section 7 step 6 sends the block faults to the owner without a later attempt', () => {
@@ -404,15 +467,17 @@ test('guide section 7 step 8 says an account_deleted message resolves the intent
 test('guide section 7 step 8 entry B account gone reads the ledger before any send', () => {
   const s8 = step(8);
   const entryB = bullet(s8, '- **Entry B, account gone:**');
-  assert.match(entryB, /first tell who deleted the account, before any send of this entry\./);
-  assert.match(entryB, /Dated 2026-12-15 \(KAN-59, I-c Task 20; replaces the post-activation note of 2026-12-12\)/);
-  assert.match(entryB, /List every `intent-\*` subject in Resend's sent list from the step 1 start time noted on tab 1, open each one in the ledger mailbox and read its `user_id`: those with this UUID, other than g, are the other generations\./);
-  assert.match(entryB, /A generation that step 2 returned and resolved with `not_committed` counts as having `not_committed`\./);
-  assert.match(entryB, /for the routes after "Rolled back", if the only open point is an `intent-<g′>` without an outcome, wait 5 minutes and read once more\./);
+  rule(entryB, 'who deleted the account', ['first', 'before any send'], 0, 'entry B reads first');
+  rule(entryB, 'Dated 2026-12-15', ['KAN-59', 'Task 20', 'replaces the post-activation note of 2026-12-12'], 0, 'dated fix');
+  rule(entryB, '`intent-*`', ['every', "Resend's sent list", 'step 1 start time', 'tab 1', 'ledger mailbox', '`user_id`', 'this UUID', 'other than g', 'other generations'], 0, 'ledger read');
+  rule(entryB, 'for each of them', ['`outcome-<g′>`', '`account-deleted-<user id>`', "Resend's sent list", 'mailbox'], 0, 'outcome per other generation');
+  rule(entryB, 'step 2 returned', ['`not_committed`', 'counts as having'], 0, 'step 2 outcomes count');
+  rule(entryB, 'wait 5 minutes', ['after "Rolled back"', 'only open point', '`intent-<g′>` without an outcome', 'read once more'], 2, 'second read');
+  inOrder(entryB, ['who deleted the account', '`intent-*`', 'wait 5 minutes', 'first of these that applies decides'], 'the ledger read comes before the routes');
   assert.doesNotMatch(s8, /Dated 2026-12-12: this reading holds only while the barrier is paused/);
-  assert.match(s8, /decided by step 7 \(for entry B with the account gone, together with the ledger read below\), not by the editor message/);
-  assert.match(s8, /A 409 on `account-deleted-<user id>` in this entry means the function's own message arrived first: it is not a resend and not a stop\./);
-  assert.match(step(1), /note the start time of this step \(owner's local time\) on the case's row on tab 1; step 8 reads the ledger from that time\./);
+  rule(s8, 'not by the editor message', ['decided by step 7', 'ledger read'], 1, 'step 8 decided by step 7');
+  rule(s8, 'A 409 on `account-deleted-<user id>`', ['not a resend', 'not a stop'], 2, '409');
+  rule(step(1), 'start time', ['note', 'tab 1', 'step 8 reads the ledger from that time'], 0, 'step 1 start time');
 });
 
 test('guide section 7 step 8 entry B account gone routes in order: rolled back, own commit, in-app, not decidable', () => {
@@ -421,22 +486,33 @@ test('guide section 7 step 8 entry B account gone routes in order: rolled back, 
   const order = starts.map(b => s8.indexOf(b));
   assert.ok(order.every(i => i >= 0), 'the entry B routes exist');
   assert.ok(order.every((i, k) => k === 0 || order[k - 1] < i), 'routes in order, before the still-there bullet');
-  assert.match(bullet(s8, starts[0]), /Then the first of these that applies decides:$/);
-  const back = bullet(s8, starts[1]);
-  assert.match(back, /step 5 returned one of the errors of the step 6 bullets from `PF_DELETION_INELIGIBLE` to the block's own system faults \(not "no request row", and not the last bullet, "Any other error, a lost connection or an editor timeout"\), and no earlier run of step 5 with this g may have run \(no prompt, lost connection, timeout\)\. g did not commit, whatever the read shows\./);
-  assert.match(back, /send `account_deleted` only if Resend's sent list shows no `account-deleted-<user id>`\. Note on tab 1 which g′ the read shows as `committed`; if none, go to the owner after the sends\./);
-  assert.match(back, /Send `not_committed` for g \(key `outcome-<g>`\)/);
-  assert.doesNotMatch(back, /Send `committed`/);
-  const own = bullet(s8, starts[2]);
-  assert.match(own, /no other generation has `committed`, and every other generation has `not_committed` \(sent by step 2, by the function or by section 4\)\./);
-  assert.match(own, /Send `committed` for g \(key `outcome-<g>`\), and send `account_deleted` \(key `account-deleted-<user id>`\) only if Resend's sent list shows none\./);
-  const app = bullet(s8, starts[3]);
-  assert.match(app, /exactly one other generation g′ has `outcome-<g′>` with kind `committed`, and every other generation has an outcome\./);
-  assert.match(app, /Send `not_committed` for g \(key `outcome-<g>`\), and send `account_deleted` only if Resend's sent list shows no `account-deleted-<user id>`/);
-  assert.doesNotMatch(app, /Send `committed`/);
-  const none = bullet(s8, starts[4]);
-  assert.match(none, /Send no generation outcome for g\. Send `account_deleted` unless Resend's sent list already shows it, and go to the owner\./);
-  assert.match(none, /This stop belongs to step 8; step 7 stays complete\./);
+  rule(bullet(s8, starts[0]), 'first of these', ['that applies decides'], 0, 'first route wins');
+  // Each route, sentence by sentence: when it applies, what it sends, and what it must never send.
+  const table = [
+    { start: starts[1], never: ['Send `committed`', 'did commit'], rules: [
+      ['step 5 returned', ['`PF_DELETION_INELIGIBLE`', "block's own system faults", '"no request row"', '"Any other error, a lost connection or an editor timeout"', 'earlier run of step 5 with this g may have run'], 5],
+      ['whatever the read shows', ['g did not commit'], 1],
+      ['Send `not_committed` for g', ['`outcome-<g>`', 'send `account_deleted` only if', 'sent list shows no `account-deleted-<user id>`'], 2],
+      ['which g′', ['tab 1', 'if none', 'go to the owner after the sends'], 1]] },
+    { start: starts[2], never: ['`not_committed` for g'], rules: [
+      ['no other generation', ['every other generation has `not_committed`', 'step 2', 'the function', 'section 4'], 1],
+      ['Send `committed` for g', ['`outcome-<g>`', 'send `account_deleted`', '`account-deleted-<user id>`', "only if Resend's sent list shows none"], 2]] },
+    { start: starts[3], never: ['Send `committed`', 'did commit'], rules: [
+      ['exactly one other generation', ['kind `committed`', 'every other generation has an outcome'], 0],
+      ["g's step 5", ['did not commit', 'deleted only once'], 2],
+      ['Send `not_committed` for g', ['`outcome-<g>`', 'send `account_deleted` only if', 'sent list shows no `account-deleted-<user id>`'], 2],
+      ['Note g′', ['tab 1'], 0]] },
+    { start: starts[4], never: ['Send `committed`', 'Send `not_committed`'], rules: [
+      ['anything else', ['more than one `committed`'], 3],
+      ['Send no generation outcome', ['for g'], 1],
+      ['Send `account_deleted` unless', ['already shows it', 'and go to the owner'], 1],
+      ['This stop belongs', ['step 8', 'step 7 stays complete'], 0]] },
+  ];
+  for (const route of table) {
+    const text = bullet(s8, route.start);
+    route.rules.forEach(([anchor, elements, polarity]) => rule(text, anchor, elements, polarity, route.start));
+    forbidIn(text, route.never, route.start);
+  }
 });
 
 test('guide section 7 deploy gate closes the entry B item with the dated fix', () => {
@@ -475,9 +551,9 @@ test('guide ledger mailbox records the owner facts', () => {
 test('guide daily check keeps account-deleted messages 90 days with the restore floor', () => {
   const text = read(guidePath);
   const purge = text.slice(text.indexOf('\n5. Purge:'), text.indexOf('\n6. Look at the function'));
-  assert.match(purge, /An `account-deleted` message is kept 90 days after it arrived in the mailbox \(owner decision, 2026-12-12\), or the longest backup or PITR retention plus 30 days after it arrived if that is later, because the restore selection of spec §7 reads it\./);
-  assert.match(purge, /When it is purged, an intent that only it resolves \(one with no `outcome-<g>`\) is purged with it/);
-  assert.match(purge, /Every message purged here is also deleted from the trash in the same check \("Delete forever"\), so no stated period runs longer \(owner decision, 2026-12-12\)\./);
+  rule(purge, '`account-deleted` message', ['90 days after it arrived', 'PITR retention plus 30 days', 'if that is later', 'restore selection'], 0, 'account-deleted retention');
+  rule(purge, 'When it is purged', ['only it resolves', 'no `outcome-<g>`', 'purged with it'], 3, 'its intent goes with it');
+  rule(purge, 'Every message purged', ['deleted from the trash', 'same check', '"Delete forever"'], 1, 'trash');
 });
 
 test('guide section 7 states the 3-day period of the privacy notice', () => {
@@ -512,7 +588,10 @@ test('guide section 7 step 5 lists the checks before the run, then the block, th
 
 test('guide section 7 step 6 bounds the backend lookup at 5 lookups, then the owner', () => {
   const s6 = step(6);
-  assert.match(s6, /and run the query again\. Run the lookup at most 5 times in one step 6 check, a minute apart; a failed lookup and its repeat count among the 5, so a failed fifth lookup is not repeated: go to the owner\. If the fifth still returns a row, go to the owner \(owner, 2026-12-15\)\. Only when it returns no row, go to step 7 \(entry B\)\./);
+  inOrder(s6, ['run the query again', 'one step 6 check', 'fifth still returns a row', 'Only when it returns no row'], 'lookup limit before the no-row route');
+  rule(s6, 'one step 6 check', ['at most 5', 'a minute apart', 'failed lookup and its repeat count among the 5', 'failed fifth lookup is not repeated', 'go to the owner'], 1, 'lookup limit');
+  rule(s6, 'fifth still returns a row', ['go to the owner', 'owner, 2026-12-15'], 0, 'fifth lookup with a row');
+  rule(s6, 'Only when it returns no row', ['step 7 (entry B)'], 2, 'no row');
 });
 
 test('guide section 7 step 8 lists one rule per bullet before the entries', () => {
