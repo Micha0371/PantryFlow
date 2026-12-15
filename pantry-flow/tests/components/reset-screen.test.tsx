@@ -263,7 +263,7 @@ describe('RecoveryPending', () => {
     // The recovery session is still there: the bounded local removal runs first (KAN-197), then the navigation.
     await press('reset-forgot');
     expect(mockSignOutLocal).toHaveBeenCalledTimes(1);
-    expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+    expect(mockReplace).toHaveBeenLastCalledWith({ pathname: '/(auth)/forgot-password', params: { email: 'ada@example.test' } });
   });
 
   test('not_sent shows the connection text on the field and keeps the form (nothing was sent, nothing removed)', async () => {
@@ -290,7 +290,7 @@ describe('RecoveryPending', () => {
       expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_session_expired);
     };
     const disabled = (id: string) => screen.getByTestId(id).props.accessibilityState?.disabled;
-    for (const [id, target] of [['reset-forgot', '/(auth)/forgot-password'], ['reset-login', '/(auth)/login']] as const) {
+    for (const [id, target] of [['reset-forgot', { pathname: '/(auth)/forgot-password', params: { email: 'ada@example.test' } }], ['reset-login', '/(auth)/login']] as const) {
       test(`${id} runs signOutLocal once, then navigates; both buttons are disabled meanwhile`, async () => {
         const out = pending();
         mockSignOutLocal.mockReturnValue(out.promise);
@@ -332,7 +332,7 @@ describe('RecoveryPending', () => {
       mockAuth.mockReturnValue({ ...base });
       await view.rerender(<ResetPassword />);
       await press('reset-forgot');
-      expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/forgot-password');
+      expect(mockReplace).toHaveBeenLastCalledWith({ pathname: '/(auth)/forgot-password', params: { email: 'ada@example.test' } });
       await press('reset-login');
       expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/login');
       expect(mockSignOutLocal).not.toHaveBeenCalled();
@@ -346,7 +346,7 @@ describe('RecoveryPending', () => {
       await type(PASSWORD);
       await press('reset-submit');
       expect(mockRefresh).toHaveBeenCalled();
-      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice } });
+      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice, email: 'ada@example.test' } });
     });
   }
 
@@ -381,7 +381,7 @@ describe('RecoveryPending', () => {
     expect(screen.getByTestId('reset-email').props.children).toBe('ada@example.test');
     expect(mockExchange).not.toHaveBeenCalled();
     await act(async () => { update.resolve('signed_out_changed'); });
-    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed' } });
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed', email: 'ada@example.test' } });
   });
 
   test('H1-fix: the recovery session vanishes with no update in flight: the expiry text with a way out, not a spinner', async () => {
@@ -594,7 +594,7 @@ describe('FinalSignOut and the reauth cleanup', () => {
       const view = await render(<ResetPassword />);
       mockAuth.mockReturnValue({ ...base });
       await view.rerender(<ResetPassword />);
-      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice } });
+      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice, email: 'u1@example.test' } });
       expect(mockExchange).not.toHaveBeenCalled();
     });
   }
@@ -783,6 +783,40 @@ describe('final review C1/C2', () => {
     await act(async () => { update.resolve('signed_out_changed'); });
     await flush();
     expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed', email: 'ada@example.test' } });
+  });
+});
+
+describe('KAN-207: the address travels to sign-in and the request screen as a route parameter', () => {
+  test('a finished marker with no known account address and no marker address sends no email parameter', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('revoked', { reason: 'changed', email: '' }) });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
     expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'changed' } });
+  });
+
+  test('the reset account address wins over the marker address', async () => {
+    mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('signout_pending', { reason: 'unknown' }) });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'unknown', email: 'ada@example.test' } });
+  });
+
+  test('Cancel carries no address', async () => {
+    mockAuth.mockReturnValue({ ...recovery });
+    await render(<ResetPassword />);
+    await press('reset-cancel');
+    expect(mockReplace).toHaveBeenLastCalledWith('/(auth)/login');
+  });
+
+  test('the request_new notice carries no address', async () => {
+    mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u2', email: 'bob@example.test' } }, user: { id: 'u2', email: 'bob@example.test' } });
+    mockExchange.mockResolvedValue('already_signed_in');
+    await render(<ResetPassword />);
+    await flush();
+    await press('reset-sign-out');
+    expect(mockReplace).toHaveBeenLastCalledWith({ pathname: '/(auth)/login', params: { notice: 'request_new' } });
   });
 });

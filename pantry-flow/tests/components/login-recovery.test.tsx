@@ -166,3 +166,26 @@ test('KAN-182: the eye inside the sign-in password field shows and hides the pas
   await fireEvent.press(screen.getByTestId('login-password-toggle'));
   expect(screen.getByTestId('login-password').props.secureTextEntry).toBe(true);
 });
+
+test('KAN-207: the email route parameter pre-fills the sign-in email (string or first of an array)', async () => {
+  mockParams.mockReturnValue({ notice: 'changed', email: 'ada@example.test' });
+  const view = await render(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('ada@example.test');
+  await view.unmount();
+  mockParams.mockReturnValue({ email: ['bob@example.test', 'x@example.test'] as unknown as string });
+  await render(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('bob@example.test');
+});
+
+test('KAN-207: without an email parameter the field starts empty', async () => {
+  mockParams.mockReturnValue({ notice: 'changed' });
+  await render(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('');
+});
+
+test('KAN-207: the marker address does not overwrite a pre-filled email', async () => {
+  mockParams.mockReturnValue({ email: 'param@example.test' });
+  mockAuth.mockReturnValue({ signIn: (...a: unknown[]) => mockSignIn(...a), credentialOp: op('reauth_required'), recoverySession: false });
+  await render(<LoginScreen />);
+  expect(screen.getByTestId('login-email').props.value).toBe('param@example.test');
+});

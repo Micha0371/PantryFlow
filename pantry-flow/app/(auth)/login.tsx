@@ -35,7 +35,8 @@ export default function LoginScreen() {
   const { t } = useTranslation();
   const { signIn, credentialOp } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ notice?: string | string[] }>();
+  const params = useLocalSearchParams<{ notice?: string | string[]; email?: string | string[] }>();
+  const emailParam = Array.isArray(params.email) ? params.email[0] : params.email;
   const noticeParam = Array.isArray(params.notice) ? params.notice[0] : params.notice;
   const reauth = credentialOp?.phase === 'reauth_required';
   const noticeKey: TranslationKey | null = reauth ? 'reauth_required' : (noticeParam && NOTICE_BY_PARAM[noticeParam]) || null;
@@ -48,7 +49,7 @@ export default function LoginScreen() {
   const keyboardOverlap = useKeyboardOverlap(screenRef);
   const overlap = Platform.OS === 'android' ? keyboardOverlap : 0;
 
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(emailParam ?? '');
   const [password, setPassword] = useState('');
   // KAN-182: the eye shows the typed password; it never changes the value.
   const [passwordVisible, setPasswordVisible] = useState(false);

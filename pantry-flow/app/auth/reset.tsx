@@ -92,11 +92,13 @@ export default function ResetPassword() {
 
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
-  const toLogin = (notice?: Notice | 'request_new') => {
+  // KAN-207: a finished reset hands the account's address to sign-in as a route parameter only (never stored).
+  const toLogin = (notice?: Notice | 'request_new', markerEmail?: string) => {
     if (leavingRef.current) return;
     leavingRef.current = true;
     setLeaving(true);
-    if (notice) router.replace({ pathname: '/(auth)/login', params: { notice } });
+    const email = notice === 'changed' || notice === 'unknown' ? emailRef.current || markerEmail : '';
+    if (notice) router.replace({ pathname: '/(auth)/login', params: email ? { notice, email } : { notice } });
     else router.replace('/(auth)/login');
   };
 
@@ -117,7 +119,7 @@ export default function ResetPassword() {
       leavingRef.current = true;
       setLeaving(true);
       router.replace('/(tabs)');
-    } else toLogin(finished.reason === 'changed' ? 'changed' : 'unknown');
+    } else toLogin(finished.reason === 'changed' ? 'changed' : 'unknown', finished.email);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The exchange runs once per link and only while nothing else owns the screen.
@@ -153,7 +155,11 @@ export default function ResetPassword() {
     });
   };
 
-  const goForgot = () => router.replace('/(auth)/forgot-password');
+  const goForgot = () => {
+    const known = user?.email ?? emailRef.current;
+    if (known) router.replace({ pathname: '/(auth)/forgot-password', params: { email: known } });
+    else router.replace('/(auth)/forgot-password');
+  };
   const goLogin = () => router.replace('/(auth)/login');
   // The expired view (KAN-197): a recovery session that is still on the device is removed first (bounded; a successful removal emits
   // SIGNED_OUT, which clears recoverySession, so the navigation is not redirected back). It navigates only when that succeeded.
@@ -177,7 +183,7 @@ export default function ResetPassword() {
   else if ((credentialOp && credentialOp.phase !== 'reauth_required') || recoverySession || updating || cancelling) {
     const form = recoverySession || updating || cancelling ? <NewPasswordForm email={user?.email ?? emailRef.current} refresh={refreshCredentialOp}
       hidden={!!credentialOp} onUpdating={setUpdating} cancelling={cancelling} cancelError={cancelError} onCancel={cancelRecovery}
-      onExpired={() => setExpired(true)} onDone={toLogin} /> : null;
+      onExpired={() => setExpired(true)} onDone={notice => toLogin(notice)} /> : null;
     body = credentialOp ? <>{updating ? form : null}<Finishing phase={credentialOp.phase} refresh={refreshCredentialOp} /></> : form;
   } else if (result === 'already_signed_in') {
     body = <ActiveSessionBlock email={session?.user.email ?? ''} busy={busy} error={blockError}
