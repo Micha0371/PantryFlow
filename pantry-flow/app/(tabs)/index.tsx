@@ -27,7 +27,7 @@ import { useItemMutation } from '@/hooks/useItemMutation';
 import { useShoppingPrompt, notice } from '@/hooks/useShoppingPrompt';
 import { announce } from '@/lib/accessibility';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
-import { cartIsActive, cartRemoval, planCartToggle, restockFailure, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
+import { bulkActionPlans, cartIsActive, cartRemoval, planCartToggle, restockFailure, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
 import { isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterPantryItems } from '@/lib/pantry-search';
 import { CATEGORIES, categoryKey } from '@/lib/constants';
@@ -96,6 +96,9 @@ export default function PantryScreen() {
     item => cartStateOf(shoppingItems, item) === 'on',
   );
   const trimmedQuery = query.trim();
+  // KAN-214 (UX-65): the hint appears only while the Shopping tab offers its bulk button: the same planner, over all pantry items, and
+  // nothing planned from a stale state (cartVisible covers the Shopping tab's stale inputs; a pantry load error returns earlier).
+  const restockHint = restock && results.length > 0 && bulkActionPlans(items, shoppingItems, !cartVisible).showRestock;
   const clearFilters = () => { setRestock(false); setNotOnList(false); setCategoryFilter('all'); };
   // UX-52 (KAN-191): the category and Not on the list live in the Filters sheet; Low or out stays in the row. The button
   // is offered only while the sheet has something to choose, and the count is the filters set in the sheet.
@@ -421,6 +424,7 @@ export default function PantryScreen() {
               ref={listRef}
               testID="pantry-list"
               data={results}
+              ListHeaderComponent={restockHint ? <Text style={styles.restockHint} testID="pantry-restock-hint">{t('pantry_restock_hint')}</Text> : undefined}
               refreshControl={refreshControl}
               keyExtractor={(it) => it.id}
               extraData={[pendingId, busy, open?.id, isUnconfirmed, cartVisible, cartPending, shoppingItems, undo, undoBusy]}
@@ -511,6 +515,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xxl * 2.5,
   },
   refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  restockHint: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
   refreshHint: { ...typography.small, color: colors.textMuted, paddingHorizontal: spacing.lg },
   emptyScroll: { flexGrow: 1 },
   noMatch: { padding: spacing.xl, alignItems: 'center', gap: spacing.md },

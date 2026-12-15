@@ -112,6 +112,7 @@ export const en = {
   pantry_filter_label: 'Filter pantry',
   pantry_filter_restock: 'Low or out',
   pantry_filter_not_on_list: 'Not on the list',
+  pantry_restock_hint: 'Tip: on the Shopping tab you can add all low and out items at once.',
   filter_show_all: 'Show all',
 
   // Common

@@ -33,8 +33,9 @@ function render(initial, dict) {
     RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
     FlatList: React.forwardRef((props, ref) => {
       React.useImperativeHandle(ref, () => ({ scrollToOffset: o => log.scrolls.push(o) }));
-      return React.createElement('FlatList', props, props.data.map(item =>
-        React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item }))));
+      const header = props.ListHeaderComponent ? [React.createElement(React.Fragment, { key: 'header' }, props.ListHeaderComponent)] : [];
+      return React.createElement('FlatList', props, header.concat(props.data.map(item =>
+        React.createElement(React.Fragment, { key: props.keyExtractor(item) }, props.renderItem({ item })))));
     }) };
   const prompt = { invalidate: () => {}, offer: () => {}, wouldOffer: (saved, previous) => pantryShopping.offersShoppingAdd(previous, saved.status) }; // stable, like the real hook
   // Stand-ins for the tab navigator: `tabPress` listeners on the screen's navigation object, and useScrollToTop as
@@ -920,3 +921,73 @@ for (const [name, id, enter] of [['search', 'pantry-search-no-match', searchNoMa
     } finally { h.unmount(); }
   });
 }
+
+// KAN-214 (UX-65): a hint on the Pantry points to the Shopping tab's bulk action while that action is offered.
+const hintOn = (items, shopping = { items: [], error: null }) => {
+  const h = render(items);
+  h.set(() => { h.store.shopping = shopping; });
+  return h;
+};
+test('the restock hint shows with Low or out on and a Low or out item not on the shopping list', () => {
+  const h = hintOn(mixed());
+  try {
+    assert.equal(h.has('pantry-restock-hint'), false, 'off while the filter is off');
+    chip(h, 'pantry-filter-restock');
+    assert.equal(h.has('pantry-restock-hint'), true);
+    assert.equal(h.by('pantry-restock-hint').props.children, 'pantry_restock_hint');
+    assert.equal(h.by('pantry-restock-hint').props.numberOfLines, undefined);
+    chip(h, 'pantry-filter-restock');
+    assert.equal(h.has('pantry-restock-hint'), false);
+  } finally { h.unmount(); }
+});
+test('the restock hint resolves the owner-approved texts', () => {
+  const en0 = render(mixed(), en); const de0 = render(mixed(), de);
+  try {
+    chip(en0, 'pantry-filter-restock'); chip(de0, 'pantry-filter-restock');
+    assert.equal(en0.by('pantry-restock-hint').props.children, 'Tip: on the Shopping tab you can add all low and out items at once.');
+    assert.equal(de0.by('pantry-restock-hint').props.children, 'Tipp: Auf dem Tab Einkauf kannst du alle knappen und fehlenden Artikel auf einmal hinzufügen.');
+  } finally { en0.unmount(); de0.unmount(); }
+});
+test('the restock hint is absent when nothing is Low or out (no-match view)', () => {
+  const h = hintOn(base());
+  try {
+    chip(h, 'pantry-filter-restock');
+    assert.equal(h.has('pantry-filter-no-match'), true);
+    assert.equal(h.has('pantry-restock-hint'), false);
+  } finally { h.unmount(); }
+});
+test('the restock hint is absent when every Low or out item is already open on the shopping list', () => {
+  const open = [{ id: 's1', name: 'Milk', is_checked: false, pantry_item_id: '1' }, { id: 's3', name: 'Eggs', is_checked: false, pantry_item_id: '3' }];
+  const h = hintOn(mixed(), { items: open, error: null });
+  try {
+    chip(h, 'pantry-filter-restock');
+    assert.equal(h.has('pantry-restock-hint'), false);
+    h.set(() => { h.store.shopping = { items: open.slice(0, 1), error: null }; });
+    assert.equal(h.has('pantry-restock-hint'), true, 'one Low or out item is still missing from the list');
+  } finally { h.unmount(); }
+});
+test('the restock hint judges all pantry items, not only the rows the filters leave', () => {
+  const h = hintOn([mk('1', 'Milk', 'low'), mk('3', 'Eggs', 'out', 'bakery'), mk('4', 'Rice', 'in_stock', 'pantry')], { items: [{ id: 's1', name: 'Milk', is_checked: false, pantry_item_id: '1' }], error: null });
+  try {
+    chip(h, 'pantry-filter-restock');
+    pick(h, 'pantry-filter-dairy');
+    assert.deepEqual(h.ids(), ['1'], 'Eggs is outside this category but not on the list');
+    assert.equal(h.has('pantry-restock-hint'), true);
+  } finally { h.unmount(); }
+});
+test('the restock hint is absent while the shopping list is unavailable', () => {
+  const h = hintOn(mixed(), { items: [], error: 'err_load_shopping' });
+  try {
+    chip(h, 'pantry-filter-restock');
+    assert.equal(h.has('pantry-restock-hint'), false);
+  } finally { h.unmount(); }
+});
+test('the restock hint is absent while a pantry refresh failed', () => {
+  const h = hintOn(mixed());
+  try {
+    chip(h, 'pantry-filter-restock');
+    assert.equal(h.has('pantry-restock-hint'), true);
+    h.set(() => { h.store.refreshError = 'err_refresh'; });
+    assert.equal(h.has('pantry-restock-hint'), false);
+  } finally { h.unmount(); }
+});

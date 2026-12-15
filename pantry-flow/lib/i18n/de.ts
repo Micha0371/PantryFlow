@@ -116,6 +116,7 @@ export const de: Record<TranslationKey, string> = {
   pantry_filter_label: 'Vorrat filtern',
   pantry_filter_restock: 'Knapp oder leer',
   pantry_filter_not_on_list: 'Nicht auf der Liste',
+  pantry_restock_hint: 'Tipp: Auf dem Tab Einkauf kannst du alle knappen und fehlenden Artikel auf einmal hinzufügen.',
   filter_show_all: 'Alle anzeigen',
 
   // Common
