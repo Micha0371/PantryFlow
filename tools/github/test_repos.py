@@ -94,7 +94,7 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(github.allowed_repos({}), [])
 
     def test_invalid_shapes_are_refused_without_echo(self):
-        secret = "Zed/secret-name"
+        marker = "Zed/marker-name"
         invalid = [{"repo": OTHER, "repos": [A, B]},
                    {"repo": A.lower(), "repos": [B]},
                    {"repos": [A, A]},
@@ -104,12 +104,12 @@ class ConfigTests(unittest.TestCase):
                    {"repos": [A, "a/b/c"]},
                    {"repos": [A, 5]},
                    {"repos": A},
-                   {"repos": [A], "token": secret},
-                   {"repos": [secret + "?x=1"]}]
+                   {"repos": [A], "extra": marker},
+                   {"repos": [marker + "?x=1"]}]
         for value in invalid:
             with self.subTest(value=value), self.assertRaises(github.Failure) as caught:
                 self.load(value)
-            self.assertNotIn("secret", str(caught.exception))
+            self.assertNotIn("marker", str(caught.exception))
             self.assertIn("repos", str(caught.exception))
 
     def test_ten_entries_are_accepted_and_default_matches_ignoring_case(self):

@@ -1,5 +1,5 @@
 {
-  "commit": "d6a922bf8439740f1876063a1383102c7cb73093",
+  "commit": "6d6cfaba03cd27852ec610136e334c521441e0ba",
   "files": {
     "confluence/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "confluence/README.md": "8beafbc93968a1b9fdc1a05fbf8f19449e46220a81b9afdee82a9e9d67d1af52",
@@ -14,7 +14,7 @@
     "github/run_tests.py": "ac9e88989e4c0284d5e19eac9d2c97174a2968a2f713a833f14e185f9ea98dc2",
     "github/test_github.py": "a43f3a9212c12bd1e642583766777a54d12ffd560863dfef54499342c2029c98",
     "github/test_merge.py": "3d4073323018c33195f938ba7e3179ddd6e93f2d69736703173b20f14c2e8025",
-    "github/test_repos.py": "2b02459c66ca6624747dc2b620acff331fbf8fc57e9e1a5f955edf1e4b4c0a84",
+    "github/test_repos.py": "08040c9140fa3ef371789283b76bae30fb71715aeedccb5481b91582042042ad",
     "github/test_safety.py": "a78c6c3ed26c1bb64080ec2061d09eaffb0bf74c0cc5b1eb558f609301fc15db",
     "jira/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "jira/README.md": "88a8064dbe4df5c9a33c9dd327d6d86c64632c262bf70d77e04c83c19abdfa6f",
@@ -33,5 +33,5 @@
     "pin_tool.py": "69e69e1e1bbd456d2f9a0155ed86d584ca3e0789818c4399fe7e617f34956aa3"
   },
   "source": "MWSoftworks/tooling",
-  "tag": "tooling-v1.2.0"
+  "tag": "tooling-v1.2.1"
 }
