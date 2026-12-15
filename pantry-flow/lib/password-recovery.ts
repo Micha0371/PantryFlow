@@ -129,7 +129,10 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
   if (active) return active;
   // The wait for the lock is bounded: a long-running operation must not leave the screen on its spinner. Nothing was started then.
   const request = withAuthLock(() => exchange(code), { waitMs: AUTH_FORM_TIMEOUT_MS })
-    .catch((error): RecoveryExchangeResult => { if (isAuthLockTimeout(error)) return 'unknown'; throw error; });
+    .catch((error): RecoveryExchangeResult => {
+      if (isAuthLockTimeout(error)) return 'unknown';
+      throw error;
+    });
   exchanges.set(code, request);
   void request.finally(() => exchanges.delete(code)).catch(() => undefined);
   return request;
