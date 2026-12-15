@@ -274,7 +274,7 @@ Also before step 1, before step 5 and before every send: compare the user UUID i
       WHERE application_name = 'pf-operator-' || '<g>'::uuid::text;
      ```
 
-     Run the lookup on the write path (step 5 form, SELECT only, text output, prompt in person), the same role as step 5. While a row is returned, wait, or end that backend with `SELECT pg_terminate_backend(<pid>);` (this needs the owner's role), and run the query again. Run the lookup at most 5 times in one step 6 check, a minute apart; a failed lookup and its repeat count among the 5. If the fifth still returns a row, go to the owner (owner, 2026-12-15). Only when it returns no row, go to step 7 (entry B). A lookup or role read that fails (an error, the prompt answered No, a timeout) is repeated once; if it fails again, go to the owner. Never repeat step 5 for it.
+     Run the lookup on the write path (step 5 form, SELECT only, text output, prompt in person), the same role as step 5. While a row is returned, wait, or end that backend with `SELECT pg_terminate_backend(<pid>);` (this needs the owner's role), and run the query again. Run the lookup at most 5 times in one step 6 check, a minute apart; a failed lookup and its repeat count among the 5, so a failed fifth lookup is not repeated: go to the owner. If the fifth still returns a row, go to the owner (owner, 2026-12-15). Only when it returns no row, go to step 7 (entry B). A lookup or role read that fails (an error, the prompt answered No, a timeout) is repeated once; if it fails again, go to the owner. Never repeat step 5 for it.
 
      The lookup may also return no row, or a row with empty columns, when the role cannot fully see other backends; this was not observed. On hosted, the write path ran as `postgres` on 2026-12-11; that this role sees a waiting step-5 backend was not observed, because step 6 did not run on the passing run. So, right after the lookup and in a separate run on the same path, read the role:
 
@@ -306,7 +306,7 @@ Also before step 1, before step 5 and before every send: compare the user UUID i
    - **Confirm.** After each send, confirm `verdict: accepted` and that the subject arrived in the ledger mailbox. If it is not there within three minutes, Resend's sent list decides: absent, bounced, suppressed or failed is a stop for the owner; sent or delivered but not in the mailbox is a ledger gap (section 3).
    - **No `attempt` line.** Any output without an `attempt` line (Refused or Failed) sent nothing; fix the cause and run it again.
    - **Never resend.** After an `attempt` line, do not run the send again: a second run is a resend; go to the owner.
-   - **The other message still goes.** A stop for the owner under any rule above does not hold back the other message of the entry: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted (for example a 409 because `outcome-<g>` exists with the other kind).
+   - **The other message still goes.** A stop for the owner under any rule above does not hold back the other message of an entry that sends two: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted (for example a 409 because `outcome-<g>` exists with the other kind).
    - **Both outcomes.** When `not_committed` and `committed` both exist for g, the owner notes both keys on tab 2 and which one the step 7 reads show to be true; `account_deleted` decides restores.
 
    Then, by the entry of step 7:

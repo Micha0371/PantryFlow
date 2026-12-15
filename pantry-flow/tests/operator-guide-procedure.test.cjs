@@ -245,7 +245,7 @@ test('guide section 7 step 3 records g on tab 1 before the intent', () => {
 });
 
 test('guide section 7 step 8 still sends account_deleted after a stopped send', () => {
-  assert.match(step(8), /A stop for the owner under any rule above does not hold back the other message of the entry: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted/);
+  assert.match(step(8), /A stop for the owner under any rule above does not hold back the other message of an entry that sends two: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted/);
 });
 
 test('guide section 7 step 8 compares the UUID and g before every send', () => {
@@ -511,7 +511,7 @@ test('guide section 7 step 5 lists the checks before the run, then the block, th
 
 test('guide section 7 step 6 bounds the backend lookup at 5 lookups, then the owner', () => {
   const s6 = step(6);
-  assert.match(s6, /and run the query again\. Run the lookup at most 5 times in one step 6 check, a minute apart; a failed lookup and its repeat count among the 5\. If the fifth still returns a row, go to the owner \(owner, 2026-12-15\)\. Only when it returns no row, go to step 7 \(entry B\)\./);
+  assert.match(s6, /and run the query again\. Run the lookup at most 5 times in one step 6 check, a minute apart; a failed lookup and its repeat count among the 5, so a failed fifth lookup is not repeated: go to the owner\. If the fifth still returns a row, go to the owner \(owner, 2026-12-15\)\. Only when it returns no row, go to step 7 \(entry B\)\./);
 });
 
 test('guide section 7 step 8 lists one rule per bullet before the entries', () => {
