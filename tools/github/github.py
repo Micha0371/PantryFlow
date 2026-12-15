@@ -20,6 +20,7 @@ POLL_SECONDS = 60
 HEAD_POLL_SECONDS = 10
 HEAD_WAIT_SECONDS = 180
 MAX_UPDATES = 3
+MAX_REPOS = 10
 MAX_READ_FAILURES = 5
 CHECK_PAGES = 5
 COMMENT_PAGES = 10
@@ -38,6 +39,19 @@ class TransientFailure(Failure):
 class WriteOutcomeUnknown(Failure):
     def __init__(self):
         super().__init__("Write outcome is unknown; inspect GitHub before retrying. No automatic retry was made")
+
+
+class HttpStatusFailure(Failure):
+    """A non-success HTTP status; carries the status so callers can tell 404/403 apart."""
+
+    def __init__(self, message, status):
+        super().__init__(message)
+        self.status = status
+
+
+class RepoNotAllowed(Failure):
+    def __init__(self):
+        super().__init__("Repository is not in the configured allowlist")
 
 
 class RateLimited(Failure):
@@ -202,7 +216,8 @@ def require_success(status):
                          "or branch protection",
                     409: "GitHub reported a conflict; re-read before retrying",
                     422: "GitHub rejected the field values; re-read before retrying"}
-        raise Failure(messages.get(status, "GitHub request rejected") + " (HTTP " + str(status) + ")")
+        raise HttpStatusFailure(messages.get(status, "GitHub request rejected") + " (HTTP " + str(status) + ")",
+                                status)
 
 
 def next_page(headers):
@@ -255,18 +270,52 @@ class GitHub:
         print(self.safe({"progress": message, **fields}), file=sys.stderr)
 
 
+def repo_list(value):
+    """The allowlist: 1-MAX_REPOS valid OWNER/NAME entries, distinct ignoring case."""
+    if not isinstance(value, list) or not 0 < len(value) <= MAX_REPOS:
+        raise ValueError()
+    for entry in value:
+        repo_slug(entry)
+    if len({entry.lower() for entry in value}) != len(value):
+        raise ValueError()
+    return value
+
+
 def config():
     if not CONFIG.exists():
         return {}
     try:
         value = json.loads(CONFIG.read_text(encoding="utf-8"))
-        if not isinstance(value, dict) or set(value) - {"repo"}:
+        if not isinstance(value, dict) or set(value) - {"repo", "repos"}:
             raise ValueError()
         if "repo" in value:
             repo_slug(value["repo"])
+        if "repos" in value:
+            repo_list(value["repos"])
+            if "repo" in value and value["repo"].lower() not in {r.lower() for r in value["repos"]}:
+                raise ValueError()
         return value
-    except (ValueError, OSError):
-        raise Failure("Invalid config.local.json; use only repo") from None
+    except (ValueError, OSError, Failure):
+        raise Failure("Invalid config.local.json; use only repo and repos "
+                      "(1-10 distinct OWNER/NAME entries, repo among them)") from None
+
+
+def allowed_repos(settings):
+    """The configured allowlist; the single-repo shape allows only its repo."""
+    if "repos" in settings:
+        return list(settings["repos"])
+    return [settings["repo"]] if settings.get("repo") else []
+
+
+def select_repo(settings, requested=None):
+    """--repo must be on the allowlist (matched ignoring case); otherwise the configured default."""
+    if requested is None:
+        return settings.get("repo")
+    for entry in allowed_repos(settings):
+        if entry.lower() == repo_slug(requested).lower():
+            return entry  # the allowlist's spelling, so identity checks stay exact
+    # Fixed diagnostic: the requested value is never echoed.
+    raise RepoNotAllowed()
 
 
 def read_input(filename):
@@ -417,11 +466,39 @@ def stability_key(checks):
             tuple(sorted(((s["context"], s["state"]) for s in checks["statuses"]), key=repr)))
 
 
-def check_connection(gh, repo):
+def login_of(gh):
     user, _ = gh.call("GET", "/user")
     login = user.get("login") if isinstance(user, dict) else None
     if not isinstance(login, str) or not login:
         raise Failure("Unexpected GitHub user response")
+    return login
+
+
+def check_allowlist(gh, repos, default):
+    """Per-repository readability; a 403/404 for one repository does not abort the check."""
+    login = login_of(gh)
+    entries = []
+    for name in repos:
+        gh.repo = repo_slug(name)
+        try:
+            info, _ = gh.call("GET", "/repos/" + gh.repo)
+        except HttpStatusFailure as exc:
+            if exc.status not in (301, 403, 404):
+                raise
+            info = None
+        if not isinstance(info, dict):
+            entries.append({"repo": name, "readable": False, "defaultBranch": None, "fullNameMatches": False})
+            continue
+        full = info.get("full_name")
+        branch = info.get("default_branch")
+        entries.append({"repo": name, "readable": True,
+                        "defaultBranch": branch if isinstance(branch, str) else None,
+                        "fullNameMatches": isinstance(full, str) and full.lower() == name.lower()})
+    return {"connected": True, "login": login, "repoConfigured": True, "default": default, "repos": entries}
+
+
+def check_connection(gh, repo):
+    login = login_of(gh)
     if repo:
         info = identity(gh)
         permissions = info.get("permissions") if isinstance(info.get("permissions"), dict) else {}
@@ -882,10 +959,14 @@ def list_runs(args, gh):
 READ_COMMANDS = {"get": get_item, "comments": list_comments}
 
 
-def execute(args, gh, repo):
+def execute(args, gh, repo, repos=None):
     if args.command == "check":
+        if repos and (len(repos) > 1 or not repo) and getattr(args, "repo", None) is None:
+            return check_allowlist(gh, repos, repo)
         return check_connection(gh, repo)
     if not repo:
+        if repos:
+            raise Failure("No default repository is configured; choose one with --repo OWNER/NAME from the allowlist")
         raise Failure("Configure a repository first: github.py configure --repo OWNER/NAME")
     gh.repo = repo_slug(repo)
     if args.command == "runs":
@@ -931,6 +1012,7 @@ def parser():
     sub.add_parser("check")
     cfg = sub.add_parser("configure")
     cfg.add_argument("--repo", required=True, type=repo_slug)
+    cfg.add_argument("--allow", action="append", type=repo_slug, help="Also allow this repository (repeatable)")
     listing = sub.add_parser("list")
     listing.add_argument("--kind", choices=["pr", "issue"], default="pr")
     listing.add_argument("--state", choices=["open", "closed", "all"], default="open")
@@ -968,6 +1050,9 @@ def parser():
     merging.add_argument("--sha", required=True, type=commit_sha)
     merging.add_argument("--timeout-minutes", type=int, choices=range(1, 121), default=60)
     merging.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
+    for name, command in sub.choices.items():
+        if name != "configure":
+            command.add_argument("--repo", type=repo_slug, help="Allowlisted repository; default is the configured repo")
     return p
 
 
@@ -979,15 +1064,33 @@ def main():
     try:
         args = parser().parse_args()
         if args.command == "configure":
-            CONFIG.write_text(json.dumps({"repo": args.repo}, indent=2) + "\n", encoding="utf-8")
-            print(json.dumps({"configured": True, "repo": args.repo}))
+            if not args.allow:
+                CONFIG.write_text(json.dumps({"repo": args.repo}, indent=2) + "\n", encoding="utf-8")
+                print(json.dumps({"configured": True, "repo": args.repo}))
+                return 0
+            repos = []
+            for entry in [args.repo] + args.allow:
+                if entry.lower() not in {r.lower() for r in repos}:
+                    repos.append(entry)
+            try:
+                repo_list(repos)
+            except ValueError:
+                raise Failure("Allowlist must contain 1-10 repositories") from None
+            CONFIG.write_text(json.dumps({"repo": args.repo, "repos": repos}, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps({"configured": True, "repo": args.repo, "repos": repos}))
             return 0
         settings = config()
-        repo = settings.get("repo")
+        # The allowlist is enforced here, before any credential read or request.
+        repo = select_repo(settings, args.repo)
+        allowlist = allowed_repos(settings)
+        if repo is None and allowlist and args.command != "check":
+            raise Failure("No default repository is configured; choose one with --repo OWNER/NAME from the allowlist")
         gh = GitHub(credential(CREDENTIAL_TARGET), repo,
                     allow_writes=getattr(args, "apply", False) is True)
-        print(gh.safe(execute(args, gh, repo)))
+        print(gh.safe(execute(args, gh, repo, allowlist)))
         return 0
+    except RepoNotAllowed as exc:
+        result = {"error": str(exc), "code": "repo_not_allowed"}
     except RateLimited as exc:
         result = {"error": str(exc), "code": "rate_limited", "retryAfterSeconds": exc.retry_after}
     except WriteOutcomeUnknown as exc:

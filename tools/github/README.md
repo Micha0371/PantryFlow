@@ -43,9 +43,10 @@ python tools/github/github.py check
 
 Initial `check` without a configured repository lists up to 50 accessible
 repositories (most recently updated first). Choose the intended repository
-explicitly. `configure` writes only `repo` to ignored
-`tools/github/config.local.json`; it performs no remote mutation.
-`config.example.json` is a non-secret template.
+explicitly. `configure --repo OWNER/NAME` writes only `repo` to ignored
+`tools/github/config.local.json`; with `--allow OWNER/NAME` (repeatable) it also
+writes the `repos` allowlist (see Multiple repositories). It performs no remote
+mutation. `config.example.json` is a non-secret template.
 
 The API host is pinned to `https://api.github.com`; no enterprise host, raw URL,
 other repository or cross-repository reference is accepted. Requests require TLS,
@@ -55,7 +56,7 @@ and 2 MB response limit. No automatic write retries occur.
 ## Agent-facing commands
 
 ```text
-python tools/github/github.py check
+python tools/github/github.py check [--repo OWNER/NAME]
 python tools/github/github.py list [--kind pr|issue] [--state open|closed|all] [--label NAME] [--limit 1-50] [--page N]
 python tools/github/github.py get NUMBER [--kind pr|issue]
 python tools/github/github.py comments NUMBER [--kind pr|issue] [--limit 1-50]
@@ -67,6 +68,9 @@ python tools/github/github.py checks SHA
 python tools/github/github.py update-branch NUMBER --expected-sha SHA [--apply]
 python tools/github/github.py merge NUMBER --sha SHA [--timeout-minutes 1-120] [--apply]
 ```
+
+Every command except `configure` also accepts `--repo OWNER/NAME` (see Multiple
+repositories); it is omitted from the lines above.
 
 `NUMBER` is a positive GitHub issue or pull request number, never a raw URL.
 `--kind` defaults to `pr`; verify the intended kind explicitly. `list` returns
@@ -133,6 +137,31 @@ UTF-8 JSON of at most 100 KB. A missing or unreadable file, an oversized file an
 invalid JSON each have their own fixed message. Output is ASCII-only JSON, with
 non-ASCII text as `\u` escapes, so it decodes correctly in any console code page
 (for example when piped into another program on Windows).
+
+## Multiple repositories
+
+The config may hold an allowlist: `{"repo": "OWNER/NAME", "repos": ["OWNER/NAME", ...]}`
+with 1-10 distinct entries (names compare ignoring case) and `repo`, the optional
+default, among them. The old `{"repo": ...}` file still works and allows only that
+repository. `repos` without `repo` means no default: every repository command then
+needs `--repo`. Write it with `configure --repo DEFAULT --allow OTHER [--allow ...]`.
+
+- `--repo OWNER/NAME` selects a repository per command; without it the default is used.
+- The allowlist is checked before the credential is read and before any request.
+  A repository outside it fails with `{"error": "Repository is not in the configured
+  allowlist", "code": "repo_not_allowed"}`; the value is never echoed. A malformed
+  `--repo` fails at argument parsing. With no config file nothing is allowed.
+- The repository is never inferred from the working directory, a git remote or a URL.
+- `check` without `--repo` on an allowlist of more than one repository (or one
+  without default) reads `/user`, then each repository, and returns `default` and
+  `repos`: per entry `readable`, `defaultBranch` and `fullNameMatches`. A 403/404 for
+  one repository, or a 301 from a renamed or transferred one (never followed), shows
+  `readable: false` and does not abort the check. With `--repo`
+  or a single repository it reports that repository as before.
+- Everything else is unchanged: one host, the exact `--apply`, the merge SHA pin and
+  same-repository head/base branches for `create`.
+- One token serves all repositories, so it must be able to reach every listed one.
+  Use `check` to see which are readable; it does not prove write permission.
 
 ## Checks, branch updates and merging
 

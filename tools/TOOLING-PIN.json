@@ -1,5 +1,5 @@
 {
-  "commit": "268c4077e61d556d4e93a836c278d3c4bd4edfea",
+  "commit": "d6a922bf8439740f1876063a1383102c7cb73093",
   "files": {
     "confluence/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "confluence/README.md": "8beafbc93968a1b9fdc1a05fbf8f19449e46220a81b9afdee82a9e9d67d1af52",
@@ -8,12 +8,13 @@
     "confluence/run_tests.py": "10acd121d6815d708c1089df981530e135c01f322df7451437f7efaf85c6c8cf",
     "confluence/test_confluence.py": "d2bfaca038e58f2e66aee5f710617348d26b63ef68f38e0ad43263e4f0f88cf7",
     "github/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
-    "github/README.md": "2ac39a1117c1f96f27b333cdefc4af6784fd060a37755746164fcf5cfe6b1db3",
-    "github/config.example.json": "7d1769f331cf2115a9496c7232cd237e56a3918dac41b5dc9c128f2b428efe61",
-    "github/github.py": "7dd9be12f4cf48fc7590eed2546e82735362603a5bf4f8b9006c0bc90e01ef6d",
+    "github/README.md": "13f9dd9081f7739520e078a89b2c142251bc3e594d04a0ce8c0d1c9457ca9623",
+    "github/config.example.json": "a1f044a832156d15bcaaadbbf2b8ad04df7b331b8ee168d1acef8f5ac386586e",
+    "github/github.py": "910461bf4d8e5dc2a68523647697b7afc5076f3cc0c793646d0463a437a4e9c2",
     "github/run_tests.py": "ac9e88989e4c0284d5e19eac9d2c97174a2968a2f713a833f14e185f9ea98dc2",
     "github/test_github.py": "a43f3a9212c12bd1e642583766777a54d12ffd560863dfef54499342c2029c98",
     "github/test_merge.py": "3d4073323018c33195f938ba7e3179ddd6e93f2d69736703173b20f14c2e8025",
+    "github/test_repos.py": "2b02459c66ca6624747dc2b620acff331fbf8fc57e9e1a5f955edf1e4b4c0a84",
     "github/test_safety.py": "a78c6c3ed26c1bb64080ec2061d09eaffb0bf74c0cc5b1eb558f609301fc15db",
     "jira/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "jira/README.md": "88a8064dbe4df5c9a33c9dd327d6d86c64632c262bf70d77e04c83c19abdfa6f",
@@ -32,5 +33,5 @@
     "pin_tool.py": "69e69e1e1bbd456d2f9a0155ed86d584ca3e0789818c4399fe7e617f34956aa3"
   },
   "source": "MWSoftworks/tooling",
-  "tag": "tooling-v1.1.0"
+  "tag": "tooling-v1.2.0"
 }
