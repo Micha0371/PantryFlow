@@ -60,6 +60,14 @@ Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 
 - **Record the cost.** At package close, after the merge, the agent adds the package's rows to [`ticket-effort.csv`](../metrics/ticket-effort.csv) under the rules in the [metrics README](../metrics/README.md): `agent_runtime_min` filled, and the session cost in `notes` where available. Package I-c is the first.
 - **Batch the metrics rows (owner decision, 2026-12-14).** Effort rows no longer get one PR per package: one metrics PR per day collects the rows of every package closed that day, and the dashboard refresh follows its merge. The first session to close a package on a (local) date opens that day's PR; later closes add their rows to it while it is open, or open a new one once it has merged. The rows cannot ride in a package's own last PR, because `cycle_done` is that PR's merge time. Reason: 23 of the 56 PRs merged on main from 2026-12-12 to 2026-12-14 were metrics PRs (effort rows, sometimes with a dashboard note), each with its own CI run, merge go and, when main moved, branch update.
 
+## Deletion operator guide edits
+
+Owner decision, 2026-12-15 (KAN-280, after the 2026-12-12 quality assessment finding Q27-07 on governance and documentation overhead). None of these relaxes a tier, a review rule or a hosted authorization gate.
+
+- **Guide only.** New live deletion guidance goes into the [operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md), whose "Deletion states at a glance" section is the map. Records, plans and READMEs link to it instead of restating it. Approved decisions and dated evidence stay where they were recorded.
+- **Mutation proof for touched pins only.** A guide edit that changes no sentence a test pins needs no mutation proof. An edit that changes pinned text proves each changed pin by a mutation (delete, negate, reorder); unchanged pins only need to stay green.
+- **Finished checklists are frozen.** A rollout checklist whose items are all done or recorded (for example the guide's hosted rollout checklist, I-c Tasks 13 to 17) is dated evidence. Later edits do not rewrite it; a change of procedure goes into the live sections and links back if needed.
+
 ## Review of this page
 
 KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after the first packages that use these tiers, the tiered process is reviewed and adjusted, and the changes are recorded here with their date.
@@ -69,6 +77,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-12 (quality assessment follow-up, second part; owner decision):** the "Package close" section and the quality-assessment rule under "Independent review versus self-review" were added.
 - **2026-12-13 (KAN-289 close; owner decision):** the estimate-first rule was added under "Tiers" and the metrics README aligned with it. The research packages MR-P3, MR-P4 and MR-P6 had recorded only a size label, and KAN-289 no estimate, so none of their rows can calibrate.
 - **2026-12-14 (KAN-293 + KAN-294 package; owner decisions after a proportionality sweep):** the single-task branch rule was added under "Tiers" and the batching rule under "Package close"; the metrics README aligned with the batching.
+- **2026-12-15 (KAN-280; owner decision):** the "Deletion operator guide edits" section was added.
 
 ## Open questions
 
