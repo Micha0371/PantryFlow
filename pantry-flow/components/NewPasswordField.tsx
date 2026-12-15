@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { Input } from '@/components/Input';
 import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
 import { announce } from '@/lib/accessibility';
@@ -43,11 +43,16 @@ interface Props {
   error?: string | null;
   announceKey?: number;
   testID: string;
+  // KAN-300: optional pass-through for keyboard submit; other users leave them unset.
+  ref?: React.Ref<React.ComponentRef<typeof TextInput>>;
+  returnKeyType?: TextInputProps['returnKeyType'];
+  submitBehavior?: TextInputProps['submitBehavior'];
+  onSubmitEditing?: TextInputProps['onSubmitEditing'];
 }
 
 // The new-password field of registration (and, later, reset and change): policy line, live status
 // line, visibility toggle and password-manager attributes. Sign-in never uses it.
-export function NewPasswordField({ label, value, onChangeText, error, announceKey, testID }: Readonly<Props>) {
+export function NewPasswordField({ label, value, onChangeText, error, announceKey, testID, ref, returnKeyType, submitBehavior, onSubmitEditing }: Readonly<Props>) {
   const { t } = useTranslation();
   const [visible, setVisible] = useState(false);
   const evaluation = evaluateNewPassword(value);
@@ -88,6 +93,10 @@ export function NewPasswordField({ label, value, onChangeText, error, announceKe
   return (
     <View>
       <Input
+        ref={ref}
+        returnKeyType={returnKeyType}
+        submitBehavior={submitBehavior}
+        onSubmitEditing={onSubmitEditing}
         label={label}
         value={value}
         onChangeText={onChangeText}

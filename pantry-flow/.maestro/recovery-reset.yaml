@@ -53,9 +53,10 @@ name: Password recovery, part 2 - reset, cold start, active session and expired 
 # Sign in with the new password.
 # Taps go to the field's centre: the eye button (KAN-182) sits at the right edge of a password field, so a tap there does not focus
 # the field and the typing would land in the previously focused field (seen 2026-12-03: the password typed into the email field).
-- tapOn:
+# KAN-207: the finished reset carries the account address to sign-in; the pre-fill is the proof (typing here would append to it).
+- assertVisible:
     id: login-email
-- inputText: pf.test.alice@example.com
+    text: pf.test.alice@example.com
 - tapOn:
     id: login-password
 - inputText: PF-local-recovered-4417!
@@ -104,6 +105,8 @@ name: Password recovery, part 2 - reset, cold start, active session and expired 
     timeout: 10000
 - tapOn:
     id: settings-signout
+- tapOn:
+    id: android:id/button1
 - extendedWaitUntil:
     visible:
       id: login-submit

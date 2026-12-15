@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
@@ -101,7 +101,10 @@ export default function SettingsScreen() {
     router.push('/delete-account');
   };
 
-  const onSignOut = async () => {
+  // KAN-217: Sign Out asks first; only the confirm action signs out (the former onSignOut body, unchanged). The ref is set while the dialog is open or the
+  // sign-out runs, so a tap burst opens one dialog and signs out once. Cancel and Back (onDismiss) release it.
+  const signingOut = useRef(false);
+  const runSignOut = async () => {
     setError(false);
     setSubmitting(true);
     try {
@@ -112,7 +115,23 @@ export default function SettingsScreen() {
       setError(true);
     } finally {
       setSubmitting(false);
+      signingOut.current = false;
     }
+  };
+
+  const onSignOut = () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
+    const release = () => { signingOut.current = false; };
+    Alert.alert(
+      t('settings_signout_confirm_title'),
+      t('settings_signout_confirm_message'),
+      [
+        { text: t('common_cancel'), style: 'cancel', onPress: release },
+        { text: t('auth_logout'), onPress: () => { void runSignOut(); } },
+      ],
+      { cancelable: true, onDismiss: release },
+    );
   };
 
   return (

@@ -141,6 +141,8 @@ export const en = {
   auth_check_email_message: 'If this address can be registered, we have sent a confirmation email. Open its latest link on this device to finish signing in.',
   err_restore_session: 'Could not restore your session. Please try again.',
   err_signout: 'Could not sign out. Please try again.',
+  settings_signout_confirm_title: 'Sign out?',
+  settings_signout_confirm_message: 'To sign in again, you need your email and password.',
   signout_local_only: 'You are signed out on this device only. We could not sign out your other devices.',
   err_language_save: 'Could not save your language to your account.',
   err_open_link: 'Could not open the page. Please try again.',

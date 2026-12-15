@@ -17,6 +17,8 @@ name: Native PKCE confirmation, restart persistence and invalid-link recovery
     timeout: 10000
 - tapOn:
     id: settings-signout
+- tapOn:
+    id: android:id/button1
 - assertVisible:
     id: login-submit
 - openLink: pantryflowtest://auth/callback?code=invalid-confirmation-code

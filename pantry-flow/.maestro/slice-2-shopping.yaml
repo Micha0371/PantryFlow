@@ -581,6 +581,8 @@ name: Slice 2 shopping journey
     timeout: 10000
 - tapOn:
     id: settings-signout
+- tapOn:
+    id: android:id/button1
 - assertVisible:
     id: login-submit
 - runFlow:

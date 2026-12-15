@@ -15,9 +15,7 @@ name: Slice 1.1 critical behavioral journey
 - tapOn:
     id: login-password
 - inputText: incorrect-password
-- hideKeyboard
-- tapOn:
-    id: login-submit
+- pressKey: Enter
 - assertVisible: Invalid email or password.
 - runFlow:
     file: helpers/login.yaml
@@ -283,6 +281,17 @@ name: Slice 1.1 critical behavioral journey
     timeout: 10000
 - tapOn:
     id: settings-signout
+- assertVisible: Sign out?
+- tapOn:
+    id: android:id/button2
+- assertVisible:
+    id: settings-signout
+- assertNotVisible:
+    id: login-submit
+- tapOn:
+    id: settings-signout
+- tapOn:
+    id: android:id/button1
 - assertVisible:
     id: login-submit
 - openLink: pantryflowtest://add-item
@@ -302,6 +311,8 @@ name: Slice 1.1 critical behavioral journey
     timeout: 10000
 - tapOn:
     id: settings-signout
+- tapOn:
+    id: android:id/button1
 - tapOn:
     id: go-register
 - tapOn:
