@@ -4,7 +4,7 @@
 
 ## Deletion states at a glance
 
-This is the map; it adds no rule. The [specification §5.1](../planning/2026-11-19-account-deletion-spec.md#51-function-steps) defines each state and outcome, migration 00007 implements them, and the numbered sections below say what the operator does. The diagram follows one user's row in `public.account_deletion_requests`.
+This is the map; it adds no rule. The [specification §5.1](../planning/2026-11-19-account-deletion-spec.md#51-function-steps) defines each state and outcome, migration 00007 implements them, and the numbered sections below say what the operator does. The diagram follows one user's row in `public.account_deletion_requests`. A refused call rolls back and changes nothing, and the database itself sends no ledger message. Operator step 5 is one transaction, so its `pending` state is never visible from outside.
 
 ```mermaid
 stateDiagram-v2
@@ -12,7 +12,7 @@ stateDiagram-v2
     state "fenced, with ticket" as Ticketed
     state "pending under generation g" as Pending
     state "deleted, row gone" as Deleted
-    [*] --> Fenced: first ticket, fence or status call creates the row
+    [*] --> Fenced: first fence or status call creates the row
     [*] --> Ticketed: first ticket call
     Fenced --> Ticketed: ticket issued, barrier open
     Ticketed --> Pending: admission with that ticket, barrier open, under 5 in 24 h
@@ -20,7 +20,7 @@ stateDiagram-v2
     Fenced --> Pending: operator step 5, inside its one transaction only
     Pending --> Ticketed: ticket takeover after 5 min, not_committed for g
     Pending --> Fenced: a fence replaces g, not_committed for g
-    Pending --> Deleted: delete core commits g, committed for g and account-deleted
+    Pending --> Deleted: delete core commits g, then the function or operator step 8 sends committed for g and account-deleted
     Deleted --> [*]
 ```
 
@@ -31,7 +31,7 @@ stateDiagram-v2
 | Fence | Sets the row to `fenced` with a new placeholder id and clears the ticket; returns a replaced `pending` generation. The operator fence has no call-slot gate and works while paused. | Spec §5.1 (FENCE_ALL, FENCE_OWN) | Section 2 step 2, section 4 step 5, section 7 step 2 |
 | Admission | Turns a ticketed `fenced` row into `pending` under a new generation; at most 5 admissions per 24 hours. | Spec §5.1 (delete request, step 2) | Section 7, "Locked-out user" |
 | Generation g | The `request_id` of one attempt. Every generation outcome is keyed by it. | Spec §5.1 (step 6, generation layer) | Section 4, section 7 steps 3 and 8 |
-| Call slot | One user protocol transaction per user at a time (a 60-second lease under an advisory lock); the delete core and the guard answer `PF_DELETION_CALL_BUSY` while it is held. | Spec §5.1 (I-b implementation candidate) | Section 7 step 6 (`PF_DELETION_CALL_BUSY`) |
+| Call slot | Each user protocol call needs a valid 60-second lease (otherwise `PF_DELETION_CALL_STALE`). Separately, the delete core, the guard and the call-slot functions take a per-user advisory transaction lock and answer `PF_DELETION_CALL_BUSY` while another transaction holds it. The operator's delete core needs no lease, only that lock. | Spec §5.1 (I-b implementation candidate) | Section 7 step 6 (`PF_DELETION_CALL_BUSY`) |
 | Ledger | `intent-<g>` before the delete call; `outcome-<g>` as `committed` or `not_committed`; `account-deleted-<user id>` for the account. | Spec §5.1 step 6 and §7 | Section 3 (daily check), section 4, section 7 steps 4 and 8 |
 
 The generation outcome has one rule (spec §5.1, step 6): `committed` only when g's own delete returned `deleted`; `not_committed` when g's call failed definitively or g was replaced while its row existed; otherwise no outcome. `account-deleted` records only that the account is gone, whichever generation deleted it.

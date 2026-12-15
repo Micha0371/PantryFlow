@@ -65,8 +65,8 @@ Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 
 Owner decision, 2026-12-15 (KAN-280, after the 2026-12-12 quality assessment finding Q27-07 on governance and documentation overhead). None of these relaxes a tier, a review rule or a hosted authorization gate.
 
 - **Guide only.** New live deletion guidance goes into the [operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md), whose "Deletion states at a glance" section is the map. Records, plans and READMEs link to it instead of restating it. Approved decisions and dated evidence stay where they were recorded.
-- **Mutation proof for touched pins only.** A guide edit that changes no sentence a test pins needs no mutation proof. An edit that changes pinned text proves each changed pin by a mutation (delete, negate, reorder); unchanged pins only need to stay green.
-- **Finished checklists are frozen.** A rollout checklist whose items are all done or recorded (for example the guide's hosted rollout checklist, I-c Tasks 13 to 17) is dated evidence. Later edits do not rewrite it; a change of procedure goes into the live sections and links back if needed.
+- **Mutation proof for touched pins only.** The guide's prose pins are the tests in `pantry-flow/tests/operator-guide-procedure.test.cjs`; a mutation proof edits the guide in a scratch copy so that each pin must fail, and records that it did. A guide edit that changes no sentence a test pins needs no mutation proof. An edit that changes pinned text proves each changed pin by a mutation (delete, negate, reorder); unchanged pins only need to stay green.
+- **Finished checklists are frozen.** A rollout checklist whose rollout has ended is dated evidence, whether each item is ticked or not (for example the guide's hosted rollout checklist, I-c Tasks 13 to 17: some items stay unticked, and the run record and the activation record hold their outcomes). Later edits do not rewrite it; a change of procedure goes into the live sections and links back if needed.
 
 ## Review of this page
 
