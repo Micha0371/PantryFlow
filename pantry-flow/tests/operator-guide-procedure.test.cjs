@@ -93,7 +93,7 @@ test('guide section 7 keeps the account-gone path, the backend check and the one
   assert.match(s5, /Run it as one file, never statement by statement/);
   assert.match(s5, /db query --remote=oiqteedkfwmcertgxqga --workdir <isolated> --file <absolute path>/);
   assert.ok(!s5.replace('(no `--read-only`)', '').includes('--read-only'), 'the run form is not read-only');
-  assert.match(s5, /READ COMMITTED/);
+  assert.match(bullet(s5, '- **Command.**'), /answering the prompt in person; locally the same file runs through the local stack's psql\. Use the owner's database role at the default READ COMMITTED\.$/);
   // One file, one statement: a single top-level DO ... END $$; with both post-checks raising inside the block.
   const sql = /```sql\n([\s\S]*?)```/.exec(s5)[1].replace(/^ {3}/gm, '');
   assert.match(sql, /^DO \$\$\n[\s\S]*\nEND \$\$;\n$/, 'exactly one DO block and nothing after it but a newline');
@@ -227,7 +227,7 @@ test('guide section 7 refuses step 5 for a g that has an outcome and restarts at
 test('guide section 7 compares the UUID and g right before step 5', () => {
   const s5 = step(5);
   assert.match(s5, /Right before the run, compare the UUID and the g in the step 5 file with the UUID on tab 1 and the g of step 3; on any difference do not run it, and fix the file\./);
-  assert.ok(s5.indexOf('Right before the run') < s5.indexOf('Run it as one file'), 'the compare comes before the run instructions');
+  assert.ok(s5.indexOf('- **File.**') < s5.indexOf('Right before the run') && s5.indexOf('Right before the run') < s5.indexOf('- **Prompt and `Target:`.**'), 'the compare comes after the file is saved and right before the prompt');
 });
 
 test('guide section 4 step 4 runs the whole step 6 check before not_committed for an open case', () => {
@@ -235,7 +235,7 @@ test('guide section 4 step 4 runs the whole step 6 check before not_committed fo
   assert.ok(s4step4, 'section 4 step 4 exists');
   const rule = s4step4[0];
   assert.match(rule, /check tab 1 of the support log for an open section 7 case of that UUID\. If there is one \(its operator g is recorded there, section 7 step 3\), run the whole section 7 step 6 check for g first: the backend lookup and the role read with its criterion\./);
-  assert.match(rule, /If the lookup returns a backend, wait or end it as step 6 says and look again\. Only with no backend and the criterion met, send, and note on the case that g is closed/);
+  assert.match(rule, /If the lookup returns a backend, wait or end it as step 6 says and look again, within step 6's limit of 5 lookups \(this is its own step 6 check\); if the fifth still returns a row, go to the owner\. Only with no backend and the criterion met, send, and note on the case that g is closed/);
   assert.ok(rule.indexOf('check tab 1') < rule.indexOf('Only with no backend'), 'the case check comes before the send');
 });
 
@@ -245,7 +245,7 @@ test('guide section 7 step 3 records g on tab 1 before the intent', () => {
 });
 
 test('guide section 7 step 8 still sends account_deleted after a stopped send', () => {
-  assert.match(step(8), /That stop does not hold back the other message of the entry: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted/);
+  assert.match(step(8), /A stop for the owner under any rule above does not hold back the other message of the entry: send it in the same sitting, so `account_deleted` still follows a `committed` that was not accepted/);
 });
 
 test('guide section 7 step 8 compares the UUID and g before every send', () => {
@@ -311,7 +311,7 @@ test('guide section 7 step 1 gives the ineligible stop a record and a reply, and
 test('guide section 7 sends the nothing-deleted reply in the challenge thread and never reuses g', () => {
   const reply = bullet(section7(), '- **Nothing deleted.**');
   assert.match(reply, /the reply goes as a reply in the challenge thread and is short and neutral: the deletion is not complete yet and will be completed, or answered with reasons, within the period/);
-  assert.match(reply, /\(the step 1 ineligible stop, step 9 with the account still there, or a stop with the account gone and something left behind, where the deletion is likewise not complete yet\)/);
+  assert.match(reply, /\(the step 1 ineligible stop, step 9 with the account still there, or a stop with the account gone and something left behind or step 7 incomplete \(step 9\), where the deletion is likewise not complete yet\)/);
   assert.match(reply, /For an ineligible account the reply is reasoned and names what the user can do\. Wording subject to legal review/);
   assert.match(reply, /No new challenge is issued while it is open and inside the period; the code stays `used`\. Each attempt is noted on tab 1\./);
   assert.match(reply, /A later attempt restarts at step 1 and never reuses an earlier g; step 3 chooses a new one\./);
@@ -490,10 +490,10 @@ test('guide support log records the accepted Google Workspace data-processing te
 // KAN-222 (2026-12-15): steps 5 and 8 as short lists, the parked PR #207 minors and two owner rulings of 2026-12-15.
 test('guide section 7 step 5 lists the checks before the run, then the block, then the after-run routes and the rationale', () => {
   const s5 = step(5);
-  const before = ['- **Outcome check.**', '- **Compare.**', '- **File.**', '- **Shell.**', '- **Command.**', '- **Terminal.**', '- **Prompt and `Target:`.**'];
+  const before = ['- **Outcome check.**', '- **File.**', '- **Shell.**', '- **Command.**', '- **Terminal.**', '- **CLI version.**', '- **Compare.**', '- **Prompt and `Target:`.**'];
   const after = ['- **Exit code 0.**', '- **No prompt.**', '- **Nothing ran**'];
   const marks = [s5.indexOf('Before you run, in this order:'), ...before.map(b => s5.indexOf(b)), s5.indexOf('```sql\n   DO $$'),
-    s5.indexOf('   After the run (an error that the command reports is step 6):'), ...after.map(b => s5.indexOf(b)), s5.indexOf('   Why it is built this way:')];
+    s5.indexOf('   After the run (an error that the transaction returns, a lost connection or a timeout is step 6; a prompt answered No or "Nothing was changed" is the "Nothing ran" bullet below):'), ...after.map(b => s5.indexOf(b)), s5.indexOf('   Why it is built this way:')];
   assert.ok(marks.every(i => i >= 0), 'every list item, the block and the rationale exist');
   assert.ok(marks.every((i, k) => k === 0 || marks[k - 1] < i), 'checks, block, after-run routes and rationale in this order');
   assert.match(bullet(s5, '- **Exit code 0.**'), /A step 5 that ends with exit code 0 needs no step 6; record "step 6 not needed"\./);
@@ -501,11 +501,17 @@ test('guide section 7 step 5 lists the checks before the run, then the block, th
   assert.match(why, /`supabase db query` opens one connection per invocation, so a gate between separate statements cannot hold a transaction open\./);
   assert.match(why, /The first statement inside the block sets the backend's `application_name` to `pf-operator-<g>`, before the barrier `FOR UPDATE` read/);
   assert.match(why, /`deletion_require_read_committed` refuses any isolation level other than READ COMMITTED\./);
+  assert.match(why, /Locally the CLI refuses a file with more than one statement;/);
+  assert.match(why, /any `RAISE` rolls back everything the block did, including the barrier flip and the marker\./);
+  assert.match(why, /On hosted the write path runs as `postgres` \(role read 2026-12-11\)\.$/);
+  assert.match(bullet(s5, '- **File.**'), /Replace the two placeholders and nothing else\.$/);
+  assert.match(bullet(s5, '- **CLI version.**'), /The shell, terminal and prompt behavior in this list is known for CLI 3\.2\.0 only\. The version is checked before step 1 \(`--version` must read `3\.2\.0`\)\.$/);
+  assert.ok(!/\bonce\b/.test(s5.slice(0, s5.indexOf('\n'))), 'the step 5 lead-in does not say the block runs once');
 });
 
 test('guide section 7 step 6 bounds the backend lookup at 5 lookups, then the owner', () => {
   const s6 = step(6);
-  assert.match(s6, /and run the query again\. Run the lookup at most 5 times in total, a minute apart; if the fifth still returns a row, go to the owner \(owner, 2026-12-15\)\. Only when it returns no row, go to step 7 \(entry B\)\./);
+  assert.match(s6, /and run the query again\. Run the lookup at most 5 times in one step 6 check, a minute apart; a failed lookup and its repeat count among the 5\. If the fifth still returns a row, go to the owner \(owner, 2026-12-15\)\. Only when it returns no row, go to step 7 \(entry B\)\./);
 });
 
 test('guide section 7 step 8 lists one rule per bullet before the entries', () => {
