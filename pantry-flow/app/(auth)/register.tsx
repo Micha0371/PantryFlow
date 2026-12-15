@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -44,6 +45,8 @@ export default function RegisterScreen() {
   // The email's own message sits on the email field (review of #129), not on the password field.
   const emailForm = useFormError();
   const submitLock = useRef(false);
+  const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   const registerDisabled = !name.trim() || !email.trim() || !password;
 
@@ -113,9 +116,13 @@ export default function RegisterScreen() {
             maxLength={100}
             autoCapitalize="words"
             hint={t('auth_name_hint')}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => emailRef.current?.focus()}
             testID="register-name"
           />
           <Input
+            ref={emailRef}
             label={t('auth_email')}
             placeholder={t('auth_email_placeholder')}
             autoCapitalize="none"
@@ -124,11 +131,17 @@ export default function RegisterScreen() {
             value={email}
             // Typing again clears the email's message, like the password field's.
             onChangeText={value => { setEmail(value); if (emailForm.error) emailForm.setError(null); }}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
             testID="register-email"
             error={emailForm.error}
             announceKey={emailForm.failures}
           />
           <NewPasswordField
+            ref={passwordRef}
+            returnKeyType="go"
+            onSubmitEditing={() => { if (!registerDisabled) void onSubmit(); }}
             label={t('auth_password')}
             value={password}
             // Typing again clears a shown error, so the live status line returns (owner decision 2026-11-28).

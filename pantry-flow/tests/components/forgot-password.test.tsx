@@ -177,3 +177,33 @@ test('KAN-196: a request refused inside the cooldown shows the wait line, with n
   expect(mockAnnounce).toHaveBeenCalledTimes(1);
   expect(mockAnnounce).toHaveBeenCalledWith('You can request another link in 20\u00A0s.');
 });
+
+// KAN-300: Enter on the email field requests like the button.
+const enter = () => act(async () => { void fireEvent(screen.getByTestId('forgot-email'), 'submitEditing'); });
+
+test('KAN-300: Enter requests the reset like the button, once, and not while the button is disabled', async () => {
+  const request = pending();
+  mockRequest.mockReturnValue(request.promise);
+  await render(<ForgotPassword />);
+  expect(screen.getByTestId('forgot-email').props.returnKeyType).toBe('go');
+  await enter();
+  expect(mockRequest).not.toHaveBeenCalled();
+  await typeEmail(' a@example.com ');
+  await enter();
+  await enter();
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+  expect(mockRequest).toHaveBeenCalledWith('a@example.com');
+  await act(async () => { request.resolve('sent'); });
+  expect(screen.getByTestId('forgot-sent')).toBeTruthy();
+  // The cooldown now disables the button, so Enter sends nothing either.
+  await enter();
+  expect(mockRequest).toHaveBeenCalledTimes(1);
+});
+
+test('KAN-300: Enter with a malformed address shows the same error as the button', async () => {
+  await render(<ForgotPassword />);
+  await typeEmail('not-an-email');
+  await enter();
+  expect(mockRequest).not.toHaveBeenCalled();
+  expect(screen.getByText(en.err_email_invalid)).toBeTruthy();
+});

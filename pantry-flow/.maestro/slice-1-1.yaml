@@ -15,9 +15,7 @@ name: Slice 1.1 critical behavioral journey
 - tapOn:
     id: login-password
 - inputText: incorrect-password
-- hideKeyboard
-- tapOn:
-    id: login-submit
+- pressKey: Enter
 - assertVisible: Invalid email or password.
 - runFlow:
     file: helpers/login.yaml

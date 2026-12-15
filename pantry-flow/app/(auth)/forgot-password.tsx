@@ -105,6 +105,8 @@ export default function ForgotPasswordScreen() {
           keyboardType="email-address"
           value={email}
           onChangeText={value => { setEmail(value); if (error) setError(null); }}
+          returnKeyType="go"
+          onSubmitEditing={() => { if (!disabled) void onSubmit(); }}
           testID="forgot-email"
           error={error}
           announceKey={failures}

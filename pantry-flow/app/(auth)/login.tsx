@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -55,12 +56,17 @@ export default function LoginScreen() {
   const { error, failures, setError } = useFormError();
 
   const signInDisabled = !email || !password;
+  // KAN-300: one lock for Enter and the button, so a second Enter while a sign-in runs sends nothing.
+  const submitLock = useRef(false);
+  const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
   // The marker's address is offered once, while the field is still empty. A marker with no address (unreadable) offers none.
   const markerEmail = reauth ? credentialOp?.email : '';
   useEffect(() => { if (markerEmail) setEmail(current => current || markerEmail); }, [markerEmail]);
 
   const onSubmit = async () => {
+    if (submitLock.current) return;
+    submitLock.current = true;
     setError(null);
     setSubmitting(true);
     // A sign-in that completes a re-authentication ends with "other devices are signed out" on the pantry list. An unreadable
@@ -74,6 +80,7 @@ export default function LoginScreen() {
       disarmReauthDone();
       setError(t(signInErrorKey(cause)));
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   };
@@ -102,9 +109,13 @@ export default function LoginScreen() {
             keyboardType="email-address"
             value={email}
             onChangeText={setEmail}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => passwordRef.current?.focus()}
             testID="login-email"
           />
           <Input
+            ref={passwordRef}
             label={t('auth_password')}
             // KAN-82: no minimum here; accounts from before the 15-character policy still sign in.
             secureTextEntry={!passwordVisible}
@@ -114,6 +125,8 @@ export default function LoginScreen() {
             autoCapitalize="none"
             value={password}
             onChangeText={setPassword}
+            returnKeyType="go"
+            onSubmitEditing={() => { if (!signInDisabled) void onSubmit(); }}
             testID="login-password"
             error={error}
             announceKey={failures}
