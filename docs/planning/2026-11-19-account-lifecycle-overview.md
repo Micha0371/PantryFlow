@@ -308,4 +308,6 @@ No step starts without owner approval of this package, the Codex follow-up revie
 
 **Activation gate:** the pause stays set, and the app build with the in-app flow is not released, until every post-deploy check above has passed and the owner approves activation. Until then, ISSUE_TICKET, admission and the delete can only answer `PF_DELETION_PAUSED` (503 `maintenance`); fences and status calls still run, because they skip the barrier (spec §4.3).
 
+**Dated 2026-12-15 (KAN-59, I-c Task 20):** the owner approved activation and lifted the pause on 2026-12-15. Eight Task 17 rows had not passed: six were not run and two ran with a deviation. With the activation go, the owner accepted those eight rows by name as the waiver of "every post-deploy check above has passed" for them. The rows and the run are listed in the [activation record](../testing/2026-12-15-kan59-activation.md).
+
 The usability work (UX-02, UX-04) proceeds independently and touches different files.
