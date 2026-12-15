@@ -109,7 +109,9 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
   const listeners = new Set<() => void>();
 
   function set(next: DeletionPhase, nextNotice: DeletionNotice | null = null) {
-    phase = next; notice = nextNotice; version++;
+    phase = next;
+    notice = nextNotice;
+    version++;
     for (const listener of [...listeners]) listener();
   }
   const markerBinds = (userId: string) => marker === 'unreadable' || (marker !== null && marker.user_id === userId);
@@ -121,7 +123,8 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     try { await deps.storage.removeItem(DELETION_MARKER_KEY); } catch { /* the next start reads it and reconciles again */ }
   }
   async function revokeQuietly(): Promise<void> {
-    const old = session; session = null;
+    const old = session;
+    session = null;
     try { await old?.revoke(); } catch { /* custody stays inside the session object */ }
   }
   // Deleted -> CleanedUp: nothing here may throw; the server already removed the account and its sessions.
@@ -161,9 +164,13 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     if (!main) return;
     // A different account than the one this state belongs to (two-account switching) or a finished deletion: start clean.
     if ((checkedUser !== null && checkedUser !== main.userId && phase !== 'deleted') || phase === 'cleaned_up') {
-      epoch++; reconcileRun = null; void revokeQuietly(); set('signed_in');
+      epoch++;
+      reconcileRun = null;
+      void revokeQuietly();
+      set('signed_in');
     }
-    if (deps.enabled && !deps.enabled()) marker = null; else await readMarker();
+    if (deps.enabled && !deps.enabled()) marker = null;
+    else await readMarker();
     checkedUser = main.userId;
     if (deps.main()?.userId !== main.userId) return;
     if (markerBinds(main.userId) && phase !== 'dispatched' && phase !== 'fresh_auth' && phase !== 'reconciling') {
@@ -183,8 +190,14 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
       try { answer = await deps.call('status', main.accessToken); } catch { answer = null; }
       // Scope guard: another account signed in (or the account was cleaned up) while this was in flight.
       if (mine !== epoch) return 'unknown';
-      if (deps.main()?.userId !== main.userId) { set('unknown'); return 'unknown'; }
-      if (answer && answer.status === 200 && answer.code === 'deleted') { await confirmDeleted(); return 'deleted'; }
+      if (deps.main()?.userId !== main.userId) {
+        set('unknown');
+        return 'unknown';
+      }
+      if (answer && answer.status === 200 && answer.code === 'deleted') {
+        await confirmDeleted();
+        return 'deleted';
+      }
       if (answer && answer.status === 200 && answer.code === 'not_deleted') {
         await clearMarker();
         await revokeQuietly();
@@ -211,16 +224,33 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     set('fresh_auth');
     // 1. Ticket first, with the main session.
     let ticket: FunctionAnswer;
-    try { ticket = await deps.call('ticket', main.accessToken); } catch { if (alive()) set('confirming', { kind: 'ticket_failed', code: 'network' }); else abandon(false); return; }
-    if (!alive()) { abandon(false); return; }
-    if (ticket.status === 410 && ticket.code === 'already_deleted') { await confirmDeleted(); return; }
-    if (ticket.status !== 200 || !ticket.ticket) { set('confirming', { kind: 'ticket_failed', code: ticket.code ?? 'unavailable' }); return; }
+    try { ticket = await deps.call('ticket', main.accessToken); } catch {
+      if (alive()) set('confirming', { kind: 'ticket_failed', code: 'network' });
+      else abandon(false);
+      return;
+    }
+    if (!alive()) {
+      abandon(false);
+      return;
+    }
+    if (ticket.status === 410 && ticket.code === 'already_deleted') {
+      await confirmDeleted();
+      return;
+    }
+    if (ticket.status !== 200 || !ticket.ticket) {
+      set('confirming', { kind: 'ticket_failed', code: ticket.code ?? 'unavailable' });
+      return;
+    }
     // 2. Fresh sign-in through the isolated session; the same-user assertion lives in createDeletionSession(userId).
     const attempt = deps.createSession(main.userId);
     session = attempt;
     let fresh: DeletionSessionResult;
     try { fresh = await attempt.freshSignIn(email, password); } catch { fresh = { kind: 'cleanup_pending' }; }
-    if (!alive()) { void attempt.revoke().catch(() => undefined); abandon(false); return; }
+    if (!alive()) {
+      void attempt.revoke().catch(() => undefined);
+      abandon(false);
+      return;
+    }
     if (fresh.kind !== 'ready') {
       await revokeQuietly();
       set('confirming', fresh.kind === 'rejected' && fresh.reason === 'invalid_credentials' ? { kind: 'password_rejected' } : { kind: 'sign_in_failed' });
@@ -238,9 +268,15 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     // 4. Exactly one request. A failure to answer is Unknown, never a retry.
     let answer: FunctionAnswer | null;
     try { answer = await deps.call('request', fresh.accessToken, { ticket: ticket.ticket }); } catch { answer = null; }
-    if (!alive()) { abandon(true); return; } // the marker stays; this user's next sign-in or start reconciles
+    if (!alive()) {
+      abandon(true);
+      return;
+    } // the marker stays; this user's next sign-in or start reconciles
     const verdict = answer ? judgeRequest(answer) : { kind: 'unknown' as const };
-    if (verdict.kind === 'deleted') { await confirmDeleted(); return; }
+    if (verdict.kind === 'deleted') {
+      await confirmDeleted();
+      return;
+    }
     if (verdict.kind === 'rejected') {
       await clearMarker();
       set('rejected', { kind: 'rejected', code: verdict.code });
@@ -254,7 +290,10 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
 
   return {
     snapshot(): DeletionSnapshot { return { phase, notice, version }; },
-    subscribe(listener: () => void): () => void { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    subscribe(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
+    },
     // What the protected views may show for this user. Anything but 'clear' hides them.
     gateFor(userId: string | null | undefined): DeletionGate {
       if (phase === 'deleted' || phase === 'cleaned_up') return 'deleted';
@@ -270,9 +309,18 @@ export function createAccountDeletion(deps: AccountDeletionDeps) {
     open(): boolean {
       const main = deps.main();
       if (!main || phase === 'confirming') return phase === 'confirming';
-      if (phase === 'unknown') { set(phase, { kind: 'not_available', reason: 'reconcile_first' }); return false; }
-      if (phase !== 'signed_in') { set(phase, { kind: 'not_available', reason: 'busy' }); return false; }
-      if (checkedUser !== main.userId || markerBinds(main.userId)) { set(phase, { kind: 'not_available', reason: 'reconcile_first' }); return false; }
+      if (phase === 'unknown') {
+        set(phase, { kind: 'not_available', reason: 'reconcile_first' });
+        return false;
+      }
+      if (phase !== 'signed_in') {
+        set(phase, { kind: 'not_available', reason: 'busy' });
+        return false;
+      }
+      if (checkedUser !== main.userId || markerBinds(main.userId)) {
+        set(phase, { kind: 'not_available', reason: 'reconcile_first' });
+        return false;
+      }
       set('confirming');
       return true;
     },

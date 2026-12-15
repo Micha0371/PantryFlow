@@ -129,7 +129,10 @@ export function exchangeRecoveryLink(params: Readonly<Record<string, unknown>>):
   if (active) return active;
   // The wait for the lock is bounded: a long-running operation must not leave the screen on its spinner. Nothing was started then.
   const request = withAuthLock(() => exchange(code), { waitMs: AUTH_FORM_TIMEOUT_MS })
-    .catch((error): RecoveryExchangeResult => { if (isAuthLockTimeout(error)) return 'unknown'; throw error; });
+    .catch((error): RecoveryExchangeResult => {
+      if (isAuthLockTimeout(error)) return 'unknown';
+      throw error;
+    });
   exchanges.set(code, request);
   void request.finally(() => exchanges.delete(code)).catch(() => undefined);
   return request;
@@ -164,7 +167,11 @@ export type RecoveryUpdateOptions = {
 
 const sleep = (ms: number, wake: { cancel?: () => void }) => new Promise<void>(resolve => {
   const timer = setTimeout(done, ms);
-  function done() { clearTimeout(timer); wake.cancel = undefined; resolve(); }
+  function done() {
+    clearTimeout(timer);
+    wake.cancel = undefined;
+    resolve();
+  }
   wake.cancel = done;
 });
 
@@ -205,7 +212,10 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
     if (marker.phase === 'revoked') {
       // The server session is proven ended; only the local cleanup is left.
       const removed = await removeLocalSession();
-      if (removed === 'gone') { await clearCredentialOp(); return outcome; }
+      if (removed === 'gone') {
+        await clearCredentialOp();
+        return outcome;
+      }
       if (removed === 'stalled') return 'stalled';
       await backoff();
       continue;
@@ -213,18 +223,27 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
     const read = await readStoredSession();
     if (read.kind === 'stalled') return 'stalled';
     if (read.kind === 'gone') return gone();
-    if (read.kind === 'retry') { await backoff(); continue; }
+    if (read.kind === 'retry') {
+      await backoff();
+      continue;
+    }
     if (!isMarkerSession(marker, read)) return gone();
     let accessToken = read.accessToken;
     if (expiresSoon(accessToken)) {
       const refreshed = await refreshStored();
       if (refreshed === 'stalled') return 'stalled';
       if (refreshed === 'gone') return gone();
-      if (refreshed === 'retry') { await backoff(); continue; }
+      if (refreshed === 'retry') {
+        await backoff();
+        continue;
+      }
       const again = await readStoredSession();
       if (again.kind === 'stalled') return 'stalled';
       if (again.kind === 'gone') return gone();
-      if (again.kind === 'retry') { await backoff(); continue; }
+      if (again.kind === 'retry') {
+        await backoff();
+        continue;
+      }
       if (!isMarkerSession(marker, again)) return gone();
       accessToken = again.accessToken;
       refreshedLast = true;
@@ -240,7 +259,10 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
       const refreshed = await refreshStored();
       if (refreshed === 'stalled') return 'stalled';
       if (refreshed === 'gone') return gone();
-      if (refreshed === 'ok') { refreshedLast = true; continue; }
+      if (refreshed === 'ok') {
+        refreshedLast = true;
+        continue;
+      }
     }
     // A retry, or an expired answer right after a refresh: stay pending and try again later.
     await backoff();
@@ -262,7 +284,10 @@ function runFinalSignOut(start: CredentialOp, options: RecoveryUpdateOptions): P
 // `dispatching` is an unknown outcome, `signout_pending` resumes, `revoked` finishes the cleanup. Any other marker (or none) is
 // not a FinalSignOut: null.
 export function resumeFinalSignOut(options: RecoveryUpdateOptions = {}): Promise<FinalSignOutResult | null> {
-  if (active) { active.wake.cancel?.(); return active.promise; }
+  if (active) {
+    active.wake.cancel?.();
+    return active.promise;
+  }
   return withAuthLock(async () => {
     if (active) return active.promise;
     const marker = await readCredentialOp();
@@ -405,7 +430,10 @@ async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
     }
     if (expiresSoon(read.accessToken) && !refreshed) {
       const result = await refreshStored();
-      if (result === 'gone') { await removeLocalSession(); return backToRequired(); }
+      if (result === 'gone') {
+        await removeLocalSession();
+        return backToRequired();
+      }
       if (result === 'retry' || result === 'stalled') return 'retry';
       refreshed = true;
       read = await readStoredSession();
@@ -413,7 +441,10 @@ async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
       if (read.kind === 'gone') return backToRequired();
     }
     let sessionId: string;
-    try { sessionId = accessTokenClaims(read.accessToken).session_id; } catch { await removeLocalSession(); return backToRequired(); }
+    try { sessionId = accessTokenClaims(read.accessToken).session_id; } catch {
+      await removeLocalSession();
+      return backToRequired();
+    }
     if (marker.phase !== 'reauth_cleanup' || marker.replacement_session_id !== sessionId) {
       marker = { ...marker, phase: 'reauth_cleanup', replacement_session_id: sessionId };
       await writeCredentialOp(marker);
@@ -424,12 +455,21 @@ async function reauthPass(marker: CredentialOp): Promise<ReauthResult> {
       await clearCredentialOp();
       return 'complete';
     }
-    if (result === 'session_gone') { await removeLocalSession(); return backToRequired(); }
+    if (result === 'session_gone') {
+      await removeLocalSession();
+      return backToRequired();
+    }
     if (result === 'expired' && !refreshed) {
       const again = await refreshStored();
       // 'stalled' falls through to 'retry' below, like any answer that says nothing.
-      if (again === 'gone') { await removeLocalSession(); return backToRequired(); }
-      if (again === 'ok') { refreshed = true; continue; }
+      if (again === 'gone') {
+        await removeLocalSession();
+        return backToRequired();
+      }
+      if (again === 'ok') {
+        refreshed = true;
+        continue;
+      }
     }
     return 'retry';
   }
@@ -448,7 +488,10 @@ let reauthActive: { promise: Promise<ReauthResult>; wake: { cancel?: () => void 
 // Resumes a marker in `reauth_cleanup` with the retry schedule of FinalSignOut. The lock is taken per attempt and never held while
 // waiting, so the sign-in screen and sign-out stay usable. A second trigger wakes the wait instead of starting another run.
 export function resumeReauthCleanup(options: RecoveryUpdateOptions = {}): Promise<ReauthResult> {
-  if (reauthActive) { reauthActive.wake.cancel?.(); return reauthActive.promise; }
+  if (reauthActive) {
+    reauthActive.wake.cancel?.();
+    return reauthActive.promise;
+  }
   const wake: { cancel?: () => void } = {};
   const backoffMs = options.backoffMs ?? FINAL_SIGNOUT_BACKOFF_MS;
   const promise = (async (): Promise<ReauthResult> => {

@@ -64,7 +64,12 @@ export function createDeletionSession(options: DeletionSessionOptions) {
   async function bounded<T>(work: Promise<T>, fallback: T, onTimeout?: () => void): Promise<T> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await Promise.race([work, new Promise<T>(resolve => { timer = later(() => { onTimeout?.(); resolve(fallback); }, timeoutMs); })]);
+      return await Promise.race([work, new Promise<T>(resolve => {
+        timer = later(() => {
+          onTimeout?.();
+          resolve(fallback);
+        }, timeoutMs);
+      })]);
     } finally { if (timer !== undefined) cancel(timer); }
   }
   async function raw(path: string, method: 'GET' | 'POST', access?: string, payload?: object, signal?: AbortSignal): Promise<Raw> {
@@ -107,7 +112,10 @@ export function createDeletionSession(options: DeletionSessionOptions) {
         const answer = await raw('token?grant_type=refresh_token', 'POST', undefined, { refresh_token: owned.refresh });
         if (complete() || credentials !== owned) return;
         const code = answer.body.error_code ?? answer.body.code;
-        if (answer.status === 400 && code === 'refresh_token_not_found') { prove(); return; }
+        if (answer.status === 400 && code === 'refresh_token_not_found') {
+          prove();
+          return;
+        }
         if (answer.status !== 200) return;
         const next = readCredentials(answer.body);
         if (!next || next.user !== owned.user || next.session !== owned.session) return;
@@ -131,7 +139,10 @@ export function createDeletionSession(options: DeletionSessionOptions) {
         const answer = await raw('logout?scope=local', 'POST', owned.access, undefined, controller.signal);
         if (complete() || credentials !== owned) return 'pending';
         const code = answer.body.error_code ?? answer.body.code;
-        if (answer.status === 204 || (answer.status === 403 && code === 'session_not_found')) { prove(); return 'proven'; }
+        if (answer.status === 204 || (answer.status === 403 && code === 'session_not_found')) {
+          prove();
+          return 'proven';
+        }
         if (answer.status === 403 && code === 'bad_jwt' && owned.exp * 1000 <= now()) return 'expired';
       } catch { /* No response/body content is diagnostic output. */ }
       return 'pending';
@@ -195,39 +206,68 @@ export function createDeletionSession(options: DeletionSessionOptions) {
             return answer.status === 400 && refusal === 'invalid_credentials' ? WRONG_PASSWORD : REJECTED;
           }
           // Server/proxy failure can hide a created session; never call that a definite refusal.
-          uiActive = false; cleanupWanted = true;
+          uiActive = false;
+          cleanupWanted = true;
           return PENDING;
         }
         const owned = readCredentials(answer.body);
-        if (!owned) { cleanupWanted = true; uiActive = false; return PENDING; }
+        if (!owned) {
+          cleanupWanted = true;
+          uiActive = false;
+          return PENDING;
+        }
         grantUnresolved = false;
         // Deleting U proves only U's sessions absent. A late V session still needs local logout.
         if (targetDeleted && owned.user === userId) return result();
         credentials = owned; // Cleanup custody begins BEFORE the current-user lookup.
-        if (!uiActive || cleanupWanted) { scheduleCleanup(); return PENDING; }
+        if (!uiActive || cleanupWanted) {
+          scheduleCleanup();
+          return PENDING;
+        }
         const current = await raw('user', 'GET', owned.access);
         if (complete()) return result();
         if (current.status !== 200 || current.body.id !== owned.user || owned.user !== userId || owned.exp * 1000 <= now()) {
-          uiActive = false; cleanupWanted = true; scheduleCleanup(); return REJECTED;
+          uiActive = false;
+          cleanupWanted = true;
+          scheduleCleanup();
+          return REJECTED;
         }
-        if (!uiActive || cleanupWanted) { scheduleCleanup(); return PENDING; }
+        if (!uiActive || cleanupWanted) {
+          scheduleCleanup();
+          return PENDING;
+        }
         identityChecked = true;
         return { kind: 'ready', accessToken: owned.access };
-      } catch { uiActive = false; cleanupWanted = true; scheduleCleanup(); return PENDING; }
+      } catch {
+        uiActive = false;
+        cleanupWanted = true;
+        scheduleCleanup();
+        return PENDING;
+      }
     })();
 
     const answer = await bounded(work, PENDING);
-    if (answer.kind === 'cleanup_pending') { uiActive = false; cleanupWanted = true; scheduleCleanup(); }
+    if (answer.kind === 'cleanup_pending') {
+      uiActive = false;
+      cleanupWanted = true;
+      scheduleCleanup();
+    }
     return targetDeleted ? result() : answer.kind === 'rejected' ? answer : complete() ? result() : answer;
   }
   return {
     freshSignIn,
     revoke,
     // Cancelling/unmounting affects dispatch/UI authority, NEVER token cleanup custody.
-    invalidateUI() { uiActive = false; cleanupWanted = true; scheduleCleanup(); },
+    invalidateUI() {
+      uiActive = false;
+      cleanupWanted = true;
+      scheduleCleanup();
+    },
     // Only the lifecycle's authoritative account-deleted proof may call this, never a timeout.
     accountDeleted() {
-      targetDeleted = true; uiActive = false; cleanupWanted = true;
+      targetDeleted = true;
+      uiActive = false;
+      cleanupWanted = true;
       if (credentials?.user === userId) credentials = null;
       // Foreign credentials, including a late password response, remain cleanup-only custody.
       scheduleCleanup();
