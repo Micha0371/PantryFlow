@@ -15,7 +15,7 @@ Approved decisions and specifications define required behavior; code shows what 
 | Market research and evidence | Owner's private documentation repository since 2026-12-13 (KAN-289), including R-GEO-001 and R-BRAND-001 |
 | Password recovery contract | [Recovery specification](planning/2026-11-19-password-recovery-session-spec.md) |
 | Deletion contract | [Deletion specification](planning/2026-11-19-account-deletion-spec.md) and [approval summary](planning/2026-12-04-kan57-approval-summary.md) |
-| Deletion operations (local draft, hosted run 2026-12-11, not activated) | [In-app deletion operator guide](release-readiness/2026-12-06-in-app-deletion-operator-guide.md) |
+| Deletion operations (hosted run 2026-12-11, activated on hosted 2026-12-15) | [In-app deletion operator guide](release-readiness/2026-12-06-in-app-deletion-operator-guide.md) |
 | Release operations | [Android build runbook](release-readiness/2026-11-27-android-release-build.md) and [hosted CLI guide](testing/hosted-cli3.md) |
 | Beta round preparation | BR-01-R1 operational decisions and the EN/DE tester pack draft: owner's private documentation repository since 2026-12-13 (KAN-289) |
 | Outstanding release gates | [Production follow-ups](testing/production-follow-ups.md), with links to Jira |
