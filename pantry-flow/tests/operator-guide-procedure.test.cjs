@@ -422,7 +422,7 @@ test('guide section 7 step 8 entry B account gone routes in order: rolled back, 
   assert.ok(order.every((i, k) => k === 0 || order[k - 1] < i), 'routes in order, before the still-there bullet');
   assert.match(bullet(s8, starts[0]), /Then the first of these that applies decides:$/);
   const back = bullet(s8, starts[1]);
-  assert.match(back, /step 5 returned one of the errors of the step 6 bullets from `PF_DELETION_INELIGIBLE` to the block's own system faults \(not "no request row", and not the last bullet, "Any other error, a lost connection or an editor timeout"\)\. g did not commit, whatever the read shows\./);
+  assert.match(back, /step 5 returned one of the errors of the step 6 bullets from `PF_DELETION_INELIGIBLE` to the block's own system faults \(not "no request row", and not the last bullet, "Any other error, a lost connection or an editor timeout"\), and no earlier run of step 5 with this g may have run \(no prompt, lost connection, timeout\)\. g did not commit, whatever the read shows\./);
   assert.match(back, /send `account_deleted` only if Resend's sent list shows no `account-deleted-<user id>`\. Note on tab 1 which g′ the read shows as `committed`; if none, go to the owner after the sends\./);
   assert.match(back, /Send `not_committed` for g \(key `outcome-<g>`\)/);
   assert.doesNotMatch(back, /Send `committed`/);
