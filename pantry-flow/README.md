@@ -11,11 +11,11 @@ Settings includes account details, language selection with save/retry feedback,
 privacy and account-deletion request links, support email, and the app version.
 Password recovery is implemented, including native reset routing, password update
 and interruption recovery. Hosted/device qualification remains KAN-56; follow-ups
-are KAN-196/197. In-app account deletion is implemented but not active: the
-hosted barrier stays paused until the owner's activation decision, and the Settings
-entry appears in a release build only when it is made with `--deletion-entry=on`
-(the test/e2e build always shows it). Until activation,
-an account deletion is a support request run by section 7 of the
+are KAN-196/197. In-app account deletion is implemented and was activated on
+hosted on 2026-12-15 (the owner lifted the barrier's initial pause; KAN-59). The
+Settings entry appears in a release build only when it is made with
+`--deletion-entry=on` (the test/e2e build always shows it). A deletion requested
+outside the app is a support request run by section 7 of the
 [deletion operator guide](../docs/release-readiness/2026-12-06-in-app-deletion-operator-guide.md).
 Household invitations are not implemented; premium is deferred. No separate API
 server is used.
