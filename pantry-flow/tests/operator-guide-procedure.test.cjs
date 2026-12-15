@@ -372,6 +372,7 @@ test('guide section 7 step 6 caps PF_DELETION_CALL_BUSY and bounds every other r
   const s6 = step(6);
   const busy = bullet(s6, '- `PF_DELETION_CALL_BUSY`');
   assert.match(busy, /Each repeat counts against the per-case cap of the `PF_DELETION_STALE` bullet below\. When the cap is reached, go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner\./);
+  assert.match(busy, /On a run the owner allowed after the cap, `PF_DELETION_CALL_BUSY` is not repeated with the same g: go to step 7 \(entry B\), send `not_committed` for g in step 8, and go to the owner; a further run needs a new go and restarts at step 1 with a new g\.$/);
   const stale = bullet(s6, '- `PF_DELETION_STALE`');
   assert.match(stale, /`PF_DELETION_USE_FUNCTION`, SQLSTATE `40P01` and `57014` returned by step 5/);
   assert.match(stale, /The cap is one counter per case: at most 3 runs of step 5 in total, the first run included, a minute apart, counting the `PF_DELETION_CALL_BUSY` repeats with the same g and the new-g attempts together\. Only the owner may allow a further run after the cap; it restarts at step 1 with a new g and a new intent, and is recorded on tab 1\. Each further run needs its own go from the owner; a go does not start a new count of 3 \(owner, 2026-12-15\)\. Between attempts of one sitting, note each attempt on tab 1 and send one "Nothing deleted" reply at the end of the sitting, not one per attempt\. After the cap, entry B with `not_committed` for g and the owner\. No unbounded loop\./);
