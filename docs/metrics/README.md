@@ -33,6 +33,7 @@ File: [`ticket-effort.csv`](ticket-effort.csv). From package E on, one row per t
 - **Tickets sharing a PR** have the same `cycle_done` (the merge). Their implementation window (first dispatch to approved review) goes into `notes`.
 - **Agent runtime** is measured from transcript timestamps: each subagent's working spans (first to last timestamp, minus waits between resumed rounds) plus the controller's turns that implement or fix (for example a script it writes or a CI fix). Where a review has no transcript, the time from dispatch to verdict is used. Rows before KAN-197 summed subagent runtimes only, without the controller's work and without removing idle time between rounds, so they are not directly comparable with later rows.
 - **When:** the agent fills its fields after the merge and asks the owner for `human_effort_min`. The rows go into that day's single metrics PR, which collects every package closed that day; the dashboard refresh follows its merge ([risk tiers](../process/risk-tiers.md), "Package close", 2026-12-14).
+- **Metrics-only packages get no rows.** A package that only carries other packages' rows into the daily metrics PR and refreshes the dashboard records nothing of its own; recording it would add one row per metrics PR (owner, 2026-12-15).
 - **Sample size:** start with 15–25 completed tickets with `calibration_sample = yes` for descriptive statistics. That is not enough for accurate forecasts per category.
 
 The first row (package D) is a dry run of the collection, not a calibration sample.
