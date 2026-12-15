@@ -405,26 +405,34 @@ test('guide section 7 step 8 entry B account gone reads the ledger before any se
   const entryB = bullet(s8, '- **Entry B, account gone:**');
   assert.match(entryB, /first tell who deleted the account, before any send of this entry\./);
   assert.match(entryB, /Dated 2026-12-15 \(KAN-59, I-c Task 20; replaces the post-activation note of 2026-12-12\)/);
-  assert.match(entryB, /Search the ledger mailbox for the user UUID \(every ledger message body holds it\) from the start of step 1 of this attempt, and check that every `intent-\*` subject in Resend's sent list from that time is in the mailbox\./);
-  assert.match(entryB, /A generation that step 2 returned and resolved with `not_committed` does not count as another generation\./);
+  assert.match(entryB, /List every `intent-\*` subject in Resend's sent list from the step 1 start time noted on tab 1, open each one in the ledger mailbox and read its `user_id`: those with this UUID, other than g, are the other generations\./);
+  assert.match(entryB, /A generation that step 2 returned and resolved with `not_committed` counts as having `not_committed`\./);
+  assert.match(entryB, /if the only open point is an `intent-<g′>` without an outcome, wait 5 minutes and read once more\./);
   assert.doesNotMatch(s8, /Dated 2026-12-12: this reading holds only while the barrier is paused/);
   assert.match(s8, /decided by step 7 \(for entry B with the account gone, together with the ledger read below\), not by the editor message/);
+  assert.match(s8, /A 409 on `account-deleted-<user id>` in this entry means the function's own message arrived first: it is not a resend and not a stop\./);
+  assert.match(step(1), /note the start time of this step \(owner's local time\) on the case's row on tab 1; step 8 reads the ledger from that time\./);
 });
 
-test('guide section 7 step 8 entry B account gone routes in order: own commit, in-app, not decidable', () => {
+test('guide section 7 step 8 entry B account gone routes in order: rolled back, own commit, in-app, not decidable', () => {
   const s8 = step(8);
-  const starts = ['- **Entry B, account gone:**', '- **g\'s own commit:**', '- **Deleted in the app:**', '- **Not decidable:**', '- **Entry B, account still there:**'];
+  const starts = ['- **Entry B, account gone:**', '- **Rolled back:**', '- **g\'s own commit:**', '- **Deleted in the app:**', '- **Not decidable:**', '- **Entry B, account still there:**'];
   const order = starts.map(b => s8.indexOf(b));
   assert.ok(order.every(i => i >= 0), 'the entry B routes exist');
   assert.ok(order.every((i, k) => k === 0 || order[k - 1] < i), 'routes in order, before the still-there bullet');
   assert.match(bullet(s8, starts[0]), /Then the first of these that applies decides:$/);
-  const own = bullet(s8, starts[1]);
-  assert.match(own, /no generation for the UUID other than g, and no `account-deleted-<user id>`\. Send `committed` for g \(key `outcome-<g>`\) and `account_deleted` \(key `account-deleted-<user id>`\)\./);
-  const app = bullet(s8, starts[2]);
-  assert.match(app, /another generation g′ has `outcome-<g′>` with kind `committed`, and every other generation found has an outcome\./);
+  const back = bullet(s8, starts[1]);
+  assert.match(back, /step 5 returned an error that step 6 treats as a rollback \(any step 6 bullet except a lost connection, a timeout, a run without a prompt, and "no request row" after a step 5 that may have run\)\. g did not commit, whatever the read shows\./);
+  assert.match(back, /Send `not_committed` for g \(key `outcome-<g>`\)/);
+  assert.doesNotMatch(back, /Send `committed`/);
+  const own = bullet(s8, starts[2]);
+  assert.match(own, /no other generation has `committed`, and every other generation has `not_committed` \(sent by step 2, by the function or by section 4\)\./);
+  assert.match(own, /Send `committed` for g \(key `outcome-<g>`\), and send `account_deleted` \(key `account-deleted-<user id>`\) only if Resend's sent list shows none\./);
+  const app = bullet(s8, starts[3]);
+  assert.match(app, /exactly one other generation g′ has `outcome-<g′>` with kind `committed`, and every other generation has an outcome\./);
   assert.match(app, /Send `not_committed` for g \(key `outcome-<g>`\), and send `account_deleted` only if Resend's sent list shows no `account-deleted-<user id>`/);
   assert.doesNotMatch(app, /Send `committed`/);
-  const none = bullet(s8, starts[3]);
+  const none = bullet(s8, starts[4]);
   assert.match(none, /Send no generation outcome for g\. Send `account_deleted` unless Resend's sent list already shows it, and go to the owner\./);
   assert.match(none, /This stop belongs to step 8; step 7 stays complete\./);
 });
@@ -434,11 +442,14 @@ test('guide section 7 deploy gate closes the entry B item with the dated fix', (
   const gate = text.slice(text.indexOf('### Deploy-gate checklist'), text.indexOf('\n## 2. '));
   const item = bullet(gate, '- [x] **Section 7 entry B before activation (post-activation note, 2026-12-12; section 7 step 8):**');
   assert.match(item, /\*\*Done 2026-12-15, after the pause was lifted, under the owner's disposition of 2026-12-14:\*\* until this fix was merged, a section 7 case ran only after a re-pause\./);
-  assert.match(item, /Section 7 step 8 now tells the two apart with a ledger read \("Entry B, account gone"\)\./);
+  assert.match(item, /Section 7 step 8 now tells the two apart with a ledger read \("Entry B, account gone"\); the read has not run anywhere yet \("Not claimed"\)\./);
 });
 
-test('guide "Not claimed" lists the entry B ledger read as not run', () => {
-  assert.match(read(guidePath), /and the entry B ledger read of step 8 \(added 2026-12-15, after the run on X; it has not run anywhere, local or hosted\)\./);
+test('guide "Not claimed" lists the entry B ledger read as not run and no longer claims activation is open', () => {
+  const text = read(guidePath);
+  assert.match(text, /and the entry B ledger read of step 8 \(added 2026-12-15, after the run on X; it has not run anywhere, local or hosted\)\./);
+  assert.doesNotMatch(text, /Activation is not done and stays on owner HOLD/);
+  assert.doesNotMatch(text, /; and activation\. These stay open under I-c\./);
 });
 
 test('guide "Not claimed" lists the late-start residual of step 5', () => {
