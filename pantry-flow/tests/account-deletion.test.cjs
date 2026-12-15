@@ -429,6 +429,58 @@ test('AuthProvider: without a marker (or another account\'s) there is no status 
   }
 });
 
+// KAN-286 (TEST-13): the provider's deletion-session factory. It builds the isolated session over the configured Auth URL and decodes the
+// claims from the payload of the fresh access token; only a token whose decoded subject is the signed-in user (and the body's user)
+// is used for the deletion request. A token that decodes to another subject, or does not decode, sends no request.
+const FRESH_SESSION = '33333333-3333-4333-8333-333333333333';
+const jwtFor = claims => `${b64url({ alg: 'ES256' })}.${b64url(claims)}.sig`;
+async function submitThroughProvider(t, freshToken) {
+  let p;
+  const answers = {
+    '/functions/v1/delete-account/ticket': () => ({ status: 200, body: { code: 'ticket', ticket: 'T1' } }),
+    '/auth/v1/token?grant_type=password': () => ({ status: 200, body: { access_token: freshToken, refresh_token: 'fresh-refresh', user: { id: A } } }),
+    '/auth/v1/user': () => ({ status: 200, body: { id: A } }),
+    '/functions/v1/delete-account/request': () => ({ status: 503, body: { code: 'unknown' } }),
+  };
+  p = await mountProvider(t, { status: async () => {
+    const url = p.fetched.at(-1).url;
+    const path = Object.keys(answers).find(suffix => url.endsWith(suffix));
+    return path ? answers[path]() : { status: 204, body: {} };
+  } });
+  await p.settle();
+  assert.equal(p.value.deletion.open(), true);
+  await act(async () => { await p.value.deletion.submit('person@example.test', 'fake-password'); await flush(); });
+  return p;
+}
+
+test('AuthProvider: the deletion session decodes the fresh token and sends the request with it', async t => {
+  const fresh = jwtFor({ sub: A, session_id: FRESH_SESSION, exp: Math.floor(Date.now() / 1000) + 3600 });
+  const p = await submitThroughProvider(t, fresh);
+  try {
+    const urls = p.fetched.map(f => f.url);
+    assert.equal(urls[1], 'https://x.invalid/auth/v1/token?grant_type=password', 'the fresh sign-in goes to the configured Auth URL');
+    assert.equal(p.fetched[1].headers.apikey, 'k');
+    assert.equal(p.fetched[2].headers.Authorization, `Bearer ${fresh}`, 'the identity check uses the fresh token');
+    const request = p.fetched.find(f => f.url.endsWith('/functions/v1/delete-account/request'));
+    assert.ok(request, 'the request was sent');
+    assert.equal(request.headers.Authorization, `Bearer ${fresh}`);
+    assert.equal(p.value.deletion.snapshot().phase, 'unknown');
+  } finally { p.done(); }
+});
+
+test('AuthProvider: a fresh token that decodes to another subject, or does not decode, sends no deletion request', async t => {
+  for (const [name, token] of [['another subject', jwtFor({ sub: B, session_id: FRESH_SESSION, exp: Math.floor(Date.now() / 1000) + 3600 })],
+    ['not a JWT payload', 'header.not-json.sig']]) {
+    const p = await submitThroughProvider(t, token);
+    try {
+      assert.equal(p.fetched.some(f => f.url.endsWith('/functions/v1/delete-account/request')), false, name);
+      assert.equal(p.fetched.some(f => f.url.endsWith('/auth/v1/user')), false, `${name}: no identity check with an unusable token`);
+      assert.deepEqual(p.value.deletion.snapshot().notice, { kind: 'sign_in_failed' }, name);
+      assert.equal(p.storage.store.has(DELETION_MARKER_KEY), false, `${name}: no marker`);
+    } finally { p.done(); }
+  }
+});
+
 test('AuthGate: unresolved deletion hides the views; the deletion screens opt in; the deleted state needs no block once the session is gone', () => {
   const theme = load('lib/theme.ts');
   const mount = (deletionGate, props = {}, session = { user: { id: A } }) => {

@@ -13,13 +13,13 @@ const plainToken = token({ session_id: 'ps-1', exp: far(), amr: [{ method: 'otp'
 const KEY = 'pf.auth.credential_op';
 const marker = (phase, extra = {}) => ({ user_id: 'u1', session_id: 's0', email: 'a@example.test', flow: 'recovery', phase, ...extra });
 
-function fixture({ op = marker('reauth_required'), raw, logouts = ['proven'], exchangeUser = 'u1', redirectType = 'recovery', accessToken = recoveryToken(), lockWaitMs } = {}) {
+function fixture({ op = marker('reauth_required'), raw, logouts = ['proven'], exchangeUser = 'u1', redirectType = 'recovery', accessToken = recoveryToken(), lockWaitMs, failReads = [], refresh } = {}) {
   const store = new Map();
   if (raw !== undefined) store.set(KEY, raw); else if (op) store.set(KEY, JSON.stringify(op));
   const phases = [];
   const queue = [...logouts];
   let stored = null;
-  const state = { exchanges: 0, logouts: [], signOuts: [] };
+  const state = { exchanges: 0, logouts: [], signOuts: [], reads: 0, refreshes: 0 };
   const lifecycle = load('lib/auth-lifecycle.ts', {
     '@react-native-async-storage/async-storage': {
       getItem: async k => (store.has(k) ? store.get(k) : null),
@@ -34,13 +34,20 @@ function fixture({ op = marker('reauth_required'), raw, logouts = ['proven'], ex
   } };
   const realTimeout = load('lib/auth-timeout.ts');
   const supabase = { auth: {
-    getSession: async () => ({ data: { session: stored }, error: null }),
+    // failReads: 1-based getSession calls that fail (an unreadable session store, read.kind 'retry').
+    getSession: async () => (failReads.includes(++state.reads) ? { data: { session: null }, error: new Error('storage read failed') } : { data: { session: stored }, error: null }),
     exchangeCodeForSession: async () => {
       state.exchanges++;
       stored = { access_token: accessToken, refresh_token: 'fake-refresh', user: { id: exchangeUser, email: 'x@example.test' } };
       return { data: { session: stored, user: stored.user, redirectType }, error: null };
     },
-    refreshSession: async () => ({ data: { session: null }, error: new Error('no refresh in this test') }),
+    // refresh(current) returns the session the SDK stores after a successful refresh (null: none is stored).
+    refreshSession: async () => {
+      state.refreshes++;
+      if (!refresh) return { data: { session: null }, error: new Error('no refresh in this test') };
+      stored = refresh(stored);
+      return { data: { session: stored ?? { access_token: 'refreshed-elsewhere' } }, error: null };
+    },
     signOut: async opts => { state.signOuts.push(opts.scope); stored = null; return { error: null }; },
   } };
   const service = load('lib/password-recovery.ts', {
@@ -167,4 +174,41 @@ test('B10: restart with a session beside the reauth_required marker: removed loc
   assert.equal(await f.service.exchangeRecoveryLink(link), 'recovery');
   assert.deepEqual(f.state.logouts.map(l => l.scope), ['others']);
   assert.equal(f.marker(), null);
+});
+
+// KAN-286 (TEST-13): the fallbacks around the reauth cleanup that no other test reaches.
+test('the session store cannot be read after the exchange: the answer is unknown, the recovery session is removed and the marker is unchanged', async () => {
+  // Read 1 is the exchange's own check (no session), read 2 the cleanup's first read: it fails before the marker is advanced.
+  const f = fixture({ failReads: [2] });
+  assert.equal(await f.service.exchangeRecoveryLink(link), 'unknown');
+  assert.equal(f.state.exchanges, 1);
+  assert.deepEqual(f.state.logouts, [], 'no cleanup was sent');
+  assert.deepEqual(f.state.signOuts, ['local'], 'the recovery session is removed locally');
+  assert.equal(f.session(), null);
+  assert.deepEqual(f.marker(), marker('reauth_required'), 'the marker still waits for a sign-in');
+  assert.deepEqual(f.phases, []);
+});
+
+test('a recovery session of another account with an expired token is refreshed once and ended with the new token, then removed', async () => {
+  const refreshedToken = recoveryToken('rs-2');
+  const f = fixture({ exchangeUser: 'u2', logouts: ['expired', 'proven'], refresh: current => ({ ...current, access_token: refreshedToken }) });
+  assert.equal(await f.service.exchangeRecoveryLink(link), 'wrong_account');
+  assert.equal(f.state.refreshes, 1);
+  assert.deepEqual(f.state.logouts.map(l => l.scope), ['local', 'local']);
+  assert.notEqual(f.state.logouts[0].token, refreshedToken);
+  assert.equal(f.state.logouts[1].token, refreshedToken, 'the second local logout uses the refreshed token');
+  assert.deepEqual(f.state.signOuts, ['local']);
+  assert.equal(f.session(), null);
+  assert.deepEqual(f.marker(), marker('reauth_required'), 'the marker of the other account is untouched');
+});
+
+test('a recovery session that expires soon and is gone after its refresh sends no cleanup and goes back to reauth_required', async () => {
+  const soon = token({ session_id: 'rs-1', exp: Math.floor(Date.now() / 1000) + 5, amr: [{ method: 'otp' }, { method: 'recovery' }] });
+  const f = fixture({ accessToken: soon, refresh: () => null });
+  assert.equal(await f.service.exchangeRecoveryLink(link), 'reauth_required');
+  assert.equal(f.state.refreshes, 1);
+  assert.deepEqual(f.state.logouts, [], 'no scope=others cleanup without a session');
+  assert.deepEqual(f.marker(), marker('reauth_required'));
+  assert.deepEqual(f.phases, ['reauth_required'], 'rewritten as reauth_required, without a replacement id');
+  assert.equal(f.session(), null);
 });
