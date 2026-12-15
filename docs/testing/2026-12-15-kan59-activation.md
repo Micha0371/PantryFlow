@@ -58,3 +58,23 @@ Times are local (CET) unless marked Z.
 
 | Time | Step | Result | Output |
 |---|---|---|---|
+| 01:56 | B | Record skeleton pushed to `pantryflow/package-i-c-activation` (`585c602`, from `origin/main` `3f399ac`); `ls-remote` equal; pattern scan clean | this file |
+| 01:56 | A1 | `git fetch`; agent shell `SUPABASE_*` count `0`; main checkout HEAD `260cc61`; the four hosted scripts equal `origin/main` (`3f399ac`, diff exit 0); CLI `3.2.0`; all six read files and `repause.sql` hash equal to the go request section 2. PASS | — |
+| 01:56 | A2 | `delete-account` tree `976ed19d99fa04701c09d5d71d455676255c6362` at `origin/main` and at the main checkout HEAD. PASS | — |
+| 01:58 | A3 | KAN-276 graph re-check: Deno 2.1.4 (official Windows zip, SHA-256 equal to its published sum), function folder copied outside the repo, new empty `DENO_DIR`, `deno info --lock --config deno.json index.ts` exit 0; lock lists exactly the 10 versions of the 2026-12-13 register entry (`@supabase/supabase-js`, `auth-js`, `functions-js`, `postgrest-js`, `realtime-js`, `storage-js` 2.119.0, `@supabase/phoenix` 0.4.5, `tslib` 2.8.1, `iceberg-js` 0.8.1, `jose` 6.2.16); OSV batch query 01:58: 0 advisories for each. No hosted access. PASS | scratch, outside the repo |
+| 01:59 | A4 | Form R `paused.sql` (hash ok): `Target:` production; `admission|rows|1`, `paused|t`, `rls_active|f`. PASS | `t20-A4-paused.out` |
+| 01:59 | A5 | Form R `cron-job.sql`: `ctx|rls_active|job=f|run_details=f`; `jobs|total|1|named|1`; schedule `0 * * * *`, command `SELECT private.purge_orphan_flow_states()`, `active=t`; `runs|succeeded=168|failed=0`, last success 00:00Z (within two hours). PASS | `t20-A5-cron-job.out` |
+| 01:59 | A6 | Form R `request-rows-t20.sql`: `rls_active|f`, `param|disposable|1|exempt_fenced|0`, total/pending/disposable/violating `0/0/0/0`. PASS | `t20-A6-request-rows-t20.out` |
+| 01:59 | A7 | Form R `slot-count.sql`: `slots|total|0`, `unexpired|0`. PASS | `t20-A7-slot-count.out` |
+| 01:59 | A8 | Form R `window-state-e.sql`: `rls_active_any|f`; E and S `auth_user=1|profile=1|households=1|memberships=1`, `req|E|none`, `req|S|none`; **E `items=0|shopping=0|items_by=0|shopping_by=0`: deviation** (oracle `>=1`; go request section 3 item 3). Owner adds one pantry and one shopping item as E; A8 is read again | `t20-A8-window-state-e.out` |
+| 02:00 | A8b | `check-hosted-deletion.cjs --accounts E --ids`: exit 0, `PASS E`; the id equals E in `window-state-e.sql` (script comparison, not printed). PASS | `t20-A8b-check-hosted-deletion.out` |
+| 01:59 | A9 | Form R `eligibility-census.sql`: 20 lines, `supabase_read_only_user`, `transaction_read_only=on`, all `rls_active` `f`; equal to the census record line for line except `now_utc`: users total 10, eligible 10, five ineligible codes 0, ineligible 0, `households|multi_member|0`, `check|classified_equals_total|PASS`. PASS | `t20-A9-eligibility-census.out` |
+| 01:59 | A10 | `migration list` (hosted read): `Target` production; local = remote, exactly 00001-00008. PASS | `t20-A10-migration-list.out` |
+| 02:02 | A8 (re-read) | After the owner added items as E: still E `items=0|shopping=0|items_by=0|shopping_by=0` (everything else as before). Deviation stands; no un-pause | `t20-A8r-window-state-e.out` |
+| 02:07 | A8 (re-read 2) | E `auth_user=1|profile=1|households=1|memberships=1|items=1|shopping=1|items_by=1|shopping_by=1`, `req|E|none`; S `auth_user=1|profile=1|households=1|memberships=1|items=0|shopping=0|items_by=0|shopping_by=0`, `req|S|none` (the S baseline for D5); `rls_active_any|f`. PASS | `t20-A8r2-window-state-e.out` |
+| 02:10 | A1b | Owner, own PowerShell in `pantry-flow`: `SUPABASE_*` count `0` (owner: "all as expected"). PASS | — |
+| 02:10 | A11 | Owner, dashboard: `delete-account` 1 deployment, deployed 2026-12-08, Verify JWT on (owner: "all as expected"). PASS | — |
+| 02:10 | A12 | Owner, dashboard secrets (names only): the five `PF_*` names present, `PF_LEDGER_URL` absent (owner: "all as expected"). PASS | — |
+| 02:10 | A13 | Owner, dashboard: Free plan, no backups, no PITR (owner: "all as expected"). PASS | — |
+| 02:10 | A14 | KAN-224 `check-hosted-deletion.cjs --paused-smoke S` (01:10:45Z): exit 0; no-authorization 401 `other`, anon-bearer 401 `unauthenticated`, tampered-token 401 `other` (equal to Task 16); authenticated ticket **503 `maintenance`** (the function answered); `PASS paused-smoke: all calls as expected`. PASS | `t20-A14-check-hosted-deletion.out` |
+| 02:10 | A16 | Form R `paused.sql`, `request-rows-t20.sql`, `slot-count.sql` again: `paused|t`; request rows `0/0/0/0`; slots `0/0`. The smoke changed nothing and released its slot. PASS | `t20-A16-*.out` |
