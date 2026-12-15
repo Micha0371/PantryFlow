@@ -470,3 +470,58 @@ test('the Sign out button is only on the Unknown screen', async () => {
   expect(h.deletion.snapshot().phase).toBe('signed_in');
   expect(screen.queryByTestId('delete-sign-out')).toBeNull();
 });
+
+// KAN-287 (TEST-14): the effect's own scroll (the notice is already measured) is not reached by a repeated refusal: submit() passes through
+// fresh_auth, which clears the notice, so the notice is measured anew. A republish of the same phase and notice (resume() after a sign-in
+// check publishes checkedUser and bumps the version) keeps the measured notice and scrolls to it at once.
+test('a republished paused refusal scrolls at once to the already measured notice, without a new layout event', async () => {
+  const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => undefined);
+  try {
+    const h = await openConfirming({ ticket: async () => answer(503, 'maintenance') });
+    await typePassword();
+    await press(submitButton());
+    await flush();
+    await act(async () => { layoutAt(240); });
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    const before = h.deletion.snapshot();
+    await act(async () => { await h.deletion.resume(); });
+    const after = h.deletion.snapshot();
+    expect(after.phase).toBe('confirming');
+    expect(after.notice).toEqual(before.notice);
+    expect(after.version).toBeGreaterThan(before.version);
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+    expect(scrollTo).toHaveBeenLastCalledWith({ y: 240, animated: true });
+  } finally {
+    scrollTo.mockRestore();
+  }
+});
+
+// KAN-287: the notice view after a decided "not deleted" offers Try again (back to the form) and Back (to Settings).
+async function notDeletedNotice() {
+  const h = await setup({ status: async () => answer(200, 'not_deleted') }, { marker: JSON.stringify({ user_id: 'u1', request: 'dispatching', at: '2026-12-05T00:00:00.000Z' }) });
+  expect(h.deletion.snapshot()).toEqual(expect.objectContaining({ phase: 'signed_in', notice: { kind: 'not_deleted' } }));
+  await render(<DeleteAccountScreen />);
+  expect(screen.getByTestId('delete-notice').props.children).toBe(en.deletion_not_deleted);
+  expect(screen.queryByTestId('delete-submit')).toBeNull();
+  return h;
+}
+
+test('Try again on the not-deleted notice opens the confirmation form again, sending nothing', async () => {
+  const h = await notDeletedNotice();
+  const calls = h.call.mock.calls.length;
+  expect(screen.getByTestId('delete-try-again').props.accessibilityLabel).toBe(en.deletion_try_again);
+  await press(screen.getByTestId('delete-try-again'));
+  expect(h.deletion.snapshot()).toEqual(expect.objectContaining({ phase: 'confirming', notice: null }));
+  expect(screen.getByTestId('delete-password')).toBeTruthy();
+  expect(submitButton()).toBeTruthy();
+  expect(screen.queryByTestId('delete-notice')).toBeNull();
+  expect(h.call.mock.calls.length).toBe(calls);
+  expect(mockReplace).not.toHaveBeenCalled();
+});
+
+test('Back on the not-deleted notice returns to Settings and keeps the deletion closed', async () => {
+  const h = await notDeletedNotice();
+  await press(screen.getByTestId('delete-back'));
+  expect(mockReplace).toHaveBeenCalledWith('/(tabs)/settings');
+  expect(h.deletion.snapshot().phase).toBe('signed_in');
+});
