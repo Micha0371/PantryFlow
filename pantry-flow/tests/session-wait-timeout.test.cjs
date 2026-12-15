@@ -186,7 +186,8 @@ test('boundedWait passes a failure through unchanged', async () => {
 // The real settings screen with a sign-out the test controls.
 function settingsScreen(signOut) {
   const theme = load('lib/theme.ts');
-  const native = { Text: 'Text', View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', StyleSheet: { create: s => s } };
+  const native = { Text: 'Text', View: 'View', Pressable: 'Pressable', ScrollView: 'ScrollView', StyleSheet: { create: s => s },
+    Alert: { alert: (_t, _m, buttons) => buttons[1].onPress() } }; // KAN-217: Sign Out confirms first; these tests press the confirm button.
   const navigation = [];
   const InlineError = load('components/InlineError.tsx', { 'react-native': native }).InlineError;
   const { default: Settings } = load('app/(tabs)/settings.tsx', {

@@ -143,3 +143,12 @@ test('the pantry filter sheet texts are the owner-approved wording in English an
   };
   assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
 });
+
+// KAN-217 (UX-68): the screen tests echo keys, so the owner-approved wording of the Sign Out confirmation is pinned here.
+test('the sign-out confirmation texts are the owner-approved wording in English and German', () => {
+  const approved = {
+    settings_signout_confirm_title: ['Sign out?', 'Abmelden?'],
+    settings_signout_confirm_message: ['To sign in again, you need your email and password.', 'Zum erneuten Anmelden brauchst du deine E-Mail und dein Passwort.'],
+  };
+  assert.deepEqual(Object.fromEntries(Object.keys(approved).map(k => [k, [en[k], de[k]]])), approved);
+});

@@ -105,6 +105,8 @@ name: Password recovery, part 2 - reset, cold start, active session and expired 
     timeout: 10000
 - tapOn:
     id: settings-signout
+- tapOn:
+    id: android:id/button1
 - extendedWaitUntil:
     visible:
       id: login-submit

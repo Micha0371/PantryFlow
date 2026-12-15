@@ -202,6 +202,7 @@ test('email-confirmation signup shows instructions and does not navigate to the 
 test('sign-out failure is visible and does not navigate away', async () => {
   let navigation = 0;
   const { default: Settings } = load('app/(tabs)/settings.tsx', { ...shared(),
+    'react-native': { ...native, Alert: { alert: (_t, _m, buttons) => buttons[1].onPress() } }, // KAN-217: Sign Out confirms first; these tests press the confirm button.
     'expo-router': { useRouter: () => ({ replace: () => navigation++ }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/lib/auth': { useAuth: () => ({ signOut: async () => { throw new Error('offline'); } }) },
@@ -298,6 +299,7 @@ test('a failed pantry load is announced on the focused tab after the tab is spok
 
 test('a sign-out failure appears inside a live region that was already mounted (KAN-39)', async () => {
   const { default: Settings } = load('app/(tabs)/settings.tsx', { ...shared(),
+    'react-native': { ...native, Alert: { alert: (_t, _m, buttons) => buttons[1].onPress() } }, // KAN-217: Sign Out confirms first; these tests press the confirm button.
     'expo-router': { useRouter: () => ({ replace: () => {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/lib/auth': { useAuth: () => ({ signOut: async () => { throw new Error('offline'); } }) },
