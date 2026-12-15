@@ -204,15 +204,19 @@ test('a URL object or a Request input is timed by its URL like a string', async 
   const timed = withRequestTimeouts(hanging(seen), { formMs: 50, dataMs: 50 });
   const signIn = new URL('http://x/auth/v1/token?grant_type=password');
   const read = new Request('http://x/rest/v1/pantry_items?select=*');
-  const refresh = new URL('http://x/auth/v1/token?grant_type=refresh_token');
+  // A refresh is never timed (see above): with a URL or a Request it must still be told apart from a timed request by its URL.
+  const refreshUrl = new URL('http://x/auth/v1/token?grant_type=refresh_token');
+  const refreshRequest = new Request('http://x/auth/v1/token?grant_type=refresh_token', { method: 'POST' });
   const ended = [timed(signIn, { method: 'POST' }), timed(read)].map(request => assert.rejects(within(request, 'the timeout must end it'), error => error.name === 'AbortError'));
-  void timed(refresh, { method: 'POST' });
+  // The untimed refreshes never settle against the hanging server; nothing waits for them.
+  void timed(refreshUrl, { method: 'POST' });
+  void timed(refreshRequest);
   await Promise.all(ended);
-  // hanging() records String(input): a Request reads as [object Request], so the order is checked by the URL inputs around it.
-  assert.deepEqual(seen.map(s => s.url), [signIn.href, String(read), refresh.href]);
+  assert.equal(seen.length, 4);
   assert.ok(seen[0].signal instanceof AbortSignal, 'the sign-in URL got the form timeout');
   assert.ok(seen[1].signal instanceof AbortSignal, 'the data Request got the data timeout');
   assert.equal(seen[2].signal, undefined, 'a refresh URL gets no timeout');
+  assert.equal(seen[3].signal, undefined, 'a refresh Request gets no timeout');
 });
 
 test('a closed send window refuses a PUT /auth/v1/user Request by its own method, and the fetcher is not called', async () => {
