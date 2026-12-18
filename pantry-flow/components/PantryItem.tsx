@@ -95,7 +95,7 @@ export function PantryItem({
         <Text style={styles.name} numberOfLines={stacked ? 2 : 1}>
           {item.name}
         </Text>
-        <Text style={styles.meta} numberOfLines={1}>
+        <Text style={styles.meta}>
           {t(`cat_${categoryKey(item.category)}`)} · {t(`loc_${locationKey(item.location)}`)}
         </Text>
       </Pressable>
