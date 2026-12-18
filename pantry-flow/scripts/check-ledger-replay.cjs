@@ -1,8 +1,12 @@
 'use strict';
 // FV-B7: does the mail provider's Idempotency-Key replay behave as the deletion ledger relies on? Run by the owner only:
 //   node scripts/check-ledger-replay.cjs --env-file <absolute path outside any git checkout>
-// The file holds PF_LEDGER_API_KEY, PF_LEDGER_FROM and PF_LEDGER_TO. This sends three real messages under one key and prints
-// status codes and verdicts only: never the key, an address, a message id or a response body (those stay in memory).
+// The file is the send file of the deploy-gate secrets item in the operator guide
+// (docs/release-readiness/2026-12-06-in-app-deletion-operator-guide.md), not the secrets file used for
+// `supabase secrets set`: it holds PF_LEDGER_API_KEY, PF_LEDGER_FROM and PF_LEDGER_TO as NAME=value lines (a
+// `NAME: value` line never sets NAME, so such a file fails as missing values). This sends three real messages under one
+// key and prints status codes and verdicts only: never the key, an address, a message id or a response body (those stay
+// in memory).
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
