@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useRouter } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import { AuthGate } from '@/components/AuthGate';
 import { Button } from '@/components/Button';
+import { InlineError } from '@/components/InlineError';
 import { Input } from '@/components/Input';
 import { NewPasswordField, newPasswordMessage } from '@/components/NewPasswordField';
 import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
@@ -21,8 +22,10 @@ import { colors, formLayout, spacing, typography } from '@/lib/theme';
 
 // In-app Change password (package H4, KAN-181, spec 4.3). It opts into the change gate (allowChange): the screen's own update, in
 // `dispatching`, keeps it open; every later marker phase sends the app to the reset route (Finishing). Values stay in this state only.
+// The signed-in check is the screen's own: an update that ends this session (session_ended, an unknown outcome) removes it before the
+// result is back, and the gate would send the app to plain sign-in first and lose the notice that screen has to show.
 export default function ChangePasswordRoute() {
-  return <AuthGate requireSession allowChange><ChangePasswordScreen /></AuthGate>;
+  return <AuthGate allowChange><ChangePasswordScreen /></AuthGate>;
 }
 
 const isRejection = (outcome: string): outcome is keyof typeof REJECTION_TEXT => outcome in REJECTION_TEXT;
@@ -42,8 +45,10 @@ function ChangePasswordScreen() {
   const [done, setDone] = useState(false);
   const currentError = useFormError();
   const newError = useFormError();
+  const formError = useFormError();
   const lock = useRef(false);
   const mounted = useRef(true);
+  const leaving = useRef(false);
   // The address survives the session that carried it (an unknown outcome signs this device out).
   const emailRef = useRef('');
   if (user?.email) emailRef.current = user.email;
@@ -64,10 +69,11 @@ function ChangePasswordScreen() {
     return () => clearInterval(timer);
   }, [stillSaving, refreshCredentialOp]);
 
-  useEffect(() => { if (done) announce(t('change_done')); }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (done) announce(t('change_done')); }, [done, t]);
 
   const toLogin = (notice: 'session_ended' | 'change_unknown') => {
     const email = notice === 'change_unknown' ? emailRef.current : '';
+    leaving.current = true;
     router.replace({ pathname: '/(auth)/login', params: email ? { notice, email } : { notice } });
   };
 
@@ -77,7 +83,7 @@ function ChangePasswordScreen() {
     const evaluation = evaluateNewPassword(next);
     if (!evaluation.meetsMinimum || evaluation.tooLong) { currentError.setError(null); newError.setError(newPasswordMessage(evaluation, t)); return; }
     lock.current = true;
-    currentError.setError(null); newError.setError(null); setSubmitting(true);
+    currentError.setError(null); newError.setError(null); formError.setError(null); setSubmitting(true);
     try {
       const outcome = await changePassword(current, next);
       // The poll may have published a marker the lib has cleared by now; the context is re-read before the screen reacts.
@@ -86,18 +92,21 @@ function ChangePasswordScreen() {
       if (outcome === 'changed') { setCurrent(''); setNext(''); setDone(true); }
       else if (outcome === 'rejected_current') currentError.setError(t('change_current_incorrect'));
       else if (isRejection(outcome)) newError.setError(t(REJECTION_TEXT[outcome]));
-      else if (outcome === 'not_sent') newError.setError(t('err_auth_connection'));
+      else if (outcome === 'not_sent') formError.setError(t('err_auth_connection'));
       else if (outcome === 'session_ended') toLogin('session_ended');
       else if (outcome === 'signed_out_unknown') toLogin('change_unknown');
       // reauth_required and stalled: the marker moves the gate to sign-in or to the Finishing view.
     } catch {
       // A marker write failed or a marker already exists; nothing was confirmed.
-      if (mounted.current) { newError.setError(t('err_generic')); void refreshCredentialOp().catch(() => undefined); }
+      if (mounted.current) { formError.setError(t('err_generic')); void refreshCredentialOp().catch(() => undefined); }
     } finally {
       lock.current = false;
       if (mounted.current) setSubmitting(false);
     }
   };
+
+  // No session and no update on its way: nothing to change here. While one runs, its own result decides where this screen goes.
+  if (!user && !submitting && !leaving.current) return <Redirect href="/(auth)/login" />;
 
   const options = <Stack.Screen options={{ title: t('settings_change_password'), headerBackVisible: !submitting, gestureEnabled: !submitting }} />;
   if (done) {
@@ -115,7 +124,7 @@ function ChangePasswordScreen() {
         <Input
           label={t('change_current_label')}
           value={current}
-          onChangeText={value => { setCurrent(value); if (currentError.error) currentError.setError(null); }}
+          onChangeText={value => { setCurrent(value); if (currentError.error) currentError.setError(null); if (formError.error) formError.setError(null); }}
           secureTextEntry={!currentVisible}
           autoComplete="current-password"
           textContentType="password"
@@ -133,13 +142,14 @@ function ChangePasswordScreen() {
           ref={newRef}
           label={t('change_new_label')}
           value={next}
-          onChangeText={value => { setNext(value); if (newError.error) newError.setError(null); }}
+          onChangeText={value => { setNext(value); if (newError.error) newError.setError(null); if (formError.error) formError.setError(null); }}
           returnKeyType="go"
           onSubmitEditing={() => { void onSubmit(); }}
           testID="change-new"
           error={newError.error}
           announceKey={newError.failures}
         />
+        <InlineError message={formError.error} testID="change-form-error" />
         <Button label={t('reset_submit')} onPress={onSubmit} loading={submitting} style={{ marginTop: spacing.md }} testID="change-submit" />
         <StillSavingHint visible={stillSaving} testID="change-still-saving" />
         <Button label={t('common_cancel')} variant="secondary" onPress={() => router.back()} disabled={submitting}

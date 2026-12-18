@@ -11,6 +11,7 @@ const mockBack = jest.fn();
 const mockAnnounce = jest.fn();
 const mockScreenOptions = jest.fn();
 const mockGate = jest.fn();
+const mockRedirect = jest.fn();
 const mockAuth = jest.fn<Record<string, unknown>, []>();
 const mockLocale = jest.fn<'en' | 'de', []>(() => 'en');
 
@@ -22,8 +23,17 @@ jest.mock('@/lib/i18n', () => {
   const { de: german } = jest.requireActual('@/lib/i18n/de');
   return { useTranslation: () => ({ t: (key: string) => (mockLocale() === 'de' ? german : english)[key] ?? key }) };
 });
-jest.mock('@/components/AuthGate', () => ({ AuthGate: (props: { children: React.ReactNode }) => { mockGate(props); return props.children; } }));
+// Models the real gate: with requireSession and no session it renders a redirect to plain sign-in instead of its children.
+jest.mock('@/components/AuthGate', () => ({
+  AuthGate: (props: { children: React.ReactNode; requireSession?: boolean }) => {
+    mockGate(props);
+    const { Redirect } = jest.requireMock('expo-router');
+    if (props.requireSession && !mockAuth().session) return <Redirect href="/(auth)/login" />;
+    return props.children;
+  },
+}));
 jest.mock('expo-router', () => ({
+  Redirect: ({ href }: { href: string }) => { mockRedirect(href); return null; },
   Stack: { Screen: ({ options }: { options: unknown }) => { mockScreenOptions(options); return null; } },
   useRouter: () => ({ replace: (r: unknown) => mockReplace(r), back: () => mockBack() }),
 }));
@@ -45,16 +55,17 @@ const text = (id: string) => screen.getByTestId(id).props.children;
 const errorTexts = () => screen.queryAllByRole('alert').map(node => node.props.children);
 
 beforeEach(() => {
-  for (const mock of [mockChange, mockRefresh, mockReplace, mockBack, mockAnnounce, mockScreenOptions, mockGate]) mock.mockReset();
+  for (const mock of [mockChange, mockRefresh, mockReplace, mockBack, mockAnnounce, mockScreenOptions, mockGate, mockRedirect]) mock.mockReset();
   mockLocale.mockReturnValue('en');
   mockRefresh.mockResolvedValue(undefined);
-  mockAuth.mockReturnValue({ user: { id: 'u1', email: 'ada@example.test' }, refreshCredentialOp: () => mockRefresh() });
+  mockAuth.mockReturnValue({ session: { access_token: 'x' }, user: { id: 'u1', email: 'ada@example.test' }, refreshCredentialOp: () => mockRefresh() });
 });
 
 describe('the form', () => {
-  test('opts into the change gate with a required session, and sets the title', async () => {
+  test('opts into the change gate without a gate-level session requirement, and sets the title', async () => {
     await render(<ChangePasswordRoute />);
-    expect(mockGate).toHaveBeenCalledWith(expect.objectContaining({ requireSession: true, allowChange: true }));
+    expect(mockGate).toHaveBeenCalledWith(expect.objectContaining({ allowChange: true }));
+    expect(mockGate.mock.calls[0][0].requireSession).toBeFalsy();
     expect(mockScreenOptions).toHaveBeenLastCalledWith(expect.objectContaining({ title: en.settings_change_password, headerBackVisible: true, gestureEnabled: true }));
     expect(screen.getByRole('header').props.children).toBe(en.settings_change_password);
   });
@@ -238,6 +249,7 @@ describe('P17: every result maps to its text or route', () => {
     await render(<ChangePasswordRoute />);
     await submit();
     expect(errorTexts()).toEqual([en.err_auth_connection]);
+    expect(text('change-form-error')).toBe(en.err_auth_connection);
     expect(screen.getByTestId('change-submit')).toBeTruthy();
   });
 
@@ -261,7 +273,7 @@ describe('P17: every result maps to its text or route', () => {
     const view = await render(<ChangePasswordRoute />);
     await fill();
     await press('change-submit');
-    mockAuth.mockReturnValue({ user: null, refreshCredentialOp: () => mockRefresh() });
+    mockAuth.mockReturnValue({ session: null, user: null, refreshCredentialOp: () => mockRefresh() });
     await view.rerender(<ChangePasswordRoute />);
     await act(async () => { call.resolve('signed_out_unknown'); await Promise.resolve(); });
     expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'change_unknown', email: 'ada@example.test' } });
@@ -283,7 +295,35 @@ describe('P17: every result maps to its text or route', () => {
     await render(<ChangePasswordRoute />);
     await submit();
     expect(errorTexts()).toEqual([en.err_generic]);
+    expect(text('change-form-error')).toBe(en.err_generic);
     expect(mockRefresh).toHaveBeenCalled();
+  });
+
+  // The auth session goes null inside changePassword (the local removal), before the result is returned. The notice route must still be taken.
+  for (const [result, params] of [
+    ['session_ended', { notice: 'session_ended' }],
+    ['signed_out_unknown', { notice: 'change_unknown', email: 'ada@example.test' }],
+  ] as const) {
+    test(`${result}: the session goes null during the call and the notice route is still taken, not plain sign-in`, async () => {
+      const call = pending<string>();
+      mockChange.mockReturnValue(call.promise);
+      const view = await render(<ChangePasswordRoute />);
+      await fill();
+      await press('change-submit');
+      mockAuth.mockReturnValue({ session: null, user: null, refreshCredentialOp: () => mockRefresh() });
+      await view.rerender(<ChangePasswordRoute />);
+      expect(mockRedirect).not.toHaveBeenCalled();
+      await act(async () => { call.resolve(result); await Promise.resolve(); });
+      expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params });
+      expect(mockRedirect).not.toHaveBeenCalled();
+    });
+  }
+
+  test('a signed-out screen with no submit in flight redirects to sign-in', async () => {
+    mockAuth.mockReturnValue({ session: null, user: null, refreshCredentialOp: () => mockRefresh() });
+    await render(<ChangePasswordRoute />);
+    expect(mockRedirect).toHaveBeenCalledWith('/(auth)/login');
+    expect(screen.queryByTestId('change-submit')).toBeNull();
   });
 
   test('a result that arrives after unmount is ignored', async () => {
@@ -293,7 +333,7 @@ describe('P17: every result maps to its text or route', () => {
     await fill();
     await press('change-submit');
     await view.unmount();
-    await act(async () => { call.resolve('session_ended'); await Promise.resolve(); });
+    await act(async () => { call.resolve('rejected_current'); await Promise.resolve(); });
     expect(mockReplace).not.toHaveBeenCalled();
   });
 
