@@ -355,6 +355,11 @@ test('setAdmission and repauseAdmission give psql a valid dollar-quoted DO block
   assert.equal(typeof repauseAdmission, 'function');
 });
 
+// The ids a Maestro flow names (id: x), whole, including a system id such as android:id/button1.
+const flowIds = yaml => [...new Set([...yaml.matchAll(/^\s*(?:- )?id: ([\w:/-]+)/gm)].map(match => match[1]))];
+// The app ids of a flow that no screen text defines as testID="..."; only the Android system namespace android:id/ is skipped.
+const unknownFlowIds = (yaml, screens) => flowIds(yaml).filter(id => !id.startsWith('android:id/') && !screens.includes(`testID="${id}"`));
+
 // KAN-181: the change-password flow changes Alice's password with the fixture's fake values and targets only ids the screens define.
 test('the change-password flow is registered, uses the fixture passwords and real test ids', () => {
   assert.deepEqual(FLOWS.find(flow => flow.name === 'change-password'), { name: 'change-password', file: 'change-password', xml: 'change-password.xml', debug: 'change-password' });
@@ -369,16 +374,14 @@ test('the change-password flow is registered, uses the fixture passwords and rea
   assert.match(fixtures, /^ {2}'change-password': async \(/m);
   assert.match(fixtures, /^ {2}'verify:change-password': verifyChangePassword,/m);
   assert.match(fixtures, /async function verifyChangePassword[\s\S]*?invalid_credentials[\s\S]*?password: changedPassword[\s\S]*?updateUserById\(changedAliceId, \{ password \}\)/);
-  // Every id is one of the screens' (or one the other flows already use). The screen is built in a parallel branch: until
-  // app/change-password.tsx exists in this tree the id check cannot run; it runs from the merge on.
-  const screenFile = path.join(__dirname, '..', 'app/change-password.tsx');
-  if (fs.existsSync(screenFile)) {
-    const screens = read('app/change-password.tsx') + read('app/(tabs)/settings.tsx');
-    for (const id of new Set([...yaml.matchAll(/^\s*(?:- )?id: ([\w:-]+)/gm)].map(match => match[1]))) {
-      if (['login-email', 'login-password', 'login-submit', 'pantry-screen', 'settings-signout', 'android:id/button1'].includes(id)) continue;
-      assert.ok(screens.includes(`testID="${id}"`), `${id} must be a testID of the change-password screen or Settings`);
-    }
-  }
+  // Every app id the flow taps or asserts is a testID of a screen it passes through (the Android system dialog's android:id/ buttons are not app ids).
+  const screens = ['app/change-password.tsx', 'app/(tabs)/settings.tsx', 'app/(tabs)/index.tsx', 'app/(auth)/login.tsx'].map(read).join('\n');
+  assert.deepEqual(unknownFlowIds(yaml, screens), []);
+  assert.ok(flowIds(yaml).includes('change-done-button'), 'the id scan must see the flow ids');
+  assert.deepEqual(flowIds(yaml).filter(id => id.startsWith('android:id/')), ['android:id/button1'], 'the system dialog button is the only excluded id');
+  // The check itself can fail: an unknown id is reported, and a system-dialog id is the only thing skipped.
+  assert.deepEqual(unknownFlowIds(yaml + '\n- tapOn:\n    id: not-a-real-id\n', screens), ['not-a-real-id']);
+  assert.deepEqual(unknownFlowIds(yaml, ''), flowIds(yaml).filter(id => !id.startsWith('android:id/')));
   // After a Save tap the flow waits for the next state before asserting its text (KAN-291).
   assert.match(yaml, /id: change-submit\r?\n(?:#[^\n]*\n)?- extendedWaitUntil:\r?\n {4}visible: Current password is incorrect\./);
   assert.match(yaml, /id: change-submit\r?\n(?:#[^\n]*\n)?- extendedWaitUntil:\r?\n {4}visible:\r?\n {6}id: change-done/);
