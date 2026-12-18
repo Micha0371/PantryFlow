@@ -169,7 +169,7 @@ The Slice 2 shopping flow (`.maestro/slice-2-shopping.yaml`) runs from its own s
 
 ### Running one flow, seeds and the run lock
 
-Every flow starts from its own seed and ends in its own verify, so each passes alone and none depends on order. The flows are `slice-1-1`, `slice-2-shopping`, `slice-3-status`, `slice-3-search`, `slice-3-entry`, `pantry-cart-toggle`, `slice-3-categories`, `confirmation` (one test of three Maestro files, because the PKCE link only opens in the app that registered), `recovery` and `large-font`.
+Every flow starts from its own seed and ends in its own verify, so each passes alone and none depends on order. The flows are `slice-1-1`, `slice-2-shopping`, `slice-3-status`, `slice-3-search`, `slice-3-entry`, `pantry-cart-toggle`, `slice-3-categories`, `confirmation` (one test of three Maestro files, because the PKCE link only opens in the app that registered), `recovery` (request and reset files), `account-deletion` (admission open for this flow only, re-paused afterwards), `account-deletion-paused` (server left paused), `large-font` and `font-scale-change` (two files, font scale changed between them). The registry is `scripts/e2e-flows.cjs`; this list follows its order.
 
 - Run one flow: `npm run test:e2e -- --flow slice-3-search` (or `node scripts/run-e2e.cjs --flow slice-3-search`). The runner starts its own proxy on 54329, so do not start `e2e-proxy.cjs` yourself for this: a standalone proxy blocks the runner's. Without `--flow` every flow runs in the order above. An unknown flow, a repeated `--flow` or any extra argument is an error; `npm run test:e2e --flow x` (no `--`) passes only `x` to the script and is refused for that reason.
 - Fixture commands: `tsx scripts/e2e-fixtures.ts seed:<flow>` resets the reserved accounts and builds that flow's starting state, `verify:<flow>` reads the outcome back with ordinary clients. `prepare` (env file, accounts), `cleanup` and the `confirmation-*` steps are the other commands.
@@ -178,6 +178,10 @@ Every flow starts from its own seed and ends in its own verify, so each passes a
 Maestro favors existing testIDs. Approved English messages are asserted for visible outcomes; native confirmation buttons use Android system IDs. In a two-button alert, React Native puts the last button on `android:id/button1` (Add, Remove) and the one before it on `button2` (Not now, Cancel); a one-button notice's OK is also `button1`. Alert titles are matched by text, since the AndroidX dialog's title id is `<package>:id/alert_title`, not `android:id/alertTitle`. The font/assets regression gate checks logcat for the prior ExpoAsset/AppDirectories failure. Screenshots preserve the native icon result for review; the gate alone does not prove pixel-correct glyph appearance.
 
 Diagnostics: ignored `.verification/maestro/results.xml`, `debug/`, screenshots and `android-logcat.txt`. Do not upload .env, e2e-env.json, APK/build folders, or local Supabase status keys. Failed cleanup is a failed run. For multiple devices set `ANDROID_SERIAL`; set `ADB` or `MAESTRO` for executable paths if needed.
+
+Keyboard state on a shared emulator (observed 2026-12-15, PR #296):
+- After someone types on the emulator's soft keyboard, Gboard can switch from its toolbar to a word-suggestion strip. A text `tapOn` then matches a suggestion instead of the row (case-insensitive: `slice-3-search` typed "ri" and `tapOn: Rice` hit "rice", so the edit screen never opened). Run `adb shell pm clear com.google.android.inputmethod.latin` before a Maestro run after any manual keyboard use.
+- Injected key events (`adb shell input text`, `input keyevent`) take Android out of touch mode; a tap restores it. Outside touch mode, Android gives focus back to the first focusable view after a blur, so a field can regain focus and reopen the keyboard where touch input would not (KAN-209: no app defect).
 
 ## Exploratory usability scenarios A–K
 
