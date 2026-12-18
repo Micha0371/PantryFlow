@@ -4,6 +4,7 @@ const { lockFile, isAlive, acquireRunLock, releaseRunLock } = require('./e2e-loc
 const path = require('node:path');
 const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES, FONT_CHANGE_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
+const { scrubText, scrubTree } = require('./e2e-scrub.cjs');
 const { startEdge, setAdmission, repauseAdmission, sinkPort } = require('./run-edge-local.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
@@ -34,6 +35,9 @@ let proxy;
 // The served delete-account function and its ledger sink (only for the account-deletion flows); module level so the signal handler can stop them.
 let edge;
 let sink;
+// KAN-302: CI uploads the output folder (android-e2e-diagnostics), and Maestro's debug output records the links a flow opens.
+// Sweeps it on every exit path (a Maestro child still alive on Ctrl-C can write after it); never throws; returns null, or the problem naming each file left unscrubbed (never a value).
+const scrubOutput = () => { try { const { leftovers } = scrubTree(out); return leftovers.length ? `Link codes left unscrubbed in ${out} (content withheld or file removed): ${leftovers.map(left => `${left.file} (${left.count ? `${left.count} lines` : left.error})`).join(', ')}` : null; } catch (error) { return `Could not scrub ${out}: ${error.message}`; } };
 // Put the device font back to 1.0 (idempotent). Used per flow, in the outer finally and on Ctrl-C so the device is never left at 2.0.
 // Always call it unconditionally and keep the first problem (a short-circuiting assignment would skip the restore).
 // A hung adb is cut off after 15 s (counts as a problem), so it cannot block a finally or the signal handler. Never throws, so it cannot replace a flow's own error; returns null on success or the problem text, which runAll records with ||=.
@@ -114,7 +118,8 @@ await new Promise((resolve, reject) => {
 } catch (error) { failure = error; }
 finally {
   const logs = spawnSync(adb, ['logcat', '-d', '-v', 'threadtime'], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-  fs.writeFileSync(path.join(out, 'android-logcat.txt'), logs.stdout || logs.stderr || 'No logs captured');
+  // The dump holds the links the flows opened (KAN-302); only the scrubbed text is written. logcatProblem judges the raw capture.
+  fs.writeFileSync(path.join(out, 'android-logcat.txt'), scrubText(logs.stdout || logs.stderr || 'No logs captured'));
   const problem = logcatProblem(logs);
   if (problem) failure ||= new Error(problem);
   if (flows.some(flow => fontScaleSteps(flow))) { const restored = restoreFont(); fontRestoreProblem ||= restored; }
@@ -127,6 +132,9 @@ finally {
     if (admissionProblem) failure ||= new Error(admissionProblem);
   }
   try { fixture('cleanup'); } catch (error) { failure ||= error; }
+  // Last, so nothing written after it escapes the sweep.
+  const scrubProblem = scrubOutput();
+  if (scrubProblem) { console.error(scrubProblem); failure ||= new Error(scrubProblem); }
   proxy.kill();
 }
 if (failure) { console.error(failure.message); process.exitCode = 1; }
@@ -140,7 +148,7 @@ async function main() {
   acquireRunLock(lock, process.pid, isAlive, root);
   // Ctrl-C / termination: free the lock and the proxy before exiting with the conventional code.
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } sink?.kill(); proxy?.kill(); releaseRunLock(lock, process.pid); process.exit(code); });
+    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } sink?.kill(); proxy?.kill(); const scrubProblem = scrubOutput(); if (scrubProblem) console.error(scrubProblem); releaseRunLock(lock, process.pid); process.exit(code); });
   }
   try { await runAll(flows); } finally { releaseRunLock(lock, process.pid); }
 }
