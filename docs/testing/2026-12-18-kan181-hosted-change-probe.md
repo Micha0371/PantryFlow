@@ -38,7 +38,7 @@ node .superpowers\sdd\2026-12-18-h4-kan181\probe-change-password.cjs hosted pant
 | `C1 sign-in, session 1` | 200 | 200 | yes |
 | `C2 sign-in, session 2` | 200 | 200 | yes |
 | `C3 PUT /user without the current password (session 1)` | 400 `current_password_required` | 400 `current_password_required` | yes |
-| `C4 PUT /user with a wrong current password (session 1)` | 400 `current_password_invalid` | 400 `current_password_invalid` | yes |
+| `C4 PUT /user with a wrong current password (session 1)` | 400 `current_password_invalid` (another `current_password_*` code also means refused) | 400 `current_password_invalid` | yes |
 | `C5 GET /user, session 2, before the change` | 200 | 200 | yes |
 | `C6 PUT /user with the right current password (session 1)` | 200 | 200 | yes |
 | `C7 GET /user, session 1 (the changing session is kept)` | 200 | 200 | yes |
@@ -57,13 +57,13 @@ The script printed no retry line, no R0b, R0c or R0d line, no `PASSWORD NOT REST
 ## What it means
 
 - **The current password is required on hosted.** Without it, hosted Auth refuses the update (C3: 400 `current_password_required`). With a wrong one, it refuses it too (C4: 400 `current_password_invalid`). Both are the codes the app maps and the local tests pin, so the app's "wrong current password" path matches hosted.
-- **A wrong current password changes nothing.** After C3 and C4, session 2 was still valid (C5: 200), and the change in C6 then needed the original password. That C6 succeeded with it shows the password was unchanged before C6.
+- **A wrong current password changes nothing (inferred from C5 and C6).** After C3 and C4, session 2 was still valid (C5: 200), and the change in C6 then needed the original password. That C6 succeeded with it shows the password was unchanged before C6.
 - **A confirmed change keeps this device and ends the others.** The changing session stays valid and can refresh (C7, C10: 200). The other session is ended (C8: 403 `session_not_found`), and its refresh token is gone (C9: 400 `refresh_token_not_found`). This is the behaviour the Change password screen promises: this device stays signed in and the other sessions are signed out.
 - **The new password is the only one after the change.** The original password no longer signs in (C11: 400 `invalid_credentials`).
 
 ## Limits
 
-- **The probe tests hosted Auth, not the app.** It sends the same requests the app's `changePassword` sends, but it does not run the app. The app's mapping of these answers is covered by `tests/password-change.test.cjs`.
+- **The probe tests hosted Auth, not the app.** It sends the same update request as the app's `changePassword` (`PUT /user` with `password` and `current_password`), but without the SDK and without the app's reachability check before the update, and it does not run the app. The app's mapping of these answers is covered by `tests/password-change.test.cjs`.
 - **An unclear outcome was not exercised on hosted.** A timeout or a 5xx during the change was simulated only locally (`--simulate-c6-timeout`, refused in hosted mode).
 - **One run, one account, one point in time.** If the hosted setting "require the current password" or the session handling of hosted Auth changes, the probe needs a new run.
 
