@@ -22,6 +22,19 @@ test('gateTarget: every marker phase and a recovery session close the app; only 
   assert.equal(gate.gateTarget(undefined, undefined), null);
 });
 
+test('gateTarget: allowChange keeps only the change screen\'s own dispatching marker (KAN-181)', () => {
+  const change = (phase, extra = {}) => op(phase, { flow: 'change', ...extra });
+  const allow = { allowChange: true };
+  assert.equal(gate.gateTarget(change('dispatching'), false, allow), null);
+  assert.equal(gate.gateTarget(change('dispatching'), false), 'reset');
+  assert.equal(gate.gateTarget(change('dispatching'), false, { allowChange: false }), 'reset');
+  for (const phase of ['signout_pending', 'revoked', 'reauth_cleanup', 'complete']) assert.equal(gate.gateTarget(change(phase), false, allow), 'reset', phase);
+  assert.equal(gate.gateTarget(change('reauth_required'), false, allow), 'login');
+  assert.equal(gate.gateTarget(op('dispatching'), false, allow), 'reset', 'the opt-in is for the change flow only');
+  assert.equal(gate.gateTarget(null, true, allow), 'reset');
+  assert.equal(gate.gateTarget(null, false, allow), null);
+});
+
 function mountGate(state, props = {}) {
   let mounted = 0;
   const { AuthGate } = load('components/AuthGate.tsx', {

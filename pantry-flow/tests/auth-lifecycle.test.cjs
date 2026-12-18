@@ -65,8 +65,16 @@ test('a marker round-trips and holds no secret', async () => {
   assert.equal(await service.readCredentialOp(), null);
 });
 
+test('a stored change-flow marker reads back with its flow (KAN-181)', async () => {
+  const { service, store } = fixture();
+  const change = { user_id: 'u', session_id: 's', email: 'e', flow: 'change', phase: 'signout_pending', reason: 'unknown' };
+  store.set('pf.auth.credential_op', JSON.stringify(change));
+  assert.deepEqual(await service.readCredentialOp(), change);
+});
+
 test('a malformed or unreadable marker is never read as no marker', async () => {
-  const bad = ['not json', '"text"', 'null', '[]', '{}', '{"user_id":"u","session_id":"s","email":"e","flow":"change","phase":"dispatching"}',
+  const bad = ['not json', '"text"', 'null', '[]', '{}', '{"user_id":"u","session_id":"s","email":"e","flow":"other","phase":"dispatching"}',
+    '{"user_id":"u","session_id":"s","email":"e","phase":"dispatching"}',
     '{"user_id":"u","session_id":"s","email":"e","flow":"recovery","phase":"nope"}',
     '{"user_id":1,"session_id":"s","email":"e","flow":"recovery","phase":"complete"}',
     '{"user_id":"u","session_id":"s","email":"e","flow":"recovery","phase":"complete","reason":"other"}', ''];

@@ -1,5 +1,6 @@
 import { createURL } from 'expo-linking';
 import { isAuthApiError, isAuthPKCECodeVerifierMissingError, isAuthSessionMissingError, isAuthWeakPasswordError } from '@supabase/supabase-js';
+import type { UserAttributes } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { assertSecurePkce } from './native-auth-crypto';
 import { isEmailShape } from './email-shape';
@@ -270,7 +271,7 @@ async function finalSignOutLoop(start: CredentialOp, backoffMs: readonly number[
 }
 
 // Assumes the auth lock is held by the caller. Runs the loop for a marker in `signout_pending` or `revoked`.
-function runFinalSignOut(start: CredentialOp, options: RecoveryUpdateOptions): Promise<FinalSignOutResult> {
+export function startFinalSignOut(start: CredentialOp, options: RecoveryUpdateOptions): Promise<FinalSignOutResult> {
   const wake: { cancel?: () => void } = {};
   const promise = finalSignOutLoop(start, options.backoffMs ?? FINAL_SIGNOUT_BACKOFF_MS, wake);
   active = { promise, wake };
@@ -291,13 +292,13 @@ export function resumeFinalSignOut(options: RecoveryUpdateOptions = {}): Promise
   return withAuthLock(async () => {
     if (active) return active.promise;
     const marker = await readCredentialOp();
-    if (!marker || marker.flow !== 'recovery') return null;
+    if (!marker || (marker.flow !== 'recovery' && marker.flow !== 'change')) return null;
     if (marker.phase === 'dispatching') {
       const pending: CredentialOp = { ...marker, phase: 'signout_pending', reason: 'unknown' };
       await writeCredentialOp(pending);
-      return runFinalSignOut(pending, options);
+      return startFinalSignOut(pending, options);
     }
-    if (marker.phase === 'signout_pending' || marker.phase === 'revoked') return runFinalSignOut(marker, options);
+    if (marker.phase === 'signout_pending' || marker.phase === 'revoked') return startFinalSignOut(marker, options);
     return null;
   });
 }
@@ -306,12 +307,12 @@ export function resumeFinalSignOut(options: RecoveryUpdateOptions = {}): Promise
 // a short grace later, only as a backstop for a fetch that ignores the abort: ending the wait FIRST would let FinalSignOut remove the
 // session while the request is still open, and the SDK would save a late answer over it.
 const UPDATE_ABORT_GRACE_MS = 500;
-async function boundedUpdate(password: string, timeoutMs: number) {
+export async function boundedUpdate(attributes: UserAttributes, timeoutMs: number) {
   const wake: { cancel?: () => void } = {};
   try {
     openUserUpdateWindow();
     return await Promise.race([
-      supabase.auth.updateUser({ password }),
+      supabase.auth.updateUser(attributes),
       sleep(timeoutMs + Math.min(UPDATE_ABORT_GRACE_MS, timeoutMs), wake).then(() => ({ data: { user: null }, error: new Error('update unanswered') as unknown })),
     ]);
   } finally {
@@ -369,7 +370,7 @@ export function updateRecoveredPassword(password: string, options: RecoveryUpdat
     await writeCredentialOp(dispatching);
 
     let result: Awaited<ReturnType<typeof boundedUpdate>>;
-    try { result = await boundedUpdate(password, options.updateTimeoutMs ?? DATA_REQUEST_TIMEOUT_MS); } catch (error) { result = { data: { user: null }, error }; }
+    try { result = await boundedUpdate({ password }, options.updateTimeoutMs ?? DATA_REQUEST_TIMEOUT_MS); } catch (error) { result = { data: { user: null }, error }; }
     const { data, error } = result;
 
     if (error) {
@@ -387,7 +388,7 @@ export function updateRecoveredPassword(password: string, options: RecoveryUpdat
     const confirmed = !error && !!data.user;
     const pending: CredentialOp = { ...dispatching, phase: 'signout_pending', reason: confirmed ? 'changed' : 'unknown' };
     await writeCredentialOp(pending);
-    return runFinalSignOut(pending, options);
+    return startFinalSignOut(pending, options);
   });
 }
 
