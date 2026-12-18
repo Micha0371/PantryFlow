@@ -10,8 +10,10 @@ reuses a matching completed entry where possible and skips items already listed.
 Settings includes account details, language selection with save/retry feedback,
 privacy and account-deletion request links, support email, and the app version.
 Password recovery is implemented, including native reset routing, password update
-and interruption recovery. Hosted/device qualification remains KAN-56; follow-ups
-are KAN-196/197. In-app account deletion is implemented and was activated on
+and interruption recovery. Hosted/device qualification on Android passed with
+the Play build 0.1.4 (6) (KAN-56 Fertig, see
+`../docs/testing/2026-12-16-kan-56-hosted-recovery.md`); follow-ups KAN-196/197
+are done. In-app account deletion is implemented and was activated on
 hosted on 2026-12-15 (the owner lifted the barrier's initial pause; KAN-59). The
 Settings entry appears in a release build only when it is made with
 `--deletion-entry=on` (the test/e2e build always shows it). A deletion requested
@@ -154,10 +156,10 @@ authenticating the original app; normal password sign-in remains available.
 
 The login screen offers confirmation-email resend after restart and a separate
 Forgot password flow. Recovery uses `pantryflow://auth/reset` (production) or
-`pantryflowtest://auth/reset` (local test app). Hosted reset delivery and allowlist
-qualification remain with KAN-56; the callback entry alone does not establish them. Invalid or expired callbacks
-show translated recovery without granting access. Hosted delivery and Android
-acceptance status are tracked in `../docs/release-readiness/2026-11-09.md`.
+`pantryflowtest://auth/reset` (local test app). Hosted reset delivery and the redirect
+allowlist were qualified on Android in KAN-56; the callback entry alone would not have established them. Invalid or expired callbacks
+show translated recovery without granting access. The hosted delivery and Android
+acceptance record is `../docs/testing/2026-12-16-kan-56-hosted-recovery.md`.
 Local `npm run test:integration` verifies real confirmation, expiry, resend, replay
 and session restoration through disposable Auth/Mailpit. `npm run test:e2e` includes
 the native confirmation journeys after the original Slice 1.1 flow. Auth startup
