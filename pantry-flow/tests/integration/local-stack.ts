@@ -11,6 +11,9 @@ export const localUrl = 'http://127.0.0.1:54321';
 export const password = 'PF-local-test-only-9281!';
 // The password the recovery flow sets (also typed in .maestro/recovery-reset.yaml). Local reserved account only.
 export const recoveredPassword = 'PF-local-recovered-4417!';
+// The password the change-password flow sets (also typed in .maestro/change-password.yaml), and a wrong current one it tries first. Local reserved account only.
+export const changedPassword = 'PF-local-changed-7736!';
+export const wrongPassword = 'PF-local-wrong-0000!';
 export const emails = ['pf.test.alice@example.com', 'pf.test.bob@example.com', 'pf.test.signup@example.com', 'pf.test.confirm@example.com'];
 
 export function validateLocalStatus(status: Record<string, string>) {
