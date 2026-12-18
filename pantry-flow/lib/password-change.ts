@@ -48,6 +48,7 @@ async function checkSession(accessToken: string, timeoutMs: number): Promise<'al
   const attempt = async (): Promise<'alive' | 'dead' | 'unreachable'> => {
     try {
       const response = await fetch(`${url}/auth/v1/user`, { method: 'GET', headers: { apikey: anonKey, Authorization: `Bearer ${accessToken}` }, signal: controller.signal });
+      if (response.status !== 403) void Promise.resolve(response.body?.cancel()).catch(() => {}); // the body is not read on this path
       if (response.status === 200) return 'alive';
       if (response.status === 401) return 'dead';
       if (response.status !== 403) return 'unreachable';

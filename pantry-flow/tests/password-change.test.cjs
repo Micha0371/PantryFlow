@@ -64,7 +64,10 @@ async function fixture({ authTimeout = {}, stallMs, updateMs = 1000 } = {}) {
   const answers = { logout: 'proven' };
   const fakeLifecycle = { ...lifecycle, rawLogout: async (scope, token) => { logouts.push({ scope, token }); return answers.logout; } };
   const realSession = load('lib/auth-session.ts', { './supabase': { supabase: client } });
-  const authSession = stallMs === undefined ? realSession : { ...realSession, readStoredSession: ms => realSession.readStoredSession(ms ?? stallMs) };
+  const spy = { reads: 0, removals: 0 };
+  const authSession = { ...realSession,
+    readStoredSession: ms => { spy.reads++; return realSession.readStoredSession(ms ?? stallMs); },
+    removeLocalSession: (...args) => { spy.removals++; return realSession.removeLocalSession(...args); } };
   const recovery = load('lib/password-recovery.ts', {
     'expo-linking': { createURL: p => `pantryflowtest://${p}` },
     './native-auth-crypto': { assertSecurePkce() {} },
@@ -82,7 +85,7 @@ async function fixture({ authTimeout = {}, stallMs, updateMs = 1000 } = {}) {
     './supabase-config': { supabaseConfig: () => ({ url: 'https://change.invalid', anonKey: 'anon' }) },
   });
   return {
-    net, change, recovery, client, store, markers, markerWrites, calls, handlers, gate, logouts, answers, session, lifecycle: fakeLifecycle, authSession, jwt, exp,
+    spy, net, change, recovery, client, store, markers, markerWrites, calls, handlers, gate, logouts, answers, session, lifecycle: fakeLifecycle, authSession, jwt, exp,
     marker: () => (markers.has(MARKER_KEY) ? JSON.parse(markers.get(MARKER_KEY)) : null),
     puts: () => calls.filter(c => c.method === 'PUT' && c.path === '/auth/v1/user'),
     removedLocal: () => calls.some(c => c.path === '/auth/v1/logout' && c.search === '?scope=local'),
@@ -346,4 +349,28 @@ run('KAN-220 pin: reauth_required after a change; a sign-in step under a stalled
   f.gate.blocked = true;                       // and its read stalls
   assert.equal(await f.lifecycle.withAuthLock(() => f.recovery.reauthSignInStep()), 'retry');
   assert.equal(f.marker().phase, 'reauth_required');
+});
+
+// --- Fix round 1 ---------------------------------------------------------------------------------------------------------------------
+// A REAL AuthSessionMissingError: the stored session disappears after the reachability check, so the SDK's own session read inside
+// updateUser finds none and throws it before any request. Pins the isAuthSessionMissingError line of changeAnswer.
+run('AuthSessionMissingError from auth-js (session gone after the reachability check) is session_ended', {}, async f => {
+  f.handlers.reach = async () => { f.store.delete(KEY); return json(200, user); };
+  assert.equal(await f.change.changePassword(OLD, NEXT, fast), 'session_ended');
+  assert.equal(f.puts().length, 0, 'nothing was sent');
+  assert.equal(f.logouts.length, 0, 'no global logout');
+  assert.equal(f.marker(), null);
+  const dispatching = { user_id: 'u1', session_id: 's1', email: 'a@example.test', flow: 'change', phase: 'dispatching' };
+  assert.deepEqual(f.markerWrites, [dispatching, null], 'written before the update, cleared after the answer');
+  assert.equal(f.spy.removals, 1, 'the local removal ran');
+});
+
+// Decision 10159.7: after the 200, the stored session is read once more (result ignored).
+run('after the 200 the session is read once more', {}, async f => {
+  let readsAtAnswer = -1;
+  f.handlers.put = async () => { readsAtAnswer = f.spy.reads; return json(200, user); };
+  assert.equal(await f.change.changePassword(OLD, NEXT, fast), 'changed');
+  assert.equal(readsAtAnswer, 1, 'one read before the update (the pre-read)');
+  assert.equal(f.spy.reads, readsAtAnswer + 1, 'exactly one read after the answer');
+  assert.equal(f.marker(), null);
 });
