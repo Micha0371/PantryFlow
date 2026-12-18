@@ -386,3 +386,25 @@ test('the change-password flow is registered, uses the fixture passwords and rea
   assert.match(yaml, /id: change-submit\r?\n(?:#[^\n]*\n)?- extendedWaitUntil:\r?\n {4}visible: Current password is incorrect\./);
   assert.match(yaml, /id: change-submit\r?\n(?:#[^\n]*\n)?- extendedWaitUntil:\r?\n {4}visible:\r?\n {6}id: change-done/);
 });
+
+// KAN-302: the uploaded .verification/maestro must not carry the fixture link codes; the runner scrubs on every exit path.
+function scrubWiringProblems(runner) {
+  const problems = [];
+  if (!/writeFileSync\(path\.join\(out, 'android-logcat\.txt'\), scrubText\(/.test(runner)) problems.push('the logcat dump must be written scrubbed');
+  if (!/finally \{\s*const logs[\s\S]*?const scrubProblem = scrubOutput\(\);\s*if \(scrubProblem\) \{ console\.error\(scrubProblem\); failure \|\|= new Error\(scrubProblem\); \}/.test(runner)) problems.push('the outer finally must sweep the output and fail the run on leftovers');
+  if (!/try \{ fixture\('cleanup'\); \}[^\n]*\n(?:\s*\/\/[^\n]*\n)?\s*const scrubProblem = scrubOutput\(\);[^\n]*\n[^\n]*\n\s*proxy\.kill\(\);/.test(runner)) problems.push('the sweep must run last in the finally: after the cleanup fixture, right before the proxy stops');
+  if (!/const scrubOutput = \(\) => \{[^\n]*scrubTree\(out\)[^\n]*leftovers/.test(runner)) problems.push('scrubOutput must sweep the output folder and report leftovers');
+  if (!/process\.once\(signal[^\n]*scrubOutput\(\)/.test(runner)) problems.push('the signal handler must sweep the output');
+  return problems;
+}
+test('scrub wiring in run-e2e.cjs: scrubbed logcat, sweep in the finally and the signal handler', () => {
+  assert.deepEqual(scrubWiringProblems(read('scripts/run-e2e.cjs')), []);
+});
+test('scrub wiring pins fail on broken copies', () => {
+  const runner = read('scripts/run-e2e.cjs');
+  assert.match(scrubWiringProblems(runner.replace("'android-logcat.txt'), scrubText(", "'android-logcat.txt'), (")).join(), /written scrubbed/);
+  assert.match(scrubWiringProblems(runner.replace('{ console.error(scrubProblem); failure ||= new Error(scrubProblem); }', '{ console.error(scrubProblem); }')).join(), /fail the run on leftovers/);
+  assert.match(scrubWiringProblems(runner.replace("  try { fixture('cleanup'); } catch (error) { failure ||= error; }\r\n", '').replace("  try { fixture('cleanup'); } catch (error) { failure ||= error; }\n", '').replace('  proxy.kill();', "  try { fixture('cleanup'); } catch (error) { failure ||= error; }\n  proxy.kill();")).join(), /run last/);
+  assert.match(scrubWiringProblems(runner.replace('scrubTree(out)', 'scrubTree(root)')).join(), /sweep the output folder/);
+  assert.match(scrubWiringProblems(runner.replace(/(process\.once\(signal[^\n]*?)scrubOutput\(\)/, '$1null')).join(), /signal handler/);
+});
