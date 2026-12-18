@@ -144,13 +144,15 @@ describe('R06 / R07: a link opened while signed in', () => {
     await flush();
   }
 
-  test('shows the text and the address as separate texts, with Stay signed in and Sign Out, and no Change-password pointer', async () => {
+  test('shows the text and the address as separate texts, with Stay signed in and Sign Out, and the text-only Change-password pointer (R07)', async () => {
     await open();
     expect(screen.getByText(en.reset_active_session)).toBeTruthy();
     expect(screen.getByTestId('reset-active-email').props.children).toBe('ada@example.test');
     expect(screen.getByTestId('reset-stay-signed-in').props.accessibilityLabel).toBe(en.reset_stay_signed_in);
     expect(screen.getByTestId('reset-sign-out').props.accessibilityLabel).toBe(en.auth_logout);
-    expect(screen.queryByText(/change password/i)).toBeNull();
+    expect(screen.getByTestId('reset-active-change-pointer').props.children).toBe(en.reset_active_change_pointer);
+    expect(screen.getByText(en.reset_active_change_pointer)).toBeTruthy();
+    expect(screen.getByTestId('reset-active-change-pointer').props.onPress).toBeUndefined();
     expect(screen.queryByTestId('reset-new-password')).toBeNull();
   });
 
@@ -598,6 +600,30 @@ describe('FinalSignOut and the reauth cleanup', () => {
       expect(mockExchange).not.toHaveBeenCalled();
     });
   }
+
+  test('KAN-181: a change marker that vanishes after dispatching ends on sign-in with the change_unknown message and the address', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { flow: 'change', reason: 'unknown' }) });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'change_unknown', email: 'u1@example.test' } });
+  });
+
+  test('KAN-181: a vanished change marker in dispatching is not a logout (the change screen reports it)', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('dispatching', { flow: 'change' }) });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(mockReplace).not.toHaveBeenCalledWith(expect.objectContaining({ params: expect.objectContaining({ notice: 'change_unknown' }) }));
+  });
+
+  test('KAN-181: a recovery marker that vanishes in signout_pending still ends with the unknown message', async () => {
+    mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'unknown' }) });
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...base });
+    await view.rerender(<ResetPassword />);
+    expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'unknown', email: 'u1@example.test' } });
+  });
 
   test('a finished reauth cleanup goes to the pantry and arms the "other devices signed out" notice', async () => {
     mockAuth.mockReturnValue({ ...base, session: { user: { id: 'u1' } }, credentialOp: marker('reauth_cleanup') });

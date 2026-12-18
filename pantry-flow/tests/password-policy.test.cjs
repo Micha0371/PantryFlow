@@ -70,9 +70,10 @@ test('the value is measured exactly as given: leading and trailing spaces count,
 });
 
 test('P14: the old per-screen helpers are gone and no screen or field measures the password itself', () => {
-  for (const file of ['app/(auth)/register.tsx', 'app/(auth)/login.tsx', 'components/NewPasswordField.tsx']) {
+  for (const file of ['app/(auth)/register.tsx', 'app/(auth)/login.tsx', 'app/change-password.tsx', 'components/NewPasswordField.tsx']) {
     assert.doesNotMatch(read(file), /password\w*\.length|\bvalue\.length|TextEncoder|codePointAt|Array\.from\(|\[\.\.\.(password|value)|Buffer/i, file);
   }
   assert.match(read('app/(auth)/register.tsx'), /evaluateNewPassword/);
   assert.match(read('components/NewPasswordField.tsx'), /evaluateNewPassword/);
+  assert.match(read('app/change-password.tsx'), /evaluateNewPassword/);
 });

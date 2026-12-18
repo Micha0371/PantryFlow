@@ -114,3 +114,11 @@ test('the wrong-account code in auth-error is the one auth-lifecycle throws', ()
   assert.equal(signInErrorKey(lifecycle.wrongAccountError()), 'reauth_wrong_account');
   assert.equal(signInErrorKey(new Error('other')), 'err_generic');
 });
+
+test('KAN-181: with allowChange a change marker in dispatching renders the children; without it the app goes to the reset route', () => {
+  const change = { ...signedIn, credentialOp: op('dispatching', { flow: 'change' }) };
+  assert.deepEqual(mountGate(change, { requireSession: true, allowChange: true }), { mounted: 1, redirects: [] });
+  assert.deepEqual(mountGate(change, { requireSession: true }), { mounted: 0, redirects: ['/auth/reset'] });
+  const recovery = { ...signedIn, credentialOp: op('dispatching') };
+  assert.deepEqual(mountGate(recovery, { requireSession: true, allowChange: true }), { mounted: 0, redirects: ['/auth/reset'] });
+});
