@@ -1,5 +1,7 @@
 # Package H3 (KAN-56: real recovery email, deep links, regressions) Plan
 
+> **Superseded for the remaining work (2026-12-16):** see the [2026-12-16 plan](2026-12-16-package-h3-plan.md).
+
 > Progress reconciliation (2026-12-05): version/plan PR #172 is merged. The [signed 0.1.3 (5) build](../release-readiness/2026-12-05-release-0.1.3-5.md) from main `7e42161` is complete and code 5 is recorded in the ledger. The owner subsequently reported Play upload/publication (same release record); installation and hosted/device qualification remain separate.
 > Timing follow-up: KAN-196 tracks the reset-link lifetime correction. The historical 3600-second OTP setting below does not establish the PKCE exchange lifetime; reconcile D2/S9 against that ticket before the phone session.
 
