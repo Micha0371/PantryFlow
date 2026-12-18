@@ -58,7 +58,7 @@ test('no message without a marker or an outcome, and no policy line (P15 stays t
   expect(screen.queryByText(en.auth_password_policy)).toBeNull();
 });
 
-for (const [param, text] of [['changed', en.reset_done_changed], ['unknown', en.reset_done_unknown], ['request_new', en.reset_request_new], ['signed_out_local', en.signout_local_only]] as const) {
+for (const [param, text] of [['changed', en.reset_done_changed], ['unknown', en.reset_done_unknown], ['request_new', en.reset_request_new], ['signed_out_local', en.signout_local_only], ['change_unknown', en.change_done_unknown], ['session_ended', en.change_session_ended]] as const) {
   test(`the ${param} outcome shows its text once, announced`, async () => {
     mockParams.mockReturnValue({ notice: param });
     await render(<LoginScreen />);

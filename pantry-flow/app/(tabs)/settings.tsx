@@ -149,6 +149,12 @@ export default function SettingsScreen() {
             ) : null}
             {/* KAN-183: account actions live in the Account section; secondary, because it is a routine action; Delete account is a plain text link (LegalLinks), not a red button. */}
             <Button
+              label={t('settings_change_password')}
+              onPress={() => router.push('/change-password')}
+              variant="secondary"
+              testID="settings-change-password"
+            />
+            <Button
               label={t('auth_logout')}
               onPress={onSignOut}
               variant="secondary"

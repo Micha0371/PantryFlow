@@ -5,9 +5,12 @@ import type { CredentialOp } from './auth-lifecycle';
 //   'reset' - the reset route shows RecoveryPending or the FinalSignOut / cleanup progress;
 //   'login' - the marker waits for a same-account sign-in (ReauthRequired);
 //   null    - nothing is pending.
+// `allowChange` is the in-app change-password screen (KAN-181): its own update in `dispatching` keeps it there. Every other phase of a
+// change marker, and every recovery marker, closes the app as before.
 export type GateTarget = 'reset' | 'login' | null;
 
-export function gateTarget(op: CredentialOp | null | undefined, recoverySession: boolean | undefined): GateTarget {
+export function gateTarget(op: CredentialOp | null | undefined, recoverySession: boolean | undefined, options: { allowChange?: boolean } = {}): GateTarget {
+  if (options.allowChange && op?.flow === 'change' && op.phase === 'dispatching') return null;
   if (op) return op.phase === 'reauth_required' ? 'login' : 'reset';
   return recoverySession ? 'reset' : null;
 }

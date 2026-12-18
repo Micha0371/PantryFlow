@@ -13,6 +13,7 @@ import { sessionStall } from '@/lib/auth-session';
 import { useTranslation } from '@/lib/i18n';
 import type { TranslationKey } from '@/lib/i18n/en';
 import { evaluateNewPassword } from '@/lib/password-policy';
+import { REJECTION_TEXT } from '@/lib/password-rejection-text';
 import {
   exchangeRecoveryLink, resumeFinalSignOut, resumeReauthCleanup, signOutLocal, updateRecoveredPassword,
   type RecoveredPasswordResult, type RecoveryExchangeResult, type RecoveryRejection,
@@ -32,21 +33,9 @@ const LINK_PROBLEM: Partial<Record<RecoveryExchangeResult, TranslationKey>> = {
   unknown: 'reset_exchange_unknown',
 };
 
-// Every rejection that leaves the form open maps to one text on the password field (no sign-out, no marker change).
-const REJECTION_TEXT: Record<RecoveryRejection, TranslationKey> = {
-  rejected_weak: 'err_password_unusable',
-  rejected_weak_length: 'err_password_length',
-  rejected_weak_pwned: 'err_password_pwned',
-  rejected_weak_characters: 'err_password_characters',
-  rejected_too_long: 'auth_password_too_long',
-  rejected_same: 'reset_same_password',
-  rejected_rate_limited: 'err_password_rate_limit',
-  rejected_other: 'err_password_not_changed',
-};
-
 const isRejection = (outcome: RecoveredPasswordResult): outcome is RecoveryRejection => outcome in REJECTION_TEXT;
 
-type Notice = 'changed' | 'unknown';
+type Notice = 'changed' | 'unknown' | 'change_unknown';
 
 // How long Retry stays disabled when the wake-up it sent has not been answered (the logout loop sleeps or an attempt is still running).
 const RETRY_BOUND_MS = 3000;
@@ -97,7 +86,7 @@ export default function ResetPassword() {
     if (leavingRef.current) return;
     leavingRef.current = true;
     setLeaving(true);
-    const email = notice === 'changed' || notice === 'unknown' ? emailRef.current || markerEmail : '';
+    const email = notice === 'changed' || notice === 'unknown' || notice === 'change_unknown' ? emailRef.current || markerEmail : '';
     if (notice) router.replace({ pathname: '/(auth)/login', params: email ? { notice, email } : { notice } });
     else router.replace('/(auth)/login');
   };
@@ -119,7 +108,8 @@ export default function ResetPassword() {
       leavingRef.current = true;
       setLeaving(true);
       router.replace('/(tabs)');
-    } else toLogin(finished.reason === 'changed' ? 'changed' : 'unknown', finished.email);
+    } else if (finished.flow === 'change') toLogin('change_unknown', finished.email);
+    else toLogin(finished.reason === 'changed' ? 'changed' : 'unknown', finished.email);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The exchange runs once per link and only while nothing else owns the screen.

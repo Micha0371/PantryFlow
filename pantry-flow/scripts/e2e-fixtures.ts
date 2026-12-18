@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { localStack, fixtures, cleanup, appRoot, emails, password, recoveredPassword } from '../tests/integration/local-stack';
+import { localStack, fixtures, cleanup, appRoot, emails, password, recoveredPassword, changedPassword } from '../tests/integration/local-stack';
 import { confirmationLink, messages, openRecoveryVerification, openVerification } from '../tests/integration/confirmation-mail';
 import { e2eLocaleEnv } from './e2e-locale';
 import { assertNoOtherRun, isAlive, lockFile } from './e2e-lock.cjs';
@@ -112,6 +112,12 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
   // verify step (they are not secrets); the ledger sink's record starts empty. The two flows differ only in what the server does.
   'account-deletion': async (stack, alice) => { await seedDeletion(stack, alice); },
   'account-deletion-paused': async (stack, alice) => { await seedDeletion(stack, alice); },
+  // In-app Change password (KAN-181): Alice's one Milk row is what the Pantry tab shows after the flow signs in again with the new password.
+  // fixtures() re-creates the reserved accounts before every seed, so Alice starts with the fixture password on every run.
+  'change-password': async (stack, alice) => {
+    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'low' }]);
+    await assertSeeded(stack, alice, { pantry: [milkLow], shopping: [] });
+  },
   // TEST-08 (KAN-192): two categories so the Filters button exists; Edit Item's Delete is opened and cancelled.
   // KAN-195: two open free shopping entries in two categories, so the shopping Filters button exists too (this seed is the large-font flow's alone).
   'large-font': async (stack, alice) => {
@@ -542,6 +548,32 @@ async function verifyRecovery(stack: Stack) {
   console.log('Verified the reset: old password rejected, new password accepted, household data and Bob unchanged; Alice restored.');
 }
 
+// The flow changed Alice's password in the app (KAN-181). Prove it through independent clients, then put the fixture password back.
+// Same shape as verifyRecovery: the restore runs in a finally, only once the new password has been shown to work.
+async function verifyChangePassword(stack: Stack) {
+  let changedAliceId: string | undefined;
+  try {
+    // Only a wrong-credentials answer proves the old password is gone; a network or rate-limit error must not pass.
+    assert.equal((await stack.client().auth.signInWithPassword({ email: emails[0], password })).error?.code, 'invalid_credentials', 'The old password must be rejected as invalid_credentials');
+    const changed = stack.client();
+    const login = await changed.auth.signInWithPassword({ email: emails[0], password: changedPassword });
+    assert.equal(login.error, null, 'The new password must work');
+    changedAliceId = login.data.user?.id;
+    const rows = await changed.from('pantry_items').select('name, category, status');
+    assert.deepEqual(rows.data, [milkLow], "Alice's household data must be unchanged");
+    await changed.auth.signOut({ scope: 'local' });
+    const bob = stack.client();
+    assert.equal((await bob.auth.signInWithPassword({ email: emails[1], password })).error, null, "Bob's password must be untouched");
+    await bob.auth.signOut({ scope: 'local' });
+  } finally {
+    if (changedAliceId) {
+      const restored = await stack.admin.auth.admin.updateUserById(changedAliceId, { password });
+      assert.equal(restored.error, null, "Alice's fixture password must be restored");
+    }
+  }
+  console.log('Verified the password change: old password rejected, new password accepted, household data and Bob unchanged; Alice restored.');
+}
+
 async function verifyConfirmation(stack: Stack) {
   const users = await stack.admin.auth.admin.listUsers({ perPage: 1000 });
   assert.equal(users.error, null);
@@ -610,6 +642,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:recovery': verifyRecovery,
   'verify:account-deletion': verifyAccountDeletion,
   'verify:account-deletion-paused': verifyAccountDeletionPaused,
+  'verify:change-password': verifyChangePassword,
   'verify:large-font': verifyLargeFont,
   'verify:font-scale-change': verifyFontScaleChange,
   'outside-write': outsideWrite,

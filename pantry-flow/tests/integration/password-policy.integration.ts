@@ -57,9 +57,11 @@ async function signsIn(stack: ReturnType<typeof localStack>, address: string, va
 
 test('P01–P03: a password change accepts and rejects exactly the §2.3 rows, and stores the value as given', async () => {
   await withTestUsers(1, 'pwpolicy-update', async ([user], stack) => {
+    let current = fixturePassword; // KAN-181: the account's password changes with every accepted row and is sent as the current password
     for (const [label, value, expected] of ROWS) {
-      const { error } = await user.client.auth.updateUser({ password: value });
+      const { error } = await user.client.auth.updateUser({ password: value, current_password: current });
       assert.equal(outcome(error as AuthFailure), expected, label);
+      if (expected === 'accepted') current = value;
       if (expected === 'accepted' && SIGN_IN_CHECKED.has(label)) {
         assert.ok((await signsIn(stack, user.email, value)).ok, `${label}: signs in with the exact value`);
       }
@@ -90,8 +92,10 @@ test('P01, P02: sign-up rejects every disallowed row without creating an account
 
 test('P03: no truncation at 72 bytes: the full password signs in, a 71-byte prefix does not', async () => {
   await withTestUsers(1, 'pwpolicy-truncation', async ([user], stack) => {
+    let current = fixturePassword;
     for (const [value, prefix] of [['x'.repeat(71) + 'y', 'x'.repeat(71)], ['ä'.repeat(35) + 'ö', 'ä'.repeat(35)]]) {
-      assert.equal((await user.client.auth.updateUser({ password: value })).error, null);
+      assert.equal((await user.client.auth.updateUser({ password: value, current_password: current })).error, null);
+      current = value;
       assert.equal((await signsIn(stack, user.email, value)).ok, true, 'the whole password signs in');
       const prefixed = await signsIn(stack, user.email, prefix);
       assert.equal(prefixed.ok, false, 'a prefix of it does not');
@@ -116,7 +120,7 @@ test('P04: raw POST /signup, raw PUT /user and the admin API cannot set a 14-cod
       assert.ok(session, 'the fixture user is signed in');
       const update = await fetch(`${localUrl}/auth/v1/user`, { method: 'PUT', signal: AbortSignal.timeout(20000),
         headers: { apikey: stack.key, Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: short }) });
+        body: JSON.stringify({ password: short, current_password: fixturePassword }) });
       const updateBody = await update.json();
       assert.equal(update.status, 422);
       assert.equal(updateBody.error_code ?? updateBody.code, 'weak_password');
@@ -148,9 +152,9 @@ test('P05: a legacy 6-character account signs in with weakPassword, and its next
     assert.equal(login.error, null, 'the legacy account signs in');
     assert.ok(login.data.session);
     assert.deepEqual(login.data.weakPassword?.reasons, ['length']);
-    assert.equal(outcome((await client.auth.updateUser({ password: 'a'.repeat(14) })).error as AuthFailure), 'length', 'a new password must comply');
+    assert.equal(outcome((await client.auth.updateUser({ password: 'a'.repeat(14), current_password: legacy })).error as AuthFailure), 'length', 'a new password must comply');
     const compliant = 'milk and eggs on tuesday';
-    assert.equal((await client.auth.updateUser({ password: compliant })).error, null);
+    assert.equal((await client.auth.updateUser({ password: compliant, current_password: legacy })).error, null);
     const next = await signsIn(stack, address, compliant);
     assert.equal(next.ok, true);
     assert.equal(next.weakPassword, undefined, 'a compliant password brings no advisory');

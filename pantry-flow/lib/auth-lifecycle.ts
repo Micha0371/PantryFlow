@@ -1,4 +1,4 @@
-// Primitives for the password-recovery session lifecycle (package H1, spec 2026-11-19 sections 3.3 and 3.4):
+// Primitives for the password credential lifecycle (recovery: package H1; in-app change: KAN-181; spec 2026-11-19 sections 3.3 and 3.4):
 // the app-level auth-operation lock, the restart-safe credential marker and the raw logout request.
 // Nothing here logs or returns a token; the marker stores no secret.
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -47,7 +47,7 @@ export const CREDENTIAL_OP_KEY = 'pf.auth.credential_op';
 
 const PHASES = ['dispatching', 'signout_pending', 'revoked', 'reauth_required', 'reauth_cleanup', 'complete'] as const;
 export type CredentialOp = {
-  user_id: string; session_id: string; email: string; flow: 'recovery';
+  user_id: string; session_id: string; email: string; flow: 'recovery' | 'change';
   phase: (typeof PHASES)[number]; reason?: 'changed' | 'unknown'; replacement_session_id?: string;
 };
 
@@ -70,11 +70,11 @@ function parseCredentialOp(raw: string): CredentialOp | null {
   try { value = JSON.parse(raw); } catch { return null; }
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const v = value as Record<string, unknown>;
-  if (!isString(v.user_id) || !isString(v.session_id) || !isString(v.email) || v.flow !== 'recovery') return null;
+  if (!isString(v.user_id) || !isString(v.session_id) || !isString(v.email) || (v.flow !== 'recovery' && v.flow !== 'change')) return null;
   if (!PHASES.includes(v.phase as never)) return null;
   if (v.reason !== undefined && v.reason !== 'changed' && v.reason !== 'unknown') return null;
   if (v.replacement_session_id !== undefined && !isString(v.replacement_session_id)) return null;
-  const op: CredentialOp = { user_id: v.user_id, session_id: v.session_id, email: v.email, flow: 'recovery', phase: v.phase as CredentialOp['phase'] };
+  const op: CredentialOp = { user_id: v.user_id, session_id: v.session_id, email: v.email, flow: v.flow, phase: v.phase as CredentialOp['phase'] };
   if (v.reason !== undefined) op.reason = v.reason as CredentialOp['reason'];
   if (v.replacement_session_id !== undefined) op.replacement_session_id = v.replacement_session_id as string;
   return op;

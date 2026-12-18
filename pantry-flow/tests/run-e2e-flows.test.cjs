@@ -8,7 +8,7 @@ const names = FLOWS.map(flow => flow.name);
 
 test('no --flow selects every flow in the fixed order', () => {
   assert.deepEqual(selectFlows([]).map(flow => flow.name),
-    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'large-font', 'font-scale-change']);
+    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'change-password', 'large-font', 'font-scale-change']);
 });
 
 test('--flow <name> and --flow=<name> select exactly that flow', () => {
@@ -85,7 +85,7 @@ test('every flow has a seed and a verify command in e2e-fixtures', () => {
 
 test('flowFiles names every Maestro file the runner starts, each once', () => {
   assert.deepEqual(flowFiles(), ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry',
-    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'large-font', 'font-scale-change-open', 'confirmation-complete', 'confirmation-resend', 'recovery-reset', 'font-scale-change-check']);
+    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'change-password', 'large-font', 'font-scale-change-open', 'confirmation-complete', 'confirmation-resend', 'recovery-reset', 'font-scale-change-check']);
 });
 
 // Source-text pins for the wiring between the recovery files. Each check is a function of the three texts, so the tests below also
@@ -353,4 +353,36 @@ test('setAdmission and repauseAdmission give psql a valid dollar-quoted DO block
   assert.throws(() => setAdmission('yes', run), /true or false/);
   assert.throws(() => setAdmission(true, () => ({ status: 1 })), /could not set deletion admission paused=true/);
   assert.equal(typeof repauseAdmission, 'function');
+});
+
+// The ids a Maestro flow names (id: x), whole, including a system id such as android:id/button1.
+const flowIds = yaml => [...new Set([...yaml.matchAll(/^\s*(?:- )?id: ([\w:/-]+)/gm)].map(match => match[1]))];
+// The app ids of a flow that no screen text defines as testID="..."; only the Android system namespace android:id/ is skipped.
+const unknownFlowIds = (yaml, screens) => flowIds(yaml).filter(id => !id.startsWith('android:id/') && !screens.includes(`testID="${id}"`));
+
+// KAN-181: the change-password flow changes Alice's password with the fixture's fake values and targets only ids the screens define.
+test('the change-password flow is registered, uses the fixture passwords and real test ids', () => {
+  assert.deepEqual(FLOWS.find(flow => flow.name === 'change-password'), { name: 'change-password', file: 'change-password', xml: 'change-password.xml', debug: 'change-password' });
+  const yaml = read('.maestro/change-password.yaml');
+  const stack = read('tests/integration/local-stack.ts');
+  assert.ok(stack.includes("password = 'PF-local-test-only-9281!'"));
+  assert.ok(stack.includes("changedPassword = 'PF-local-changed-7736!'"));
+  assert.ok(stack.includes("wrongPassword = 'PF-local-wrong-0000!'"));
+  for (const typed of ['PF-local-wrong-0000!', 'PF-local-test-only-9281!', 'PF-local-changed-7736!']) assert.ok(yaml.includes(`inputText: ${typed}`), typed);
+  // Seeded and verified like every flow, and the verify step proves the old password gone, the new one working, and restores the fixture password.
+  const fixtures = read('scripts/e2e-fixtures.ts');
+  assert.match(fixtures, /^ {2}'change-password': async \(/m);
+  assert.match(fixtures, /^ {2}'verify:change-password': verifyChangePassword,/m);
+  assert.match(fixtures, /async function verifyChangePassword[\s\S]*?invalid_credentials[\s\S]*?password: changedPassword[\s\S]*?updateUserById\(changedAliceId, \{ password \}\)/);
+  // Every app id the flow taps or asserts is a testID of a screen it passes through (the Android system dialog's android:id/ buttons are not app ids).
+  const screens = ['app/change-password.tsx', 'app/(tabs)/settings.tsx', 'app/(tabs)/index.tsx', 'app/(auth)/login.tsx'].map(read).join('\n');
+  assert.deepEqual(unknownFlowIds(yaml, screens), []);
+  assert.ok(flowIds(yaml).includes('change-done-button'), 'the id scan must see the flow ids');
+  assert.deepEqual(flowIds(yaml).filter(id => id.startsWith('android:id/')), ['android:id/button1'], 'the system dialog button is the only excluded id');
+  // The check itself can fail: an unknown id is reported, and a system-dialog id is the only thing skipped.
+  assert.deepEqual(unknownFlowIds(yaml + '\n- tapOn:\n    id: not-a-real-id\n', screens), ['not-a-real-id']);
+  assert.deepEqual(unknownFlowIds(yaml, ''), flowIds(yaml).filter(id => !id.startsWith('android:id/')));
+  // After a Save tap the flow waits for the next state before asserting its text (KAN-291).
+  assert.match(yaml, /id: change-submit\r?\n(?:#[^\n]*\n)?- extendedWaitUntil:\r?\n {4}visible: Current password is incorrect\./);
+  assert.match(yaml, /id: change-submit\r?\n(?:#[^\n]*\n)?- extendedWaitUntil:\r?\n {4}visible:\r?\n {6}id: change-done/);
 });
