@@ -26,16 +26,17 @@ The criteria come from KAN-66 and KAN-46:
 | Local Edge log: `scripts/run-edge-local.cjs:31`, `:78` | The raw serve log stays local. Only `serve.log` and `container.log`, redacted for JWTs and `sb_secret_` keys, are written for upload (`database-test-diagnostics`). | Meets the criteria | `deletion-edge-local.test.cjs`: "the publish-log command redacts the raw log into serve.log, prints nothing from it ..." and four more |
 | Supabase startup log: `scripts/redact-startup-log.cjs` | `db-start.sanitized.log`, uploaded only when the stack fails to start | Meets the criteria | `startup-diagnostics.test.cjs` (5 tests: secret labels, URL userinfo, linear time) |
 | E2E ledger sink: `scripts/e2e-ledger-sink.cjs:4-5`, `:10` | `.verification/edge/ledger-sink.jsonl`: key, kind, user id, request id and time of local dummy accounts; no address, no body | Meets the criteria (local stack, not uploaded) | Read; not in any upload path of `pantryflow-tests.yml` |
-| Owner-run send scripts: `scripts/send-ledger-message.cjs`, `check-ledger-replay.cjs` | Status codes and verdicts only. Never the API key, an address, a message id or a response body. | Meets the criteria | Headers; `check-ledger-replay.test.cjs` (17 pass, 0 fail, 0 cancelled, 2026-12-18) |
-| **CI artifact `android-e2e-diagnostics`**: `.github/workflows/pantryflow-tests.yml` (uploads all of `pantry-flow/.verification/maestro`, `include-hidden-files: true`, 7 days); `scripts/run-e2e.cjs:61` (`--debug-output`), `:101` (`MAESTRO_RESET_URL`) | Maestro's debug output (`commands.json`, `maestro.log`, `device-logcat.txt`) records the links a flow opens. Those include the one-time confirmation link and, in `recovery-reset.yaml:9`, the reset link of the e2e fixture account. | **Finding F1** (below) | Local debug output of 2026-11-09 and 2026-11-23 holds confirmation codes, checked with a masked count and never printed. The reset case follows from the same mechanism (code read; no local recovery run was present). |
+| Owner-run send scripts: `scripts/send-ledger-message.cjs:147-148`, `check-ledger-replay.cjs` | `send-ledger-message.cjs` prints the message key and body (account UUID and request id) to the owner's terminal on every run, dry runs included, plus the status of each attempt. `check-ledger-replay.cjs` prints status codes and verdicts only. Neither prints the API key or an address. | Meets the criteria: owner-run, local terminal, not a public log | Read; `check-ledger-replay.test.cjs` (17 pass, 0 fail, 0 cancelled, 2026-12-18) |
+| Other uploaded CI files: `fast-tests.log`, `database-tests.log`, `.verification/rls-write-mutations/`, `coverage-report`, Maestro screenshots in `.verification/maestro` | Test output and screenshots of local fixture data (fixture item names, fixture accounts) | Meets the criteria (synthetic data, local stack) | Read: upload steps in `pantryflow-tests.yml`; no secret or link code found in what these steps write |
+| **CI artifact `android-e2e-diagnostics`**: `.github/workflows/pantryflow-tests.yml` (uploads all of `pantry-flow/.verification/maestro`, `include-hidden-files: true`, 7 days); `scripts/run-e2e.cjs:61` (`--debug-output`), `:101` (`MAESTRO_RESET_URL`), `:116-117` (`android-logcat.txt`) | Two places record the links a flow opens:<br>- Maestro's debug output (`commands.json`, `maestro.log`, and `logs/device-logcat.txt` under `<flow>/.maestro/tests/...`);<br>- the runner's full `adb logcat -d` dump, `.verification/maestro/android-logcat.txt`, which nothing scrubs (`logcatProblem` only matches native asset failures).<br>The links include the one-time confirmation link and, in `recovery-reset.yaml:9`, the reset link of the e2e fixture account. | **Finding F1** (below) | Local copies checked with a masked count; no code was printed:<br>- the debug output of 2026-11-09 and 2026-11-23 holds confirmation codes;<br>- `android-logcat.txt` of 2026-11-23 holds one.<br>The reset case follows from the same mechanism (code read; no local recovery run was present). |
 
 **F1: link codes in the uploaded Maestro debug output.**
 - **Why there is little risk:**
   - The codes are PKCE authorization codes for synthetic fixture accounts on the runner's temporary local Supabase stack. The job stops that stack.
-  - Exchanging a code needs the verifier, which exists only in the emulator's app storage.
+  - Exchanging a code needs the verifier, which exists only in the emulator's app storage (`lib/supabase.ts` sets `flowType: 'pkce'`). Each code is also one-time, and the flow already used it during the run.
   - No real user, hosted project or production link is involved.
 - **Why it is still a finding:** artifacts of this public repository can be downloaded by any signed-in GitHub user for 7 days, and the criterion says no reset URLs are logged.
-- **Owner disposition (2026-12-18):** record it here and create a follow-up ticket to scrub link codes (`code=`, `token=`, fragments) from `.verification/maestro` before upload. No code change in KAN-66.
+- **Owner disposition (2026-12-18):** record it here and create a follow-up ticket to scrub link codes (`code=`, `token=`, fragments) from `.verification/maestro` (Maestro debug output and `android-logcat.txt`) before upload. No code change in KAN-66.
 
 **Provider-side logs (not checked; owner items):**
 - Resend stores the sent emails, including the Auth emails with their links and the ledger messages. The privacy text says it deletes them after 30 days; whether the Resend setting matches was not checked.
@@ -66,7 +67,7 @@ The auth subdomain is unchanged from the [2026-11-10 record](../release-readines
 | Sender | Path | From domain | Key | Flows |
 | --- | --- | --- | --- | --- |
 | Supabase Auth | Custom SMTP on Resend (since 2026-11-10) | `auth.householdkit.app` (`noreply@`) | Auth SMTP key | Sign-up confirmation (and resend), password recovery (KAN-54/55/56) |
-| Deletion ledger | Resend API from the Edge function (live since 2026-12-15) | `auth.householdkit.app` (owner, 2026-12-08) | Separate sending-only key, limited to that domain | `intent`, `committed`, `not_committed`, `account_deleted` to the operator mailbox. **A send that is not accepted blocks the deletion dispatch.** |
+| Deletion ledger | Resend API from the Edge function (live since 2026-12-15) | `auth.householdkit.app` (owner, 2026-12-08) | Separate sending-only key, limited to that domain (owner-reported, 2026-12-08) | `intent`, `committed`, `not_committed`, `account_deleted` to the operator mailbox. **A send that is not accepted blocks the deletion dispatch.** |
 | Support contact | Not an app sender | The website's contact address is on another domain | n/a | Not part of this DNS read; that domain's records were not read |
 
 Alignment:
@@ -105,5 +106,5 @@ Other notes:
 - **Owner:** check the Resend and hosted Auth log retention settings.
 - **Owner:** confirm that the root domain is unused for mail (option R).
 - **Owner:** a go for each DNS stage.
-- **Ticket:** F1 follow-up (scrub link codes from uploaded Maestro debug output).
+- **Ticket:** F1 follow-up (scrub link codes from the uploaded Maestro debug output and logcat).
 - **Repeat:** this redaction review for the KAN-181 auth files after that work merges.
