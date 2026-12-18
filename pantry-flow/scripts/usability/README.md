@@ -100,6 +100,8 @@ Notification of the controller is not completion. Resume/poll terminal 1 until i
 
 Final state cannot establish earlier purchase phases, screen discoveries, sign-out or all intermediate states. K's general integrity checks especially require review of its stress evidence. Password expiry/replay and authorization remain deterministic integration/Maestro contracts, not claims from I. Classify observations as product evidence, a hypothesis needing reproduction, or a harness/infrastructure issue; never silently convert a harness failure into a product defect or drop unsuccessful attempts from the record.
 
+The bridge's `type` and `key` commands inject key events, which take Android out of touch mode; the soft keyboard's own keys keep touch mode and a tap restores it. A keyboard that reopens after `background` when no tap came between `type`/`key` and `background` is therefore a harness effect, not product evidence: in the KAN-209 reproduction (2026-12-15, one informed run) it appeared only out of touch mode and not with touch input. Treat such an observation as a hypothesis for a touch-input or human check.
+
 ## Evidence and safe handoff
 
 All paths below are relative to the run directory. The participant sees only its task card and bridge-produced screenshots/output during the task.
