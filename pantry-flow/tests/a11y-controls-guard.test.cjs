@@ -14,11 +14,12 @@ const SOURCE_DIRS = ['app', 'components'];
 const NEEDS_ROLE = new Set(['Pressable', 'TouchableOpacity', 'TouchableHighlight', 'TouchableWithoutFeedback', 'Switch']);
 const NEEDS_LABEL = new Set(['TextInput']);
 
-// Each entry: { file, element, rule, reason } (file relative to the app root, forward slashes).
+// Each entry: { file, element, rule, count, reason } (file relative to the app root, forward slashes).
+// count is the exact number of matching violations allowed; a different number fails either way.
 const ALLOWLIST = [
-  { file: 'components/FilterSheet.tsx', element: 'Pressable', rule: 'role', reason: 'Modal scrim: accessible={false} and importantForAccessibility="no", so it is hidden from TalkBack; a role would announce a button that has no accessible action (the sheet closes through its own controls and the system back action).' },
-  { file: 'components/StatusSelector.tsx', element: 'Pressable', rule: 'role', reason: 'Modal scrim: accessible={false} and importantForAccessibility="no", hidden from TalkBack; dismissal is reachable through the menu options and the system back action.' },
-  { file: 'components/Input.tsx', element: 'TextInput', rule: 'spread', reason: 'Wrapper spreads the caller props, then sets accessibilityLabel={rest.accessibilityLabel ?? label} after the spread, so the field always has a name (PW-A11Y); the label rule is covered by the fixed prop and call sites need no entry.' },
+  { file: 'components/FilterSheet.tsx', element: 'Pressable', rule: 'role', count: 1, reason: 'Modal scrim: accessible={false} and importantForAccessibility="no", so it is hidden from TalkBack; a role would announce a button that has no accessible action (the sheet closes through its own controls and the system back action).' },
+  { file: 'components/StatusSelector.tsx', element: 'Pressable', rule: 'role', count: 1, reason: 'Modal scrim: accessible={false} and importantForAccessibility="no", hidden from TalkBack; dismissal is reachable through the menu options and the system back action.' },
+  { file: 'components/Input.tsx', element: 'TextInput', rule: 'spread', count: 1, reason: 'Wrapper spreads the caller props, then sets accessibilityLabel={rest.accessibilityLabel ?? label} after the spread, so the field always has a name (PW-A11Y); the label rule is covered by the fixed prop and call sites need no entry.' },
 ];
 
 function findViolations(source, fileName) {
@@ -58,21 +59,34 @@ function sourceFiles(dir) {
 const missingSourceDirs = root => SOURCE_DIRS.filter(dir => !fs.existsSync(path.join(root, dir)));
 const scannedFiles = root => SOURCE_DIRS.flatMap(dir => sourceFiles(path.join(root, dir)));
 
-function treeProblems(root, allowlist) {
-  const problems = [];
-  const used = new Set();
-  for (const file of scannedFiles(root)) {
-    const rel = path.relative(root, file).split(path.sep).join('/');
-    for (const v of findViolations(fs.readFileSync(file, 'utf8'), rel)) {
-      const idx = allowlist.findIndex(a => a.file === rel && a.element === v.element && a.rule === v.rule);
-      if (idx >= 0) used.add(idx);
-      else problems.push(`${rel}:${v.line}: <${v.element}> violates rule "${v.rule}"`);
+function compareWithAllowlist(violations, allowlist) {
+  const unallowed = [];
+  const stale = [];
+  const key = (a, v) => a.file === v.file && a.element === v.element && a.rule === v.rule;
+  for (const entry of allowlist) {
+    const matching = violations.filter(v => key(entry, v));
+    if (matching.length > entry.count) {
+      for (const v of matching.slice(entry.count)) {
+        unallowed.push(`${v.file}:${v.line}: <${v.element}> violates rule "${v.rule}" (allowlist permits ${entry.count})`);
+      }
+    } else if (matching.length < entry.count) {
+      stale.push(`stale allowlist entry: ${entry.file} <${entry.element}> ${entry.rule} (count ${entry.count}, found ${matching.length})`);
     }
   }
-  allowlist.forEach((a, i) => {
-    if (!used.has(i)) problems.push(`stale allowlist entry: ${a.file} <${a.element}> ${a.rule}`);
-  });
-  return problems;
+  for (const v of violations) {
+    if (!allowlist.some(a => key(a, v))) unallowed.push(`${v.file}:${v.line}: <${v.element}> violates rule "${v.rule}"`);
+  }
+  return { unallowed, stale };
+}
+
+function treeProblems(root, allowlist) {
+  const violations = [];
+  for (const file of scannedFiles(root)) {
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    for (const v of findViolations(fs.readFileSync(file, 'utf8'), rel)) violations.push({ ...v, file: rel });
+  }
+  const { unallowed, stale } = compareWithAllowlist(violations, allowlist);
+  return [...unallowed, ...stale];
 }
 
 test('Pressable needs an accessibilityRole', () => {
@@ -121,7 +135,7 @@ test('the guard notices missing folders, stale allowlist entries and planted vio
     for (const sub of SOURCE_DIRS) fs.mkdirSync(path.join(dir, sub));
     fs.writeFileSync(path.join(dir, 'app', 'b.tsx'), 'const b = <Pressable onPress={f} />;');
     assert.equal(treeProblems(dir, []).length, 1);
-    const entry = { file: 'app/b.tsx', element: 'Pressable', rule: 'role', reason: 'test' };
+    const entry = { file: 'app/b.tsx', element: 'Pressable', rule: 'role', count: 1, reason: 'test' };
     assert.deepEqual(treeProblems(dir, [entry]), []);
     assert.equal(treeProblems(dir, [entry, { ...entry, file: 'app/gone.tsx' }]).length, 1);
   } finally {
@@ -129,4 +143,18 @@ test('the guard notices missing folders, stale allowlist entries and planted vio
   }
 });
 
-module.exports = { findViolations };
+module.exports = { findViolations, compareWithAllowlist };
+
+test('an allowlist entry matches exactly its count, in both directions', () => {
+  const entry = { file: 'a.tsx', element: 'Pressable', rule: 'role', count: 1, reason: 'test' };
+  const v = line => ({ file: 'a.tsx', line, element: 'Pressable', rule: 'role' });
+  assert.deepEqual(module.exports.compareWithAllowlist([v(3)], [entry]), { unallowed: [], stale: [] });
+  const more = module.exports.compareWithAllowlist([v(3), v(9)], [entry]);
+  assert.equal(more.unallowed.length, 1);
+  assert.equal(more.stale.length, 0);
+  const fewer = module.exports.compareWithAllowlist([v(3)], [{ ...entry, count: 2 }]);
+  assert.equal(fewer.unallowed.length, 0);
+  assert.equal(fewer.stale.length, 1);
+  const unlisted = module.exports.compareWithAllowlist([v(3)], []);
+  assert.equal(unlisted.unallowed.length, 1);
+});
