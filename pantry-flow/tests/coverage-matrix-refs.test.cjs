@@ -4,7 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 // KAN-74: the living behavioral matrix (docs/testing/coverage-matrix.md) must not drift from the harness.
-// 1. Every harness file it names in backticks exists. 2. Every behavioral harness file is named in it.
+// What is checked, exactly:
+// 1. Every harness reference exists, with the exact letter case (CI runs on Linux). A reference is a backticked path-like token (see
+//    `refPattern`) or a bare, unbackticked token ending in `.test.cjs|tsx|ts|sql`, `.integration.ts`, or a `.maestro/**/*.yaml` path.
+//    Bare tokens inside http(s) URLs and inside `.verification/` paths are skipped; a backticked `.verification/` path needs the
+//    marker phrase on its line. Backticked spans with spaces, wildcards or placeholders are prose, not references.
+// 2. Every behavioral harness file (`*.test.cjs|tsx|ts|sql`, `*.integration.ts`, `.maestro/*.yaml`, in the directories of
+//    `candidateFiles`) is named in the matrix, unless it is in the tooling allowlist with a reason.
+// Not checked: that row IDs are unique (A11Y-STATUS-01 is already used twice on main), and that a named file covers the row it is in.
 // Reads files only: no network, no database, no shared state.
 const root = path.join(__dirname, '..');
 const matrixFile = path.join(root, '..', 'docs', 'testing', 'coverage-matrix.md');
@@ -53,10 +60,23 @@ const toolingAllowlist = new Map(Object.entries({
   "test-users.integration.ts": "tests the integration test-user create and cleanup helper",
 }));
 
+// A bare token: not preceded or followed by a name character (same boundaries as `isNamed`), not part of a glob or placeholder.
+const bareTest = /(?<![A-Za-z0-9_.\/*<>{}$-])((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_-]+\.(?:test\.(?:cjs|tsx|ts|sql)|integration\.ts))(?![A-Za-z0-9_-])/g;
+const bareMaestro = /(?<![A-Za-z0-9_.\/*<>{}$-])(\.maestro\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-]\.yaml)(?![A-Za-z0-9_-])/g;
+
+// Blank out what must not be scanned for bare tokens: URLs (links to old commits) and backtick spans (handled by `refPattern`).
+function unscanned(line) {
+  return line.replace(/https?:\/\/[^\s)>\]]+/g, m => ' '.repeat(m.length)).replace(/`[^`]*`/g, m => ' '.repeat(m.length));
+}
+
 function references(text) {
   const found = [];
   text.split('\n').forEach((line, i) => {
     for (const m of line.matchAll(refPattern)) found.push({ ref: m[1], line: i + 1, text: line });
+    const bare = unscanned(line);
+    for (const re of [bareTest, bareMaestro]) {
+      for (const m of bare.matchAll(re)) if (!m[1].includes('.verification/')) found.push({ ref: m[1], line: i + 1, text: line });
+    }
   });
   return found;
 }
@@ -65,7 +85,13 @@ function exists(ref, base) {
   // A bare name is searched in the harness directories. A path is read from pantry-flow, from tests/ (`components/x`,
   // `integration/x`) or from the repository root (`pantry-flow/x`).
   const candidates = ref.includes('/') ? [ref, `tests/${ref}`, `../${ref}`] : searchDirs.map(d => `${d}/${ref}`);
-  return candidates.some(c => fs.existsSync(path.join(base, c)));
+  return candidates.some(c => existsExactCase(path.join(base, c)));
+}
+
+// `fs.existsSync` ignores letter case on Windows and macOS, CI (Linux) does not: compare the last segment with the directory listing.
+function existsExactCase(abs) {
+  const dir = path.dirname(abs);
+  return fs.existsSync(abs) && fs.readdirSync(dir).includes(path.basename(abs));
 }
 
 function danglingReferences(text, base = root) {
@@ -84,12 +110,19 @@ function list(dir, suffix, base) {
   return fs.readdirSync(abs, { withFileTypes: true }).filter(e => e.isFile() && e.name.endsWith(suffix)).map(e => e.name);
 }
 
-function behavioralFiles(base = root) {
+// Every harness file of the behavioral kinds, before the tooling allowlist is applied.
+function candidateFiles(base = root) {
   return [
-    ...list('tests', '.test.cjs', base), ...list('tests/components', '.test.tsx', base),
-    ...list('tests/integration', '.integration.ts', base), ...list('supabase/tests/database', '.test.sql', base),
+    ...list('tests', '.test.cjs', base), ...list('tests', '.test.ts', base),
+    ...list('tests/components', '.test.tsx', base), ...list('tests/components', '.test.ts', base),
+    ...list('tests/integration', '.integration.ts', base), ...list('tests/integration', '.test.ts', base),
+    ...list('supabase/tests/database', '.test.sql', base),
     ...list('.maestro', '.yaml', base),
-  ].filter(name => !toolingAllowlist.has(name));
+  ];
+}
+
+function behavioralFiles(base = root) {
+  return candidateFiles(base).filter(name => !toolingAllowlist.has(name));
 }
 
 // The whole basename, not preceded or followed by a character that can belong to a file name (so `auth.test.cjs` does not match
@@ -118,13 +151,8 @@ test('every behavioral harness file is named in the matrix', () => {
 test('every tooling allowlist entry names an existing file and gives a reason', () => {
   for (const [name, reason] of toolingAllowlist) {
     assert.ok(reason.length > 15, `${name} needs a reason`);
-    assert.ok(behavioralFilesAll().includes(name), `${name} is allowlisted but does not exist; remove the entry`);
+    assert.ok(candidateFiles(root).includes(name), `${name} is allowlisted but does not exist; remove the entry`);
   }
 });
 
-function behavioralFilesAll() {
-  return [...list('tests', '.test.cjs', root), ...list('tests/components', '.test.tsx', root), ...list('tests/integration', '.integration.ts', root),
-    ...list('supabase/tests/database', '.test.sql', root), ...list('.maestro', '.yaml', root)];
-}
-
-module.exports = { danglingReferences, unnamedFiles, toolingAllowlist };
+module.exports = { danglingReferences, unnamedFiles, toolingAllowlist, references };
