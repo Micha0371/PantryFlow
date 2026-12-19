@@ -613,3 +613,55 @@ test('guide section 7 step 9 says why a trigger-count stop with the account gone
   const stopped = bullet(step(9), '- **Stopped for the owner**');
   assert.match(stopped, /A trigger count other than 1 with the account gone therefore sends the "Nothing deleted" reply even though `account_deleted` goes out in step 8: the reply errs on the safe side, and the deletion notice goes out once the owner has resolved the stop and step 7 is complete\./);
 });
+
+// Section 5 step 4 (KAN-67): the containment step is written, and it is the file scripts/rehearsal/containment.sql.
+// The slice is taken by heading text; a missing marker fails the test instead of reading to the end of the file.
+function section5() {
+  const text = read(guidePath);
+  const start = text.indexOf('\n## 5. Restore selection\n');
+  assert.ok(start >= 0, 'guide section 5 exists');
+  const end = text.indexOf('\n## ', start + 1);
+  assert.ok(end > start, 'guide section 6 follows section 5');
+  const slice = text.slice(start, end);
+  assert.ok(slice.length > 0 && slice.length < text.length / 2, 'section 5 is a small part of the guide');
+  return slice;
+}
+
+function containmentStep() {
+  const s5 = section5();
+  const from = s5.indexOf('\n4. Before any traffic reaches the restored project');
+  const to = s5.indexOf('\n5. Do not open access');
+  assert.ok(from >= 0 && to > from, 'step 4 and step 5 exist in section 5');
+  return s5.slice(from, to);
+}
+
+test('guide section 5 step 4 is the written containment step, not a placeholder', () => {
+  const s5 = section5();
+  assert.ok(!/not yet written or rehearsed/.test(s5), 'the placeholder status line is gone');
+  assert.ok(!/has \*\*not\*\* been run/.test(s5), 'the rehearsal is no longer called not run');
+  const step4 = containmentStep();
+  assert.ok(step4.includes('`pantry-flow/scripts/rehearsal/containment.sql`'), 'names the file');
+  assert.ok(step4.includes('run as `postgres` in one transaction'), 'role and transaction');
+  assert.ok(step4.includes('Run it before any traffic.'), 'before any traffic');
+  assert.ok(step4.includes('deletes every session (refresh tokens and MFA claims cascade), refresh token, one-time token and pending auth code'), 'sessions, refresh tokens, one-time tokens');
+  assert.ok(step4.includes('bans the selected users for 100 years'), 'the 100-year ban');
+  assert.ok(step4.includes('Ban with a finite date, never `infinity`'), 'never infinity');
+  assert.ok(step4.includes('keeps the deletion barrier paused'), 'the barrier stays paused');
+  assert.ok(step4.includes('the barrier reads `paused = true`'), 'the paused check');
+  assert.ok(step4.includes('refused with `user_banned`'), 'the banned check');
+});
+
+test('guide section 5 step 4 shows the statements of containment.sql, table for table', () => {
+  const step4 = containmentStep();
+  const block = /```sql\n([\s\S]*?)\n\s*```/.exec(step4);
+  assert.ok(block, 'step 4 has a sql block');
+  const guideSql = block[1].split('\n').map(line => line.trim()).filter(Boolean);
+  const fileSql = read(path.resolve(__dirname, '..', 'scripts', 'rehearsal', 'containment.sql'))
+    .split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('--'));
+  assert.ok(fileSql.length >= 8, 'containment.sql has its statements');
+  assert.deepEqual(guideSql, fileSql, 'the guide block is the file, statement for statement');
+  const tables = lines => [...new Set(lines.join('\n').match(/auth\.[a-z_]+/g) || [])].sort();
+  assert.ok(tables(fileSql).length >= 5, 'the file names the auth tables');
+  assert.deepEqual(tables(guideSql), tables(fileSql), 'every auth table of the file is in the guide and the reverse');
+  assert.ok(guideSql.some(line => /interval '100 years'/.test(line)) && !guideSql.some(line => /infinity/.test(line)), 'finite ban in the block');
+});

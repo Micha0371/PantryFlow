@@ -74,7 +74,9 @@ Each hosted step needs its own owner go, and none of them is activation. The bar
 ### Backups and restores
 
 - Hosted is on the Free plan with no backups and no point-in-time recovery (owner read FV-A1, 2026-11-21). Task 14 and the activation day re-read it.
-- A plan upgrade, point-in-time recovery or a scheduled `db dump` of production creates a restore path that the deletion design does not yet contain. Before any of them is enabled, the restore rehearsal (V02, V02b, V02c of the coverage matrix) has run and a written containment step exists: the first SQL after a restore deletes all sessions and bans the selected UUIDs before any traffic reaches the restored project. Section 5 forbids the in-place restore of production.
+- A plan upgrade, point-in-time recovery or a scheduled `db dump` of production creates a restore path that the deletion design did not contain. Nothing that creates one is enabled before the owner accepts the restore rehearsal (V02, V02b, V02c of the coverage matrix) and the written containment step exists: the first SQL after a restore deletes all sessions and bans the selected UUIDs before any traffic reaches the restored project (section 5, step 4). The rehearsal **ran locally on a disposable stack on 2026-12-19 (KAN-67)**; its record is `MWSoftworks: PantryFlow/docs/testing/2026-12-19-kan67-restore-rehearsal.md` (private repository, no link). The owner's acceptance of it is still open, so the gate stays. A hosted restore into a new project has not been rehearsed. Section 5 forbids the in-place restore of production.
+- A Pro "Restore to a New Project" (public Supabase pages, read 2026-12-19) is a database-only physical copy. Auth users and their hashed passwords come with it; Auth settings, API keys, Edge Functions and Storage objects do not. The restored project gets no app traffic until it is configured.
+- A logical restore (`supabase db dump`) loads **data only into a new project whose migrations 00001-00008 are applied first**. A full schema and data dump into an empty project loses the `auth.users` triggers (`on_auth_user_created`, `pf_guard_account_deletion`) and keeps Supabase's default grants (finding F1 of the rehearsal record).
 
 ### Preconditions outside the rollout (owner decisions, 2026-12-07 and 2026-12-13)
 
@@ -182,14 +184,32 @@ The procedure, the deleted and unresolved sets, the 24-hour rule, re-apply, defa
 **The dashboard's in-place restore is forbidden on production** (owner decision, 2026-12-07; review B-1). Only a restore into a new project is allowed. An in-place restore would bring a deleted identity back with its sessions before any reconciliation, and nothing technical stops it from signing in.
 
 1. Run the daily ledger check (section 3) immediately before the restore, so the ledger is as complete as possible.
-2. Restore into an isolated project and note the recovery point T before looking at any ledger message.
+2. Restore into an isolated project and note the recovery point T before looking at any ledger message. Two ways, both into a **new** project:
+   - Pro dashboard "Restore to a New Project" (a physical copy; section 1 lists what it does not carry).
+   - Logical path: create the new project and apply migrations 00001-00008 first. Then run `supabase db dump --data-only --use-copy` on the old project and load it into the new one in one transaction with `SET session_replication_role = replica`. Inside that transaction, first truncate every table the migrations already filled; the rehearsal measured only `public.account_deletion_admission` (its dumped value wins, `paused = true`). Never load a full schema and data dump into an empty project (section 1).
+
+   To get the deleted and unresolved sets of spec §7 step 2 from the ledger messages typed as records (`at`, `key`, `kind`, `user`, `request`; one JSON object per line), run `node scripts/restore-selection.cjs --ledger <file.jsonl> --recovery-point <ISO time>` from `pantry-flow/`. The spec governs; the tool applies its rules.
 3. Record each selection, each re-apply and each default completion (with the owner's per-UUID approval) in the support log: date, operator, UUID, `request_id`, evidence, decision.
-4. Before any traffic reaches the restored project, run the written containment step: its first SQL deletes all sessions and bans the selected UUIDs. Status on 2026-12-07: the step is not yet written or rehearsed, so no restore is performed until it is (section 1, "Backups and restores").
+4. Before any traffic reaches the restored project, run the written containment step. It is the file `pantry-flow/scripts/rehearsal/containment.sql`, run as `postgres` in one transaction, with the selected UUIDs as a psql array literal (`-v selected='{uuid,uuid}'`):
+
+   ```sql
+   BEGIN;
+   DELETE FROM auth.sessions;
+   DELETE FROM auth.refresh_tokens;
+   DELETE FROM auth.one_time_tokens;
+   DELETE FROM auth.flow_state;
+   DELETE FROM auth.oauth_authorizations;
+   UPDATE auth.users SET banned_until = now() + interval '100 years' WHERE id = ANY(:'selected'::uuid[]);
+   UPDATE public.account_deletion_admission SET paused = true WHERE id = 1;
+   COMMIT;
+   ```
+
+   It deletes every session (refresh tokens and MFA claims cascade), refresh token, one-time token and pending auth code, bans the selected users for 100 years and keeps the deletion barrier paused. Run it before any traffic. Ban with a finite date, never `infinity`: Auth answers 500 "Database error querying schema" for an `infinity` ban instead of `user_banned` (finding F2). Then check what the rehearsal checked: every refresh token from the old project is refused; every selected user is refused with `user_banned`; a user outside the selection signs in and sees only their own household; the barrier reads `paused = true`.
 5. Do not open access until every selected intent is resolved and verified.
 
 **Loss rule (owner decision, 2026-12-07; review B-4).** If the ledger is incomplete for the window [T − 24 h, now] (a lost or purged mailbox, or a gap found by the comparison with Resend's sent list), use Resend's 30-day sent list for that window. For anything older than 30 days, access stays closed pending an owner decision.
 
-The selection logic was demonstrated locally as a pure function (round 3, spec V02c). The operational restore rehearsal (V02, V02b, V02c) has **not** been run and is I-c.
+The selection logic was demonstrated locally as a pure function (round 3, spec V02c). The operational restore rehearsal (V02, V02b, V02c) ran locally on 2026-12-19 (KAN-67); its record is `MWSoftworks: PantryFlow/docs/testing/2026-12-19-kan67-restore-rehearsal.md`. A hosted restore into a new project has not been rehearsed: it needs project creation and the owner's go.
 
 ## 6. Evidence hygiene and test teardown
 

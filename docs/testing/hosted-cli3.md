@@ -59,3 +59,20 @@ Checked against `--help` of the pinned CLI 3.2.0; no hosted command was run for 
 - step 5 returns anything other than 422 `weak_password` with reason `length`
 
 Report to the owner before going further.
+
+## 5. Failed migration: stop, roll back, forward-fix
+
+A migration file that fails stops the push and rolls back completely. The KAN-67 rehearsal showed this locally for the refusal cases N1 to N5: the ledger, the catalog and the inventory were unchanged after each refusal (record: `MWSoftworks: PantryFlow/docs/testing/2026-12-19-kan67-populated-migration-rehearsal.md`). On hosted, the 2026-11-11 attempt at 00004 failed and rolled back the same way ([hosted-shopping-migration.md](hosted-shopping-migration.md), "Attempt record").
+
+1. **Stop. Do not retry.** A second push of the same file fails the same way.
+2. **Read, change nothing.** Read the migration ledger and the read-only snapshots of the affected tables, so the conflicting rows are known.
+3. **Correct the conflicting rows explicitly, and only with the owner's decision.** Never merge rows, rename them silently or delete user data to make a migration pass.
+4. **Push again with its own approval.** The earlier approval does not carry over (section 2, rule 5).
+
+A migration that applied but turns out wrong is fixed by a **new** forward migration, never by editing an applied file. A restore is only for data loss, and always goes into a new project ([operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md), section 5).
+
+## 6. Local rehearsal before a hosted push
+
+`node scripts/rehearse-migrations.cjs --all`, run from `pantry-flow/`, runs the populated upgrade (migrations applied one at a time over synthetic rows), the refusal cases and the restore rehearsal on a disposable second local stack (`pantryflow-kan67`, ports 554xx). It never touches the shared test stack or any hosted project. Its evidence goes to `pantry-flow/.verification/kan67/<run>/`.
+
+This is available, not a mandatory gate. Whether a rehearsal must precede each hosted push is an owner decision.
