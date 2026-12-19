@@ -107,4 +107,4 @@ Other notes:
 - **Owner:** confirm that the root domain is unused for mail (option R).
 - **Owner:** a go for each DNS stage.
 - **Ticket:** F1 follow-up (scrub link codes from the uploaded Maestro debug output and logcat).
-- **Repeat:** this redaction review for the KAN-181 auth files after that work merges.
+- **Repeat:** this redaction review for the KAN-181 auth files after that work merges. Done 2026-12-19: [KAN-181 auth redaction review](2026-12-19-kan181-auth-redaction-review.md) (no redaction finding; two Minor and three Info security notes).

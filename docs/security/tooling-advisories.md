@@ -1,6 +1,44 @@
 # Tooling advisory register
 
-Owner: repository maintainer **Micha0371**. Last assessed: **2026-12-14, pre-build app lockfile reassessment** (I-c Task 19b, B6), on main `dffbce3`; the last full scheduled review is 2026-12-12 on main `423f2b0` (quality assessment findings Q27-01 and Q27-02). Current disposition and limits are below; earlier assessments remain dated evidence. Next review: **at the latest 2026-12-26**, or sooner on any dependency/server-import change and at sign-off. The deletion Edge graph is also re-checked before activation (Task 20) and before any redeploy of the function.
+Owner: repository maintainer **Micha0371**. Last assessed: **2026-12-19, scheduled review** on main `3fc76c7`; the review before it is the 2026-12-14 pre-build reassessment on main `dffbce3` (I-c Task 19b, B6). Current disposition and limits are below; earlier assessments remain dated evidence. Next review: **2027-01-01**, the policy's monthly trigger (proposed; the earlier "at the latest 2026-12-26" was set while I-c Task 20 was still pending), or sooner on any dependency/server-import change, any new, revised or withdrawn advisory affecting the tree, and at sign-off. The deletion Edge graph is also re-checked before any redeploy of the function.
+
+## Scheduled review 2026-12-19
+
+**Why:** the review date set on 2026-12-13 and 2026-12-14 (at the latest 2026-12-26). It covers the app lockfile and the deletion Edge graph (the KAN-276 acceptance).
+
+**Baseline unchanged:** `pantry-flow/package-lock.json` and `package.json` are identical between `dffbce3` and `3fc76c7`. The committed lockfile's SHA-256 is still `37ef48da788a6fe24424f64df0ce41e31946688afd1716083332d388fc2945b7`; the Windows working copy hashes differently because of CRLF line endings. The function folder `pantry-flow/supabase/functions/delete-account/` is also unchanged since `dffbce3`. So the 2026-12-14 bundle check still stands, and no export was run.
+
+**Audit:** `npm audit --package-lock-only --json` (Node 26.10.0, npm 11.18.0, 2026-12-19 00:47Z) on `3fc76c7`: **25 moderate, zero critical/high/low**, the same count and the same five direct advisory objects as on 2026-12-14: glob GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g; minimatch GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4.
+- **Revised advisory:** the range of glob GHSA-3g3m-2fjr-6pw4 now reads `>=9.0.0 <13.0.7`, down from `>=9.0.0 <=14.0.1` in the "Scheduled review 2026-12-01" section (run on 2026-11-30). The hoisted glob 13.0.7 is therefore outside that one advisory and is still flagged by the other two. Only the seven nested 10.5.0 copies under Jest stay in its range. This changes no exposure.
+- **Installed versions:**
+  - glob 13.0.7 (top level), 10.5.0 (seven nested copies under Jest), 7.2.3 (top-level `test-exclude`, out of range);
+  - minimatch 10.2.6 (top level), 9.0.9 (seven nested copies), 11.0.13 (four copies under the ESLint tooling, out of range), 3.1.5 (out of range).
+- **Tool warning:** npm reports `--use-system-ca` as an unknown npm config (it is a Node option); the audit ran without it.
+
+**Upstream** (registry, 2026-12-19): no fix has been adopted yet.
+
+| Package | Latest | Still requires |
+| --- | --- | --- |
+| `jest-config`, `@jest/reporters` | 30.5.2 | `glob` `^13.0.6` (same for `test-exclude` 8.0.0, which `c8` uses through `^8.0.0`) |
+| `@expo/fingerprint` | 0.22.0 | `minimatch` `^10.2.6` |
+| `@sentry/react-native` | 8.40.1 | `@sentry/bundler-plugins` pinned to 10.78.2 |
+
+The standalone `@sentry/bundler-plugins` 11.28.0 requires `glob` `^14.0.6`, outside all three glob ranges, but no SDK release uses it. The latest `glob` is 15.0.8 and `minimatch` 11.0.18; reaching them still needs cross-major overrides.
+
+**Deletion Edge graph:** Deno 2.1.4 ran on a copy of the function folder outside any `package.json` or `node_modules`, with `DENO_DIR` set to a new empty folder:
+- the binary was the official Windows zip; its SHA-256 `d85abec3…aa10` equals the published sum and the 2026-12-13 value;
+- the command was `deno info --lock=<scratch> --config deno.json index.ts`;
+- it resolves the **same 10 packages** as on 2026-12-13: `@supabase/supabase-js` and its five sub-clients (2.119.0), `@supabase/phoenix` 0.4.5, `tslib` 2.8.1, `iceberg-js` 0.8.1 and `jose` 6.2.16;
+- all 10 integrity hashes in the lock it wrote (kept outside the repository) equal `pantry-flow/package-lock.json` at `3fc76c7`.
+
+`iceberg-js` `^0.8.1` still matches only 0.8.1 (published: up to 0.8.1, then 1.0.0). An OSV batch query (2026-12-19 01:50 local time) returned **no entries** for any of the 10 versions.
+
+**Disposition (proposed):**
+- **Tooling acceptance renewed unchanged:** the glob/minimatch acceptance, with the c8 scope added on 2026-12-14, owner Micha0371, until the next review above. It does not accept a server runtime graph or authorize distribution.
+- **KAN-276 graph acceptance stands:** no `deno.lock`, the 10 versions above.
+- **Limits:**
+  - the hosted bundle was not read, so the hosted versions remain inferred as recorded on 2026-12-13;
+  - no hosted Edge qualification is claimed, and no deploy is authorized.
 
 ## Pre-build reassessment 2026-12-14 (I-c Task 19b, B6)
 
