@@ -17,8 +17,6 @@ type Recovery = {
   reauthSignInStep(): Promise<'complete' | 'reauth_required' | 'retry' | 'wrong_account' | 'no_marker'>;
 };
 
-
-
 // One "installation": a client with its own storage and its own copy of the app modules (own lock, own coalescing state).
 // A restart is a new installation over the same `storage` and `markers` (TQ-1).
 export function installation(key: string, storage = new Map<string, string>(), url = localUrl, markers = new Map<string, string>()) {

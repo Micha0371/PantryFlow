@@ -382,6 +382,7 @@ test('D26: paused admission maps to 503 maintenance (status still works); reauth
       assert.deepEqual([reply.status, reply.code], [503, 'maintenance'], route);
     }
     const status = await call('/status', { token, stack });
+    assert.deepEqual([status.status, status.code], [200, 'not_deleted'], 'fences work while paused');
     assert.equal(requestRow(user.id)!.state, 'fenced');
     setAdmission(false);
     const open = await call('/ticket', { token, stack });
