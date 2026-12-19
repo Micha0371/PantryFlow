@@ -196,8 +196,24 @@ function stopProblem(statuses, remaining) {
   return null;
 }
 
+// Exit statuses of a stop that is retried once when it fails.
+function stopAttempts(stopOnce) {
+  const statuses = [stopOnce()];
+  if (statuses[0] !== 0) statuses.push(stopOnce());
+  return statuses;
+}
+
+// Runs the stop in a finally. With an error already in flight, a failing stop is reported and the
+// original error stays the one that surfaces; without one, the stop failure itself throws.
+function settleStop(failure, stop, report) {
+  try { stop(); } catch (stopError) {
+    if (!failure) throw stopError;
+    report(stopError);
+  }
+}
+
 module.exports = {
-  stopProblem, PROJECT_ID, API_URL, DB_PORT, DB_CONTAINER, HOSTED_ALLOWLIST, USAGE, FINGERPRINT_TABLES,
+  stopAttempts, settleStop, stopProblem, PROJECT_ID, API_URL, DB_PORT, DB_CONTAINER, HOSTED_ALLOWLIST, USAGE, FINGERPRINT_TABLES,
   rehearsalConfig, assertRehearsalStatus, assertRehearsalContainer, parseArgs, canonical, compareSnapshots,
   fingerprintTables, rowExpression, fingerprintSql, parseFingerprintOutput, evidenceRows, comparePreservation,
   sqlstateOf, scrubMessage,

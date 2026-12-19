@@ -46,6 +46,11 @@ function stackStatus() {
   return JSON.parse(result.stdout.slice(start));
 }
 
+// A failed stop while another error is in flight is only reported; the original error is what surfaces.
+function reportStopFailure() {
+  console.error('rehearsal stack stop also failed; check docker ps for pantryflow-kan67 (the exit handler retries)');
+}
+
 // Names of containers of the rehearsal project that still exist (running or not).
 function remainingContainers() {
   const result = spawnSync(dockerExecutable(), ['ps', '-a', '--filter', `name=_${lib.PROJECT_ID}`, '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 60000 });
@@ -56,8 +61,7 @@ function remainingContainers() {
 // Stops the rehearsal stack, retries once, then verifies that no rehearsal container remains.
 // strict=false is for clearing a leftover before a start: a failed stop is then the start's problem.
 function stopStack({ strict = true } = {}) {
-  const statuses = [cli(['stop', '--no-backup', '--project-id', lib.PROJECT_ID], 300000).status];
-  if (statuses[0] !== 0) statuses.push(cli(['stop', '--no-backup', '--project-id', lib.PROJECT_ID], 300000).status);
+  const statuses = lib.stopAttempts(() => cli(['stop', '--no-backup', '--project-id', lib.PROJECT_ID], 300000).status);
   const problem = lib.stopProblem(statuses, remainingContainers());
   if (!problem) { state.running = false; state.key = null; return 0; }
   if (strict) throw new Finding(problem);
@@ -383,15 +387,19 @@ async function casesBefore(ctx, n) {
 
 function runReference() {
   const timings = {};
-  timed(timings, 'start_ms', () => startStack({ migrations: 'all' }));
+  let failure = null;
   try {
+    timed(timings, 'start_ms', () => startStack({ migrations: 'all' }));
     const snap = snapshot('reference', { rows: false });
     fs.rmSync(referenceDir, { recursive: true, force: true });
     fs.mkdirSync(referenceDir, { recursive: true });
     for (const kind of ['ledger', 'catalog', 'inventory']) fs.copyFileSync(path.join(state.runDir, `reference-${kind}.json`), path.join(referenceDir, `reference-${kind}.json`));
     state.run.reference = { timings_ms: timings, ledger: snap.ledger, server_version: snap.inventory.server_version };
     return snap;
-  } finally { timed(timings, 'stop_ms', stopStack); }
+  } catch (error) {
+    failure = error;
+    throw error;
+  } finally { lib.settleStop(failure, () => timed(timings, 'stop_ms', stopStack), reportStopFailure); }
 }
 
 function readReference() {
@@ -416,15 +424,17 @@ async function runUpgrade({ keepUp = false } = {}) {
   if (!fs.existsSync(path.join(referenceDir, 'reference-catalog.json'))) runReference();
   const ctx = { users: {}, baseline: {}, last: null };
   const timings = {};
-  let failed = true;
+  let failure = null;
   try {
     timed(timings, 'start_ms', () => startStack({ migrations: 'none' }));
     state.run.upgrade_start_ms = timings.start_ms;
     await runSteps(ctx);
     checkDrift(ctx.last);
-    failed = false;
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    if (failed || !keepUp) timed(timings, 'stop_ms', stopStack);
+    if (failure || !keepUp) lib.settleStop(failure, () => timed(timings, 'stop_ms', stopStack), reportStopFailure);
   }
   return { users: ctx.users, last: ctx.last, timings };
 }

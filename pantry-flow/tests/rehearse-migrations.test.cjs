@@ -190,3 +190,31 @@ test('the attribution case is seeded: a deleted member leaves authored rows with
   assert.match(lib.sqlSection(seed, '00004-u9-check'), /created_by IS NULL/u);
   assert.match(fs.readFileSync(path.join(scriptsDir, 'rehearse-migrations.cjs'), 'utf8'), /A4-U9/u);
 });
+
+test('stop retry: a failing stop is tried once more, never a third time', () => {
+  const run = results => { const calls = []; const statuses = lib.stopAttempts(() => { calls.push(1); return results[calls.length - 1]; }); return { statuses, calls: calls.length }; };
+  assert.deepEqual(run([0]), { statuses: [0], calls: 1 });
+  assert.deepEqual(run([1, 0]), { statuses: [1, 0], calls: 2 });
+  assert.deepEqual(run([1, 1, 0]), { statuses: [1, 1], calls: 2 });
+  assert.equal(lib.stopProblem(run([1, 0]).statuses, []), null);
+  assert.match(lib.stopProblem(run([1, 1]).statuses, []), /stop failed/u);
+});
+
+test('stop in a finally: the original error survives a failing stop', () => {
+  const original = new Error('migration refused');
+  const reported = [];
+  const failingStop = () => { throw new Error('stop failed'); };
+  assert.doesNotThrow(() => lib.settleStop(original, failingStop, error => reported.push(error.message)));
+  assert.deepEqual(reported, ['stop failed']);
+  const run = () => { let failure = null; try { throw original; } catch (error) { failure = error; throw error; } finally { lib.settleStop(failure, failingStop, () => {}); } };
+  assert.throws(run, error => error === original);
+});
+
+test('stop in a finally: without an error in flight the stop failure throws, and a good stop is silent', () => {
+  const stopError = new Error('stop failed');
+  assert.throws(() => lib.settleStop(null, () => { throw stopError; }, () => assert.fail('must not report')), error => error === stopError);
+  let stopped = 0;
+  lib.settleStop(null, () => { stopped += 1; }, () => assert.fail('must not report'));
+  lib.settleStop(new Error('x'), () => { stopped += 1; }, () => assert.fail('must not report'));
+  assert.equal(stopped, 2);
+});
