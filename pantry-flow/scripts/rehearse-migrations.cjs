@@ -478,18 +478,23 @@ function tryRun(command, args) {
   try { return execFileSync(command, args, { cwd: root, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return 'unknown'; }
 }
 
+// True only when `git status --porcelain` ran and printed nothing; a failed git call ('unknown') counts as not clean.
+function isTreeClean(porcelain) {
+  return porcelain === '';
+}
+
 function beginRun(mode) {
   state.runDir = path.join(evidenceRoot, stamp());
   fs.mkdirSync(state.runDir, { recursive: true });
   state.run = {
     mode, started_at: new Date().toISOString(), cli_version: tryRun(process.execPath, [launcher, '--version']).split(/\r?\n/u).at(-1),
-    git_head: tryRun('git', ['rev-parse', 'HEAD']), steps: [], cases: [], preservation: [], intended_changes: [],
+    git_head: tryRun('git', ['rev-parse', 'HEAD']), tree_clean: isTreeClean(tryRun('git', ['status', '--porcelain'])), steps: [], cases: [], preservation: [], intended_changes: [],
   };
 }
 
 function summary() {
   const run = state.run;
-  const out = [`# KAN-67 rehearsal (${run.mode})`, '', `Result: ${run.result}`, `Supabase CLI ${run.cli_version}, server ${run.server_version ?? 'n/a'}, commit ${run.git_head}`, ''];
+  const out = [`# KAN-67 rehearsal (${run.mode})`, '', `Result: ${run.result}`, `Supabase CLI ${run.cli_version}, server ${run.server_version ?? 'n/a'}, commit ${run.git_head}${run.tree_clean === false ? ' (uncommitted changes in the tree)' : ''}`, ''];
   if (run.steps.length) {
     out.push('## Steps', '', '| step | migration | up ms | seed ms |', '| --- | --- | --- | --- |');
     for (const step of run.steps) out.push(`| ${step.step} | ${step.migration ?? 'start'} | ${step.timings_ms.up_ms ?? ''} | ${step.timings_ms.seed_ms ?? ''} |`);
@@ -544,7 +549,7 @@ module.exports = {
   parseArgs: lib.parseArgs, comparePreservation: lib.comparePreservation, fingerprintSql: lib.fingerprintSql,
   parseFingerprintOutput: lib.parseFingerprintOutput, evidenceRows: lib.evidenceRows, sqlstateOf: lib.sqlstateOf,
   scrubMessage: lib.scrubMessage, HOSTED_ALLOWLIST: lib.HOSTED_ALLOWLIST,
-  parseStatusJson: lib.parseStatusJson, startStack, stopStack, stackStatus, remainingContainers, runSql, snapshot, createUser, runUpgrade, runReference, stamp, beginRun,
+  parseStatusJson: lib.parseStatusJson, startStack, stopStack, stackStatus, remainingContainers, runSql, snapshot, createUser, runUpgrade, runReference, stamp, beginRun, isTreeClean,
 };
 
 if (require.main === module) {

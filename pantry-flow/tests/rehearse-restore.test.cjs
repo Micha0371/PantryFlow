@@ -59,15 +59,56 @@ test('the expected sets are not a copy of the ledger: a changed record changes t
 const dir = path.join(__dirname, '../scripts/rehearsal');
 const containment = fs.readFileSync(path.join(dir, 'containment.sql'), 'utf8').split('\n').filter(line => !line.startsWith('--')).join('\n');
 
-test('containment SQL: one transaction that ends every session, token and code, bans the selection, pauses admission', () => {
-  assert.match(containment, /^\s*BEGIN;/mu);
-  assert.match(containment, /^\s*COMMIT;/mu);
+test('containment SQL: ends every session, token and code, bans the selection, pauses admission; the transaction comes from psql', () => {
+  assert.doesNotMatch(containment, /\bBEGIN\b|\bCOMMIT\b/u, 'psql --single-transaction supplies the transaction');
   for (const table of ['auth.sessions', 'auth.refresh_tokens', 'auth.one_time_tokens']) assert.match(containment, new RegExp(`DELETE FROM ${table.replace('.', '\\.')};`, 'u'));
   assert.match(containment, /UPDATE auth\.users SET banned_until = now\(\) \+ interval '100 years' WHERE id = ANY\(:'selected'::uuid\[\]\);/u);
   assert.doesNotMatch(containment, /infinity/u);
   assert.match(containment, /UPDATE public\.account_deletion_admission SET paused = true WHERE id = 1;/u);
-  assert.ok(containment.indexOf('BEGIN;') < containment.indexOf('auth.sessions') && containment.indexOf('COMMIT;') > containment.indexOf('paused = true'));
-  assert.equal((containment.match(/COMMIT;/gu) ?? []).length, 1);
+  assert.ok(containment.indexOf('auth.sessions') < containment.indexOf('banned_until') && containment.indexOf('banned_until') < containment.indexOf('paused = true'));
+});
+
+const checkFile = fs.readFileSync(path.join(dir, 'containment-check.sql'), 'utf8').split('\n').filter(line => !line.startsWith('--')).join('\n');
+
+test('containment-check SQL is one read-only SELECT whose columns are the ones the harness parses', () => {
+  assert.match(checkFile, /^\s*SELECT\b/u);
+  assert.equal((checkFile.match(/;/gu) ?? []).length, 1);
+  assert.doesNotMatch(checkFile, /\b(INSERT|UPDATE|DELETE|TRUNCATE|DROP|ALTER|CREATE|BEGIN|COMMIT)\b/iu);
+  const columns = [...checkFile.matchAll(/\bAS (\w+)[,;]$/gmu)].map(match => match[1]);
+  assert.deepEqual(columns, ['sessions', 'refresh_tokens', 'one_time_tokens', 'flow_state', 'oauth_authorizations', 'selected_total', 'selected_present', 'selected_banned', 'paused', 'selected_missing']);
+});
+
+const goodRow = '0|0|0|0|0|6|6|6|t|';
+
+test('containment check row: parsed by position, accepted only when every count is 0, all present users are banned and paused', () => {
+  const row = restore.parseContainmentCheck(goodRow);
+  assert.deepEqual(restore.containmentCheckProblems(row), []);
+  assert.deepEqual(restore.parseContainmentCheck('0|0|0|0|0|2|1|1|t|11111111-1111-4111-8111-111111111111').selected_missing, ['11111111-1111-4111-8111-111111111111']);
+  assert.throws(() => restore.parseContainmentCheck('0|0|0'), /unexpected shape/u);
+  const bad = text => restore.containmentCheckProblems(restore.parseContainmentCheck(text));
+  assert.deepEqual(bad('1|0|0|0|0|6|6|6|t|'), ['sessions is not 0']);
+  assert.deepEqual(bad('0|0|0|1|0|6|6|6|t|'), ['flow_state is not 0']);
+  assert.deepEqual(bad('0|0|0|0|0|6|6|5|t|'), ['a selected user that exists is not banned']);
+  assert.deepEqual(bad('0|0|0|0|0|6|6|6|f|'), ['admission is not paused']);
+  assert.ok(bad('0|0|0|0|0|2|1|1|t|11111111-1111-4111-8111-111111111111').some(problem => /missing from auth\.users/u.test(problem)));
+  assert.ok(bad('0|0|0|0|0|9|6|6|t|').some(problem => /do not add up/u.test(problem)));
+  assert.ok(bad('0|0|0|0|0|6|6|6||').some(problem => /not paused/u.test(problem)));
+});
+
+test('the harness never falls back to another database role: restore and containment run as postgres only', () => {
+  const source = fs.readFileSync(path.join(dir, 'restore.cjs'), 'utf8');
+  const code = source.split('\n').filter(line => !line.trim().startsWith('//')).join('\n');
+  assert.doesNotMatch(code, /supabase_admin/u);
+  assert.match(code, /restoreAs\(h, 'postgres'/u);
+  assert.match(code, /role: 'postgres', args: \['--single-transaction'\]/u);
+});
+
+test('isTreeClean: clean only for an empty porcelain output, never for a failed git call', () => {
+  const { isTreeClean } = require('../scripts/rehearse-migrations.cjs');
+  assert.equal(isTreeClean(''), true);
+  assert.equal(isTreeClean(' M pantry-flow/scripts/a.cjs'), false);
+  assert.equal(isTreeClean('?? new.txt'), false);
+  assert.equal(isTreeClean('unknown'), false);
 });
 
 test('the evidence form of the ledger holds labels, generations and times but no id or request text', () => {

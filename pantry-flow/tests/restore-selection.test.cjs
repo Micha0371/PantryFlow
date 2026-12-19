@@ -117,20 +117,25 @@ test('CLI: reads a jsonl ledger and prints the selection', () => {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('CLI: usage errors give one fixed line, exit 2, empty stdout', () => {
+const withLedger = (content, run) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restore-selection-'));
   try {
-    const bad = path.join(dir, 'bad.jsonl');
-    fs.writeFileSync(bad, 'secret-content-xyz\n');
-    const good = path.join(dir, 'good.jsonl');
-    fs.writeFileSync(good, '');
+    const file = path.join(dir, 'ledger.jsonl');
+    fs.writeFileSync(file, content);
+    return run(file, dir);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+const ONE = `${JSON.stringify(rec('intent', A, T - H, 'g1'))}\n`;
+const POINT = '2026-12-01T12:00:00Z';
+
+test('CLI: malformed command lines give the one fixed usage line, exit 2, empty stdout', () => {
+  withLedger(ONE, (good, dir) => {
     const runs = [
-      [], ['--ledger', good], ['--recovery-point', '2026-12-01T12:00:00Z'],
-      ['--ledger', good, '--recovery-point', '2026-12-01T12:00:00Z', '--extra', 'x'],
-      ['--ledger', good, '--recovery-point', 'not a time'],
-      ['--ledger', good, '--recovery-point', '2026-12-01'],
-      ['--ledger', path.join(dir, 'missing.jsonl'), '--recovery-point', '2026-12-01T12:00:00Z'],
-      ['--ledger', bad, '--recovery-point', '2026-12-01T12:00:00Z'],
+      [], ['--ledger', good], ['--recovery-point', POINT],
+      ['--ledger', good, '--recovery-point', POINT, '--extra', 'x'],
+      ['--ledger', good, '--recovery-point', POINT, '--format', 'yaml'],
+      ['--ledger', good, '--ledger', good, '--recovery-point', POINT],
+      ['--ledger', good, '--recovery-point'],
     ];
     const lines = new Set();
     for (const args of runs) {
@@ -138,9 +143,90 @@ test('CLI: usage errors give one fixed line, exit 2, empty stdout', () => {
       assert.equal(result.status, 2, args.join(' '));
       assert.equal(result.stdout, '');
       assert.equal(result.stderr.trim().split('\n').length, 1);
-      assert.ok(!result.stderr.includes('secret-content-xyz'));
       lines.add(result.stderr);
     }
     assert.equal(lines.size, 1);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+    assert.match([...lines][0], /milliseconds since the epoch/);
+    assert.ok(dir);
+  });
+});
+
+test('CLI: an unreadable or non-JSON ledger gives its own fixed message and never echoes the content', () => {
+  withLedger('secret-content-xyz\n', (bad, dir) => {
+    const result = cli(['--ledger', bad, '--recovery-point', POINT]);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trim(), 'ledger line 1 is not valid JSON');
+    const missing = cli(['--ledger', path.join(dir, 'missing.jsonl'), '--recovery-point', POINT]);
+    assert.equal(missing.status, 2);
+    assert.equal(missing.stderr.trim(), 'cannot read the ledger file');
+  });
+});
+
+test('CLI: a bad record prints its index message, not the usage line, and never the user value', () => {
+  withLedger(`${JSON.stringify(rec('intent', A, T, 'g1'))}\n${JSON.stringify({ ...rec('intent', 'secret-user-value', T, null) })}\n`, file => {
+    const result = cli(['--ledger', file, '--recovery-point', POINT]);
+    assert.equal(result.status, 2);
+    assert.equal(result.stderr.trim(), 'invalid ledger record 1');
+    assert.ok(!result.stderr.includes('secret-user-value'));
+  });
+});
+
+test('CLI: an empty-string user is an invalid record', () => {
+  assert.throws(() => sel([rec('intent', '', T, 'g1')]), /record 0/);
+  withLedger(`${JSON.stringify(rec('account_deleted', '', T))}\n`, file => {
+    assert.equal(cli(['--ledger', file, '--recovery-point', POINT]).stderr.trim(), 'invalid ledger record 0');
+  });
+});
+
+test('CLI: an empty ledger is refused with exit 2 unless --allow-empty', () => {
+  for (const content of ['', '\n  \n']) {
+    withLedger(content, file => {
+      const refused = cli(['--ledger', file, '--recovery-point', POINT]);
+      assert.equal(refused.status, 2);
+      assert.equal(refused.stdout, '');
+      assert.match(refused.stderr, /^the ledger has no records \(a truncated or wrong file\?\); pass --allow-empty only if the ledger is truly empty\n$/);
+      const allowed = cli(['--ledger', file, '--recovery-point', POINT, '--allow-empty']);
+      assert.equal(allowed.status, 0);
+      assert.deepEqual(JSON.parse(allowed.stdout), { ...NONE, recoveryPoint: '2026-12-01T12:00:00.000Z' });
+    });
+  }
+});
+
+test('CLI: a recovery point that is not a real time is refused (no calendar roll-over)', () => {
+  const bad = ['2026-02-31T10:00:00Z', '2026-13-01T10:00:00Z', '2026-12-01T24:00:00Z', '2026-12-01T10:60:00Z', '2026-12-01T10:00:60Z', '2026-04-31T00:00:00+01:00',
+    'not a time', '2026-12-01', '2026-12-01T12:00:00', '1764590400000'];
+  withLedger(ONE, file => {
+    for (const point of bad) {
+      const result = cli(['--ledger', file, '--recovery-point', point]);
+      assert.equal(result.status, 2, point);
+      assert.equal(result.stdout, '', point);
+    }
+    assert.equal(cli(['--ledger', file, '--recovery-point', '2026-02-31T10:00:00Z']).stderr.trim(), 'the recovery point is not a real ISO 8601 time with an offset or Z');
+  });
+  const { parseRecoveryPoint } = require('../scripts/restore-selection.cjs');
+  assert.equal(parseRecoveryPoint('2028-02-29T10:00:00Z'), Date.parse('2028-02-29T10:00:00Z'), 'a real leap day passes');
+  assert.equal(parseRecoveryPoint('2026-12-01T13:00+01:00'), T);
+  assert.equal(parseRecoveryPoint('2026-12-01T12:00:00.500Z'), T + 500);
+  assert.equal(parseRecoveryPoint('2027-02-29T10:00:00Z'), null);
+});
+
+test('CLI: --format containment prints the selected users as the psql array literal', () => {
+  const a = '11111111-1111-4111-8111-111111111111';
+  const b = '22222222-2222-4222-8222-222222222222';
+  const ledger = [rec('intent', a, T - H, 'g1'), rec('intent', b, T - H, 'g1'), rec('committed', b, T + H, 'g1')].map(r => JSON.stringify(r)).join('\n');
+  withLedger(`${ledger}\n`, file => {
+    const result = cli(['--ledger', file, '--recovery-point', POINT, '--format', 'containment']);
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout, `{${a},${b}}\n`);
+  });
+  withLedger(ONE.replace(A, 'not-a-uuid'), file => {
+    const result = cli(['--ledger', file, '--recovery-point', POINT, '--format', 'containment']);
+    assert.equal(result.status, 2);
+    assert.equal(result.stdout, '');
+    assert.equal(result.stderr.trim(), 'a selected user is not a lower-case UUID');
+  });
+  withLedger(`${JSON.stringify(rec('intent', B, T - H, 'g1'))}\n${JSON.stringify(rec('not_committed', B, T - H, 'g1'))}\n`, file => {
+    assert.equal(cli(['--ledger', file, '--recovery-point', POINT, '--format', 'containment']).stdout, '{}\n');
+  });
 });

@@ -63,6 +63,30 @@ function labelledLedger(records, ids) {
   });
 }
 
+// containment-check.sql prints one row: sessions, refresh_tokens, one_time_tokens, flow_state, oauth_authorizations,
+// selected_total, selected_present, selected_banned, paused, selected_missing (comma list of UUIDs, empty when none).
+const CHECK_COLUMNS = ['sessions', 'refresh_tokens', 'one_time_tokens', 'flow_state', 'oauth_authorizations', 'selected_total', 'selected_present', 'selected_banned', 'paused', 'selected_missing'];
+function parseContainmentCheck(line) {
+  const cells = line.split('|');
+  if (cells.length !== CHECK_COLUMNS.length) throw new Error('containment-check.sql output has an unexpected shape');
+  const row = Object.fromEntries(CHECK_COLUMNS.map((name, index) => [name, cells[index]]));
+  for (const name of CHECK_COLUMNS.slice(0, 8)) row[name] = Number(row[name]);
+  row.selected_missing = row.selected_missing === '' ? [] : row.selected_missing.split(',');
+  return row;
+}
+
+// What is wrong with a containment check row, as short fixed phrases (no ids). A selected UUID missing from auth.users
+// is reported by count and is a problem here: the rehearsal's selection is all present.
+function containmentCheckProblems(row) {
+  const problems = [];
+  for (const name of ['sessions', 'refresh_tokens', 'one_time_tokens', 'flow_state', 'oauth_authorizations']) if (row[name] !== 0) problems.push(`${name} is not 0`);
+  if (row.selected_banned !== row.selected_present) problems.push('a selected user that exists is not banned');
+  if (row.selected_present + row.selected_missing.length !== row.selected_total) problems.push('selected users present and missing do not add up to the selection');
+  if (row.selected_missing.length) problems.push(`${row.selected_missing.length} selected user(s) missing from auth.users`);
+  if (row.paused !== 't') problems.push('admission is not paused');
+  return problems;
+}
+
 function arrayLiteral(list) {
   return `{${list.map(lib.uuidLiteral).join(',')}}`;
 }
@@ -354,12 +378,10 @@ async function rehearse(h, up, record, timings, files) {
     record.restore.collisions_on_b = collisions;
     stream = dataOnlyStream({ data, truncate: Object.keys(collisions) });
   }
-  let result = restoreAs(h, 'postgres', stream, [...parts, replica]);
+  // The restore runs as postgres, the role the operator guide names. There is no retry as another role: a restore that
+  // only works as supabase_admin is a finding about the procedure, not something to paper over.
+  const result = restoreAs(h, 'postgres', stream, [...parts, replica]);
   record.restore.attempts.push(result);
-  if (!result.ok) {
-    result = restoreAs(h, 'supabase_admin', stream, [...parts, replica]);
-    record.restore.attempts.push(result);
-  }
   timings.restore_ms = Date.now() - restoreStart;
   if (!result.ok) fail(`the restore did not complete (${JSON.stringify(record.restore.attempts)})`);
   record.restore.role = result.role;
@@ -398,15 +420,10 @@ async function rehearse(h, up, record, timings, files) {
   record.selection = { deleted: selection.deleted.map(label), unresolved: selection.unresolved.map(label), selected: selection.selected.length };
 
   const before = authCounts(h);
-  const run = role => h.sqlResult(h.readSql('containment.sql'), { selected: arrayLiteral(selection.selected) }, { role });
+  // As the guide says: postgres, -v ON_ERROR_STOP=1 (the harness's psql already has it) and --single-transaction.
   const containmentStart = Date.now();
-  let contained = run('postgres');
+  const contained = h.sqlResult(h.readSql('containment.sql'), { selected: arrayLiteral(selection.selected) }, { role: 'postgres', args: ['--single-transaction'] });
   record.containment = { role: 'postgres', before: Object.fromEntries(CLEARED.map(name => [name, before[name]])) };
-  if (contained.status !== 0) {
-    record.containment.postgres_error = lib.scrubMessage(contained.stderr);
-    contained = run('supabase_admin');
-    record.containment.role = 'supabase_admin';
-  }
   if (contained.status !== 0) fail(`containment failed (${lib.scrubMessage(contained.stderr)})`);
   const after = authCounts(h);
   record.containment.after = Object.fromEntries(CLEARED.map(name => [name, after[name]]));
@@ -417,6 +434,11 @@ async function rehearse(h, up, record, timings, files) {
   record.containment.selected_banned = { banned: bannedCount, present: presentCount };
   if (presentCount !== selection.selected.length || bannedCount !== presentCount) fail('not every selected account is present and banned after containment');
   if (h.runSql(section(h, 'paused')) !== 't') fail('admission is not paused after containment');
+  // The read-only check file of the operator guide (section 5, step 4), run as written.
+  const checkRow = parseContainmentCheck(h.runSql(h.readSql('containment-check.sql'), { selected: arrayLiteral(selection.selected) }));
+  record.containment.check_file = checkRow;
+  const checkProblems = containmentCheckProblems(checkRow);
+  if (checkProblems.length) fail(`containment-check.sql: ${checkProblems.join('; ')}`);
 
   // ---- checks over the real Auth and PostgREST of B
   const checks = {};
@@ -541,6 +563,6 @@ function restoreSummary(restore) {
 }
 
 module.exports = {
-  signedIn, copyTables, quoteTable, dataOnlyStream, failedTestLines, CASES, NON_SELECTED, VERSIONS, caseLedger, expectedSets, labelledLedger, arrayLiteral, restoreStream, compareRestored, parsePgTap, recoverySteps,
+  signedIn, copyTables, quoteTable, dataOnlyStream, failedTestLines, CASES, NON_SELECTED, VERSIONS, caseLedger, expectedSets, labelledLedger, arrayLiteral, parseContainmentCheck, containmentCheckProblems, restoreStream, compareRestored, parsePgTap, recoverySteps,
   runRestore, restoreSummary,
 };
