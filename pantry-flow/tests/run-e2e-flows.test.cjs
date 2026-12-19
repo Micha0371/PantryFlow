@@ -130,32 +130,25 @@ test('only account-deletion unpauses; account-deletion-paused leaves the server 
   assert.deepEqual(FLOWS.filter(flow => flow.edge).map(flow => [flow.name, flow.edge]), [['account-deletion', 'open'], ['account-deletion-paused', 'paused']]);
 });
 
-// Source pins on the runner: sink and function start before the first deletion flow; 'open' is the only unpause; every path re-pauses.
+// Source pins on the runner: 'open' is the only unpause; each flow re-pauses in a finally. The sink process, its lazy start and the stop, re-pause and kill
+// on the outer finally and the signal handler are tested behaviorally through the actual runner (tests/e2e-runner-preflight.test.cjs).
 function deletionWiringProblems(runner) {
   const problems = [];
-  if (!/if \(flow\.edge && !edge\) \{[\s\S]*?fork\([^\n]*e2e-ledger-sink\.cjs[\s\S]*?startEdge\(\)/.test(runner)) problems.push('the sink (a forked child) and the function must start lazily for the first flow with an edge');
-  if (/startLedgerSink/.test(runner)) problems.push('the sink must not run in-process: spawnSync blocks the runner event loop');
   if (!/if \(flow\.edge\) setAdmission\(flow\.edge !== 'open'\)/.test(runner)) problems.push("admission must be set to paused=(edge !== 'open') per deletion flow");
   if ((runner.match(/setAdmission\(/g) ?? []).length !== 1) problems.push('setAdmission may be called only once, for the per-flow setting');
   if (!/\} finally \{ if \(flow\.edge\) \{ try \{ repauseAdmission\(\); \}/.test(runner)) problems.push('each deletion flow must re-pause admission in a finally');
-  if (!/finally \{\s*const logs[\s\S]*?try \{ edge\?\.stop\(\); \}[\s\S]*?repauseAdmission\(\)[\s\S]*?try \{ sink\?\.kill\(\); \}/.test(runner)) problems.push('the outer finally must stop the function, re-pause and kill the sink');
   if (!/if \(admissionProblem\) failure \|\|= new Error\(admissionProblem\)/.test(runner)) problems.push('a failed re-pause must fail the run');
-  if (!/process\.once\(signal[^\n]*edge\?\.stop\(\); repauseAdmission\(\)[^\n]*sink\?\.kill\(\)/.test(runner)) problems.push('the signal handler must stop the function, re-pause and kill the sink');
   return problems;
 }
-test('deletion wiring in run-e2e.cjs: lazy start, one unpause, re-pause on every path', () => {
+test('deletion wiring in run-e2e.cjs: one unpause, per-flow re-pause, failed re-pause fails the run', () => {
   assert.deepEqual(deletionWiringProblems(read('scripts/run-e2e.cjs')), []);
 });
 test('deletion wiring pins fail on broken copies', () => {
   const runner = read('scripts/run-e2e.cjs');
-  assert.match(deletionWiringProblems(runner.replace("'e2e-ledger-sink.cjs'", "'x.cjs'")).join(), /start lazily/);
-  assert.match(deletionWiringProblems(runner + ' startLedgerSink(1);').join(), /in-process/);
   assert.match(deletionWiringProblems(runner.replace("setAdmission(flow.edge !== 'open')", 'setAdmission(false)')).join(), /paused=/);
   assert.match(deletionWiringProblems(runner + ' setAdmission(false);').join(), /only once/);
   assert.match(deletionWiringProblems(runner.replace('try { repauseAdmission(); } catch (error) { admissionProblem', 'try { } catch (error) { admissionProblem')).join(), /in a finally/);
-  assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); } catch (error) { admissionProblem', 'try { null; } catch (error) { admissionProblem')).join(), /outer finally/);
   assert.match(deletionWiringProblems(runner.replace('if (admissionProblem) failure', 'if (false) failure')).join(), /fail the run/);
-  assert.match(deletionWiringProblems(runner.replace('try { edge?.stop(); repauseAdmission(); } catch (error) { console.error', 'try { null; } catch (error) { console.error')).join(), /signal handler/);
 });
 
 // The e2e build always shows the Delete account entry; a release build shows it only when built with --deletion-entry=on.

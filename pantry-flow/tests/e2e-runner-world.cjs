@@ -4,9 +4,15 @@
 // timeline (PF_WORLD_LOG) so a test can assert order. The runner source itself runs unchanged.
 // Configuration: PF_WORLD (JSON): devices, stylus, qemu, wmSize, pmClear, failOn (adb substrings that exit 1),
 // maestroStatus, signalInMaestro ('SIGINT' | 'SIGTERM': dispatched synchronously on the first Maestro start),
-// lockFile and leakFile (a file the "Maestro" writes a link code into).
+// dieInVerify (the helpers die during the first verify:* fixture instead), forkError / ghostExit (a helper file name, see below),
+// lockFile and leakFile (a file the "Maestro" writes a link code into), postToSink (a port: the "Maestro" posts one ledger message
+// to it from a second process, while this runner process is blocked), dieFlag (a file the "Maestro" creates: a helper stub in mode
+// 'dies' exits when it appears, so it dies while the runner is blocked, after it was ready) and waitGone (pid files: the "Maestro" waits, bounded, until
+// those helper processes have ended, so the runner finds their death already queued).
 const cp = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const config = JSON.parse(process.env.PF_WORLD);
 const record = entry => fs.appendFileSync(process.env.PF_WORLD_LOG, `${JSON.stringify(entry)}\n`);
 const STYLUS = 'stylus_handwriting_enabled';
@@ -32,9 +38,38 @@ function adb(args, options) {
   return ok(); // input, install, logcat -c, font_scale
 }
 
+const POSTER = `const http = require('node:http');
+const body = JSON.stringify({ subject: 'intent-g1', text: JSON.stringify({ user_id: '11111111-1111-4111-8111-111111111111', request_id: 'g1', kind: 'intent' }) });
+const req = http.request({ hostname: '127.0.0.1', port: Number(process.argv[1]), method: 'POST', path: '/emails' }, res => { res.resume(); res.on('end', () => console.log(res.statusCode)); });
+req.on('error', error => { console.error(error.message); process.exit(1); });
+req.end(body);`;
+const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+// An ended process, also while it is still an unreaped zombie (this process cannot reap it while it is blocked).
+function gone(pid) {
+  try { process.kill(pid, 0); } catch { return true; }
+  try { return /^\d+ \(.*\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; }
+}
+function waitGone(pidFile) {
+  for (const deadline = Date.now() + 10000; Date.now() < deadline; sleepSync(20)) {
+    try { if (gone(Number(fs.readFileSync(pidFile, 'utf8')))) return true; } catch { /* the helper has not written its pid yet */ }
+  }
+  return false;
+}
+
+// Makes the 'dies' helper stubs exit and waits until they are gone (at the first Maestro start, or with dieInVerify during verify:*).
+function killHelpers() {
+  if (config.dieFlag) fs.writeFileSync(config.dieFlag, '');
+  for (const pidFile of config.waitGone || []) record({ event: 'gone', pidFile: path.basename(pidFile), gone: waitGone(pidFile) });
+}
+
 function maestro(args) {
   record({ tool: 'maestro', args, lockHeld: config.lockFile ? fs.existsSync(config.lockFile) : undefined });
   if (config.leakFile) fs.writeFileSync(config.leakFile, 'opened pantryflowtest://auth/callback?code=leaked-link-code-1\n');
+  if (config.postToSink) {
+    const post = realSpawnSync(process.execPath, ['-e', POSTER, String(config.postToSink)], { encoding: 'utf8', timeout: 20000 });
+    record({ tool: 'sink-post', status: post.status === 0 ? Number(post.stdout) : null, stderr: post.stderr });
+  }
+  if (!config.dieInVerify) killHelpers();
   if (config.signalInMaestro && !signalled) { signalled = true; record({ event: config.signalInMaestro }); process.emit(config.signalInMaestro); }
   return config.maestroStatus ? { status: config.maestroStatus, stdout: '', stderr: '' } : ok();
 }
@@ -43,8 +78,31 @@ const realSpawnSync = cp.spawnSync;
 cp.spawnSync = (exe, args = [], options = {}) => {
   if (exe === process.env.ADB) return adb(args, options);
   if (exe === process.env.MAESTRO) return maestro(args);
-  if (exe === process.execPath && String(args[1]).endsWith('e2e-fixtures.ts')) { record({ tool: 'fixture', command: args[2] }); return ok(); }
+  if (exe === process.execPath && String(args[1]).endsWith('e2e-fixtures.ts')) {
+    record({ tool: 'fixture', command: args[2] });
+    if (config.dieInVerify && String(args[2]).startsWith('verify:')) killHelpers();
+    return ok();
+  }
   return realSpawnSync(exe, args, options);
+};
+// forkError (a helper file name): the runner's fork of that helper yields a REAL spawn of an executable that does not exist, so the
+// ChildProcess 'error' event (ENOENT) arrives asynchronously, as for a failed fork. ghostExit (a helper file name): the real child is
+// returned, but its exit event is swallowed and its exit code hidden, as if the exit had never been delivered.
+const realFork = cp.fork;
+cp.fork = (file, ...rest) => {
+  const name = path.basename(String(file));
+  if (config.forkError === name) {
+    record({ tool: 'fork-error', helper: name });
+    return cp.spawn(path.join(os.tmpdir(), 'pf-no-such-executable'), [], { stdio: 'ignore' });
+  }
+  const child = realFork(file, ...rest);
+  if (config.ghostExit === name) {
+    const emit = child.emit.bind(child);
+    child.emit = (event, ...args) => (event === 'exit' ? false : emit(event, ...args));
+    Object.defineProperty(child, 'exitCode', { get: () => null, set: () => {} });
+    Object.defineProperty(child, 'signalCode', { get: () => null, set: () => {} });
+  }
+  return child;
 };
 const realExit = process.exit;
 process.exit = code => { record({ event: 'process.exit', code }); return realExit.call(process, code); };
