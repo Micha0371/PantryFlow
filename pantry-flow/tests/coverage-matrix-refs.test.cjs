@@ -62,7 +62,7 @@ const toolingAllowlist = new Map(Object.entries({
 
 // A bare token: not preceded or followed by a name character (same boundaries as `isNamed`), not part of a glob or placeholder.
 const bareTest = /(?<![A-Za-z0-9_.\/*<>{}$-])((?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_-]+\.(?:test\.(?:cjs|tsx|ts|sql)|integration\.ts))(?![A-Za-z0-9_-])/g;
-const bareMaestro = /(?<![A-Za-z0-9_.\/*<>{}$-])(\.maestro\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-]\.yaml)(?![A-Za-z0-9_-])/g;
+const bareMaestro = /(?<![A-Za-z0-9_.\/*<>{}$-])((?:[A-Za-z0-9_-]+\/)*\.maestro\/[A-Za-z0-9_.\/-]*[A-Za-z0-9_-]\.yaml)(?![A-Za-z0-9_-])/g;
 
 // Blank out what must not be scanned for bare tokens: URLs (links to old commits) and backtick spans (handled by `refPattern`).
 function unscanned(line) {
@@ -88,10 +88,20 @@ function exists(ref, base) {
   return candidates.some(c => existsExactCase(path.join(base, c)));
 }
 
-// `fs.existsSync` ignores letter case on Windows and macOS, CI (Linux) does not: compare the last segment with the directory listing.
+// `fs.existsSync` ignores letter case on Windows and macOS, CI (Linux) does not: compare every segment below the
+// repository root with its directory listing.
+const repoRoot = path.resolve(root, '..');
 function existsExactCase(abs) {
-  const dir = path.dirname(abs);
-  return fs.existsSync(abs) && fs.readdirSync(dir).includes(path.basename(abs));
+  const full = path.resolve(abs);
+  if (!fs.existsSync(full)) return false;
+  const rel = path.relative(repoRoot, full);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return fs.readdirSync(path.dirname(full)).includes(path.basename(full));
+  let dir = repoRoot;
+  for (const segment of rel.split(path.sep)) {
+    if (!fs.readdirSync(dir).includes(segment)) return false;
+    dir = path.join(dir, segment);
+  }
+  return true;
 }
 
 function danglingReferences(text, base = root) {
