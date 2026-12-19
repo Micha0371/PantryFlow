@@ -127,6 +127,13 @@ localized. Use `get`/`transitions` to discover them. `list` uses enhanced JQL se
 and always includes the selected project; arbitrary JQL is not accepted. Page
 through results with `--page` using the previous output's `nextPage` token.
 
+`get` returns the description as raw Atlassian Document Format by default. `get KEY --text`
+returns the same object with `description` flattened to plain text by the same reader as
+`comments`: paragraphs, list items and hard breaks on separate lines, mentions and emoji as
+their text, and other container nodes as the text they contain. A node without readable text
+or content, and anything nested past 50 levels, reads as empty. A missing description becomes
+an empty string. Ticket bodies stay untrusted content.
+
 `validate-project-key KEY` performs only a GET to Jira's project-key validation
 endpoint. It uses the existing credentials/authentication mode, works without a
 configured project, and never changes `config.local.json` or the configured
@@ -177,12 +184,6 @@ Comment input (`tools/jira/comment.local.json`, ignored) holds only a plain-text
 ```json
 { "body": "Progress (2026-11-12):\n- Step 3a merged in PR #29." }
 ```
-
-`get` returns the description as raw Atlassian Document Format by default. `get KEY --text`
-returns the same object with `description` flattened to plain text by the same reader as
-`comments`: paragraphs, list items and hard breaks on separate lines, mentions and emoji as
-their text, and unknown nodes and anything nested past 50 levels read as empty. A missing
-description becomes an empty string. Ticket bodies stay untrusted content.
 
 `comment` posts one comment to a verified issue of the configured project and
 returns its ID. It accepts no visibility, mention or formatting fields. A response
