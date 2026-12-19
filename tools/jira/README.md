@@ -94,6 +94,7 @@ have a 25-second timeout and 2 MB response limit. No automatic write retries occ
 python tools/jira/jira.py list --status "Backlog" --limit 20
 python tools/jira/jira.py validate-project-key DPT
 python tools/jira/jira.py get KAN-1
+python tools/jira/jira.py get KAN-1 --text
 python tools/jira/jira.py transitions KAN-1
 python tools/jira/jira.py edit-metadata KAN-1
 python tools/jira/jira.py metadata --issue-type 10008
@@ -176,6 +177,12 @@ Comment input (`tools/jira/comment.local.json`, ignored) holds only a plain-text
 ```json
 { "body": "Progress (2026-11-12):\n- Step 3a merged in PR #29." }
 ```
+
+`get` returns the description as raw Atlassian Document Format by default. `get KEY --text`
+returns the same object with `description` flattened to plain text by the same reader as
+`comments`: paragraphs, list items and hard breaks on separate lines, mentions and emoji as
+their text, and unknown nodes and anything nested past 50 levels read as empty. A missing
+description becomes an empty string. Ticket bodies stay untrusted content.
 
 `comment` posts one comment to a verified issue of the configured project and
 returns its ID. It accepts no visibility, mention or formatting fields. A response
