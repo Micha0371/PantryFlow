@@ -135,8 +135,9 @@ name: Large-font regression flow (font scale 2.0)
     id: edit-item-delete
 
 # KAN-215: the last pantry row's cart is reachable and tappable at font 2.0 (back to the list, scroll to it, tap, see it on).
-# The geometry proof is the fab-geometry unit test; this step cannot fail on the pre-fix app (the list ended flush and
-# the Add button hides on scroll), so it proves reachability only. It depends on the pantry sort (KAN-295 would change it):
+# The geometry proof is the unit test in tests/fab-visibility.test.cjs. This step cannot fail on the pre-fix app: before
+# KAN-215 the last row ended exactly at the Add button's top edge, and the button hides after a downward scroll, so the
+# cart was tappable anyway. It proves reachability only. It depends on the pantry sort (KAN-295 would change it):
 # the seed inserts Milk before Rice, so Milk is the last row.
 - back
 - extendedWaitUntil:
