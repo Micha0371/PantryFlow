@@ -1,6 +1,6 @@
 # Test independence
 
-KAN-121 (TEST-04). Design: [2026-11-22-kan-121-test-independence-design.md](../planning/2026-11-22-kan-121-test-independence-design.md).
+KAN-121 (TEST-04). Design: [2026-11-22-kan-121-test-independence-design.md](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-11-22-kan-121-test-independence-design.md).
 
 ## The rule
 
