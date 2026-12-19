@@ -6,7 +6,7 @@ name: Large-font regression flow (font scale 2.0)
 # Cheddar (dairy) and Bread (bakery), so the shopping list has two categories and shows its Filters button too (KAN-195).
 # The runner sets the device font to 2.0 before this flow and restores 1.0 afterwards (FLOWS fontScale); size 1080x1920.
 # Signs in with its own steps: the shared login helper calls hideKeyboard first, which hides what this flow proves.
-# The flow opens Delete's confirmation but cancels, so verify:large-font finds the data unchanged.
+# The flow opens Delete's confirmation but cancels. It writes one shopping entry for Milk (the KAN-215 cart tap); verify:large-font expects it.
 # KAN-184 is proven on the register screen: after typing in register-email, that focused field is asserted visible with
 # its text. On the pre-fix app (H1 APK) it sat entirely under the keyboard at 1080x1920, and this assertion fails there.
 # The one hideKeyboard comes after that proof, only to leave registration.
@@ -133,3 +133,24 @@ name: Large-font regression flow (font scale 2.0)
     id: android:id/button2
 - assertVisible:
     id: edit-item-delete
+
+# KAN-215: the last pantry row's cart is reachable and tappable at font 2.0 (back to the list, scroll to it, tap, see it on).
+# The geometry proof is the fab-geometry unit test; this step cannot fail on the pre-fix app (the list ended flush and
+# the Add button hides on scroll), so it proves reachability only. It depends on the pantry sort (KAN-295 would change it):
+# the seed inserts Milk before Rice, so Milk is the last row.
+- back
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 15000
+- scrollUntilVisible:
+    element: Milk, Add to shopping list
+    direction: DOWN
+    visibilityPercentage: 100
+- tapOn: Milk, Add to shopping list
+- extendedWaitUntil:
+    visible: Milk, on the shopping list, tap to remove
+    timeout: 10000
+# A tap that hit the Add button instead would have opened Add Item.
+- assertNotVisible:
+    id: add-item-name
