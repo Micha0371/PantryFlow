@@ -5,14 +5,26 @@ const path = require('node:path');
 const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES, FONT_CHANGE_FILES } = require('./e2e-flows.cjs');
 const { logcatProblem } = require('./e2e-logcat.cjs');
 const { scrubText, scrubTree } = require('./e2e-scrub.cjs');
+const { createEmulatorState, runWithEmulatorState, registerSignalRestore } = require('./e2e-emulator-state.cjs');
 const { startEdge, setAdmission, repauseAdmission, sinkPort } = require('./run-edge-local.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
 fs.mkdirSync(out, { recursive: true });
 const adb = process.env.ADB || 'adb';
 const maestro = process.env.MAESTRO || 'maestro';
+// KAN-305: on a local emulator the preflight resolves one serial, and every adb call and Maestro start is pinned to it.
+// In CI and for an explicit device target the preflight does nothing and the previous behaviour (implicit ANDROID_SERIAL) stays.
+// Bounded adb for the preflight (a timeout is an error, never a hang).
+const preflightAdb = (args, options) => {
+  const result = spawnSync(adb, args, { encoding: 'utf8', ...options });
+  if (result.error) throw new Error(`adb ${args.join(' ')}: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`adb ${args.join(' ')} exited ${result.status}: ${(result.stderr || '').trim()}`);
+  return result.stdout;
+};
+const emulator = createEmulatorState({ env: process.env, adb: preflightAdb });
+const adbArgs = args => (emulator.serial ? ['-s', emulator.serial, ...args] : args);
 // Maestro does not use ADB's ANDROID_SERIAL to select its own driver target.
-const maestroDevice = process.env.ANDROID_SERIAL ? ['--device', process.env.ANDROID_SERIAL] : [];
+const maestroDevice = () => { const serial = emulator.serial || process.env.ANDROID_SERIAL; return serial ? ['--device', serial] : []; };
 // A physical-device run installs the ARM64 build; the emulator default is unchanged.
 const apk = process.env.PANTRY_TEST_APK || '.verification/pantryflow-test.apk';
 // Only a test build may be installed; the production package is never touched.
@@ -23,7 +35,8 @@ if (!/^\.verification\/pantryflow-test[\w-]*\.apk$/.test(apk.replaceAll('\\', '/
 // can raise an install prompt (Xiaomi cancels it when unattended), so keep one install there.
 const testOptions = process.env.PANTRY_TEST_TARGET === 'device' ? ['--no-reinstall-driver'] : [];
 const run = (exe, args, options = {}) => {
-  const result = spawnSync(exe, args, { cwd: root, stdio: 'inherit', ...options });
+  // Every adb call of the runner goes through here, so the pinned serial (KAN-305) applies to all of them.
+  const result = spawnSync(exe, exe === adb ? adbArgs(args) : args, { cwd: root, stdio: 'inherit', ...options });
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error(`${path.basename(exe)} exited ${result.status}`);
   return result;
@@ -61,7 +74,7 @@ await new Promise((resolve, reject) => {
   run(adb, ['install', '-r', apk]);
   run(adb, ['logcat', '-c']);
   const maestroEnv = extra => ({ ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true', ...extra });
-  const maestroFlow = (file, report, extra) => run(maestro, [...maestroDevice, 'test', ...testOptions, '--format', 'junit',
+  const maestroFlow = (file, report, extra) => run(maestro, [...maestroDevice(), 'test', ...testOptions, '--format', 'junit',
     '--output', `.verification/maestro/${report.xml}`, '--debug-output', `.verification/maestro/${report.debug}`,
     `.maestro/${file}.yaml`], { shell: process.platform === 'win32', env: maestroEnv(extra) });
   const readState = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/confirmation-state.json'), 'utf8'));
@@ -117,7 +130,7 @@ await new Promise((resolve, reject) => {
   }
 } catch (error) { failure = error; }
 finally {
-  const logs = spawnSync(adb, ['logcat', '-d', '-v', 'threadtime'], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  const logs = spawnSync(adb, adbArgs(['logcat', '-d', '-v', 'threadtime']), { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   // The dump holds the links the flows opened (KAN-302); only the scrubbed text is written. logcatProblem judges the raw capture.
   fs.writeFileSync(path.join(out, 'android-logcat.txt'), scrubText(logs.stdout || logs.stderr || 'No logs captured'));
   const problem = logcatProblem(logs);
@@ -147,9 +160,11 @@ async function main() {
   const lock = lockFile();
   acquireRunLock(lock, process.pid, isAlive, root);
   // Ctrl-C / termination: free the lock and the proxy before exiting with the conventional code.
+  // Registered before the handler below, which exits: the stylus setting must be back before the process ends.
+  registerSignalRestore(process, emulator);
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
     process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } sink?.kill(); proxy?.kill(); const scrubProblem = scrubOutput(); if (scrubProblem) console.error(scrubProblem); releaseRunLock(lock, process.pid); process.exit(code); });
   }
-  try { await runAll(flows); } finally { releaseRunLock(lock, process.pid); }
+  try { await runWithEmulatorState(emulator, () => runAll(flows)); } finally { releaseRunLock(lock, process.pid); }
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

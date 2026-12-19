@@ -180,8 +180,13 @@ Maestro favors existing testIDs. Approved English messages are asserted for visi
 Diagnostics: ignored `.verification/maestro/results.xml`, `debug/`, screenshots and `android-logcat.txt`. Do not upload .env, e2e-env.json, APK/build folders, or local Supabase status keys. Failed cleanup is a failed run. For multiple devices set `ANDROID_SERIAL`; set `ADB` or `MAESTRO` for executable paths if needed.
 
 Keyboard state on a shared emulator (observed 2026-12-15, PR #296):
-- After someone types on the emulator's soft keyboard, Gboard can switch from its toolbar to a word-suggestion strip. A text `tapOn` then matches a suggestion instead of the row (case-insensitive: `slice-3-search` typed "ri" and `tapOn: Rice` hit "rice", so the edit screen never opened). Run `adb shell pm clear com.google.android.inputmethod.latin` before a Maestro run after any manual keyboard use.
-- Injected key events (`adb shell input text`, `input keyevent`) take Android out of touch mode; a tap restores it. Outside touch mode, Android gives focus back to the first focusable view after a blur, so a field can regain focus and reopen the keyboard where touch input would not (KAN-209: no app defect).
+- After someone types on the emulator's soft keyboard, Gboard can switch from its toolbar to a word-suggestion strip. A text `tapOn` then matches a suggestion instead of the row (case-insensitive: `slice-3-search` typed "ri" and `tapOn: Rice` hit "rice", so the edit screen never opened). On a local emulator `npm run test:e2e` now prepares this itself (KAN-305, `scripts/e2e-emulator-state.cjs`):
+  - It saves `secure stylus_handwriting_enabled`, sets it to 0, clears Gboard's data once per run (destructive: Gboard preferences and learned words are not restored; the clear must print `Success`), then returns Android to touch mode with HOME and a short swipe.
+  - Without `ANDROID_SERIAL` exactly one adb device must be listed and ready; the resolved serial is pinned for all runner adb calls and Maestro. Every preflight adb call is bounded to 15 s.
+  - The stylus setting is restored exactly (an unset value is deleted again) after the run, after a failed setup or flow, and on Ctrl-C; a restore failure fails the run but keeps the original failure.
+  - CI and `PANTRY_TEST_TARGET=device` skip all of it without any preflight adb call; a connected non-emulator is left unchanged.
+  - Manual fallback (running Maestro by hand): `adb shell pm clear com.google.android.inputmethod.latin`.
+- Injected key events (`adb shell input text`, `input keyevent`) take Android out of touch mode; a tap restores it (the runner's preflight does this with a swipe). Outside touch mode, Android gives focus back to the first focusable view after a blur, so a field can regain focus and reopen the keyboard where touch input would not (KAN-209: no app defect).
 
 ## Exploratory usability scenarios A–K
 
