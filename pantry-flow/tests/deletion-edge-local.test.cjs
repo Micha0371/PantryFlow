@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction, runSession, signalGuard } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction, runSession, signalGuard, spawnServe } = require('../scripts/run-edge-local.cjs');
 const { EventEmitter } = require('node:events');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
@@ -446,4 +446,59 @@ test('a repeated signal during cleanup does not start a second cleanup', async (
   assert.equal(await runSession(deps), 0);
   assert.equal(calls.filter(call => call === 'edge-stop').length, 1);
   assert.ok(logged.includes('cleanup in progress; admission is re-paused before exit'));
+});
+
+// KAN-219: the parent's descriptor for serve.raw.log is closed once spawn has returned or thrown; the child keeps its inherited copy.
+// A recording `files` wraps the real fs, so the real spawn runs; a closed descriptor is also checked with fstat (EBADF).
+function recordingFiles() {
+  const opened = [];
+  const closed = [];
+  return { opened, closed, files: { openSync: (...args) => { const fd = fs.openSync(...args); opened.push(fd); return fd; }, closeSync: fd => { closed.push(fd); fs.closeSync(fd); } } };
+}
+const isClosed = fd => { try { fs.fstatSync(fd); return false; } catch (error) { return error.code === 'EBADF'; } };
+const within = (promise, ms, what) => Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(Error(`${what}: not done in ${ms} ms`)), ms).unref())]);
+
+test('spawnServe closes the parent descriptor after a successful spawn while the child still writes to its inherited copy', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-spawn-serve-'));
+  const log = path.join(dir, 'serve.raw.log');
+  const go = path.join(dir, 'go');
+  const { opened, closed, files } = recordingFiles();
+  // The child writes one line, waits for the parent's go file (a handshake, no timing), then writes a second line and exits.
+  const script = "console.log('before'); const t = setInterval(() => { if (require('node:fs').existsSync(process.argv[1])) { console.log('after'); clearInterval(t); } }, 20);";
+  const child = spawnServe(process.execPath, ['-e', script, go], log, {}, { files });
+  t.after(() => { child.kill(); fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  assert.equal(opened.length, 1);
+  assert.deepEqual(closed, opened, 'closed exactly once, right after spawn returned');
+  assert.equal(isClosed(opened[0]), true, 'the parent no longer holds the descriptor');
+  fs.writeFileSync(go, '');
+  assert.equal(await within(exited, 15000, 'the child'), 0);
+  assert.deepEqual(fs.readFileSync(log, 'utf8').split(/\r?\n/u).filter(Boolean), ['before', 'after'], 'the inherited handle stays usable after the parent closed its own');
+});
+
+test('spawnServe closes the descriptor when spawn throws synchronously, and rethrows', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-spawn-serve-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const { opened, closed, files } = recordingFiles();
+  // Real spawn rejects an invalid option before starting anything.
+  assert.throws(() => spawnServe(process.execPath, ['-e', ''], path.join(dir, 'serve.raw.log'), { cwd: 42 }, { files }), { code: 'ERR_INVALID_ARG_TYPE' });
+  assert.deepEqual(closed, opened);
+  assert.equal(opened.length, 1);
+  assert.equal(isClosed(opened[0]), true);
+  // And an injected failure of any kind takes the same path.
+  const injected = recordingFiles();
+  assert.throws(() => spawnServe('x', [], path.join(dir, 'serve.raw.log'), {}, { files: injected.files, spawnChild: () => { throw new Error('injected spawn failure'); } }), /injected spawn failure/);
+  assert.deepEqual(injected.closed, injected.opened);
+  assert.equal(injected.opened.length, 1);
+});
+
+test('spawnServe closes the descriptor when the program cannot start (the error arrives asynchronously)', async t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-spawn-serve-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const { opened, closed, files } = recordingFiles();
+  const child = spawnServe(path.join(dir, 'no-such-program'), [], path.join(dir, 'serve.raw.log'), {}, { files });
+  const failed = await within(new Promise(resolve => child.once('error', resolve)), 15000, 'the spawn error');
+  assert.equal(failed.code, 'ENOENT');
+  assert.deepEqual(closed, opened);
+  assert.equal(isClosed(opened[0]), true);
 });

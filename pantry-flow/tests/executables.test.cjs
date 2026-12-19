@@ -25,7 +25,14 @@ test('no existing candidate throws an error naming the candidates', () => {
   assert.throws(() => dockerExecutable(candidates), error => candidates.every(c => error.message.includes(c)));
 });
 
-test('the default list starts with the Linux runner path and taskkill is fixed', () => {
-  assert.equal(DOCKER_CANDIDATES[0], '/usr/bin/docker');
+test('the default list keeps its full priority order (Linux, macOS, Windows system, per-user Windows) and taskkill is fixed', () => {
+  assert.deepEqual(DOCKER_CANDIDATES, [
+    '/usr/bin/docker',
+    '/usr/local/bin/docker',
+    '/opt/homebrew/bin/docker',
+    '/Applications/Docker.app/Contents/Resources/bin/docker',
+    String.raw`C:\Program Files\Docker\Docker\resources\bin\docker.exe`,
+    path.join(os.homedir(), 'AppData', 'Local', 'Programs', 'DockerDesktop', 'resources', 'bin', 'docker.exe'),
+  ]);
   assert.equal(taskkillExecutable(), String.raw`C:\Windows\System32\taskkill.exe`);
 });
