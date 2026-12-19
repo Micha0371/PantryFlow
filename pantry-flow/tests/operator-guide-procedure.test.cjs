@@ -701,6 +701,9 @@ test('guide section 5 step 4 checks with SQL the owner can run, not with tokens'
   assert.ok(step4.includes('sessions, refresh_tokens, one_time_tokens, flow_state and oauth_authorizations are 0'), 'the zero counts');
   assert.ok(step4.includes('`selected_banned` equals `selected_present`'), 'banned equals present');
   assert.ok(step4.includes('`paused` is `t`'), 'paused');
+  assert.ok(step4.includes('`selected_total` equals the number of UUIDs in the literal the selection tool printed (0 only when it printed `{}`)'), 'total tied to the printed literal');
+  assert.ok(step4.includes('If `selected_total` is above 0 and `selected_present` is 0, stop: it is the wrong project or a wrong literal.'), 'present 0 is a stop');
+  assert.ok(/-v ON_ERROR_STOP=1 -v selected="<the same literal>" -f pantry-flow\/scripts\/rehearsal\/containment-check\.sql/.test(step4), 'check stops on error');
   assert.ok(step4.includes('`selected_missing` lists every selected UUID that is not in `auth.users`'), 'missing UUIDs');
   assert.ok(step4.includes("The one sign-in is the owner's **own test account** (outside the selection)"), 'own test account only');
   assert.ok(!/every refresh token from the old project is refused/.test(step4), 'no token-based check');
