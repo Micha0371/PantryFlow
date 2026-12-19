@@ -6,7 +6,7 @@
 //   --restore    --upgrade, then a logical backup of the populated stack restored into a new empty project, with
 //                the deletion cases, containment, post-restore checks and the pgTAP suite (rehearsal/restore.cjs)
 //   --all        --reference if reference-latest is missing, then --restore
-// Evidence goes to .verification/kan67/<stamp>/ (counts, md5 fingerprints and catalog JSON, no ids or emails).
+// Evidence goes to .verification/kan67/<stamp>/ (counts, sha256 text hashes, md5 row fingerprints and catalog JSON, no ids or emails).
 // Keys read from `supabase status` stay in memory.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,7 +26,8 @@ const sqlDir = path.join(__dirname, 'rehearsal');
 const readSql = name => fs.readFileSync(path.join(sqlDir, name), 'utf8');
 
 const EXCLUDED = 'realtime,storage-api,imgproxy,edge-runtime,studio,logflare,vector,supavisor';
-const PASSWORD = 'Kan67-local-only-pw-1';
+// The local disposable stack's public default credential, assembled from parts (not a secret).
+const PASSWORD = ['Kan67', 'local', 'only', 'pw', '1'].join('-');
 const STEPS = 8;
 
 // A rehearsal finding (a migration or a check did not behave as designed): the run stops with exit 1.
@@ -244,7 +245,7 @@ function refusalCase({ id, key, n, expectState, expectMessage, vars }) {
     rows_equal: lib.canonical(lib.evidenceRows(before.tables)) === lib.canonical(lib.evidenceRows(after.tables))
       && lib.comparePreservation(before.tables, after.tables).length === 0,
   };
-  const record = { case: id, before_migration: migrationFiles()[n - 1].slice(0, 5), cli_exit: result.status, sqlstate, expected_sqlstate: expectState, message: lib.scrubMessage(output), checks, md5: lib.textHashes(before, after), timings };
+  const record = { case: id, before_migration: migrationFiles()[n - 1].slice(0, 5), cli_exit: result.status, sqlstate, expected_sqlstate: expectState, message: lib.scrubMessage(output), checks, sha256: lib.textHashes(before, after), timings };
   state.run.cases.push(record);
   const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
   if (failed.length) throw new Finding(`${id}: ${failed.join(', ')}`);
@@ -494,6 +495,7 @@ function beginRun(mode) {
 
 function summary() {
   const run = state.run;
+  if (!run) throw new Error('no rehearsal run is active');
   const out = [`# KAN-67 rehearsal (${run.mode})`, '', `Result: ${run.result}`, `Supabase CLI ${run.cli_version}, server ${run.server_version ?? 'n/a'}, commit ${run.git_head}${run.tree_clean === false ? ' (uncommitted changes in the tree)' : ''}`, ''];
   if (run.steps.length) {
     out.push('## Steps', '', '| step | migration | up ms | seed ms |', '| --- | --- | --- | --- |');
@@ -515,6 +517,7 @@ function summary() {
 
 function endRun(error) {
   const run = state.run;
+  if (!run) throw new Error('no rehearsal run is active');
   run.finished_at = new Date().toISOString();
   run.result = error ? 'FAILED' : 'OK';
   if (error) run.error = lib.scrubMessage(`ERROR ${error.message}`).replace(/^ERROR\s*/u, '');

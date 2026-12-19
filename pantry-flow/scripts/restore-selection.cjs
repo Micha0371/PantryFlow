@@ -19,7 +19,9 @@ function validate(record, index) {
   if (!ok) throw new TypeError(`invalid ledger record ${index}`);
 }
 
-const sortedList = set => [...set].sort();
+// Code-unit order, the same as the default sort of strings, stated explicitly.
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+const sortedList = set => [...set].sort(byCodeUnit);
 
 // Pure: { deleted, unresolved, selected } (sorted user ids) for the ledger `records` and the restore's recovery point (ms).
 function selectForRestore(records, recoveryPointMs) {

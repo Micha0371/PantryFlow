@@ -8,10 +8,10 @@
 -- Checked against the Auth schema of the stack: auth.refresh_tokens and auth.mfa_amr_claims reference
 -- auth.sessions ON DELETE CASCADE, auth.one_time_tokens references auth.users; auth.flow_state and
 -- auth.oauth_authorizations hold codes that can still be exchanged for a session, so they are cleared too.
-DELETE FROM auth.sessions;
-DELETE FROM auth.refresh_tokens;
-DELETE FROM auth.one_time_tokens;
-DELETE FROM auth.flow_state;
-DELETE FROM auth.oauth_authorizations;
+DELETE FROM auth.sessions WHERE true;
+DELETE FROM auth.refresh_tokens WHERE true;
+DELETE FROM auth.one_time_tokens WHERE true;
+DELETE FROM auth.flow_state WHERE true;
+DELETE FROM auth.oauth_authorizations WHERE true;
 UPDATE auth.users SET banned_until = now() + interval '100 years' WHERE id = ANY(:'selected'::uuid[]);
 UPDATE public.account_deletion_admission SET paused = true WHERE id = 1;

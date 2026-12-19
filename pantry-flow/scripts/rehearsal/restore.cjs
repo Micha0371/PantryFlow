@@ -9,6 +9,9 @@ const path = require('node:path');
 const { selectForRestore } = require('../restore-selection.cjs');
 const lib = require('./lib.cjs');
 
+// Code-unit order, the same as the default sort of strings, stated explicitly.
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 
@@ -46,10 +49,10 @@ function caseLedger(T, ids, requests = {}) {
 
 // The expected sets of the spec table, in the shape of selectForRestore.
 function expectedSets(ids) {
-  const of = set => CASES.filter(entry => entry.expect === set).map(entry => ids[entry.label]).sort();
+  const of = set => CASES.filter(entry => entry.expect === set).map(entry => ids[entry.label]).sort(byCodeUnit);
   const deleted = of('deleted');
   const unresolved = of('unresolved');
-  return { deleted, unresolved, selected: [...new Set([...deleted, ...unresolved])].sort() };
+  return { deleted, unresolved, selected: [...new Set([...deleted, ...unresolved])].sort(byCodeUnit) };
 }
 
 // Evidence form of the ledger: case labels and offsets from T, no user id, request id or key text.

@@ -57,11 +57,14 @@ function parseArgs(argv) {
   return { mode, restoreMethod: rest[1] };
 }
 
+// Code-unit order, the same as the default sort of strings, stated explicitly.
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 // Canonical JSON text: keys sorted, so equal documents compare equal whatever the key order.
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
-    return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+    return `{${Object.keys(value).sort(byCodeUnit).map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
   }
   return JSON.stringify(value) ?? 'null';
 }
@@ -261,16 +264,16 @@ function parseStatusJson(stdout) {
 }
 
 const nodeCrypto = require('node:crypto');
-const md5Text = text => nodeCrypto.createHash('md5').update(text, 'utf8').digest('hex');
+const sha256Text = text => nodeCrypto.createHash('sha256').update(text, 'utf8').digest('hex');
 
-// md5 of the catalog, inventory and ledger text before and after a refusal, so "byte-equal" can be re-checked later.
+// sha256 of the catalog, inventory and ledger text before and after a refusal, so "byte-equal" can be re-checked later.
 function textHashes(before, after) {
   const ledgerText = snap => JSON.stringify(snap.ledger);
   return {
-    catalog_before: md5Text(before.catalogRaw), catalog_after: md5Text(after.catalogRaw),
-    inventory_before: md5Text(before.inventoryRaw), inventory_after: md5Text(after.inventoryRaw),
-    ledger_before: md5Text(ledgerText(before)), ledger_after: md5Text(ledgerText(after)),
+    catalog_before: sha256Text(before.catalogRaw), catalog_after: sha256Text(after.catalogRaw),
+    inventory_before: sha256Text(before.inventoryRaw), inventory_after: sha256Text(after.inventoryRaw),
+    ledger_before: sha256Text(ledgerText(before)), ledger_after: sha256Text(ledgerText(after)),
   };
 }
 
-Object.assign(module.exports, { parseStatusJson, md5Text, textHashes });
+Object.assign(module.exports, { parseStatusJson, sha256Text, textHashes });

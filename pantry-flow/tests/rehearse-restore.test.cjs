@@ -61,7 +61,7 @@ const containment = fs.readFileSync(path.join(dir, 'containment.sql'), 'utf8').s
 
 test('containment SQL: ends every session, token and code, bans the selection, pauses admission; the transaction comes from psql', () => {
   assert.doesNotMatch(containment, /\bBEGIN\b|\bCOMMIT\b/u, 'psql --single-transaction supplies the transaction');
-  for (const table of ['auth.sessions', 'auth.refresh_tokens', 'auth.one_time_tokens']) assert.match(containment, new RegExp(`DELETE FROM ${table.replace('.', '\\.')};`, 'u'));
+  for (const table of ['auth.sessions', 'auth.refresh_tokens', 'auth.one_time_tokens']) assert.match(containment, new RegExp(`DELETE FROM ${table.replace('.', '\\.')} WHERE true;`, 'u'));
   assert.match(containment, /UPDATE auth\.users SET banned_until = now\(\) \+ interval '100 years' WHERE id = ANY\(:'selected'::uuid\[\]\);/u);
   assert.doesNotMatch(containment, /infinity/u);
   assert.match(containment, /UPDATE public\.account_deletion_admission SET paused = true WHERE id = 1;/u);

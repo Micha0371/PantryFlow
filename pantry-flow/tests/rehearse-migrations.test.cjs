@@ -105,8 +105,8 @@ test('status parsing: a malformed document gives a fixed message without any inp
   assert.deepEqual(lib.parseStatusJson('log line\n{"API_URL":"x"}'), { API_URL: 'x' });
 });
 
-test('every negative case records the md5 of its before and after texts', () => {
-  assert.equal(lib.md5Text('abc'), '900150983cd24fb0d6963f7d28e17f72');
+test('every negative case records the sha256 of its before and after texts', () => {
+  assert.equal(lib.sha256Text('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
   const record = lib.textHashes({ catalogRaw: 'c1', inventoryRaw: 'i1', ledger: ['00001'] }, { catalogRaw: 'c1', inventoryRaw: 'i1', ledger: ['00001'] });
   assert.deepEqual(Object.keys(record).sort(), ['catalog_after', 'catalog_before', 'inventory_after', 'inventory_before', 'ledger_after', 'ledger_before']);
   assert.equal(record.catalog_before, record.catalog_after);
