@@ -209,10 +209,10 @@ test('sign-out failure is visible and does not navigate away', async () => {
   });
   let renderer;
   act(() => { renderer = create(React.createElement(Settings)); });
-  await act(async () => renderer.root.findByType('Button').props.onPress());
+  await act(async () => renderer.root.findAllByType('Button').find(button => button.props.testID === 'settings-signout').props.onPress());
   assert.equal(navigation, 0);
   assert.match(JSON.stringify(renderer.toJSON()), /err_signout/);
-  assert.equal(renderer.root.findByType('Button').props.loading, false);
+  assert.equal(renderer.root.findAllByType('Button').find(button => button.props.testID === 'settings-signout').props.loading, false);
   act(() => renderer.unmount());
 });
 
@@ -310,7 +310,7 @@ test('a sign-out failure appears inside a live region that was already mounted (
     const [region] = politeRegions(renderer);
     assert.ok(region, 'the live region exists before any error');
     assert.equal(region.findAllByType('Text').length, 0);
-    await act(async () => renderer.root.findByType('Button').props.onPress());
+    await act(async () => renderer.root.findAllByType('Button').find(button => button.props.testID === 'settings-signout').props.onPress());
     assert.equal(politeRegions(renderer)[0], region);
     const alert = region.findByType('Text');
     assert.equal(alert.props.accessibilityRole, 'alert');

@@ -65,3 +65,22 @@ Verdicts: **Match** (checked at the source now), **Match, record** (supported by
 ## 5. What this record does not show
 
 KAN-59 (deletion isolation, retention disclosures and external requests) and KAN-43 (T3) are still open. KAN-46 (T6), including KAN-66 (sender operational risks) and KAN-67 (backup and restore rehearsal), are still open. Provider statements (Resend 30 days, Supabase log period, Sentry settings) rest on dated records and were not re-read. No hosted system, Play Console or mailbox was touched.
+
+## 6. Update 2026-12-18: D1 and D3 resolved
+
+- **D1 resolved.**
+  - KAN-56 (Fertig) qualified password recovery on Android with app 0.1.4 (6) from Google Play internal testing ([record](../testing/2026-12-16-kan-56-hosted-recovery.md), #299 `d35d30c`). Reset emails go through Resend.
+  - The site PR `householdkit-site` #10 (merge `0012ca0`) changed the privacy pages (EN/DE):
+    - (a) the forgotten-password paragraph now describes the reset in the app from app version 0.1.4: "Forgot password?" on the sign-in screen, a link valid 5 minutes, opened on the same phone. Deleting the account on request is kept as the fallback.
+    - (b) the Resend bullet names password reset emails next to the confirmation emails.
+  - The deletion pages (EN/DE) now say that each reset request also creates a sign-in flow record, and which records remain until the account is deleted.
+  - Owner question 3 of section 4 is answered (owner go for the page texts, 2026-12-18): recovery is available to testers. Testers on 0.1.3 (5) could already request reset emails from 2026-12-05 (publication on that date per owner statement, see D1), so the pages lagged the app until this change; they now match.
+  - C7's pointer to D1 is covered: the Resend bullet now names the password reset emails.
+- **D3 resolved.** The privacy pages carry "Version of 18 December 2026" / "Stand: 18. Dezember 2026". The interim date of 15 December came with site #9.
+- **Live check, 2026-12-18 14:42:**
+  - All 9 addresses on `householdkit.app` and `householdkit-site.pages.dev` return 200 and are byte-identical to site main `0012ca0`.
+  - No `Set-Cookie`. The content security policy, `Referrer-Policy: no-referrer` and `nosniff` are present.
+- **Still open (owner):**
+  - Tell the testers about the policy change, as the policy promises.
+  - The legal review before the closed test now also covers this text.
+  - The private legal-readiness record has the matching update note.

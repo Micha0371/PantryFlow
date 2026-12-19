@@ -22,6 +22,19 @@ test('gateTarget: every marker phase and a recovery session close the app; only 
   assert.equal(gate.gateTarget(undefined, undefined), null);
 });
 
+test('gateTarget: allowChange keeps only the change screen\'s own dispatching marker (KAN-181)', () => {
+  const change = (phase, extra = {}) => op(phase, { flow: 'change', ...extra });
+  const allow = { allowChange: true };
+  assert.equal(gate.gateTarget(change('dispatching'), false, allow), null);
+  assert.equal(gate.gateTarget(change('dispatching'), false), 'reset');
+  assert.equal(gate.gateTarget(change('dispatching'), false, { allowChange: false }), 'reset');
+  for (const phase of ['signout_pending', 'revoked', 'reauth_cleanup', 'complete']) assert.equal(gate.gateTarget(change(phase), false, allow), 'reset', phase);
+  assert.equal(gate.gateTarget(change('reauth_required'), false, allow), 'login');
+  assert.equal(gate.gateTarget(op('dispatching'), false, allow), 'reset', 'the opt-in is for the change flow only');
+  assert.equal(gate.gateTarget(null, true, allow), 'reset');
+  assert.equal(gate.gateTarget(null, false, allow), null);
+});
+
 function mountGate(state, props = {}) {
   let mounted = 0;
   const { AuthGate } = load('components/AuthGate.tsx', {
@@ -100,4 +113,12 @@ test('the wrong-account code in auth-error is the one auth-lifecycle throws', ()
   const { signInErrorKey } = load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') });
   assert.equal(signInErrorKey(lifecycle.wrongAccountError()), 'reauth_wrong_account');
   assert.equal(signInErrorKey(new Error('other')), 'err_generic');
+});
+
+test('KAN-181: with allowChange a change marker in dispatching renders the children; without it the app goes to the reset route', () => {
+  const change = { ...signedIn, credentialOp: op('dispatching', { flow: 'change' }) };
+  assert.deepEqual(mountGate(change, { requireSession: true, allowChange: true }), { mounted: 1, redirects: [] });
+  assert.deepEqual(mountGate(change, { requireSession: true }), { mounted: 0, redirects: ['/auth/reset'] });
+  const recovery = { ...signedIn, credentialOp: op('dispatching') };
+  assert.deepEqual(mountGate(recovery, { requireSession: true, allowChange: true }), { mounted: 0, redirects: ['/auth/reset'] });
 });

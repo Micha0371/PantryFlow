@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 // KAN-217 (UX-68): Sign Out asks for confirmation first; only the confirm action signs out.
 const mockSignOut = jest.fn();
 const mockReplace = jest.fn();
+const mockPush = jest.fn();
 jest.mock('@/lib/auth', () => ({
   useAuth: () => ({ user: { email: 'ada@example.test' }, signOut: () => mockSignOut(), deletion: { open: jest.fn() } }),
 }));
@@ -12,7 +13,7 @@ jest.mock('@/lib/i18n', () => {
   const { en } = jest.requireActual('@/lib/i18n/en');
   return { useTranslation: () => ({ locale: 'en', setLocale: jest.fn(), t: (key: string) => en[key] ?? key }) };
 });
-jest.mock('expo-router', () => ({ useRouter: () => ({ replace: (r: unknown) => mockReplace(r), push: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ replace: (r: unknown) => mockReplace(r), push: (r: unknown) => mockPush(r) }) }));
 jest.mock('expo-constants', () => ({ __esModule: true, default: { expoConfig: null } }));
 jest.mock('@/hooks/useOpenLegalPage', () => ({ useOpenLegalPage: () => ({ open: jest.fn(), failed: false }) }));
 jest.mock('@/lib/profile-language', () => ({
@@ -33,6 +34,7 @@ const lastDialog = () => {
 beforeEach(() => {
   mockSignOut.mockReset();
   mockReplace.mockReset();
+  mockPush.mockReset();
   mockSignOut.mockResolvedValue('remote');
   alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
 });
@@ -67,6 +69,17 @@ test('a local-only sign-out carries the notice', async () => {
   await tap();
   await act(async () => { lastDialog().buttons[1].onPress?.(); });
   expect(mockReplace).toHaveBeenCalledWith({ pathname: '/(auth)/login', params: { notice: 'signed_out_local' } });
+});
+
+test('KAN-181: the Change password row sits in the Account section directly above Sign Out and pushes the route', async () => {
+  await render(<SettingsScreen />);
+  const row = screen.getByTestId('settings-change-password');
+  expect(row.props.accessibilityLabel).toBe(en.settings_change_password);
+  const ids = screen.getAllByTestId(/^settings-(change-password|signout)$/).map(node => node.props.testID);
+  expect(ids).toEqual(['settings-change-password', 'settings-signout']);
+  await fireEvent.press(row);
+  expect(mockPush).toHaveBeenCalledWith('/change-password');
+  expect(alertSpy).not.toHaveBeenCalled();
 });
 
 test('a rejected sign-out shows err_signout and stays', async () => {

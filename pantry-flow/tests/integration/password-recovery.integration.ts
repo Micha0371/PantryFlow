@@ -61,7 +61,14 @@ function installation(key: string, storage = new Map<string, string>(), url = lo
     './auth-session': authSession,
     './auth-lifecycle': lifecycle,
   });
-  return { storage, markers, client, app, lifecycle, confirm };
+  // KAN-181: the in-app change on the same client, session module and lifecycle as the recovery module.
+  const change: { changePassword(current: string, next: string, options?: { backoffMs?: number[]; updateTimeoutMs?: number }): Promise<string> } = load('lib/password-change.ts', {
+    './password-recovery': app,
+    './auth-lifecycle': lifecycle,
+    './auth-session': authSession,
+    './supabase-config': { supabaseConfig: () => ({ url, anonKey: key }) },
+  });
+  return { storage, markers, client, app, lifecycle, confirm, change };
 }
 
 async function openRecovery(link: string): Promise<string> {
@@ -240,6 +247,15 @@ async function signedInUser(stack: ReturnType<typeof localStack>, email: string,
   assert.equal(login.error, null);
   return { id, own };
 }
+// KAN-181: with require_current_password on, only a recovery (or OTP) session may update the password without the current one,
+// so the recovery-update tests run on a real recovery session: reset mail, link, exchange (through `url` when a proxy is used).
+async function recoverySessionUser(stack: ReturnType<typeof localStack>, email: string, url = localUrl) {
+  const id = await createUser(stack, email);
+  const own = installation(stack.key, new Map(), url);
+  const code = await requestedRecoveryCode(own, email);
+  assert.equal(await own.app.exchangeRecoveryLink({ code }), 'recovery');
+  return { id, own };
+}
 // Other devices: separate clients signed in directly; returns their refresh tokens.
 async function otherSessions(stack: ReturnType<typeof localStack>, email: string, count: number) {
   const tokens: string[] = [];
@@ -266,7 +282,7 @@ test('R10: a lost 200 is unknown, then proven; the new password signs in and not
   const proxy = await faultProxy(request => (isUpdate(request) ? 'drop-response' : 'forward'));
   let id: string | undefined;
   await runThenCleanup(async () => {
-    const user = await signedInUser(stack, email, proxy.url);
+    const user = await recoverySessionUser(stack, email, proxy.url);
     id = user.id;
     const others = await otherSessions(stack, email, 1);
     const result = await user.own.app.updateRecoveredPassword(newPassword, fastRetry);
@@ -287,7 +303,7 @@ test('R10: a request dropped before Auth takes the same path; the previous passw
   const proxy = await faultProxy(request => (isUpdate(request) ? 'drop-request' : 'forward'));
   let id: string | undefined;
   await runThenCleanup(async () => {
-    const user = await signedInUser(stack, email, proxy.url);
+    const user = await recoverySessionUser(stack, email, proxy.url);
     id = user.id;
     assert.equal(await user.own.app.updateRecoveredPassword(newPassword, fastRetry), 'signed_out_unknown');
     assert.equal(await signInWorks(stack, email, newPassword), false);
@@ -302,7 +318,7 @@ test('R10b: same_password with the answer dropped is unknown, never changed; eve
   const proxy = await faultProxy(request => (isUpdate(request) ? 'drop-response' : 'forward'));
   let id: string | undefined;
   await runThenCleanup(async () => {
-    const user = await signedInUser(stack, email, proxy.url);
+    const user = await recoverySessionUser(stack, email, proxy.url);
     id = user.id;
     const others = await otherSessions(stack, email, 3);
     assert.equal(await user.own.app.updateRecoveredPassword(password, fastRetry), 'signed_out_unknown');
@@ -317,7 +333,7 @@ test('R12: rejections keep every session and leave no marker', { timeout: 90000 
   const proxy = await faultProxy(() => 'forward');
   let id: string | undefined;
   await runThenCleanup(async () => {
-    const user = await signedInUser(stack, email, proxy.url);
+    const user = await recoverySessionUser(stack, email, proxy.url);
     id = user.id;
     const others = await otherSessions(stack, email, 2);
     assert.equal(await user.own.app.updateRecoveredPassword('x'.repeat(14), fastRetry), 'rejected_weak_length');
@@ -339,10 +355,99 @@ test('R11: in-app change keeps the current session and ends the others (provider
     const user = await signedInUser(stack, email);
     id = user.id;
     const others = await otherSessions(stack, email, 2);
-    assert.equal((await user.own.client.auth.updateUser({ password: newPassword })).error, null);
+    assert.equal((await user.own.client.auth.updateUser({ password: newPassword, current_password: password })).error, null);
     assert.equal((await user.own.client.auth.refreshSession()).error, null);
     for (const token of others) assert.equal(await refreshWorks(stack, token), false);
   }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+// KAN-181 (spec 4.3): the local config requires the current password (hosted: On since 2026-12-06; secure password change stays Off).
+const rawUpdate = (accessToken: string, key: string, body: unknown) => fetch(`${localUrl}/auth/v1/user`, {
+  method: 'PUT', headers: { apikey: key, Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify(body), signal: AbortSignal.timeout(15000),
+});
+async function errorCode(response: Response) {
+  const body = await response.json() as { error_code?: string; code?: string | number };
+  return body.error_code ?? body.code;
+}
+// One refresh that keeps the rotated token: a rotated-out token is not reusable after the reuse interval.
+async function refreshedToken(stack: ReturnType<typeof localStack>, refreshToken: string) {
+  const { data, error } = await stack.client().auth.refreshSession({ refresh_token: refreshToken });
+  return error === null && data.session ? data.session.refresh_token : null;
+}
+
+test('R13: with the current password required, a wrong one changes nothing; the right one changes it and ends the other sessions', { timeout: 90000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email);
+    id = user.id;
+    let others: (string | null)[] = await otherSessions(stack, email, 2);
+
+    // Wrong current password: rejected, nothing changed.
+    assert.equal(await user.own.change.changePassword('wrong-current-password-123', newPassword, fastRetry), 'rejected_current');
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no marker is left by a rejection');
+    assert.equal(await signInWorks(stack, email, password), true, 'the old password still signs in');
+    assert.equal(await signInWorks(stack, email, newPassword), false);
+    others = await Promise.all(others.map(token => refreshedToken(stack, token!)));
+    assert.ok(others.every(token => token !== null), 'the other sessions are untouched');
+    assert.equal((await user.own.client.auth.refreshSession()).error, null);
+
+    // No current password at all: Auth itself answers 400 current_password_required (the app always sends one).
+    const access = (await user.own.client.auth.getSession()).data.session!.access_token;
+    const missing = await rawUpdate(access, stack.key, { password: newPassword });
+    assert.equal(missing.status, 400);
+    assert.equal(await errorCode(missing), 'current_password_required');
+    assert.equal(await signInWorks(stack, email, newPassword), false);
+
+    // Correct current password and a valid new one: changed, this device stays, every other session ends.
+    assert.equal(await user.own.change.changePassword(password, newPassword, fastRetry), 'changed');
+    assert.deepEqual(leftKeys(user.own.markers), [], 'no marker is left after the change');
+    assert.equal((await user.own.client.auth.refreshSession()).error, null, 'this device keeps its session');
+    for (const token of others) assert.equal(await refreshWorks(stack, token!), false, 'every other session is ended');
+    assert.equal(await signInWorks(stack, email, newPassword), true);
+    assert.equal(await signInWorks(stack, email, password), false);
+  }, () => removeUserByEmail(stack.admin, email, id));
+});
+
+test('R15: update_password_require_current_password: required for password sessions, also after a refresh; a recovery session is exempt', { timeout: 120000 }, async () => {
+  const stack = localStack();
+  const email = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  const recoveryEmail = `pf.test.reset.${randomUUID().slice(0, 8)}@example.com`;
+  let id: string | undefined, recoveryId: string | undefined;
+  await runThenCleanup(async () => {
+    const user = await signedInUser(stack, email);
+    id = user.id;
+    // 1. A password session without the current password.
+    const first = (await user.own.client.auth.getSession()).data.session!;
+    const direct = await rawUpdate(first.access_token, stack.key, { password: newPassword });
+    assert.equal(direct.status, 400);
+    assert.equal(await errorCode(direct), 'current_password_required');
+    // 2. The same session after a refresh.
+    assert.equal((await user.own.client.auth.refreshSession()).error, null);
+    const refreshed = (await user.own.client.auth.getSession()).data.session!;
+    assert.notEqual(refreshed.access_token, first.access_token);
+    const afterRefresh = await rawUpdate(refreshed.access_token, stack.key, { password: newPassword });
+    assert.equal(afterRefresh.status, 400);
+    assert.equal(await errorCode(afterRefresh), 'current_password_required');
+    // 3. A session that only ever refreshed (another client, refresh token only), never via recovery or OTP.
+    const sessionOnly = await stack.client().auth.refreshSession({ refresh_token: refreshed.refresh_token });
+    assert.equal(sessionOnly.error, null);
+    const claims = JSON.parse(Buffer.from(sessionOnly.data.session!.access_token.split('.')[1], 'base64url').toString()) as { amr?: { method: string }[] };
+    assert.ok(!(claims.amr ?? []).some(entry => entry.method === 'recovery' || entry.method === 'otp'), 'no recovery or OTP in the session');
+    const onlyRefreshed = await rawUpdate(sessionOnly.data.session!.access_token, stack.key, { password: newPassword });
+    assert.equal(onlyRefreshed.status, 400);
+    assert.equal(await errorCode(onlyRefreshed), 'current_password_required');
+    assert.equal(await signInWorks(stack, email, password), true, 'nothing was changed');
+    // 4. A recovery session: accepted without the current password.
+    const recovery = await recoverySessionUser(stack, recoveryEmail);
+    recoveryId = recovery.id;
+    const token = (await recovery.own.client.auth.getSession()).data.session!.access_token;
+    const accepted = await rawUpdate(token, stack.key, { password: newPassword });
+    assert.equal(accepted.status, 200);
+    assert.equal(await signInWorks(stack, recoveryEmail, newPassword), true);
+  }, async () => { await removeUserByEmail(stack.admin, email, id); await removeUserByEmail(stack.admin, recoveryEmail, recoveryId); });
 });
 
 test('R11/R15b: a recovery reset ends every session, including a copy of the recovery session', { timeout: 120000 }, async () => {
@@ -394,7 +499,7 @@ async function logoutCase(logout: (attempt: number, markerPhase: string | undefi
   let id: string | undefined;
   let result: { result: string; own: ReturnType<typeof installation>; proxy: typeof proxy; stack: typeof stack; email: string; refresh: string } | undefined;
   await runThenCleanup(async () => {
-    const user = await signedInUser(stack, email, proxy.url);
+    const user = await recoverySessionUser(stack, email, proxy.url);
     id = user.id; own = user.own;
     prepare?.(own);
     const refresh = (await own.client.auth.getSession()).data.session!.refresh_token;
@@ -416,7 +521,7 @@ test('R18: an expired access token is refreshed and the logout is proven once, w
     // The listener only touches storage: calling the SDK from a subscriber would deadlock on its lock.
     own.client.auth.onAuthStateChange(event => {
       if (event !== 'USER_UPDATED') return;
-      const key = [...own.storage.keys()].find(k => k.includes('auth-token'))!;
+      const key = [...own.storage.keys()].find(k => k.endsWith('auth-token'))!; // a recovery session leaves a '...-auth-token-code-verifier' key beside the session
       const stored = JSON.parse(own.storage.get(key)!);
       const claims = JSON.parse(Buffer.from(stored.access_token.split('.')[1], 'base64url').toString());
       const part = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');

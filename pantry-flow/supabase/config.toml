@@ -44,6 +44,9 @@ enabled = true
 enable_confirmations = true
 double_confirm_changes = true
 otp_expiry = 60
+# KAN-181 / FV-A5: a password session must send the current password to change it; recovery sessions are exempt.
+# The hosted setting has been On since 2026-12-06; secure password change stays Off. Never `supabase config push`.
+require_current_password = true
 
 [analytics]
 enabled = false

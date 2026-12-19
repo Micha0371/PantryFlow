@@ -17,6 +17,8 @@ const FLOWS = [
   // edge 'open' unpauses admission for that flow only and re-pauses it afterwards, edge 'paused' leaves the server paused.
   { name: 'account-deletion', file: 'account-deletion', xml: 'account-deletion.xml', debug: 'account-deletion', edge: 'open' },
   { name: 'account-deletion-paused', file: 'account-deletion-paused', xml: 'account-deletion-paused.xml', debug: 'account-deletion-paused', edge: 'paused' },
+  // In-app Change password (KAN-181): the flow changes Alice's password; the seed re-creates her and verify restores the fixture password.
+  { name: 'change-password', file: 'change-password', xml: 'change-password.xml', debug: 'change-password' },
   // TEST-08 (KAN-192): the layout guards at Android font scale 2.0; the runner sets and restores the device font around this flow only.
   { name: 'large-font', file: 'large-font', xml: 'large-font.xml', debug: 'large-font', fontScale: 2 },
   // KAN-270: the system font size changes while the app is open; the open file and the check file run as one test around that change.

@@ -25,6 +25,7 @@ function stubs(os, overlap) {
     '@/lib/auth-error': load('lib/auth-error.ts', { './password-policy': load('lib/password-policy.ts') }),
     '@/lib/email-shape': load('lib/email-shape.ts'),
     '@/lib/password-policy': load('lib/password-policy.ts'),
+    '@/lib/password-rejection-text': load('lib/password-rejection-text.ts'),
     '@/components/NewPasswordField': load('components/NewPasswordField.tsx', { 'react-native': native, '@/lib/theme': theme,
       '@/components/Input': { Input: 'Input' }, '@/lib/i18n': { useTranslation: () => ({ t }) }, '@/lib/accessibility': { announce: () => {} },
       '@/lib/password-policy': load('lib/password-policy.ts') }),
