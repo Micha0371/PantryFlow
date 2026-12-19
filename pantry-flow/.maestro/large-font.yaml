@@ -148,6 +148,10 @@ name: Large-font regression flow (font scale 2.0)
     element: Milk, Add to shopping list
     direction: DOWN
     visibilityPercentage: 100
+# The cart can count as fully visible while the Add button still covers it, so scrollUntilVisible does not scroll (CI
+# run 50551270859, pixel_2, 2026-12-20: the tap opened Add Item). One more downward scroll reaches the end of the list:
+# a downward scroll slides the Add button away, and at the end the bottom clearance keeps the last row clear of it.
+- scroll
 - tapOn: Milk, Add to shopping list
 - extendedWaitUntil:
     visible: Milk, on the shopping list, tap to remove
