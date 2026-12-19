@@ -64,11 +64,11 @@ Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 
 
 ## Merge order across parallel sessions
 
-Owner decision, 2026-12-19. After any merge into `main`, every other open PR is behind. When `github.py merge` later merges one of them, it first updates that branch (at most 3 times), and each update reruns that PR's whole CI (about 40 minutes with Android). Precedent: #304 reran its full CI after the docs PR #305 merged during its wait.
+Owner decision, 2026-12-19. After any merge into `main`, every other open PR is behind. When `github.py merge` later merges one of them, it first updates that branch (at most 3 times per merge run), and each update reruns that PR's whole CI (about 40 minutes with Android). Precedent: #304 reran its full CI after the docs PR #305 merged during its wait.
 
 - Before pushing a new PR and before asking for a merge go, list the open PRs (`python tools/github/github.py list`) and tell the owner the proposed order and the expected wait.
-- A PR whose CI skips `database`, `isolated` and Android (`test-relevance` gives `tests=false` and `android-relevance` gives `android=false`; Markdown under `pantry-flow/` gives `tests=true`, though not Android) waits while a PR that runs them is open, unless the owner names another order. The cheap PR merges second and takes the one update, a short CI run.
-- When the owner's order or the open-PR list shows that another PR will merge first, hold the push of a new PR, merge `main` in once after it, then push: one CI run per PR.
+- A PR whose CI skips `database`, `isolated` and Android (`test-relevance` gives `tests=false` and `android-relevance` gives `android=false`; Markdown under `pantry-flow/` gives `tests=true`, though not Android) waits while a PR that runs them is open, unless the owner names another order. The cheap PR merges after it and takes the one update, a short CI run.
+- When another PR will merge first (the order the owner named or accepted), hold the push of a new PR, merge `main` in once after it, then push: one CI run per PR.
 - Since 2026-12-19 (KAN-304) dated records, metrics rows and register updates go to the private documentation repository, whose merges do not move this repository's `main`. The rule therefore covers the docs PRs that remain here (this page, the docs README, specs, runbooks, test-read docs) and code PRs among themselves.
 
 ## Deletion operator guide edits
