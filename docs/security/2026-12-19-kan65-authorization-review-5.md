@@ -14,7 +14,7 @@
   - the dependency and logging review (KAN-66).
 - **Method:**
   - The migrations and the Edge Function code were read on `86e4eb4`.
-  - The effective grants were read from the local PostgreSQL 17 catalog (read-only, 2026-12-19 about 01:31 local).
+  - The effective grants were read from the local PostgreSQL 17 catalog (read-only, on 2026-12-19, finished before 01:32 local, when the plan recorded its estimate).
   - An independent read-only refute pass (opus) repeated the catalog read and probed the local API as `anon`.
   - New tests on this branch pin the claims: the pgTAP guard `exposed_surface.test.sql` and the integration file `lifecycle-isolation.integration.ts` (L1-L5), plus L6 and L7 in `deletion-edge.integration.ts`.
 
@@ -57,7 +57,7 @@ Every row is pinned by the tests in its last column and holds on the local stack
 
 ## Premium exposure (PF-PREMIUM-001)
 
-- **Where it stands:** `profiles.is_premium` (00001, default false) is not used by the app. No app code reads or writes it. Only `scripts/verify-hosted.cjs` touches it: it reads the value (`:140`) and attempts a flip (`:197`) to prove that the write is refused.
+- **Where it stands:** `profiles.is_premium` (00001, default false) is not used by the app. No app code reads or writes it. Only `scripts/verify-hosted.cjs` touches it: it reads the profile with `select=*` (`:138`) and attempts a flip (`:197`) to prove that the write is refused.
 - **What clients can do:** they cannot write it by UPDATE, by INSERT (so not by upsert either; `original_grants.test.sql` "client cannot create profile") or through sign-up metadata. They can read only their own row.
 - **No change:** this review changed no value and reset no flag.
 - **Options for the owner:**
@@ -77,7 +77,7 @@ Every row is pinned by the tests in its last column and holds on the local stack
   - Hosted default privileges, extensions (for example `pg_graphql`) and the API schema list (a dashboard setting that the guard cannot see) can differ from local.
   - A hosted run of the exposed-surface query, plus a check of the API schema list, is the open hosted validation for KAN-65 (owner item; owner decision 2026-12-19).
 - **Realtime and Storage:** neither runs in the local stack, and neither was reviewed or tested.
-  - Realtime is on by default. `realtime.messages` grants `anon` and `authenticated` INSERT and SELECT, gated by RLS only.
+  - Realtime is on by default. The local catalog read of the refute pass (2026-12-19) showed `realtime.messages` granting `anon` and `authenticated` INSERT and SELECT, gated by RLS only (no policies locally; a Supabase platform default, not a migration of this repository).
   - The hosted Realtime publication and policies, and the Storage buckets and policies, belong to the open hosted validation.
 - **Schema metadata:** PostgREST error hints can name functions and their parameter names to `anon`, even where `anon` may not execute them. This is accepted platform behaviour; "no privilege" in the table above refers to privileges, not to metadata.
 - **Separate tickets:** session storage on the device (KAN-117) and `(select auth.uid())` policy performance (KAN-134). KAN-134 rewrites every policy; the tests of this branch pin the policy behaviour before it.
