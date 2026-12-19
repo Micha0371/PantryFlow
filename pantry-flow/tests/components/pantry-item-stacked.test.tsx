@@ -10,9 +10,20 @@ jest.mock('react-native', () => {
 });
 const { useWindowDimensions } = jest.requireMock('react-native');
 
-jest.mock('@/lib/i18n', () => {
-  const { en } = jest.requireActual('@/lib/i18n/en');
-  return { useTranslation: () => ({ t: (key: string) => en[key] ?? key }) };
+// Translation is a jest.fn; beforeEach gives every test a fresh EN implementation and a test
+// that needs German swaps it via useLang (no mutable module-level language).
+const mockT = jest.fn();
+jest.mock('@/lib/i18n', () => ({ useTranslation: () => ({ t: mockT }) }));
+const dictionaries = {
+  en: jest.requireActual('@/lib/i18n/en').en as Record<string, string>,
+  de: jest.requireActual('@/lib/i18n/de').de as Record<string, string>,
+};
+function useLang(lang: 'en' | 'de') {
+  mockT.mockImplementation((key: string) => dictionaries[lang][key] ?? key);
+}
+beforeEach(() => {
+  mockT.mockReset();
+  useLang('en');
 });
 jest.mock('@expo/vector-icons', () => {
   const { Text } = jest.requireActual('react-native');
@@ -30,10 +41,10 @@ const lines = (text: string) => screen.getByText(text).props.numberOfLines;
 const NAME = 'Cheese cheddar mature';
 const META = 'Dairy · Fridge';
 
-test('411 dp at font 2.0 stacks: name on two lines, meta on one, status and cart in an actions row', async () => {
+test('411 dp at font 2.0 stacks: name on two lines, meta unlimited, status and cart in an actions row', async () => {
   await setup(411, 2);
   expect(lines(NAME)).toBe(2);
-  expect(lines(META)).toBe(1);
+  expect(lines(META)).toBeUndefined();
   const actions = screen.getByTestId('pantry-item-actions-i1');
   expect(actions.parent).toBe(screen.getByTestId('pantry-item-i1').parent);
   const status = screen.getByTestId('pantry-item-status-i1');
@@ -52,7 +63,7 @@ test('411 dp at font 1.0 is one row, exactly as before', async () => {
   await setup(411, 1);
   expect(screen.queryByTestId('pantry-item-actions-i1')).toBeNull();
   expect(lines(NAME)).toBe(1);
-  expect(lines(META)).toBe(1);
+  expect(lines(META)).toBeUndefined();
   const row = screen.getByTestId('pantry-item-i1').parent!;
   expect(screen.getByTestId('pantry-item-status-i1').parent).toBe(row);
   expect(screen.getByTestId('pantry-item-cart-i1').parent).toBe(row);
@@ -71,6 +82,26 @@ test('stacked without the cart: the actions row holds only the status control', 
   const actions = screen.getByTestId('pantry-item-actions-i1');
   expect(screen.queryByTestId('pantry-item-cart-i1')).toBeNull();
   expect(screen.getByTestId('pantry-item-status-i1').parent).toBe(actions);
+});
+
+// KAN-216: category and location are never truncated, in either layout and either language.
+const longCases = [
+  { label: 'EN, one row, Meat & deli / Counter', l: 'en', w: 411, f: 1, over: { category: 'meat_deli', location: 'counter' }, meta: 'Meat & deli · Counter', stacked: false },
+  { label: 'EN, stacked, Ready meals / Cabinet', l: 'en', w: 411, f: 2, over: { category: 'ready_meals', location: 'cabinet' }, meta: 'Ready meals · Cabinet', stacked: true },
+  { label: 'DE, one row, Brot & Backwaren / Arbeitsplatte', l: 'de', w: 411, f: 1.3, over: { category: 'bakery', location: 'counter' }, meta: 'Brot & Backwaren · Arbeitsplatte', stacked: false },
+  { label: 'DE, stacked, Gewürze & Soßen / Speisekammer', l: 'de', w: 411, f: 2, over: { category: 'condiments', location: 'pantry' }, meta: 'Gewürze & Soßen · Speisekammer', stacked: true },
+  { label: 'EN, stacked, Meat & deli / Counter', l: 'en', w: 411, f: 2, over: { category: 'meat_deli', location: 'counter' }, meta: 'Meat & deli · Counter', stacked: true },
+  { label: 'DE, stacked, Brot & Backwaren / Arbeitsplatte', l: 'de', w: 411, f: 2, over: { category: 'bakery', location: 'counter' }, meta: 'Brot & Backwaren · Arbeitsplatte', stacked: true },
+] as const;
+test.each(longCases)('long metadata is not truncated: $label', async ({ l, w, f, over, meta, stacked }) => {
+  useLang(l);
+  const longItem = { ...item, name: 'Cheese cheddar mature extra long name', ...over };
+  await setup(w, f, { item: longItem });
+  expect(lines(meta)).toBeUndefined();
+  expect(lines(longItem.name)).toBe(stacked ? 2 : 1);
+  expect(!!screen.queryByTestId('pantry-item-actions-i1')).toBe(stacked);
+  expect(screen.getByTestId('pantry-item-status-i1')).toBeTruthy();
+  expect(screen.getByTestId('pantry-item-cart-i1')).toBeTruthy();
 });
 
 test('stacked keeps 48 dp targets, the frame, labels, and drops the outer box padding', async () => {
