@@ -189,8 +189,15 @@ function scrubMessage(text) {
     .replaceAll(/\S+@\S+/gu, '<email>').trim().slice(0, 300);
 }
 
+// Why a stop is not trustworthy, or null: the last stop exit was non-zero, or rehearsal containers remain.
+function stopProblem(statuses, remaining) {
+  if (!statuses.length || statuses.at(-1) !== 0) return 'rehearsal stack stop failed (CLI exit non-zero after a retry)';
+  if (remaining.length) return `rehearsal containers remain after stop (${remaining.length})`;
+  return null;
+}
+
 module.exports = {
-  PROJECT_ID, API_URL, DB_PORT, DB_CONTAINER, HOSTED_ALLOWLIST, USAGE, FINGERPRINT_TABLES,
+  stopProblem, PROJECT_ID, API_URL, DB_PORT, DB_CONTAINER, HOSTED_ALLOWLIST, USAGE, FINGERPRINT_TABLES,
   rehearsalConfig, assertRehearsalStatus, assertRehearsalContainer, parseArgs, canonical, compareSnapshots,
   fingerprintTables, rowExpression, fingerprintSql, parseFingerprintOutput, evidenceRows, comparePreservation,
   sqlstateOf, scrubMessage,

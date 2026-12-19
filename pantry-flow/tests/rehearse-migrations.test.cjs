@@ -173,3 +173,20 @@ test('SQL sections, UUID literals and key lines', () => {
   assert.throws(() => lib.uuidLiteral("x'; DROP TABLE y; --"), /UUID/u);
   assert.deepEqual(lib.parseKeyLines('t1\tk1\nt1\tk2\n\nt2\tk3\n'), { t1: ['k1', 'k2'], t2: ['k3'] });
 });
+
+test('stop decision: a failed last stop or a remaining container is a problem', () => {
+  assert.equal(lib.stopProblem([0], []), null);
+  assert.equal(lib.stopProblem([1, 0], []), null);
+  assert.match(lib.stopProblem([1, 1], []), /stop failed/u);
+  assert.match(lib.stopProblem([], []), /stop failed/u);
+  assert.match(lib.stopProblem([0], ['supabase_db_pantryflow-kan67']), /remain/u);
+  assert.doesNotMatch(lib.stopProblem([0], ['supabase_db_pantryflow-kan67']), /supabase_db/u);
+  assert.equal(typeof rehearse.remainingContainers, 'function');
+});
+
+test('the attribution case is seeded: a deleted member leaves authored rows with NULL', () => {
+  const seed = fs.readFileSync(path.join(scriptsDir, 'rehearsal/seed.sql'), 'utf8');
+  assert.match(lib.sqlSection(seed, '00004-u9'), /'member'/u);
+  assert.match(lib.sqlSection(seed, '00004-u9-check'), /created_by IS NULL/u);
+  assert.match(fs.readFileSync(path.join(scriptsDir, 'rehearse-migrations.cjs'), 'utf8'), /A4-U9/u);
+});

@@ -46,11 +46,22 @@ function stackStatus() {
   return JSON.parse(result.stdout.slice(start));
 }
 
-function stopStack() {
-  const result = cli(['stop', '--no-backup', '--project-id', lib.PROJECT_ID], 300000);
-  state.running = false;
-  state.key = null;
-  return result.status;
+// Names of containers of the rehearsal project that still exist (running or not).
+function remainingContainers() {
+  const result = spawnSync(dockerExecutable(), ['ps', '-a', '--filter', `name=_${lib.PROJECT_ID}`, '--format', '{{.Names}}'], { encoding: 'utf8', timeout: 60000 });
+  if (result.status !== 0) return ['(docker ps failed)'];
+  return lines(result.stdout ?? '').filter(name => name.endsWith(`_${lib.PROJECT_ID}`));
+}
+
+// Stops the rehearsal stack, retries once, then verifies that no rehearsal container remains.
+// strict=false is for clearing a leftover before a start: a failed stop is then the start's problem.
+function stopStack({ strict = true } = {}) {
+  const statuses = [cli(['stop', '--no-backup', '--project-id', lib.PROJECT_ID], 300000).status];
+  if (statuses[0] !== 0) statuses.push(cli(['stop', '--no-backup', '--project-id', lib.PROJECT_ID], 300000).status);
+  const problem = lib.stopProblem(statuses, remainingContainers());
+  if (!problem) { state.running = false; state.key = null; return 0; }
+  if (strict) throw new Finding(problem);
+  return 1;
 }
 
 function prepareStack(withMigrations) {
@@ -71,7 +82,7 @@ function migrationFiles() {
 // opts.migrations: 'all' (reference) or 'none' (upgrade, applied one at a time).
 function startStack({ migrations = 'none' } = {}) {
   prepareStack(migrations === 'all');
-  stopStack(); // a leftover rehearsal stack only; never another project
+  stopStack({ strict: false }); // a leftover rehearsal stack only; never another project
   state.running = true;
   const result = cli(['start', '-x', EXCLUDED], 900000);
   if (result.status !== 0) {
@@ -124,6 +135,13 @@ async function createUser(email, { name } = {}) {
   if (!response.ok) throw new Finding(`Auth admin user creation failed (HTTP ${response.status})`);
   const { id } = await response.json();
   return lib.uuidLiteral(id);
+}
+
+async function deleteUser(id) {
+  const headers = { apikey: state.key };
+  if (state.key.startsWith('eyJ')) headers.Authorization = `Bearer ${state.key}`;
+  const response = await fetch(`${lib.API_URL}/auth/v1/admin/users/${lib.uuidLiteral(id)}`, { method: 'DELETE', headers, signal: AbortSignal.timeout(60000) });
+  if (!response.ok) throw new Finding(`Auth admin user deletion failed (HTTP ${response.status})`);
 }
 
 const userEmail = label => `pf.kan67.${label}@example.invalid`;
@@ -257,6 +275,7 @@ async function stepData(ctx, n) {
       const [item, shopping] = runSql(section(seedText, '00004-link-ids'), userVars(ctx)).split(' ');
       runSql(`DELETE FROM public.pantry_items WHERE id='${lib.uuidLiteral(item)}'::uuid;`);
       expectSql(`SELECT pantry_item_id IS NULL FROM public.pantry_shopping_items WHERE id='${lib.uuidLiteral(shopping)}'::uuid;`, 't', 'the shopping row survives the item deletion with a NULL link');
+      await attributionCase(ctx);
       note(4, 'a linked pantry item was deleted; its shopping row survived with pantry_item_id NULL (ON DELETE SET NULL)', 'one pantry_items row removed, one pantry_shopping_items row changed');
       return { 'public.pantry_items': [lib.uuidLiteral(item)], 'public.pantry_shopping_items': [lib.uuidLiteral(shopping)] };
     }
@@ -270,6 +289,18 @@ async function stepData(ctx, n) {
       break;
   }
   return {};
+}
+
+// Before 00007 a user left through the Auth admin API: authored rows in a shared household stay, with created_by NULL.
+async function attributionCase(ctx) {
+  ctx.users.u9 = await createUser(userEmail('u9'));
+  runSql(section(seedText, '00004-u9'), userVars(ctx));
+  expectSql(section(seedText, '00004-u9-check'), '1,1,1,2,2,0,0', 'U9 is a member authoring two items and two shopping rows', userVars(ctx));
+  await deleteUser(ctx.users.u9);
+  expectSql(section(seedText, '00004-u9-check'), '0,0,0,2,2,2,2', 'U9 is gone and its authored rows kept created_by NULL', userVars(ctx));
+  state.run.cases.push({ case: 'A4-U9', expected: 'attribution kept as NULL (items and shopping rows authored by a deleted member stay)', items_kept_null: 2, shopping_kept_null: 2 });
+  note(4, 'a member of the shared household was deleted through the Auth admin API: its account, profile and membership are gone', 'three rows removed');
+  note(4, 'the member authored two pantry items and two shopping rows, which stay with created_by NULL (ON DELETE SET NULL)', 'four rows kept, attribution cleared');
 }
 
 // 00007: U4 pending; operator-path deletion of U6 (refused if ineligible, the designed outcome) and then U3.
@@ -471,11 +502,11 @@ module.exports = {
   parseArgs: lib.parseArgs, comparePreservation: lib.comparePreservation, fingerprintSql: lib.fingerprintSql,
   parseFingerprintOutput: lib.parseFingerprintOutput, evidenceRows: lib.evidenceRows, sqlstateOf: lib.sqlstateOf,
   scrubMessage: lib.scrubMessage, HOSTED_ALLOWLIST: lib.HOSTED_ALLOWLIST,
-  startStack, stopStack, stackStatus, runSql, snapshot, createUser, runUpgrade, runReference, stamp,
+  startStack, stopStack, stackStatus, remainingContainers, runSql, snapshot, createUser, runUpgrade, runReference, stamp,
 };
 
 if (require.main === module) {
-  const cleanup = () => { if (state.running) stopStack(); };
+  const cleanup = () => { try { if (state.running) stopStack(); } catch { console.error('rehearsal stack could not be stopped; check docker ps for pantryflow-kan67'); } };
   process.on('exit', cleanup);
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => process.exit(130));
   main(process.argv.slice(2)).then(code => { process.exitCode = code; }, () => { process.exitCode = 1; });

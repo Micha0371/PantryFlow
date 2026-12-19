@@ -73,6 +73,28 @@ JOIN public.pantry_shopping_items s ON s.pantry_item_id = i.id
 JOIN public.pantry_households h ON h.id = i.household_id AND h.owner_id = :'u4'::uuid
 WHERE i.name = 'Eggs';
 
+-- @@ 00004-u9
+-- U9 joins U5's shared household as a member (its own household goes) and authors rows there.
+DELETE FROM public.pantry_households WHERE owner_id = :'u9'::uuid;
+INSERT INTO public.pantry_household_members (household_id, user_id, role)
+SELECT id, :'u9'::uuid, 'member' FROM public.pantry_households WHERE owner_id = :'u5'::uuid;
+INSERT INTO public.pantry_items (household_id, name, status, category, location, created_by)
+SELECT id, v.name, 'in_stock', 'condiments', 'pantry', :'u9'::uuid
+FROM public.pantry_households, (VALUES ('Honey'), ('Jam')) v(name) WHERE owner_id = :'u5'::uuid;
+INSERT INTO public.pantry_shopping_items (household_id, name, created_by)
+SELECT id, v.name, :'u9'::uuid
+FROM public.pantry_households, (VALUES ('Sugar'), ('Flour')) v(name) WHERE owner_id = :'u5'::uuid;
+
+-- @@ 00004-u9-check
+-- "account,profile,membership,items,shopping,items with NULL author,shopping with NULL author" for U9's rows.
+SELECT (SELECT count(*) FROM auth.users WHERE id = :'u9'::uuid)
+  || ',' || (SELECT count(*) FROM public.profiles WHERE id = :'u9'::uuid)
+  || ',' || (SELECT count(*) FROM public.pantry_household_members WHERE user_id = :'u9'::uuid)
+  || ',' || (SELECT count(*) FROM public.pantry_items WHERE name IN ('Honey', 'Jam'))
+  || ',' || (SELECT count(*) FROM public.pantry_shopping_items WHERE name IN ('Sugar', 'Flour'))
+  || ',' || (SELECT count(*) FROM public.pantry_items WHERE name IN ('Honey', 'Jam') AND created_by IS NULL)
+  || ',' || (SELECT count(*) FROM public.pantry_shopping_items WHERE name IN ('Sugar', 'Flour') AND created_by IS NULL);
+
 -- @@ 00006
 INSERT INTO public.pantry_shopping_items (household_id, name, category, note, created_by)
 SELECT h.id, v.name, v.category, v.note, h.owner_id
