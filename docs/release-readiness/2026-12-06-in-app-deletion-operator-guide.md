@@ -74,7 +74,10 @@ Each hosted step needs its own owner go, and none of them is activation. The bar
 ### Backups and restores
 
 - Hosted is on the Free plan with no backups and no point-in-time recovery (owner read FV-A1, 2026-11-21). Task 14 and the activation day re-read it.
-- A plan upgrade, point-in-time recovery or a scheduled `db dump` of production creates a restore path that the deletion design does not yet contain. Before any of them is enabled, the restore rehearsal (V02, V02b, V02c of the coverage matrix) has run and a written containment step exists: the first SQL after a restore deletes all sessions and bans the selected UUIDs before any traffic reaches the restored project. Section 5 forbids the in-place restore of production.
+- A plan upgrade, point-in-time recovery or a scheduled `db dump` of production creates a restore path that the deletion design did not contain. Nothing that creates one is enabled before the owner accepts the restore rehearsal (V02, V02b, V02c of the coverage matrix) and the written containment step exists: the first SQL after a restore deletes all sessions and bans the selected UUIDs before any traffic reaches the restored project (section 5, step 4). The rehearsal **ran locally on a disposable stack on 2026-12-19 (KAN-67)**; its record is `MWSoftworks: PantryFlow/docs/testing/2026-12-19-kan67-restore-rehearsal.md` (private repository, no link). The owner's acceptance of it is still open, so the gate stays. A hosted restore into a new project has not been rehearsed. Section 5 forbids the in-place restore of production.
+- **Owner check before paying for Pro:** confirm in the dashboard that this project gets **physical** daily backups on the paid plan and shows "Restore to a New Project". The public pages say the option needs a paid plan with physical backups (read 2026-12-19); hosted runs Postgres 17.11 (Task 15 record), which is a likely but unconfirmed fit. Until the owner has seen the option for this project, no restore path from a backup exists.
+- **Restore path (Pro):** "Restore to a New Project" from a daily backup is a database-only physical copy of an older state. Auth users and their hashed passwords come with it; Auth settings, API keys, the Edge function and its secrets, and Storage objects do not. The restored project gets no app traffic until it is configured, and the app's release builder pins the production ref, so pointing users at a new project needs a build change, a new build and Play review (the RTO is dominated by that, unmeasured).
+- **Logical copy (any plan):** a `supabase db dump --data-only --use-copy` load is a **copy of a live project as it is at the time of the dump**, or of a dump file taken earlier. It is not a recovery of an older state. It is loaded as **data only into a new project whose migrations equal the source's migration ledger**. A full schema and data dump into an empty project loses the `auth.users` triggers (`on_auth_user_created`, `pf_guard_account_deletion`) and keeps Supabase's default grants (finding F1 of the rehearsal record).
 
 ### Preconditions outside the rollout (owner decisions, 2026-12-07 and 2026-12-13)
 
@@ -182,14 +185,59 @@ The procedure, the deleted and unresolved sets, the 24-hour rule, re-apply, defa
 **The dashboard's in-place restore is forbidden on production** (owner decision, 2026-12-07; review B-1). Only a restore into a new project is allowed. An in-place restore would bring a deleted identity back with its sessions before any reconciliation, and nothing technical stops it from signing in.
 
 1. Run the daily ledger check (section 3) immediately before the restore, so the ledger is as complete as possible.
-2. Restore into an isolated project and note the recovery point T before looking at any ledger message.
+2. Restore into an isolated **new** project and note the recovery point T before looking at any ledger message. Two paths:
+   - **Restore path (Pro):** the dashboard's "Restore to a New Project" from a daily backup. It needs a paid plan with physical backups (the owner check of section 1 comes before paying) and copies the database only (section 1 lists what it does not carry). It is the only path that returns an older state.
+   - **Logical copy (any plan):** a data-only load is a **copy of a live project at the time of the dump**, or of a dump file taken earlier at its own T; it is not a recovery of an older state, and a dump taken after an incident carries the incident. A dump taken from hosted needs `supabase db dump --data-only --use-copy --remote=<ref>` and the `Target:` check of [hosted-cli3](../testing/hosted-cli3.md) section 2 (without `--remote`, CLI 3 dumps the local stack). Create the new project and apply migrations until its migration ledger equals the source's (compare `migration list` of both). Before the load, count the rows of **every table in the dump** on the new project (`SELECT count(*) FROM <table>;` for each `COPY` block). Load the data in one transaction with `SET session_replication_role = replica`, and truncate in that same transaction every table that already had rows (log each one). The rehearsal measured only `public.account_deletion_admission` (its dumped value wins, `paused = true`); the code is `copyTables` and `dataOnlyStream` in `pantry-flow/scripts/rehearsal/restore.cjs`. Never load a full schema and data dump into an empty project (section 1).
+
+   To get the deleted and unresolved sets of spec §7 step 2 from the ledger messages typed as records (`at`, `key`, `kind`, `user`, `request`; one JSON object per line; `at` is the receive time as **milliseconds since the Unix epoch**), run `node scripts/restore-selection.cjs --ledger <file.jsonl> --recovery-point <ISO time with offset or Z>` from `pantry-flow/`. An empty ledger file is refused (exit 2) unless `--allow-empty` is given, an impossible time such as `2026-02-31T10:00:00Z` is refused, and a bad record is named by its index. The spec governs; the tool applies its rules.
 3. Record each selection, each re-apply and each default completion (with the owner's per-UUID approval) in the support log: date, operator, UUID, `request_id`, evidence, decision.
-4. Before any traffic reaches the restored project, run the written containment step: its first SQL deletes all sessions and bans the selected UUIDs. Status on 2026-12-07: the step is not yet written or rehearsed, so no restore is performed until it is (section 1, "Backups and restores").
-5. Do not open access until every selected intent is resolved and verified.
+4. Before any traffic reaches the restored project, run the written containment step on the **new** project, as `postgres`. It needs `psql` with the new project's connection string (the dashboard's "Connect" page); the dashboard SQL editor and `supabase db query` cannot run it as written, because `:'selected'` is a psql variable.
+
+   **Target rule, before running:** read the host or project ref of the connection. It must be the new project and **not** the production ref `oiqteedkfwmcertgxqga`. Running containment on production would sign everyone out and ban live users. Stop if it is production, and stop if you are unsure.
+
+   The step is the file `pantry-flow/scripts/rehearsal/containment.sql`, with the selected UUIDs as a psql array literal that the selection CLI prints (`--format containment`):
+
+   ```
+   psql "<new project connection string>" -v ON_ERROR_STOP=1 --single-transaction -v selected="<node scripts/restore-selection.cjs ... --format containment>" -f pantry-flow/scripts/rehearsal/containment.sql
+   ```
+
+   ```sql
+   DELETE FROM auth.sessions WHERE true;
+   DELETE FROM auth.refresh_tokens WHERE true;
+   DELETE FROM auth.one_time_tokens WHERE true;
+   DELETE FROM auth.flow_state WHERE true;
+   DELETE FROM auth.oauth_authorizations WHERE true;
+   UPDATE auth.users SET banned_until = now() + interval '100 years' WHERE id = ANY(:'selected'::uuid[]);
+   UPDATE public.account_deletion_admission SET paused = true WHERE id = 1;
+   ```
+
+   It deletes every session (refresh tokens and MFA claims cascade), refresh token, one-time token and pending auth code, bans the selected users for 100 years and keeps the deletion barrier paused; `--single-transaction` and `ON_ERROR_STOP` make it all or nothing. Run it before any traffic. Ban with a finite date, never `infinity`: Auth answers 500 "Database error querying schema" for an `infinity` ban instead of `user_banned` (finding F2). **Never import the old project's JWT secret or signing keys into the new project:** access tokens issued before the incident would verify again.
+
+   Then run the read-only check, the file `pantry-flow/scripts/rehearsal/containment-check.sql` (`psql "<new project connection string>" -v ON_ERROR_STOP=1 -v selected="<the same literal>" -f pantry-flow/scripts/rehearsal/containment-check.sql`):
+
+   ```sql
+   SELECT
+     (SELECT count(*) FROM auth.sessions) AS sessions,
+     (SELECT count(*) FROM auth.refresh_tokens) AS refresh_tokens,
+     (SELECT count(*) FROM auth.one_time_tokens) AS one_time_tokens,
+     (SELECT count(*) FROM auth.flow_state) AS flow_state,
+     (SELECT count(*) FROM auth.oauth_authorizations) AS oauth_authorizations,
+     cardinality(:'selected'::uuid[]) AS selected_total,
+     (SELECT count(*) FROM auth.users WHERE id = ANY(:'selected'::uuid[])) AS selected_present,
+     (SELECT count(*) FROM auth.users WHERE id = ANY(:'selected'::uuid[]) AND banned_until > now()) AS selected_banned,
+     (SELECT paused FROM public.account_deletion_admission WHERE id = 1) AS paused,
+     (SELECT coalesce(string_agg(s::text, ',' ORDER BY s), '') FROM unnest(:'selected'::uuid[]) AS s WHERE NOT EXISTS (SELECT 1 FROM auth.users u WHERE u.id = s)) AS selected_missing;
+   ```
+
+   The result is correct only when sessions, refresh_tokens, one_time_tokens, flow_state and oauth_authorizations are 0, `selected_banned` equals `selected_present`, `paused` is `t`, `selected_total` equals the number of UUIDs in the literal the selection tool printed (0 only when it printed `{}`), and `selected_missing` lists every selected UUID that is not in `auth.users` (record each one: it may be an account deleted before T). If `selected_total` is above 0 and `selected_present` is 0, stop: it is the wrong project or a wrong literal. An empty selection (`{}`) counts only after the owner has confirmed the ledger file and the recovery point and that no intent falls in the window; record that confirmation, because a wrong ledger or recovery point also prints `{}`. If a number differs, stop and go to the owner. Signing in with a token is not the check on hosted. The one sign-in is the owner's **own test account** (outside the selection): it signs in and sees only its own household.
+5. Verify the restored copy before re-apply or opening, read-only, against the new project (with the target rule of step 4): run `pantry-flow/scripts/catalog-snapshot.sql` and `pantry-flow/scripts/baseline-inventory.sql` with `psql -f` (each opens its own read-only transaction; the `db query` caveat of [hosted-cli3](../testing/hosted-cli3.md) section 3 does not apply to psql) and compare them with the last pre-incident hosted snapshots (the hosted helper exceptions of the baseline records are allowed; anything else is a finding). Read the exposed surface: run the `exposed_schemas` temp table and the definition of `pg_temp.surface()` from `pantry-flow/supabase/tests/database/exposed_surface.test.sql` in a psql session and list `SELECT s FROM pg_temp.surface() s;`; the output must equal the allowlist in that file. Count the rows of each of the five app tables and compare them with the source project (or the last recorded counts); a difference must be explained by changes after T. The pgTAP suite is **not** run against a hosted project (it creates an extension and control objects in `public`); it ran on the local restored copy in the rehearsal.
+6. Do not open access until every selected intent is resolved and verified: spec §7 step 6, which applies to all selected intents together. Whether access may open while unresolved users stay banned (a per-user reading of spec step 3) is an **open owner decision**; until it is decided, the global rule applies.
+7. **Unban.** An unresolved user whom production later confirms as not deleted is unbanned with `UPDATE auth.users SET banned_until = NULL WHERE id = '<user id>'::uuid;`, only with the owner's per-UUID record on tab 2 of the support log (date, operator, UUID, evidence, decision). A user in the deleted set is never unbanned: the deletion is re-applied.
+
 
 **Loss rule (owner decision, 2026-12-07; review B-4).** If the ledger is incomplete for the window [T − 24 h, now] (a lost or purged mailbox, or a gap found by the comparison with Resend's sent list), use Resend's 30-day sent list for that window. For anything older than 30 days, access stays closed pending an owner decision.
 
-The selection logic was demonstrated locally as a pure function (round 3, spec V02c). The operational restore rehearsal (V02, V02b, V02c) has **not** been run and is I-c.
+The selection logic was demonstrated locally as a pure function (round 3, spec V02c). The operational restore rehearsal (V02, V02b, V02c) ran locally on 2026-12-19 (KAN-67); its record is `MWSoftworks: PantryFlow/docs/testing/2026-12-19-kan67-restore-rehearsal.md`. A hosted restore into a new project has not been rehearsed: it needs project creation and the owner's go.
 
 ## 6. Evidence hygiene and test teardown
 
