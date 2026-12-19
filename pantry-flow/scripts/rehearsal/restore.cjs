@@ -73,6 +73,26 @@ function restoreStream({ roles, schema, data }) {
   return `${line(roles)}${line(schema)}SET session_replication_role = replica;\n${line(data)}`;
 }
 
+// "schema.table" of every COPY block of a data dump.
+function copyTables(dataSql) {
+  const tables = [];
+  for (const match of dataSql.matchAll(/^COPY "?([A-Za-z_0-9]+)"?\."?([A-Za-z_0-9]+)"? /gmu)) tables.push(`${match[1]}.${match[2]}`);
+  return [...new Set(tables)];
+}
+
+function quoteTable(table) {
+  if (!/^[a-z_0-9]+\.[a-z_0-9]+$/u.test(table)) throw new Error('unexpected table name');
+  return table.split('.').map(part => `"${part}"`).join('.');
+}
+
+// Data-only restore into a project that has the migrations applied: replica mode, truncate the tables whose
+// rows the migrations already seeded (the dump then supplies A's values), then the data.
+function dataOnlyStream({ data, truncate = [] }) {
+  const line = text => (text.endsWith('\n') ? text : `${text}\n`);
+  const clear = truncate.length ? `TRUNCATE ${truncate.map(quoteTable).join(', ')};\n` : '';
+  return `SET session_replication_role = replica;\n${clear}${line(data)}`;
+}
+
 // Rows of A at T against rows of B. changed: kept on B but allowed to differ; removed: must be gone from B; every
 // other row must be equal; B may hold no row A did not have. Reports table-level counts only, never keys.
 function compareRestored(atT, onB, { changed = {}, removed = {} } = {}) {
@@ -266,11 +286,14 @@ async function rehearse(h, up, record, timings, files) {
     if (result.status !== 0 || !fs.existsSync(file)) fail(`db dump ${name} failed (${lib.scrubMessage(`ERROR ${result.stderr}`) || 'no message'})`);
     return fs.statSync(file).size;
   };
-  record.dump_bytes = {
-    roles: dump('roles', ['--role-only'], files.roles),
-    schema: dump('schema', [], files.schema),
-    data: dump('data', ['--data-only', '--use-copy'], files.data),
-  };
+  const method = h.restoreMethod;
+  record.restore_method = method;
+  record.dump_bytes = {};
+  if (method === 'full-dump') {
+    record.dump_bytes.roles = dump('roles', ['--role-only'], files.roles);
+    record.dump_bytes.schema = dump('schema', [], files.schema);
+  }
+  record.dump_bytes.data = dump('data', ['--data-only', '--use-copy'], files.data);
 
   const afterStart = Date.now();
   const gone = [];
@@ -289,24 +312,47 @@ async function rehearse(h, up, record, timings, files) {
   const aFinal = h.snapshot('restore-A-final', { step: 8 });
   timings.after_t_ms = Date.now() - afterStart;
 
-  // ---- A stops, B (a new project with nothing applied) starts
+  // ---- A stops, B starts: data-only has the 8 migrations applied by the CLI at start, full-dump is a project with nothing applied
   h.timed(timings, 'stop_a_ms', () => h.stopStack());
-  h.timed(timings, 'start_b_ms', () => h.startStack({ migrations: 'none' }));
+  h.timed(timings, 'start_b_ms', () => h.startStack({ migrations: method === 'data-only' ? 'all' : 'none' }));
   status = h.stackStatus();
   const bAnon = status.ANON_KEY ?? status.PUBLISHABLE_KEY;
   if (typeof bAnon !== 'string') fail('status of B carries no anon key');
-  record.b_before_restore = { migrations_folder_files: fs.readdirSync(h.stackMigrations).length, ledger: ledgerState(h), custom_tables: h.runSql(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r';`) };
-  if (record.b_before_restore.migrations_folder_files !== 0 || record.b_before_restore.custom_tables !== '0') fail('B is not an empty project');
+  record.b_before_restore = { migrations_folder_files: fs.readdirSync(h.stackMigrations).length, ledger: ledgerState(h), custom_tables: h.runSql(`SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind='r';`), users: h.runSql('SELECT count(*) FROM auth.users;'), profiles: h.runSql('SELECT count(*) FROM public.profiles;') };
+  if (method === 'full-dump') {
+    if (record.b_before_restore.migrations_folder_files !== 0 || record.b_before_restore.custom_tables !== '0') fail('B is not an empty project');
+  } else if (record.b_before_restore.migrations_folder_files !== VERSIONS.length || recoverySteps({ ledgerVersions: record.b_before_restore.ledger, cronJob: true }).length
+    || record.b_before_restore.users !== '0' || record.b_before_restore.profiles !== '0') {
+    fail('B does not hold the 8 applied migrations and no user data');
+  }
 
   // ---- restore (the documented project-move path), timed from here to "access opened"
   const restoreStart = Date.now();
-  const parts = [['roles', fs.readFileSync(files.roles, 'utf8')], ['schema', fs.readFileSync(files.schema, 'utf8')]];
-  const stream = restoreStream({ roles: parts[0][1], schema: parts[1][1], data: fs.readFileSync(files.data, 'utf8') });
+  const replica = ['replica-setting', 'SET session_replication_role = replica;\n'];
+  let parts = [];
+  let stream;
   record.restore = { attempts: [] };
-  let result = restoreAs(h, 'postgres', stream, [...parts, ['replica-setting', 'SET session_replication_role = replica;\n']]);
+  if (method === 'full-dump') {
+    parts = [['roles', fs.readFileSync(files.roles, 'utf8')], ['schema', fs.readFileSync(files.schema, 'utf8')]];
+    stream = restoreStream({ roles: parts[0][1], schema: parts[1][1], data: fs.readFileSync(files.data, 'utf8') });
+  } else {
+    // Rows the migrations seed on B collide with the dump: every dumped table that already holds rows on B is
+    // truncated inside the restore transaction, so A's values (for example the admission flag) win.
+    const data = fs.readFileSync(files.data, 'utf8');
+    const tables = copyTables(data);
+    const collisions = {};
+    for (const table of tables) {
+      const rows = Number(h.runSql(`SELECT count(*) FROM ${quoteTable(table)};`));
+      if (rows > 0) collisions[table] = rows;
+    }
+    record.restore.dumped_tables = tables.length;
+    record.restore.collisions_on_b = collisions;
+    stream = dataOnlyStream({ data, truncate: Object.keys(collisions) });
+  }
+  let result = restoreAs(h, 'postgres', stream, [...parts, replica]);
   record.restore.attempts.push(result);
   if (!result.ok) {
-    result = restoreAs(h, 'supabase_admin', stream, [...parts, ['replica-setting', 'SET session_replication_role = replica;\n']]);
+    result = restoreAs(h, 'supabase_admin', stream, [...parts, replica]);
     record.restore.attempts.push(result);
   }
   timings.restore_ms = Date.now() - restoreStart;
@@ -375,7 +421,7 @@ async function rehearse(h, up, record, timings, files) {
   checks.C1 = { refresh_tokens_tried: refreshed.length, statuses: tally(refreshed), ok: refreshed.length > 0 && refreshed.every(code => code < 200 || code >= 300) };
   const refusals = [];
   for (const id of selection.selected) refusals.push(await passwordGrant(api, bAnon, h.userEmail(label(id)), h.PASSWORD));
-  checks.C2 = { selected_tried: refusals.length, statuses: tally(refusals.map(entry => entry.status)), error_codes: tally(refusals.map(errorCode)), error_messages: tally(refusals.map(entry => String(entry.json?.msg ?? entry.json?.message ?? 'none').slice(0, 80))), ok: refusals.length === selection.selected.length && refusals.every(entry => entry.status < 200 || entry.status >= 300) };
+  checks.C2 = { selected_tried: refusals.length, statuses: tally(refusals.map(entry => entry.status)), error_codes: tally(refusals.map(errorCode)), error_messages: tally(refusals.map(entry => String(entry.json?.msg ?? entry.json?.message ?? 'none').slice(0, 80))), ok: refusals.length === selection.selected.length && refusals.every(entry => entry.status >= 400 && entry.status < 500 && errorCode(entry) === 'user_banned') };
   checks.C3 = { users: {}, ok: true };
   for (const user of NON_SELECTED) {
     const grant = await passwordGrant(api, bAnon, h.userEmail(user), h.PASSWORD);
@@ -448,6 +494,12 @@ function restoreSummary(restore) {
   const t = restore.timings_ms ?? {};
   out.push(`Recovery point T: ${restore.recovery_point}. Restore as ${restore.restore?.role ?? 'n/a'}${restore.restore?.attempts?.length > 1 ? ' (postgres was tried first and failed)' : ''}.`);
   out.push(`Measured local RTO: restore start to access opened ${t.restore_to_access_opened_ms ?? 'n/a'} ms (restore ${t.restore_ms ?? 'n/a'} ms, containment ${t.containment_ms ?? 'n/a'} ms, checks ${t.checks_ms ?? 'n/a'} ms, re-apply ${t.reapply_ms ?? 'n/a'} ms; B stack start ${t.start_b_ms ?? 'n/a'} ms not included).`, '');
+  out.push(`Restore method: ${restore.restore_method ?? 'n/a'}.`, '');
+  if (restore.restore_method === 'data-only') {
+    const collided = Object.entries(restore.restore?.collisions_on_b ?? {});
+    out.push('Procedure step (data-only): the migrations are applied on the new project first (the CLI does it at start), then the data dump of A is loaded in one transaction with session_replication_role = replica. Dumped tables that already hold rows on the new project are truncated inside that transaction before the load, so that A values win (for example the deletion admission flag, which A holds as paused); excluding them from the dump (-x) would keep the migration seed instead.');
+    out.push(`Measured collisions (dumped tables with rows on the new project before the load; ${restore.restore?.dumped_tables ?? 'n/a'} tables dumped): ${collided.length ? collided.map(([table, rows]) => `${table} (${rows} rows)`).join(', ') : 'none'}.`, '');
+  }
   const m = restore.measured;
   if (m) {
     out.push('Measured after the restore (before containment):', '', `- migration ledger present with 00001-00008: ${Array.isArray(m.ledger_versions) && VERSIONS.every(version => m.ledger_versions.includes(version))}`, `- cron job pf_purge_orphan_flow_states present: ${m.cron_job}`, `- auth rows equal to A at T: ${JSON.stringify(m.auth_survives)}`, `- account_deletion_admission.paused: ${m.paused}`, '');
@@ -456,7 +508,7 @@ function restoreSummary(restore) {
   out.push(steps.length ? `Recovery steps the real procedure must contain (needed here): ${steps.join(', ')}.` : 'No extra recovery step was needed beyond the documented restore.', '');
   if (restore.containment) out.push('Containment (role ' + restore.containment.role + '): before ' + JSON.stringify(restore.containment.before) + ', after ' + JSON.stringify(restore.containment.after) + '.', '');
   if (restore.checks) {
-    for (const [name, value] of Object.entries(restore.checks)) out.push(`- ${name}: ${value.ok ? 'ok' : 'FAILED'}`);
+    for (const [name, value] of Object.entries(restore.checks)) out.push(`- ${name}: ${value.ok ? 'ok' : 'FAILED'}${name === 'C2' ? ` (statuses ${JSON.stringify(value.statuses)}, error codes ${JSON.stringify(value.error_codes)})` : ''}`);
     out.push('');
   }
   if (restore.V1) out.push(`- V1 pgTAP on B: ${restore.V1.ok ? 'pass' : 'FAILED'} ${JSON.stringify(restore.V1.summary)}`);
@@ -472,11 +524,12 @@ function restoreSummary(restore) {
     }
   }
   if (restore.V3) out.push(`- V3 rows equal to A at T apart from the listed exceptions: ${restore.V3.ok} (${restore.V3.compared_rows} rows compared)`);
-  out.push('', 'The integration suite is not rerun against B (owner decision O3(a)): it is pinned to the shared test stack by a safety check.', '');
+  out.push('', '## Findings', '', 'F1 (restore method): run .verification/kan67/20261219-050203 at commit 0628cf1 (method full-dump: roles, schema and data from `supabase db dump` into an empty project) lost both auth.users triggers (on_auth_user_created, pf_guard_account_deletion) and kept the Supabase default grants. Numbers: V2 catalog 296 and inventory 46 differing keys, pgTAP 1137 tests with 5 failing files (account_deletion, deletion_repeatable_read, deletion_serializable, exposed_surface, original_grants), migration ledger and cron job absent. The rehearsed procedure is therefore data-only into a project with the migrations applied (`--restore-method full-dump` reproduces F1). A Pro-plan "Restore to a New Project" is a physical database copy that includes roles, triggers and ACLs, and cannot be rehearsed locally.', '', 'F2 (ban value): banned_until = infinity made Auth answer HTTP 500 (Database error querying schema) in the same run; containment now bans with now() + 100 years and C2 records the refusal code above.', '');
+  out.push('The integration suite is not rerun against B (owner decision O3(a)): it is pinned to the shared test stack by a safety check.', '');
   return out;
 }
 
 module.exports = {
-  failedTestLines, CASES, NON_SELECTED, VERSIONS, caseLedger, expectedSets, labelledLedger, arrayLiteral, restoreStream, compareRestored, parsePgTap, recoverySteps,
+  copyTables, quoteTable, dataOnlyStream, failedTestLines, CASES, NON_SELECTED, VERSIONS, caseLedger, expectedSets, labelledLedger, arrayLiteral, restoreStream, compareRestored, parsePgTap, recoverySteps,
   runRestore, restoreSummary,
 };

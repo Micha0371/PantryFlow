@@ -85,9 +85,11 @@ test('snapshot comparison ignores key order', () => {
 test('argument parsing: exactly one of --reference, --upgrade, --restore or --all', () => {
   assert.deepEqual(parseArgs(['--reference']), { mode: 'reference' });
   assert.deepEqual(parseArgs(['--upgrade']), { mode: 'upgrade' });
-  assert.deepEqual(parseArgs(['--restore']), { mode: 'restore' });
-  assert.deepEqual(parseArgs(['--all']), { mode: 'all' });
-  for (const bad of [[], ['--upgrade', '--reference'], ['--all', '--restore'], ['upgrade'], ['--reference', 'x'], ['--restore=1']]) {
+  assert.deepEqual(parseArgs(['--restore']), { mode: 'restore', restoreMethod: 'data-only' });
+  assert.deepEqual(parseArgs(['--all']), { mode: 'all', restoreMethod: 'data-only' });
+  assert.deepEqual(parseArgs(['--all', '--restore-method', 'full-dump']), { mode: 'all', restoreMethod: 'full-dump' });
+  assert.deepEqual(parseArgs(['--restore', '--restore-method', 'data-only']), { mode: 'restore', restoreMethod: 'data-only' });
+  for (const bad of [[], ['--upgrade', '--reference'], ['--all', '--restore'], ['upgrade'], ['--reference', 'x'], ['--restore=1'], ['--restore', '--restore-method'], ['--restore', '--restore-method', 'other'], ['--upgrade', '--restore-method', 'full-dump'], ['--restore', 'full-dump']]) {
     assert.throws(() => parseArgs(bad), /usage/u);
   }
 });

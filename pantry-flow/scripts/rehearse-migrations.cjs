@@ -448,19 +448,20 @@ async function runUpgrade({ keepUp = false } = {}) {
 // ---------------------------------------------------------------- restore
 
 // The helpers the restore module needs, so that it never imports this file.
-function restoreHelpers() {
+function restoreHelpers(restoreMethod) {
   return {
+    restoreMethod,
     Finding, PASSWORD, root, stackDir, stackMigrations, runDir: state.runDir, run: state.run,
     cli, sqlResult, runSql, readSql, readRows, snapshot, stopStack, startStack, stackStatus, createUser, userEmail, writeJson, timed,
   };
 }
 
 // --restore: the populated upgrade first (stack A stays up), then the restore into B; whichever stack is up is stopped at the end.
-async function runRestorePhase() {
+async function runRestorePhase(restoreMethod) {
   const up = await runUpgrade({ keepUp: true });
   state.run.server_version = up.last?.inventory?.server_version ?? null;
   let failure = null;
-  try { await restore.runRestore(restoreHelpers(), up); } catch (error) {
+  try { await restore.runRestore(restoreHelpers(restoreMethod), up); } catch (error) {
     failure = error;
     throw error;
   } finally { lib.settleStop(failure, () => timed(state.run.restore?.timings_ms ?? {}, 'stop_b_ms', stopStack), reportStopFailure); }
@@ -529,7 +530,7 @@ async function main(argv) {
       state.run.server_version = upgraded.last?.inventory?.server_version ?? null;
     } else {
       if (args.mode === 'all' && !fs.existsSync(path.join(referenceDir, 'reference-catalog.json'))) runReference();
-      await runRestorePhase();
+      await runRestorePhase(args.restoreMethod);
     }
   } catch (caught) { error = caught; }
   endRun(error);

@@ -46,10 +46,15 @@ function assertRehearsalContainer(name) {
   return name;
 }
 
-const USAGE = 'usage: node scripts/rehearse-migrations.cjs --reference | --upgrade | --restore | --all';
+const USAGE = 'usage: node scripts/rehearse-migrations.cjs --reference | --upgrade | --restore | --all [--restore-method data-only|full-dump]';
+const RESTORE_METHODS = ['data-only', 'full-dump'];
 function parseArgs(argv) {
-  if (argv.length !== 1 || !['--reference', '--upgrade', '--restore', '--all'].includes(argv[0])) throw new Error(USAGE);
-  return { mode: argv[0].slice(2) };
+  if (!argv.length || !['--reference', '--upgrade', '--restore', '--all'].includes(argv[0])) throw new Error(USAGE);
+  const mode = argv[0].slice(2);
+  const rest = argv.slice(1);
+  if (!rest.length) return ['restore', 'all'].includes(mode) ? { mode, restoreMethod: 'data-only' } : { mode };
+  if (rest.length !== 2 || rest[0] !== '--restore-method' || !RESTORE_METHODS.includes(rest[1]) || !['restore', 'all'].includes(mode)) throw new Error(USAGE);
+  return { mode, restoreMethod: rest[1] };
 }
 
 // Canonical JSON text: keys sorted, so equal documents compare equal whatever the key order.

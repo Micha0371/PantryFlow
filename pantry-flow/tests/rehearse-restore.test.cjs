@@ -63,7 +63,8 @@ test('containment SQL: one transaction that ends every session, token and code, 
   assert.match(containment, /^\s*BEGIN;/mu);
   assert.match(containment, /^\s*COMMIT;/mu);
   for (const table of ['auth.sessions', 'auth.refresh_tokens', 'auth.one_time_tokens']) assert.match(containment, new RegExp(`DELETE FROM ${table.replace('.', '\\.')};`, 'u'));
-  assert.match(containment, /UPDATE auth\.users SET banned_until = 'infinity' WHERE id = ANY\(:'selected'::uuid\[\]\);/u);
+  assert.match(containment, /UPDATE auth\.users SET banned_until = now\(\) \+ interval '100 years' WHERE id = ANY\(:'selected'::uuid\[\]\);/u);
+  assert.doesNotMatch(containment, /infinity/u);
   assert.match(containment, /UPDATE public\.account_deletion_admission SET paused = true WHERE id = 1;/u);
   assert.ok(containment.indexOf('BEGIN;') < containment.indexOf('auth.sessions') && containment.indexOf('COMMIT;') > containment.indexOf('paused = true'));
   assert.equal((containment.match(/COMMIT;/gu) ?? []).length, 1);
@@ -128,6 +129,15 @@ test('restore: a read of the migration ledger and cron job states yields the wri
 test('the dump stream is roles, schema, the replica setting, then data, in that order', () => {
   const stream = restore.restoreStream({ roles: 'R;\n', schema: 'S;\n', data: 'D;\n' });
   assert.equal(stream, 'R;\nS;\nSET session_replication_role = replica;\nD;\n');
+});
+
+test('data dump tables are read from COPY blocks and collisions are truncated before the load', () => {
+  const dump = 'COPY "public"."account_deletion_admission" ("id", "paused") FROM stdin;\n1\tt\n\\.\n\nCOPY "auth"."users" ("id") FROM stdin;\n\\.\nCOPY "public"."account_deletion_admission" ("id") FROM stdin;\n';
+  assert.deepEqual(restore.copyTables(dump), ['public.account_deletion_admission', 'auth.users']);
+  const stream = restore.dataOnlyStream({ data: 'D;', truncate: ['public.account_deletion_admission'] });
+  assert.equal(stream, 'SET session_replication_role = replica;\nTRUNCATE "public"."account_deletion_admission";\nD;\n');
+  assert.equal(restore.dataOnlyStream({ data: 'D;\n' }), 'SET session_replication_role = replica;\nD;\n');
+  assert.throws(() => restore.quoteTable('a.b"; DROP'), /table name/u);
 });
 
 test('the restore module holds no forbidden text', () => {

@@ -37,7 +37,7 @@ SELECT (SELECT count(*) FROM auth.users)
 
 -- @@ banned
 -- How many of the given users exist and are banned for good.
-SELECT count(*) FILTER (WHERE banned_until = 'infinity') || ',' || count(*) FROM auth.users WHERE id = ANY(:'ids'::uuid[]);
+SELECT count(*) FILTER (WHERE banned_until > now() + interval '50 years') || ',' || count(*) FROM auth.users WHERE id = ANY(:'ids'::uuid[]);
 
 -- @@ paused
 SELECT paused FROM public.account_deletion_admission WHERE id = 1;
