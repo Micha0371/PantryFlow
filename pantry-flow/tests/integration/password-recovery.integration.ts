@@ -8,9 +8,6 @@ import { localStack, localUrl, password, removeUserByEmail, runThenCleanup } fro
 import { confirmationLink, messages, openRecoveryVerification, openVerification, otpExpirySeconds } from './confirmation-mail';
 import { installation, openRecovery, requestedRecoveryCode } from './recovery-harness';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const { load } = require('../helpers.cjs');
-
 // Package H1 / KAN-54: lib/password-recovery.ts against the local stack. The app code runs unchanged (compiled by the unit-test
 // loader) with only the native boundaries stubbed: a real shared client (PKCE, in-memory storage) stands in for lib/supabase.
 // Links and codes are read programmatically from Mailpit and are never printed or put into assertion messages.

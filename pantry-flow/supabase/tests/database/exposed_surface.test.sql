@@ -47,7 +47,7 @@ INSERT INTO surface_allowlist VALUES
  ('column|public.pantry_shopping_items.pantry_item_id|authenticated|UPDATE'),('column|public.pantry_shopping_items.name|authenticated|UPDATE'),
  ('column|public.pantry_shopping_items.is_checked|authenticated|UPDATE'),('column|public.pantry_shopping_items.category|authenticated|UPDATE'),
  ('column|public.pantry_shopping_items.note|authenticated|UPDATE'),
- -- EXECUTE: the one client-callable app helper and the GraphQL entry point (inert: no exposed tables).
+ -- EXECUTE: the one client-callable app helper and the GraphQL entry point (inert locally: pg_graphql is not installed; where it is enabled it serves the same grants and RLS).
  ('function|public.pantry_trim_item_name(text)|authenticated|EXECUTE'),
  ('function|graphql_public.graphql(text, text, jsonb, jsonb)|anon|EXECUTE'),
  ('function|graphql_public.graphql(text, text, jsonb, jsonb)|authenticated|EXECUTE');

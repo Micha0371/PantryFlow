@@ -451,7 +451,10 @@ test('D27: parallel /status calls for one user, with that user\'s row held, do n
 // membership, pantry and shopping rows, the Auth account) is read with the admin client before and after, and compared byte-equal.
 const strangerState = async (stack: Stack, user: TestUser) => {
   const account = await stack.admin.auth.admin.getUserById(user.id);
-  return `${await graphOf(stack, user)}${JSON.stringify({ id: account.data.user?.id, email: account.data.user?.email, metadata: account.data.user?.user_metadata })}`;
+  assert.equal(account.error, null, 'the admin read of the account succeeded');
+  const graph = JSON.parse(await graphOf(stack, user));
+  assert.ok(graph.items?.length > 0 && graph.shopping?.length > 0 && graph.profile?.length > 0, 'the admin graph read returned the seeded rows');
+  return `${JSON.stringify(graph)}${JSON.stringify({ id: account.data.user?.id, email: account.data.user?.email, metadata: account.data.user?.user_metadata })}`;
 };
 
 test('L6: A\'s admission call that names B in its body is refused with 400 before anything is created; the same ticket then deletes only A', { timeout: 120000 }, () =>
@@ -467,7 +470,8 @@ test('L6: A\'s admission call that names B in its body is refused with 400 befor
       const refused = await call('/request', { token: aToken, body, stack });
       assert.deepEqual([refused.status, refused.code], [400, 'unexpected_field'], Object.keys(body).join(','));
     }
-    assert.deepEqual(requestRow(a.id), requestBefore, 'the refused bodies changed nothing of A\'s generation or ticket');
+    const sameTicket = (row: ReturnType<typeof requestRow>) => ({ ...row, ticket: row?.ticket === requestBefore.ticket });
+    assert.deepEqual(sameTicket(requestRow(a.id)), sameTicket(requestBefore), 'the refused bodies changed nothing of A\'s generation or ticket');
     assert.ok(await userExists(stack, a.id), 'A is still there');
     assert.equal(requestRow(b.id), null, 'B has no request row');
     assert.equal(await strangerState(stack, b), before, 'B is unchanged byte for byte');

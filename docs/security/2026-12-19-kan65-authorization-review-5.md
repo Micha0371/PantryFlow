@@ -1,6 +1,6 @@
 # KAN-65: authorization review 5 (lifecycle, deletion and premium exposure), 2026-12-19
 
-[KAN-65](https://michaelwuerthner.atlassian.net/browse/KAN-65) (Review and test authorization, lifecycle and unused premium exposure), under KAN-46 (Qualify security, migrations and operational recovery). This is the repeat review that [review 4](https://michaelwuerthner.atlassian.net/browse/KAN-65?focusedCommentId=10128) (comment 10128, external reviewer, main 5481728, 2026-12-04) asked for after the deletion implementation (KAN-58/59). Since review 4, main has added migrations 00005 to 00008, and in-app deletion was activated on hosted on 2026-12-15.
+[KAN-65](https://michaelwuerthner.atlassian.net/browse/KAN-65) (Review and test authorization, lifecycle and unused premium exposure), under KAN-46 (Qualify security, migrations and operational recovery). This is the repeat review that [review 4](https://michaelwuerthner.atlassian.net/browse/KAN-65?focusedCommentId=10128) (comment 10128, external reviewer, main 5481728, 2026-12-04) asked for after the deletion implementation (KAN-58/59). Since review 4, main has added migrations 00007 (account deletion) and 00008 (explicit original-table grants), and in-app deletion was activated on hosted on 2026-12-15.
 
 - **Reviewed commit:** main `86e4eb4`, plus the tests of branch `feat/kan65-authz-review`. The merge commit is recorded in the KAN-65 close-out comment.
 - **Scope:** every operation a client (the `anon` key, or an ordinary signed-in user) can reach on the **local stack**:
@@ -20,11 +20,11 @@
 
 ## Result
 
-On the local stack, no High, Medium or Low authorization defect was found. Hosted is not validated: that is the open owner item (see "Not claimed"). One guard gap was closed on this branch (F1, severity Low). The premium flag stays as it is, pending the owner's decision (section "Premium exposure").
+On the local stack, no authorization defect was found (F1, a Low guard gap, was closed on this branch). Hosted is not validated: that is the open owner item (see "Not claimed"). The premium flag stays as it is, pending the owner's decision (section "Premium exposure").
 
 ## Client-reachable surface
 
-Every row is pinned by the tests in its last column and holds on the local stack.
+Every row holds on the local stack and is pinned by the tests in its last column, or by the code read named there.
 
 | Surface | What a client can do | Evidence (tests) |
 | --- | --- | --- |
@@ -34,7 +34,7 @@ Every row is pinned by the tests in its last column and holds on the local stack
 | Preferences (`profiles.name`, `profiles.language`) | UPDATE on the caller's own row only. | `write_isolation.test.sql`, `write-isolation.integration.ts`, **L2** (a foreign language PATCH over HTTP matches 0 rows) |
 | Deletion tables and functions (00007) | No privilege. Every `private.*` helper and every `public.pf_deletion_*` / `pf_delete_own_account` wrapper is executable by `service_role` only. The request and admission tables are closed to `anon` and `authenticated` for every privilege. | `account_deletion.test.sql` (matrix, exact inventory, role denials), **L1** (the same refusals over HTTP: `anon` gets 401 and `authenticated` gets 403, both with code 42501; the allowed `rpc/pantry_trim_item_name` is the positive control) |
 | `delete-account` Edge Function | A signed-in user can delete only their own account. The user id comes only from the verified token (`auth.ts` `subjectOf`, matched against the Auth user lookup). `/request` accepts only `ticket` in the body, and the ticket is bound to the caller's own request row. The gateway JWT check stays on (KAN-224). | `deletion-edge-auth.test.cjs`, `deletion-edge.integration.ts`, **L6** (a body naming another user as `user_id` or `p_user` gets 400 `unexpected_field`, and nothing is created), **L7** (a real deletion leaves the other household byte-equal) |
-| No admin secret in the client | The app reads only the project URL and the publishable (anon) key (`lib/supabase-config.ts`). The release build refuses a secret or `service_role` key as the anon key, and it scans the bundle and source maps for one. The Edge Function holds its service key on the server side only. | `build-release.test.cjs` |
+| No admin secret in the client | The app reads only the project URL and the publishable (anon) key (`lib/supabase-config.ts`). The release build refuses a secret or `service_role` key as the anon key, and it scans the bundle and source maps for one. The Edge Function holds its service key on the server side only. | `build-release.test.cjs`; code read: `lib/supabase-config.ts`, `supabase/functions/delete-account/index.ts` (line 11 reads `PF_SERVICE_SECRET_KEY` from the environment) |
 | Sign-up | Auth creates the user. `handle_new_user()` copies only `name` from the metadata, so `is_premium` stays at its default. | `trigger_functions.test.sql`, **L3** (metadata `is_premium: true` gives false) |
 | Recovery and change password | Auth only. No app SQL is involved, and the resulting sessions are ordinary `authenticated` JWTs. A password change requires the current password (KAN-181). | `password-recovery.integration.ts`, `password-change*.test.cjs`, [hosted probe 2026-12-18](../testing/2026-12-18-kan181-hosted-change-probe.md). **L4** tests the recovery session right after the code exchange, before the new password is set. **L5** tests a new password sign-in after a change made with `auth.updateUser`. Both read 0 foreign rows, and their foreign updates and deletes match nothing. |
 | RPC and GraphQL | Clients can execute only `public.pantry_trim_item_name(text)` (pure, `authenticated`) and `graphql_public.graphql(...)` (also held by PUBLIC, the Supabase default). On the local stack `graphql_public.graphql` is the Supabase placeholder: pg_graphql is not installed, and `/graphql/v1` answers "pg_graphql extension is not enabled". Where pg_graphql is enabled it serves the same tables under the same grants and RLS; that was not tested here. No SECURITY DEFINER function in an exposed schema is client-executable. | **`exposed_surface.test.sql`** |
