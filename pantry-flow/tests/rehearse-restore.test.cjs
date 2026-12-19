@@ -140,6 +140,15 @@ test('data dump tables are read from COPY blocks and collisions are truncated be
   assert.throws(() => restore.quoteTable('a.b"; DROP'), /table name/u);
 });
 
+test('sign-in predicate: needs HTTP 200 and both tokens', () => {
+  assert.equal(restore.signedIn({ status: 200, json: { access_token: 'a', refresh_token: 'r' } }), true);
+  for (const bad of [null, { status: 400, json: { access_token: 'a', refresh_token: 'r' } }, { status: 200, json: { access_token: 'a' } }, { status: 200, json: null }, { status: 500, json: {} }]) assert.equal(restore.signedIn(bad), false);
+});
+
+test('exactly the two case users in no set are signed in on B', () => {
+  assert.deepEqual(restore.CASES.filter(entry => entry.expect === null).map(entry => entry.label), ['v02-a', 'v02c-3']);
+});
+
 test('the restore module holds no forbidden text', () => {
   const text = fs.readFileSync(path.join(dir, 'restore.cjs'), 'utf8');
   assert.ok(lib.USAGE.includes('--restore') && lib.USAGE.includes('--all'));

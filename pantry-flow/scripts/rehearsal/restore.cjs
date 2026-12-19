@@ -120,6 +120,11 @@ function compareRestored(atT, onB, { changed = {}, removed = {} } = {}) {
   return { problems, compared };
 }
 
+// A sign-in that opened a session: HTTP 200 with an access and a refresh token.
+function signedIn(grant) {
+  return grant?.status === 200 && typeof grant.json?.access_token === 'string' && typeof grant.json?.refresh_token === 'string';
+}
+
 function parsePgTap(text) {
   const totals = /Files=(\d+), Tests=(\d+)/u.exec(text);
   if (!totals) return null;
@@ -440,6 +445,12 @@ async function rehearse(h, up, record, timings, files) {
     checks.C3.users[user] = entry;
     checks.C3.ok &&= entry.ok;
   }
+  // The case users in no set (v02-a, v02c-3) must sign in on B as well.
+  const unselected = CASES.filter(entry => entry.expect === null).map(entry => entry.label);
+  const unselectedResults = {};
+  for (const labelName of unselected) unselectedResults[labelName] = signedIn(await passwordGrant(api, bAnon, h.userEmail(labelName), h.PASSWORD));
+  checks.C3.case_users_in_no_set = { tried: unselected.length, signed_in: Object.values(unselectedResults).filter(Boolean).length, users: unselectedResults };
+  checks.C3.ok &&= unselected.length > 0 && checks.C3.case_users_in_no_set.signed_in === unselected.length;
   checks.C4 = { paused: h.runSql(section(h, 'paused')), ok: h.runSql(section(h, 'paused')) === 't' };
   timings.checks_ms = Date.now() - checkStart;
   record.checks = checks;
@@ -508,7 +519,7 @@ function restoreSummary(restore) {
   out.push(steps.length ? `Recovery steps the real procedure must contain (needed here): ${steps.join(', ')}.` : 'No extra recovery step was needed beyond the documented restore.', '');
   if (restore.containment) out.push('Containment (role ' + restore.containment.role + '): before ' + JSON.stringify(restore.containment.before) + ', after ' + JSON.stringify(restore.containment.after) + '.', '');
   if (restore.checks) {
-    for (const [name, value] of Object.entries(restore.checks)) out.push(`- ${name}: ${value.ok ? 'ok' : 'FAILED'}${name === 'C2' ? ` (statuses ${JSON.stringify(value.statuses)}, error codes ${JSON.stringify(value.error_codes)})` : ''}`);
+    for (const [name, value] of Object.entries(restore.checks)) out.push(`- ${name}: ${value.ok ? 'ok' : 'FAILED'}${name === 'C3' ? ` (case users in no set signed in: ${value.case_users_in_no_set.signed_in} of ${value.case_users_in_no_set.tried}: ${Object.keys(value.case_users_in_no_set.users).join(', ')})` : ''}${name === 'C2' ? ` (statuses ${JSON.stringify(value.statuses)}, error codes ${JSON.stringify(value.error_codes)})` : ''}`);
     out.push('');
   }
   if (restore.V1) out.push(`- V1 pgTAP on B: ${restore.V1.ok ? 'pass' : 'FAILED'} ${JSON.stringify(restore.V1.summary)}`);
@@ -530,6 +541,6 @@ function restoreSummary(restore) {
 }
 
 module.exports = {
-  copyTables, quoteTable, dataOnlyStream, failedTestLines, CASES, NON_SELECTED, VERSIONS, caseLedger, expectedSets, labelledLedger, arrayLiteral, restoreStream, compareRestored, parsePgTap, recoverySteps,
+  signedIn, copyTables, quoteTable, dataOnlyStream, failedTestLines, CASES, NON_SELECTED, VERSIONS, caseLedger, expectedSets, labelledLedger, arrayLiteral, restoreStream, compareRestored, parsePgTap, recoverySteps,
   runRestore, restoreSummary,
 };
