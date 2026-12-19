@@ -228,7 +228,7 @@ async function assertConfinedToA(session: SessionClient, a: TestUser, b: TestUse
   assert.deepEqual(own.data, [{ status: 'out' }], 'the same session changes A\'s own row');
 }
 
-test('L4: the session of a completed password recovery reads and changes only A\'s data', { timeout: 120000 }, () =>
+test('L4: the recovery session (after the code exchange) reads and changes only A\'s data', { timeout: 120000 }, () =>
   withTestUsers(2, 'life-recovery', async ([a, b], stack) => {
     const aRows = await seedHousehold(a, 'A');
     const bRows = await seedHousehold(b, 'B');
