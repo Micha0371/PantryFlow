@@ -246,6 +246,8 @@ test('D06: an ineligible graph is refused with its code, nothing is deleted, and
     }, restore);
   }));
 
+const LEDGER_MAX_ATTEMPTS = 3;
+
 test('D19: an intent the ledger does not accept means no dispatch: 503 try_later, account intact, no outcome', { timeout: 90000 }, () =>
   withUsers(1, 'del-d19', async ([user], stack) => {
     setAdmission(false);
@@ -257,7 +259,10 @@ test('D19: an intent the ledger does not accept means no dispatch: 503 try_later
     assert.equal(requestRow(user.id)!.state, 'fenced');
     await waitFor(() => messagesFor(user.id).some(message => message.kind === 'not_committed'), 'the not_committed outcome');
     const kinds = messagesFor(user.id).map(message => message.kind);
-    assert.ok(kinds.filter(kind => kind === 'intent').length >= 1 && kinds.filter(kind => kind === 'intent').length <= 3, 'the intent was retried within its budget');
+    // The sink answers 500 (transient) at once for every attempt, so the function retries until LEDGER_MAX_ATTEMPTS
+    // (supabase/functions/delete-account/protocol.ts, pinned by deletion-protocol.test.cjs) with 250 ms x attempt backoff, well inside
+    // its 12 s budget: exactly this many intents arrive. The Deno module is not imported here, so the number is repeated.
+    assert.equal(kinds.filter(kind => kind === 'intent').length, LEDGER_MAX_ATTEMPTS, 'the intent was sent once per attempt, then given up');
     assert.ok(!kinds.includes('committed') && !kinds.includes('account_deleted'));
     sinkAnswers(user.id);
   }));
