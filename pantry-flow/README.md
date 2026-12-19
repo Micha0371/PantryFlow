@@ -12,7 +12,7 @@ privacy and account-deletion request links, support email, and the app version.
 Password recovery is implemented, including native reset routing, password update
 and interruption recovery. Hosted/device qualification on Android passed with
 the Play build 0.1.4 (6) (KAN-56 Fertig, see
-`../docs/testing/2026-12-16-kan-56-hosted-recovery.md`); follow-ups KAN-196/197
+[the KAN-56 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-16-kan-56-hosted-recovery.md)); follow-ups KAN-196/197
 are done. In-app account deletion is implemented and was activated on
 hosted on 2026-12-15 (the owner lifted the barrier's initial pause; KAN-59). The
 Settings entry appears in a release build only when it is made with
@@ -66,10 +66,10 @@ For a new project, apply the migrations in order in its Supabase SQL Editor:
 6. `supabase/migrations/00006_categories_shopping_details.sql` — expanded pantry
    categories and nullable shopping category/note fields.
 
-The [November 21 drift check](../docs/testing/2026-11-21-sec02-hosted-drift-check.md)
+The [November 21 drift check](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-sec02-hosted-drift-check.md)
 records hosted migrations 00001–00004. The [coverage matrix, SEC-07](../docs/testing/coverage-matrix.md)
 records the owner-applied hosted migration 00005 and privilege read-back on
-December 1, 2026. The [00006 execution record](../docs/testing/2026-12-03-hosted-00006.md)
+December 1, 2026. The [00006 execution record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-03-hosted-00006.md)
 records its separate hosted application and verification on December 3. These are
 dated records, not a fresh hosted verification.
 Do not apply migrations to it through the SQL Editor: every later hosted
@@ -79,11 +79,11 @@ migration needs its own drift check, review and owner authorization, as describe
 Migrations `00007_account_deletion.sql` and `00008_original_table_grants.sql`,
 the `delete-account` Edge function and the in-app deletion screens (KAN-58)
 implement account deletion. Deletion is seeded paused. The
-[hosted record](../docs/testing/2026-12-07-hosted-00007-00008.md) dates the
+[hosted record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-07-hosted-00007-00008.md) dates the
 hosted application of 00007 and 00008 (2026-12-08); the operator guide records the
 paused deployment and the checks before the owner may lift the pause. Neither is
 an instruction to deploy or activate. See the
-[implementation gates](../docs/planning/2026-12-05-package-i-b-plan.md).
+[implementation gates](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-12-05-package-i-b-plan.md).
 
 For any other existing installation, apply only missing migrations. Do not rerun the
 first migration over existing tables. Local tests do not apply migrations to the
@@ -159,7 +159,7 @@ Forgot password flow. Recovery uses `pantryflow://auth/reset` (production) or
 `pantryflowtest://auth/reset` (local test app). Hosted reset delivery and the redirect
 allowlist were qualified on Android in KAN-56; the callback entry alone would not have established them. Invalid or expired callbacks
 show translated recovery without granting access. The hosted delivery and Android
-acceptance record is `../docs/testing/2026-12-16-kan-56-hosted-recovery.md`.
+acceptance record is [the KAN-56 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-16-kan-56-hosted-recovery.md).
 Local `npm run test:integration` verifies real confirmation, expiry, resend, replay
 and session restoration through disposable Auth/Mailpit. `npm run test:e2e` includes
 the native confirmation journeys after the original Slice 1.1 flow. Auth startup
@@ -229,7 +229,7 @@ The app runs on Expo SDK 58 (PF-SDK-001, merged in PR #2 and tagged
 `pantryflow/sdk58-validated`), validated on Android emulator and a physical
 Android device; iOS compilation is not yet verified. The locked tree retains
 tooling advisories, some of them rated high; the current assessment is the
-[advisory register](../docs/security/tooling-advisories.md). Do not use
+advisory register (MWSoftworks `PantryFlow/docs/security/tooling-advisories.md`). Do not use
 `npm audit fix --force` to clear them.
 
 ## Behavioral regression harness

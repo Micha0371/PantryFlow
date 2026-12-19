@@ -24,7 +24,7 @@
 
 **Version 0.12.2, 2026-12-04.** **Owner decisions 2026-12-04 (v0.12.2):** OD-B7 option (a), conditional on its four acceptance criteria (§7, R-2b); OD-B5a daily during the beta and always before a restore (§7); OD-B3's 5-minute in-flight window confirmed.
 
-**Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 (`3b42306`, verdict "close with fixes"; [review record](../reviews/2026-12-04/README.md)):
+**Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 (`3b42306`, verdict "close with fixes"; [review record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/reviews/2026-12-04/README.md)):
 - **V12-1:** a fence that does not complete gives account response 503 `unknown` and supplies **no new** generation proof; a definitive proof established before it (a `P0001` rejection of g's own RPC) stays valid. Only on the "anything else" path does an incomplete fence leave g without an outcome (header, §4.2 table and timeouts, D26).
 - **V12-2:** the Bearer-scheme requirement (§3 check 1) is new; round 4b's probe did not demonstrate it. D01 lists the header cases.
 - **V12-3:** OD-B7 wording: "24-hour cleanup not confirmed; overdue rows observed"; option (a) gets acceptance criteria, (b) and (c) their conditions (§7).
@@ -32,7 +32,7 @@
 - **V12-5:** the pool bound must hold across concurrent invocations and isolates and must not block reconciliation or cleanup fences (§5.1, D27).
 - **V12-6:** mechanism A's shared-bucket statement is a provider assumption too (§3).
 
-**Version 0.12, 2026-12-04.** This version folds in package I-a: [round 4a](../testing/2026-12-04-account-lifecycle-feasibility-round4a.md) (local), [round 4b](../testing/2026-12-04-account-lifecycle-feasibility-round4b.md) (local; provider documentation claims labelled), the [hosted catalog read](../testing/2026-12-04-hosted-deletion-read.md) (hosted, read-only) and the [FV-A1 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md). It is the design basis for KAN-58 if the owner approves KAN-57 ([approval summary](2026-12-04-kan57-approval-summary.md)); it is **not** an implementation authorization. Statuses below say "local", "hosted catalog", "owner dashboard read", "documentation claim" or "I-c" (post-deploy check on hosted).
+**Version 0.12, 2026-12-04.** This version folds in package I-a: [round 4a](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-account-lifecycle-feasibility-round4a.md) (local), [round 4b](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-account-lifecycle-feasibility-round4b.md) (local; provider documentation claims labelled), the [hosted catalog read](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-hosted-deletion-read.md) (hosted, read-only) and the [FV-A1 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-hosted-auth-read-fv-a1.md). It is the design basis for KAN-58 if the owner approves KAN-57 ([approval summary](2026-12-04-kan57-approval-summary.md)); it is **not** an implementation authorization. Statuses below say "local", "hosted catalog", "owner dashboard read", "documentation claim" or "I-c" (post-deploy check on hosted).
 - **OD-B3 accepted (owner, 2026-12-04):** 5 admissions per user per 24 h and a **5-minute** in-flight window. The spec said 2 minutes in §5.1 ISSUE_TICKET, §5.3 (two devices) and D09; all three now say 5 minutes. Round 4a A4 (local): a pending row at 4 min and 4 min 50 s gives `IN_PROGRESS`; at 5 min 10 s and 6 min it is superseded; the 6th admission in 24 h gives `RATE_LIMITED`; the window resets after 24 h. Admit checks the limit **before** the pending check, so a user at the limit with a pending row gets `RATE_LIMITED`. This is the specified order and the round 4a prototype code has it, but it was **not tested** (A4 tested fenced rows only).
 - **`PF_DELETION_ACCOUNT_GONE` (D25 extension), local:** ENSURE_ROW matches schema `public`, table `account_deletion_requests` and constraint `account_deletion_requests_user_fk` (round 4a A1, A2). The message-language part is **not demonstrated** (A3: no non-English message catalog in the image).
 - **Fresh authentication (round 4b FV-B4, local):** the gateway is a pre-filter only; the function must refuse a missing or non-Bearer `Authorization` itself (new requirement, not demonstrated by the probe; D01, v0.12.1); `iss` is compared with a configured public project URL; any `getUser` error is a 401; check 5 verified on real tokens (§3).
@@ -45,7 +45,7 @@
 
 **Version 0.11.5, 2026-11-20.** This version responds to the Codex evidence review of round 3b (`b35392c`): **local round-3b feasibility closed**, with the explicitly open D25 extension; not an implementation authorization. One Low wording fix: D26 names `PF_DELETION_ACCOUNT_GONE` instead of the superseded ENSURE_ROW `23503`. D25's open item now includes same-named constraints on unrelated tables.
 
-**Version 0.11.4, 2026-11-19.** This version folds in the [round-3b evidence](../testing/2026-11-19-account-lifecycle-feasibility-round3b.md) (local disposable stack, all four cases confirmed):
+**Version 0.11.4, 2026-11-19.** This version folds in the [round-3b evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility-round3b.md) (local disposable stack, all four cases confirmed):
 - **FENCE_ALL's pending-only return** is verified.
 - **D20.7's commit-order check** is redone at full precision inside PostgreSQL.
 - **The lookup-failure mapping** matches in all 100 combinations.
@@ -60,7 +60,7 @@ Because message matching is fragile (FK names are unique only per table, and mes
 - **Sequential and simulated evidence** is qualified as such.
 - **`23503` counts as account deletion only for ENSURE_ROW's user foreign key.**
 
-**Version 0.11.2, 2026-11-19.** This version folds in the [round-3 evidence](../testing/2026-11-19-account-lifecycle-feasibility-round3.md) (local disposable stack, all 11 cases confirmed). Clarifications from its seven discrepancies:
+**Version 0.11.2, 2026-11-19.** This version folds in the [round-3 evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility-round3.md) (local disposable stack, all 11 cases confirmed). Clarifications from its seven discrepancies:
 - the barrier comes before ENSURE_ROW in ISSUE_TICKET and admission;
 - FENCE_ALL returns `previous` only for a `pending` row;
 - `55P03` and `23503` are added to the error handling;
@@ -81,7 +81,7 @@ Because message matching is fragile (FK names are unique only per table, and mes
 - **V9-2:** FENCE_ALL creates and locks the row before reading the previous generation.
 - **V9-3:** one barrier prefix (`PF_DELETION_PAUSED`) for every RPC; database-error propagation (D25) is separated from Edge mapping (D26).
 
-**Version 0.9, 2026-11-19.** This version folds in the [round-2 evidence](../testing/2026-11-19-account-lifecycle-feasibility-round2.md) (local disposable stack). FV-B9, FV-B10, D17, D20–D22, D24 and D25 are confirmed locally. Clarifications:
+**Version 0.9, 2026-11-19.** This version folds in the [round-2 evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility-round2.md) (local disposable stack). FV-B9, FV-B10, D17, D20–D22, D24 and D25 are confirmed locally. Clarifications:
 - FENCE reads the previous generation first;
 - `GONE` is unreachable;
 - one error-prefix table;
@@ -122,7 +122,7 @@ Because message matching is fragile (FK names are unique only per table, and mes
 
 **Version 0.3, 2026-11-19, for the focused Codex follow-up review.** Implementation, migrations, Edge Function deployment and destructive tests are not authorized.
 
-**Changes in 0.3:** runtime results from the [feasibility evidence](../testing/2026-11-19-account-lifecycle-feasibility.md) are folded in.
+**Changes in 0.3:** runtime results from the [feasibility evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility.md) are folded in.
 - FV-B1, B2, B3 and B4: confirmed.
 - FV-B5: supabase-js hides the guard's error, so the function reconciles after *any* non-200 response (section 5.1).
 - FV-B3: `auth.flow_state` rows stay behind after deletion (sections 6 and 7).
@@ -134,7 +134,7 @@ Because message matching is fragile (FK names are unique only per table, and mes
 
 **Sources:**
 - the [Slice 3 decision record](2026-11-19-slice-3-decision-record.md), section 6 (KAN-57, option B);
-- the Codex account-lifecycle review (H1, H2, H5, M1, M2, M3) and its follow-up, in [`docs/reviews/2026-11-19/`](../reviews/2026-11-19/);
+- the Codex account-lifecycle review (H1, H2, H5, M1, M2, M3) and its follow-up, in [`docs/reviews/2026-11-19/`](https://github.com/Micha0371/PantryFlow/tree/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/reviews/2026-11-19);
 - [the account-lifecycle overview](2026-11-19-account-lifecycle-overview.md), which holds the threat model, dispositions, provider assumptions, owner decisions and sequence.
 
 **Tickets:**
@@ -162,7 +162,7 @@ These were verified by reading the source. Execution is not verified.
 | Signup creates one profile, one owned household and one owner membership through triggers. This is not a database-wide invariant. | `00001` `handle_new_user`, `handle_new_profile` |
 | Clients have no write grants on households or memberships; only privileged roles can change them. | `00001`/`00002` grants and policies |
 | No Supabase Storage is used by the app. | grep of `lib/` and `app/` |
-| **Hosted catalog (2026-12-04):** every FK that references `auth.users`, `auth.sessions` or `auth.mfa_factors` and its `ON DELETE` action is **identical** on hosted and local. Besides the cascades above: `auth.mfa_recovery_code_sets`, `auth.oauth_authorizations`, `auth.oauth_consents`, `auth.webauthn_challenges`, `auth.webauthn_credentials` cascade from the user; `auth.scim_users` is **SET NULL** and holds no PantryFlow data (no SCIM is configured); `auth.mfa_challenges` cascades via factors; `auth.refresh_tokens` and `auth.mfa_amr_claims` via sessions. `auth.flow_state` has no FK. Hosted Auth schema migration `20261116120000` is newer than local `20261030120000`: re-read the Auth version before the I-c deploy (FV-A1 recorded v2.198.0 on 2026-11-21). | [Hosted read](../testing/2026-12-04-hosted-deletion-read.md) (catalog only; hosted) |
+| **Hosted catalog (2026-12-04):** every FK that references `auth.users`, `auth.sessions` or `auth.mfa_factors` and its `ON DELETE` action is **identical** on hosted and local. Besides the cascades above: `auth.mfa_recovery_code_sets`, `auth.oauth_authorizations`, `auth.oauth_consents`, `auth.webauthn_challenges`, `auth.webauthn_credentials` cascade from the user; `auth.scim_users` is **SET NULL** and holds no PantryFlow data (no SCIM is configured); `auth.mfa_challenges` cascades via factors; `auth.refresh_tokens` and `auth.mfa_amr_claims` via sessions. `auth.flow_state` has no FK. Hosted Auth schema migration `20261116120000` is newer than local `20261030120000`: re-read the Auth version before the I-c deploy (FV-A1 recorded v2.198.0 on 2026-11-21). | [Hosted read](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-hosted-deletion-read.md) (catalog only; hosted) |
 | Existing tests deliberately hard-delete an *author* whose rows live in another household and expect `created_by` to become null: `tests/database.test.cjs:133`, `supabase/tests/database/shopping.test.sql:87–90`, `tests/integration/behavior.integration.ts:251–258`. Fixture cleanup deletes users through the Admin API. | repository |
 
 ## 2. Architecture
@@ -619,17 +619,17 @@ No periods are invented. "Unverified" means it needs a plan or settings read (au
 
 **Restoration and the deletion ledger [Requirement approved, OD-B5, 2026-11-19; design below for review]:**
 
-**Update 2026-11-26 (appended; the table above is unchanged):** facts found since, recorded in the [retention boundaries](../release-readiness/2026-11-26-deletion-retention-boundaries.md):
+**Update 2026-11-26 (appended; the table above is unchanged):** facts found since, recorded in the [retention boundaries](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/release-readiness/2026-11-26-deletion-retention-boundaries.md):
 - **R-2:** the hosted project does not write Auth audit entries to the database (dashboard setting, FV-A1). Auth v2.198.0 writes a `user_deleted` entry with the email when the Admin API deletes a user, unless that storage is disabled.
 - **R-2b:** Auth v2.198.0 deletes flow states older than 24 hours only when `DB.CleanupEnabled` is set, and the default is off (`cleanup.go`, `configuration.go`). Whether hosted enables it is unknown.
 - **R-3:** on Free, API and database logs are kept 1 day and Auth audit logs 24 hours (pricing page, FV-A1).
 - **R-4:** the hosted project has **no backups and no PITR** (Free plan, FV-A1).
 - **R-8 (owner, 2026-11-26):** 90 days after case closure for the support thread and the minimal log, then deletion; subject to legal review and any legal hold.
 - **R-2b (owner, 2026-11-26):** unknown retention is not accepted as final; no additional privileged deletion; confirm hosted cleanup or observe with an app-created account.
-- **R-5:** Resend is the custom SMTP sender ([2026-11-09 record](../release-readiness/2026-11-09.md), [sender check](../release-readiness/2026-11-10-email-authentication.md)). Its retention is still unverified.
+- **R-5:** Resend is the custom SMTP sender ([2026-11-09 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/release-readiness/2026-11-09.md), [sender check](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/release-readiness/2026-11-10-email-authentication.md)). Its retention is still unverified.
 
 **Update 2026-12-04 (appended; the table and the 2026-11-26 update above stay as history):**
-- **R-2b, hosted read** ([record](../testing/2026-12-04-hosted-deletion-read.md), aggregate only): `auth.flow_state` has 9 rows, all older than 24 h, the oldest about 24 days 19 h. **The 24-hour cleanup is not confirmed; overdue rows were observed** (v0.12.1, V12-3). Possible explanations: cleanup disabled (Auth v2.198.0 runs it only with `DB.CleanupEnabled`), cleanup failing, or changed provider behaviour; the hosted Auth version was not re-read since 2026-11-21. The read shows ages only, not which rows belong to which user or whether that user was deleted.
+- **R-2b, hosted read** ([record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-hosted-deletion-read.md), aggregate only): `auth.flow_state` has 9 rows, all older than 24 h, the oldest about 24 days 19 h. **The 24-hour cleanup is not confirmed; overdue rows were observed** (v0.12.1, V12-3). Possible explanations: cleanup disabled (Auth v2.198.0 runs it only with `DB.CleanupEnabled`), cleanup failing, or changed provider behaviour; the hosted Auth version was not re-read since 2026-11-21. The read shows ages only, not which rows belong to which user or whether that user was deleted.
 - **OD-B7 reopened:** the owner's 2026-11-26 condition (hosted cleanup confirmed, or observed under KAN-77) is not met: the cleanup is not confirmed. **Owner decision 2026-12-04: option (a)**, conditional on its acceptance criteria (v0.12.2). Options as presented:
   - **(a)** the deletion function deletes U's `auth.flow_state` rows after the confirmed delete, in the same transaction. Acceptance criteria (V12-3), each a KAN-58 test, with the hosted parts in the pre-deploy catalog read or I-c:
     - the effective `SELECT` and `DELETE` privileges of the function's owner on `auth.flow_state`, and any RLS on it (local, and a hosted catalog read before deploy);
