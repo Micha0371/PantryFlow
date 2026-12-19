@@ -5,7 +5,7 @@
 -- includes inherited and PUBLIC grants, independent of RLS) and compares them to a written allowlist.
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA extensions;
-SELECT plan(8);
+SELECT plan(11);
 
 -- Must equal supabase/config.toml [api] schemas; tests/exposed-surface.test.cjs enforces that.
 -- exposed-schemas: public,graphql_public
@@ -79,6 +79,13 @@ CREATE FUNCTION pg_temp.surface() RETURNS SETOF text LANGUAGE sql AS $f$
   WHERE n.nspname IN (SELECT name FROM exposed_schemas) AND has_function_privilege(r, pr.oid, 'EXECUTE')
 $f$;
 
+-- SECURITY DEFINER functions of exposed schemas that a client can execute.
+CREATE FUNCTION pg_temp.secdef_exposed() RETURNS SETOF text LANGUAGE sql AS $f$
+ SELECT format('%s.%s(%s) %s', n.nspname, p.proname, pg_catalog.oidvectortypes(p.proargtypes), r.r)
+ FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN (VALUES ('anon'),('authenticated')) r(r)
+ WHERE n.nspname IN (SELECT name FROM exposed_schemas) AND p.prosecdef AND has_function_privilege(r.r, p.oid, 'EXECUTE')
+$f$;
+
 SELECT isnt_empty('SELECT 1 FROM exposed_schemas', 'the exposed schema list is not empty');
 
 -- (a) every actual grant is allowlisted; (b) every allowlist entry is actually granted.
@@ -87,9 +94,7 @@ SELECT is(ARRAY(SELECT s FROM pg_temp.surface() s EXCEPT SELECT entry FROM surfa
 SELECT is(ARRAY(SELECT entry FROM surface_allowlist EXCEPT SELECT s FROM pg_temp.surface() s ORDER BY 1),
           ARRAY[]::text[], 'no stale allowlist entry');
 
-SELECT is(ARRAY(SELECT format('%s.%s(%s) %s', n.nspname, p.proname, pg_catalog.oidvectortypes(p.proargtypes), r.r)
-   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN (VALUES ('anon'),('authenticated')) r(r)
-   WHERE n.nspname IN (SELECT name FROM exposed_schemas) AND p.prosecdef AND has_function_privilege(r.r, p.oid, 'EXECUTE') ORDER BY 1),
+SELECT is(ARRAY(SELECT d FROM pg_temp.secdef_exposed() d ORDER BY 1),
   ARRAY[]::text[], 'no SECURITY DEFINER function in an exposed schema is executable by a client');
 
 -- Negative control, after the main comparison so it cannot leak into it: objects created by the default
@@ -104,6 +109,28 @@ SELECT is(ARRAY(SELECT DISTINCT split_part(s,'|',1)||'|'||split_part(s,'|',2) FR
 SELECT ok((SELECT count(*) FROM pg_temp.surface() s WHERE s LIKE '%zz\_surface\_control%' AND s LIKE '%|anon|%') > 0,
   'control: the inherited default grants reach anon');
 
+-- Column branch: a client with no table-level privilege but a column-level grant must be reported.
+CREATE TABLE public.zz_surface_control_cols(id int, secret int);
+REVOKE ALL ON public.zz_surface_control_cols FROM anon, authenticated;
+GRANT SELECT (id) ON public.zz_surface_control_cols TO authenticated;
+SELECT is(ARRAY(SELECT s FROM pg_temp.surface() s WHERE s LIKE '%zz\_surface\_control\_cols%'),
+  ARRAY['column|public.zz_surface_control_cols.id|authenticated|SELECT'],
+  'control: a column-level grant without a table-level grant is reported (column branch)');
+-- Schema branch: a new schema with USAGE for a client must be reported.
+CREATE SCHEMA zz_surface_control_schema;
+GRANT USAGE ON SCHEMA zz_surface_control_schema TO anon;
+SELECT is(ARRAY(SELECT s FROM pg_temp.surface() s WHERE s LIKE '%zz\_surface\_control\_schema%'),
+  ARRAY['schema|zz_surface_control_schema|anon|USAGE'],
+  'control: a new schema granted to a client is reported (schema branch)');
+-- SECURITY DEFINER branch: a client-executable SECURITY DEFINER function must be reported by that assertion's query.
+CREATE FUNCTION public.zz_surface_control_definer() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1';
+SELECT is(ARRAY(SELECT d FROM pg_temp.secdef_exposed() d ORDER BY 1),
+  ARRAY['public.zz_surface_control_definer() anon','public.zz_surface_control_definer() authenticated'],
+  'control: a client-executable SECURITY DEFINER function is reported (security definer branch)');
+
+DROP TABLE public.zz_surface_control_cols;
+DROP SCHEMA zz_surface_control_schema;
+DROP FUNCTION public.zz_surface_control_definer();
 DROP TABLE public.zz_surface_control_table;
 DROP FUNCTION public.zz_surface_control_fn();
 DROP SEQUENCE public.zz_surface_control_seq;
