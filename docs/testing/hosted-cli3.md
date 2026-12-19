@@ -59,3 +59,28 @@ Checked against `--help` of the pinned CLI 3.2.0; no hosted command was run for 
 - step 5 returns anything other than 422 `weak_password` with reason `length`
 
 Report to the owner before going further.
+
+## 5. Failed migration: stop, roll back, forward-fix
+
+**The file that fails rolls back; files earlier in the same push stay applied.** The KAN-67 rehearsal showed this locally for the refusal cases N1 to N5, each with one pending file per push: the ledger, the catalog and the inventory were unchanged after each refusal (record: `MWSoftworks: PantryFlow/docs/testing/2026-12-19-kan67-populated-migration-rehearsal.md`). A push with several pending files can stop part way, so read the ledger to see where it stopped before anything else. On hosted, the 2026-11-11 attempt at 00004 failed and rolled back ([hosted-shopping-migration.md](hosted-shopping-migration.md), "Attempt record"); its cause was the push role's search path, not the data.
+
+1. **Stop. Do not retry.** A second push of the same file fails the same way.
+2. **Read, change nothing.** Read the migration ledger (which files applied) and the read-only snapshots of the affected tables.
+3. **Decide the cause, with the owner.**
+   - **Data conflict** (a constraint or check refused existing rows): correct the conflicting rows explicitly, and only with the owner's decision. Never merge rows, rename them silently or delete user data to make a migration pass.
+   - **Not a data failure** (for example the push role's search path, a missing extension or privilege, a statement error): the fix is an owner-decided new or corrected migration file that has not been applied anywhere persistent. Never edit an applied file.
+4. **Push again with its own approval.** The earlier approval does not carry over (section 2, rule 5).
+
+A migration that applied but turns out wrong is fixed by a **new** forward migration, never by editing an applied file. A restore is only for data loss, and always goes into a new project ([operator guide](../release-readiness/2026-12-06-in-app-deletion-operator-guide.md), section 5).
+
+## 6. Local rehearsal before a hosted push
+
+`node scripts/rehearse-migrations.cjs --all`, run from `pantry-flow/`, runs the populated upgrade (migrations applied one at a time over synthetic rows), the refusal cases and the restore rehearsal on a disposable second local stack (`pantryflow-kan67`, ports 554xx). It never touches the shared test stack or any hosted project. Its evidence goes to `pantry-flow/.verification/kan67/<run>/`.
+
+Limits to know before running it:
+
+- **Each new migration needs a seed step and fingerprint columns in the harness.** The step count is fixed and the run refuses an unknown migration count, so a new file means harness work first.
+- **Do not run two rehearsals at once.** They share the stack `pantryflow-kan67`.
+- **After an interrupted run**, clean up by hand from `pantry-flow/`: `node node_modules/supabase/dist/supabase.js stop --no-backup --project-id pantryflow-kan67 --workdir .verification/kan67/stack`, then delete `.verification/kan67/<run>/dump/` (it holds synthetic data).
+
+This is available, not a mandatory gate. Whether a rehearsal must precede each hosted push is an owner decision.

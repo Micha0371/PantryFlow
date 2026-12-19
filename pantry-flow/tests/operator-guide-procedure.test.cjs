@@ -613,3 +613,151 @@ test('guide section 7 step 9 says why a trigger-count stop with the account gone
   const stopped = bullet(step(9), '- **Stopped for the owner**');
   assert.match(stopped, /A trigger count other than 1 with the account gone therefore sends the "Nothing deleted" reply even though `account_deleted` goes out in step 8: the reply errs on the safe side, and the deletion notice goes out once the owner has resolved the stop and step 7 is complete\./);
 });
+
+// Section 5 steps 2 and 4 to 7 (KAN-67): the restore copy path, the containment step (the file
+// scripts/rehearsal/containment.sql and its check file), the hosted verification, the access rule and the unban.
+// Slices are taken by heading text; a missing marker fails the test instead of reading to the end of the file.
+function section5() {
+  const text = read(guidePath);
+  const start = text.indexOf('\n## 5. Restore selection\n');
+  assert.ok(start >= 0, 'guide section 5 exists');
+  const end = text.indexOf('\n## ', start + 1);
+  assert.ok(end > start, 'guide section 6 follows section 5');
+  const slice = text.slice(start, end);
+  assert.ok(slice.length > 0 && slice.length < text.length / 2, 'section 5 is a small part of the guide');
+  return slice;
+}
+
+function between(text, from, to) {
+  const a = text.indexOf(from);
+  const b = text.indexOf(to);
+  assert.ok(a >= 0 && b > a, `"${from}" and "${to}" exist in order`);
+  return text.slice(a, b);
+}
+
+const restoreStep = () => between(section5(), '\n2. Restore into an isolated **new** project', '\n3. Record each selection');
+const containmentStep = () => between(section5(), '\n4. Before any traffic reaches the restored project', '\n5. Verify the restored copy');
+const verifyStep = () => between(section5(), '\n5. Verify the restored copy', '\n6. Do not open access');
+const accessStep = () => between(section5(), '\n6. Do not open access', '\n7. **Unban.**');
+const unbanStep = () => between(section5(), '\n7. **Unban.**', '\n**Loss rule');
+const backupsSection = () => between(read(guidePath), '### Backups and restores', '### Preconditions outside the rollout');
+const sqlBlocks = text => [...text.matchAll(/```sql\n([\s\S]*?)\n\s*```/g)].map(match => match[1].split('\n').map(line => line.trim()).filter(Boolean));
+const sqlFile = name => read(path.resolve(__dirname, '..', 'scripts', 'rehearsal', name))
+  .split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('--'));
+
+test('guide section 5 step 4 is the written containment step, not a placeholder', () => {
+  const s5 = section5();
+  assert.ok(!/not yet written or rehearsed/.test(s5), 'the placeholder status line is gone');
+  assert.ok(!/has \*\*not\*\* been run/.test(s5), 'the rehearsal is no longer called not run');
+  const step4 = containmentStep();
+  assert.ok(step4.includes('`pantry-flow/scripts/rehearsal/containment.sql`'), 'names the file');
+  assert.ok(step4.includes('on the **new** project, as `postgres`'), 'role and target');
+  assert.ok(step4.includes('Run it before any traffic.'), 'before any traffic');
+  assert.ok(step4.includes('deletes every session (refresh tokens and MFA claims cascade), refresh token, one-time token and pending auth code'), 'sessions, refresh tokens, one-time tokens');
+  assert.ok(step4.includes('bans the selected users for 100 years'), 'the 100-year ban');
+  assert.ok(step4.includes('Ban with a finite date, never `infinity`'), 'never infinity');
+  assert.ok(step4.includes('keeps the deletion barrier paused'), 'the barrier stays paused');
+});
+
+test('guide section 5 step 4 is runnable on hosted: psql, one transaction, stop on error, the selection literal', () => {
+  const step4 = containmentStep();
+  assert.ok(step4.includes('the dashboard SQL editor and `supabase db query` cannot run it as written, because `:\'selected\'` is a psql variable'), 'why psql');
+  assert.ok(step4.includes('-v ON_ERROR_STOP=1 --single-transaction'), 'stop on error, one transaction');
+  assert.ok(step4.includes('-f pantry-flow/scripts/rehearsal/containment.sql'), 'the command runs the file');
+  assert.ok(step4.includes('that the selection CLI prints (`--format containment`)'), 'the selection CLI prints the literal');
+  assert.ok(/-v selected="<node scripts\/restore-selection\.cjs[^\n]*--format containment>"/.test(step4), 'the command takes the literal from the selection CLI');
+  assert.ok(step4.includes('`--single-transaction` and `ON_ERROR_STOP` make it all or nothing'), 'all or nothing');
+  const command = /```\n\s*psql [^\n]*\n\s*```/.exec(step4);
+  assert.ok(command, 'the psql command is shown');
+  assert.ok(!/BEGIN|COMMIT/.test(sqlBlocks(step4)[0].join('\n')), 'no BEGIN or COMMIT in the block: psql supplies the transaction');
+});
+
+test('guide section 5 step 4 stops on the production ref and never imports the old signing keys', () => {
+  const step4 = containmentStep();
+  assert.ok(step4.includes('**Target rule, before running:**'), 'target rule');
+  assert.ok(step4.includes('must be the new project and **not** the production ref `oiqteedkfwmcertgxqga`'), 'not the production ref');
+  assert.ok(step4.includes('would sign everyone out and ban live users'), 'what production containment does');
+  assert.ok(step4.includes('Stop if it is production, and stop if you are unsure.'), 'stop');
+  assert.ok(step4.includes("**Never import the old project's JWT secret or signing keys into the new project:**"), 'no old signing keys');
+});
+
+test('guide section 5 step 4 shows containment.sql and containment-check.sql statement for statement', () => {
+  const step4 = containmentStep();
+  const blocks = sqlBlocks(step4);
+  assert.equal(blocks.length, 2, 'two sql blocks: the step and its check');
+  const file = sqlFile('containment.sql');
+  assert.ok(file.length >= 7, 'containment.sql has its statements');
+  assert.deepEqual(blocks[0], file, 'the guide block is the file, statement for statement');
+  const tables = lines => [...new Set(lines.join('\n').match(/auth\.[a-z_]+/g) || [])].sort();
+  assert.ok(tables(file).length >= 5, 'the file names the auth tables');
+  assert.deepEqual(tables(blocks[0]), tables(file));
+  assert.ok(blocks[0].some(line => /interval '100 years'/.test(line)) && !blocks[0].some(line => /infinity/.test(line)), 'finite ban in the block');
+  assert.deepEqual(blocks[1], sqlFile('containment-check.sql'), 'the check block is containment-check.sql');
+  assert.ok(step4.includes('`pantry-flow/scripts/rehearsal/containment-check.sql`'), 'names the check file');
+});
+
+test('guide section 5 step 4 checks with SQL the owner can run, not with tokens', () => {
+  const step4 = containmentStep();
+  assert.ok(step4.includes('sessions, refresh_tokens, one_time_tokens, flow_state and oauth_authorizations are 0'), 'the zero counts');
+  assert.ok(step4.includes('`selected_banned` equals `selected_present`'), 'banned equals present');
+  assert.ok(step4.includes('`paused` is `t`'), 'paused');
+  assert.ok(step4.includes('`selected_total` equals the number of UUIDs in the literal the selection tool printed (0 only when it printed `{}`)'), 'total tied to the printed literal');
+  assert.ok(step4.includes('If `selected_total` is above 0 and `selected_present` is 0, stop: it is the wrong project or a wrong literal.'), 'present 0 is a stop');
+  assert.ok(step4.includes('An empty selection (`{}`) counts only after the owner has confirmed the ledger file and the recovery point and that no intent falls in the window; record that confirmation'), 'empty selection needs the owner');
+  assert.ok(/-v ON_ERROR_STOP=1 -v selected="<the same literal>" -f pantry-flow\/scripts\/rehearsal\/containment-check\.sql/.test(step4), 'check stops on error');
+  assert.ok(step4.includes('`selected_missing` lists every selected UUID that is not in `auth.users`'), 'missing UUIDs');
+  assert.ok(step4.includes("The one sign-in is the owner's **own test account** (outside the selection)"), 'own test account only');
+  assert.ok(!/every refresh token from the old project is refused/.test(step4), 'no token-based check');
+});
+
+test('guide section 5 step 2: the logical path is a copy, the Pro restore is the restore path', () => {
+  const step2 = restoreStep();
+  assert.ok(step2.includes('**Restore path (Pro):** the dashboard\'s "Restore to a New Project" from a daily backup') && step2.includes('It is the only path that returns an older state.'), 'Pro restore is the restore path');
+  assert.ok(step2.includes('It needs a paid plan with physical backups'), 'paid plan with physical backups');
+  assert.ok(step2.includes('a data-only load is a **copy of a live project at the time of the dump**'), 'a copy of a live project');
+  assert.ok(step2.includes('it is not a recovery of an older state'), 'not a recovery');
+  assert.ok(step2.includes('`supabase db dump --data-only --use-copy --remote=<ref>`'), 'dump from hosted needs --remote');
+  assert.ok(step2.includes('`Target:` check of [hosted-cli3](../testing/hosted-cli3.md) section 2 (without `--remote`, CLI 3 dumps the local stack)'), 'target check');
+  assert.ok(step2.includes("apply migrations until its migration ledger equals the source's"), 'ledger equals the source, no fixed range');
+  assert.ok(!/00001-00008/.test(step2), 'no hard-coded migration range');
+  assert.ok(step2.includes('count the rows of **every table in the dump** on the new project'), 'count every dumped table');
+  assert.ok(step2.includes('truncate in that same transaction every table that already had rows (log each one)'), 'truncate and log');
+  assert.ok(step2.includes('`SET session_replication_role = replica`'), 'replica mode');
+  assert.ok(step2.includes('`copyTables` and `dataOnlyStream` in `pantry-flow/scripts/rehearsal/restore.cjs`'), 'names the harness code');
+  assert.ok(step2.includes('**milliseconds since the Unix epoch**'), 'at is milliseconds');
+  assert.ok(step2.includes('An empty ledger file is refused (exit 2) unless `--allow-empty` is given'), 'empty ledger');
+});
+
+test('guide section 1 gates a paid plan on the owner check and keeps the copy and restore paths apart', () => {
+  const backups = backupsSection();
+  assert.ok(backups.includes('**Owner check before paying for Pro:**') && backups.includes('**physical** daily backups'), 'owner check before paying');
+  assert.ok(backups.includes('a likely but unconfirmed fit'), 'Postgres 17.11 fit is unconfirmed');
+  assert.ok(backups.includes('"Restore to a New Project" from a daily backup is a database-only physical copy of an older state'), 'restore path');
+  assert.ok(backups.includes('is a **copy of a live project as it is at the time of the dump**'), 'logical copy');
+  assert.ok(backups.includes("whose migrations equal the source's migration ledger"), 'ledger equality');
+  assert.ok(!/00001-00008 applied first/.test(backups), 'no hard-coded migration range');
+  assert.ok(backups.includes('Nothing that creates one is enabled before the owner accepts the restore rehearsal'), 'the gate stays');
+  assert.ok(backups.includes('pins the production ref'), 're-pointing needs a build');
+});
+
+test('guide section 5 step 5 verifies the restored copy read-only before re-apply or opening', () => {
+  const step5 = verifyStep();
+  assert.ok(step5.includes('`pantry-flow/scripts/catalog-snapshot.sql` and `pantry-flow/scripts/baseline-inventory.sql`'), 'both snapshot files');
+  assert.ok(step5.includes('last pre-incident hosted snapshots'), 'compared with the last hosted snapshots');
+  assert.ok(step5.includes('`pantry-flow/supabase/tests/database/exposed_surface.test.sql`') && step5.includes('`pg_temp.surface()`'), 'exposed surface');
+  assert.ok(step5.includes('Count the rows of each of the five app tables'), 'row counts');
+  assert.ok(step5.includes('The pgTAP suite is **not** run against a hosted project'), 'pgTAP not on hosted');
+});
+
+test('guide section 5 step 6 keeps the global access rule and names the open owner decision', () => {
+  const step6 = accessStep();
+  assert.ok(step6.includes('Do not open access until every selected intent is resolved and verified: spec §7 step 6'), 'global rule');
+  assert.ok(step6.includes('**open owner decision**; until it is decided, the global rule applies'), 'open owner decision');
+});
+
+test('guide section 5 step 7 unbans only an unresolved user, with the per-UUID record', () => {
+  const step7 = unbanStep();
+  assert.ok(step7.includes("UPDATE auth.users SET banned_until = NULL WHERE id = '<user id>'::uuid;"), 'the unban statement');
+  assert.ok(step7.includes("only with the owner's per-UUID record on tab 2"), 'per-UUID record');
+  assert.ok(step7.includes('A user in the deleted set is never unbanned'), 'deleted users stay banned');
+});
