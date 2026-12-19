@@ -3,7 +3,7 @@
 The owner reviewed the consolidated Slice 3 decision briefing on 2026-11-19 and approved the decisions below, with amendments. This record is authoritative for them. Each affected Jira issue gets a dated comment that points here; descriptions are not rewritten.
 
 The decisions resolve:
-- S3-Q3, S3-Q4 (D5) and S3-Q7 in [the QA integration plan](2026-11-18-slice-3-qa-integration-dry-run.md), section F;
+- S3-Q3, S3-Q4 (D5) and S3-Q7 in [the QA integration plan](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-11-18-slice-3-qa-integration-dry-run.md), section F;
 - S3-Q6, which is OPS-01 ([KAN-104](https://michaelwuerthner.atlassian.net/browse/KAN-104));
 - [KAN-81](https://michaelwuerthner.atlassian.net/browse/KAN-81);
 - [KAN-57](https://michaelwuerthner.atlassian.net/browse/KAN-57).
@@ -146,7 +146,7 @@ The preferred design is a narrowly scoped Supabase Edge Function that uses the s
 
 ## 7. Release gates (amended)
 
-These amend section G of [the Codex integration plan](2026-11-18-slice-3-codex-integration-dry-run.md). Unlisted gates are unchanged.
+These amend section G of [the Codex integration plan](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-11-18-slice-3-codex-integration-dry-run.md). Unlisted gates are unchanged.
 
 | Gate | Change |
 |---|---|
@@ -247,7 +247,7 @@ Corrective comments on **KAN-81** (session rule) and **KAN-57** (execution path)
 - **Sign-in:** the account's saved choice applies.
 - **Detection:** `expo-localization` (new dependency approved).
 
-Design: [KAN-61 language selection](2026-11-22-kan-61-language-selection-design.md).
+Design: [KAN-61 language selection](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-11-22-kan-61-language-selection-design.md).
 
 ## Amendment 3 — 2026-11-24 (beta line B7 and Android distribution)
 

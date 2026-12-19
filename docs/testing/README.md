@@ -19,13 +19,13 @@ the same pull request. SDK/native dependency upgrades stay on a separate branch
 and require the entire harness, a fresh Android build and a physical-device
 smoke test. Production follow-ups remain in `production-follow-ups.md`.
 
-Current regression baseline: annotated tag `pantryflow/slice-2-baseline` (`ec0dbdd`, merge of PR #40), set by the owner on 2026-11-18 when Slice 2 was accepted. Its full Android run is 44225392722 on the tree-identical `505ab2b`; its quality assessment is [the 2026-11-18 QA baseline](../quality/2026-11-18-quality-assessment-baseline.md). Compare Slice 3 regressions against this tag.
+Current regression baseline: annotated tag `pantryflow/slice-2-baseline` (`ec0dbdd`, merge of PR #40), set by the owner on 2026-11-18 when Slice 2 was accepted. Its full Android run is 44225392722 on the tree-identical `505ab2b`; its quality assessment is [the 2026-11-18 QA baseline](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/quality/2026-11-18-quality-assessment-baseline.md). Compare Slice 3 regressions against this tag.
 
 Repository: `Micha0371/PantryFlow`, renamed from `Micha0371/VSCode-Environment` on 2026-11-18. GitHub redirects the old URLs, so links in dated records keep working; never create a new repository under the old name, or the redirect stops. The SonarCloud project key stays `Micha0371_VSCode-Environment`.
 
 Historical reference baseline: `e6dbcf8`. PF-TEST-001 was implemented on `pantryflow/pf-test-001`; use a new branch for subsequent tasks and never rewrite or retag the validated baseline. No application source, business rules, migrations or production configuration are changed for tests.
 
-Read [the existing inventory](existing-inventory.md), [behavior matrix](coverage-matrix.md), and [independent production tasks](production-follow-ups.md).
+Read [the existing inventory](existing-inventory.md), [behavior matrix](coverage-matrix.md), and independent production tasks (MWSoftworks `PantryFlow/docs/testing/production-follow-ups.md`).
 
 Hosted checks with confirmed disposable accounts, exact cleanup and read-only
 catalog comparison are documented in [hosted verification](hosted-verification.md). Hosted commands on the pinned CLI 3, and the hosted Auth password
@@ -102,7 +102,7 @@ npm run db:start
 npm run test:local
 ```
 
-The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320–54324. On an explicitly disposable stack, reset applies the migration sequence (historical migrations stay unchanged), then runs the pgTAP suites for business behavior, the running PostgreSQL major, write isolation, trigger privileges, deletion and the complete original/new grant boundaries, followed by HTTP/email integration tests. I-b adds local candidate migrations 00007/00008; deletion starts paused and hosted deployment still requires the [I-b gates](../planning/2026-12-05-package-i-b-plan.md). Never reset retained/manual local data to run these checks. No hosted project is linked or read from .env. The status API URL must equal `http://127.0.0.1:54321` before any test client is constructed. A local admin key is used only for local fixture lifecycle/setup; authorization and shopping behavior assertions use ordinary clients.
+The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320–54324. On an explicitly disposable stack, reset applies the migration sequence (historical migrations stay unchanged), then runs the pgTAP suites for business behavior, the running PostgreSQL major, write isolation, trigger privileges, deletion and the complete original/new grant boundaries, followed by HTTP/email integration tests. I-b adds local candidate migrations 00007/00008; deletion starts paused and hosted deployment still requires the [I-b gates](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-12-05-package-i-b-plan.md). Never reset retained/manual local data to run these checks. No hosted project is linked or read from .env. The status API URL must equal `http://127.0.0.1:54321` before any test client is constructed. A local admin key is used only for local fixture lifecycle/setup; authorization and shopping behavior assertions use ordinary clients.
 
 `tests/integration/deletion-session.integration.ts` is explicitly registered in `test:integration`. It runs the production temporary-session service against local Auth with independent generated accounts, real rotation/logout and unchanged main-session controls. It creates no deletion request rows, so exact-ID ordinary fixture cleanup remains valid. Destructive protocol tests must use transaction rollback or the approved fenced deletion path; never delete request rows or disable the guard for teardown. Service tests and SQL rehearsals do not qualify the still-unimplemented Edge/app flow or hosted behavior.
 
@@ -112,7 +112,7 @@ The dedicated `pantryflow-tests` stack uses PostgreSQL major 17 and ports 54320�
 
 A race holder's setup statements run under a 3 s `lock_timeout`: a blocked setup fails with 55P03, and the message names the blocking sessions (masked query), the elapsed time and whether psql had connected. After every race test a probe checks that no `pf_race_` session is left and that the admission row is free. D20.5/D20.6 accepts a double `try_later` refusal (asserting nothing was admitted) for up to 3 rounds, and `parkAtSink().reached` is bounded at 15 s.
 
-Priority 1's [write-isolation protocol](2026-11-24-rls-write-isolation.md) also runs in the database CI job through `npm run test:rls-mutations -- --allow-reset`. It temporarily weakens seven restrictions only on this validated disposable stack, demands matching foreign-state SQL failures, records HTTP INSERT detectors and distinguishes full-table HTTP gateway denials from RLS detectors, then restores intact policies. Sanitized logs, policy diffs and commands are retained with database diagnostics. The normal `db:reset`, `test:db`, `test:integration` and `test:local` entry points hold the same machine-wide lock as Android and the mutation runner; children inherit lock ownership. Do not bypass these wrappers with direct CLI/tsx commands while another local suite is running.
+Priority 1's [write-isolation protocol](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-24-rls-write-isolation.md) also runs in the database CI job through `npm run test:rls-mutations -- --allow-reset`. It temporarily weakens seven restrictions only on this validated disposable stack, demands matching foreign-state SQL failures, records HTTP INSERT detectors and distinguishes full-table HTTP gateway denials from RLS detectors, then restores intact policies. Sanitized logs, policy diffs and commands are retained with database diagnostics. The normal `db:reset`, `test:db`, `test:integration` and `test:local` entry points hold the same machine-wide lock as Android and the mutation runner; children inherit lock ownership. Do not bypass these wrappers with direct CLI/tsx commands while another local suite is running.
 
 `environment.test.sql` checks the actual server, not only config.toml. KAN-30's
 negative run used a separate ignored config with major 15 and isolated ports:
@@ -136,7 +136,7 @@ Shopping HTTP tests reuse those fixtures and separate authenticated clients for
 concurrent add/rename/reopen conflicts. The final shared-member case uses the
 local admin client only to move fixture membership and delete the fixture
 author; member clients verify the resulting permissions and null attribution.
-See [the shopping database contract](../planning/slice-2-shopping-database.md).
+See [the shopping database contract](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/slice-2-shopping-database.md).
 
 ## Android E2E
 

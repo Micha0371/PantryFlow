@@ -372,7 +372,7 @@ go per step):
 
 Security Advisor (owner-reported from the dashboard, 2026-12-14 about 02:35
 CET, no screenshot): the warnings on `rls_auto_enable()` are gone (the two lints
-named in the [SEC-02 table](2026-11-21-sec02-hosted-drift-check.md)). Four remain,
+named in the [SEC-02 table](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-sec02-hosted-drift-check.md)). Four remain,
 on "the two trigger functions" (owner's words), which the SEC-02 table names as
 `handle_new_user()` and `handle_new_profile()` (KAN-133).
 
@@ -389,7 +389,7 @@ path, the first sign would be `42501 permission denied for function
 rls_auto_enable` on a CREATE TABLE by such a role (for example during a platform
 Auth or Storage upgrade). That error is the trigger for the contingency below. If the platform
 recreates the helper, the old grants may return; the SEC-02 drift check reads
-this ACL ([next check](2026-11-21-sec02-hosted-drift-check.md)). The KAN-8 rule
+this ACL ([next check](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-sec02-hosted-drift-check.md)). The KAN-8 rule
 above is unchanged: application migrations enable and test RLS explicitly and
 never rely on this helper. Contingency, which would need its own owner go:
 `grant execute on function public.rls_auto_enable() to public, anon, authenticated;`.

@@ -2,9 +2,9 @@
 
 **Version 0.12.2, 2026-12-04.** **Owner decisions 2026-12-04 (v0.12.2):** OD-B7 option (a), conditional on its four acceptance criteria (deletion spec §7, R-2b); OD-B5a daily during the beta and always before a restore (deletion spec §7); OD-B3's 5-minute in-flight window confirmed.
 
-**Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 ([record](../reviews/2026-12-04/README.md)): stale statuses updated (V12-6), the I-c list split into a pre-deploy gate, post-deploy checks and an activation gate (V12-4), OD-B7 wording (V12-3). Details in [spec v0.12.1](2026-11-19-account-deletion-spec.md).
+**Version 0.12.1, 2026-12-04.** Codex evidence review of v0.12 ([record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/reviews/2026-12-04/README.md)): stale statuses updated (V12-6), the I-c list split into a pre-deploy gate, post-deploy checks and an activation gate (V12-4), OD-B7 wording (V12-3). Details in [spec v0.12.1](2026-11-19-account-deletion-spec.md).
 
-**Version 0.12, 2026-12-04.** Package I-a (KAN-57 close-out) folds in [round 4a](../testing/2026-12-04-account-lifecycle-feasibility-round4a.md) (local), [round 4b](../testing/2026-12-04-account-lifecycle-feasibility-round4b.md) (local; documentation claims labelled), the [hosted catalog read](../testing/2026-12-04-hosted-deletion-read.md) (hosted, read-only) and the [FV-A1 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md). See [deletion spec v0.12](2026-11-19-account-deletion-spec.md) and the [approval summary](2026-12-04-kan57-approval-summary.md). This is not an implementation authorization.
+**Version 0.12, 2026-12-04.** Package I-a (KAN-57 close-out) folds in [round 4a](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-account-lifecycle-feasibility-round4a.md) (local), [round 4b](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-account-lifecycle-feasibility-round4b.md) (local; documentation claims labelled), the [hosted catalog read](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-hosted-deletion-read.md) (hosted, read-only) and the [FV-A1 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-hosted-auth-read-fv-a1.md). See [deletion spec v0.12](2026-11-19-account-deletion-spec.md) and the [approval summary](2026-12-04-kan57-approval-summary.md). This is not an implementation authorization.
 - **OD-B3 accepted** (owner, 2026-12-04): 5 per user per 24 h, **5-minute** in-flight window. The spec used 2 minutes; it now says 5.
 - **OD-B4 and OD-B7 rows** now show the owner's 2026-11-26 decisions (they were still "Open" in the table). **OD-B7 is reopened:** the hosted aggregate (9 rows, all older than 24 h, oldest about 24 days 19 h) shows overdue rows, so the 24-hour cleanup is not confirmed (v0.12.1: disabled or failing cleanup or changed provider behaviour are possible explanations); the 2026-11-26 condition (cleanup confirmed) is not met. Owner decision needed.
 - **FV-A1 is done** (2026-11-21 record). The access-token lifetime, the one gap, was read by the owner on 2026-12-04: 3600 s, matching OD-A8.
@@ -16,7 +16,7 @@
 - **Hosted catalog:** done (FV-B1, B3, B9, B10 permission parts, FV-B8 settings). **FV-A1:** done (2026-11-21 owner dashboard read; the access-token lifetime 3600 s read by the owner in the dashboard on 2026-12-04).
 - **Hosted post-deploy checks:** moved to **I-c** (owner decisions 4 and 5): the list is in §5.
 - **Owner decisions:** none open for KAN-57. OD-B7 decided 2026-12-04 (option (a), conditional) and OD-B5a decided 2026-12-04 (daily during the beta, always before a restore).
-- **Review:** the Codex review of v0.12 is done (verdict "close with fixes"); v0.12.1 applies the fixes ([record](../reviews/2026-12-04/README.md)).
+- **Review:** the Codex review of v0.12 is done (verdict "close with fixes"); v0.12.1 applies the fixes ([record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/reviews/2026-12-04/README.md)).
 - **Toolchain:** full CLI-3.x compatibility and a fresh Android regression (unchanged).
 - **Phone:** FV-A3, TalkBack and native lifecycle checks (unchanged).
 - **Edge/provider:** local verification of claims, limiter keying and invocation times is done; hosted gateway and keying, ledger idempotency (FV-B7), hosted invocation limits and D26 are I-c or implementation-time.
@@ -26,7 +26,7 @@
 
 Codex indicates no further architecture redesign or broad local concurrency round.
 
-**Version 0.11.4, 2026-11-19.** This version adds the [round-3b evidence](../testing/2026-11-19-account-lifecycle-feasibility-round3b.md) in a disposable local stack. All four cases were confirmed:
+**Version 0.11.4, 2026-11-19.** This version adds the [round-3b evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility-round3b.md) in a disposable local stack. All four cases were confirmed:
 - the full-precision commit-order check (0 violations, 1 tie on independent users, not exhaustive);
 - FENCE_ALL's pending-only return;
 - lookup failure after a proven fence;
@@ -45,7 +45,7 @@ The spec and evidence are corrected and qualified (deletion spec v0.11.3).
 
 **Next:** a focused local round 3b (commit-order oracle, FENCE_ALL return, lookup-failure helper cases, constraint-specific `23503`), which needs owner authorization. The hosted, toolchain, phone, Edge/provider and operational gates stay open.
 
-**Version 0.11.2, 2026-11-19.** This version adds the [round-3 evidence](../testing/2026-11-19-account-lifecycle-feasibility-round3.md) for deletion spec v0.11.1, in a disposable local stack:
+**Version 0.11.2, 2026-11-19.** This version adds the [round-3 evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility-round3.md) for deletion spec v0.11.1, in a disposable local stack:
 - **Confirmed locally:** all 11 cases. Both missing-row orders, paused draining, stale versus newer, competing resolvers, ambiguous-then-gone, every D25 prefix, the commit-order-logged D20.7 (0 violations, not exhaustive), V02c selection logic, and the round-2 regression.
 - **Folded in:** seven clarifications (deletion spec v0.11.2), none a policy change.
 - **Next:** a Codex evidence review of round 3. The hosted, toolchain, phone, Edge-integration and operational gates stay open.
@@ -66,7 +66,7 @@ Codex: round 3 is the right next step after these corrections. No new policy dec
 
 **Next:** a local verification round 3 for the V9-1 to V9-3 failure cases and a commit-order-logged D20.7, which needs owner authorization. The hosted, toolchain, phone, Edge-integration and operational gates stay open, as listed by Codex.
 
-**Version 0.9, 2026-11-19.** This version adds the [round-2 evidence](../testing/2026-11-19-account-lifecycle-feasibility-round2.md) in a disposable local stack (CLI 3.2.0, Auth v2.198.0):
+**Version 0.9, 2026-11-19.** This version adds the [round-2 evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility-round2.md) in a disposable local stack (CLI 3.2.0, Auth v2.198.0):
 
 - **Confirmed locally:** FV-B9, FV-B10, D17, D20.1–D20.7, D21, D22, D24, D25, and the R18 and R20 server facts.
 - **FV-A9:** a local configuration bound (Auth's maximum request duration of 10 s) and demonstrated disconnect cancellation, with stated limits.
@@ -126,7 +126,7 @@ Codex: no further deletion-architecture redesign or product-policy decision is i
   - controlled announcements;
   - one temporary-session lifecycle.
 - It adds owner decisions OD-A10 and OD-B8, and updates OD-B6.
-- 0.2 recorded the owner decisions; 0.3 added the runtime results from the [feasibility evidence](../testing/2026-11-19-account-lifecycle-feasibility.md).
+- 0.2 recorded the owner decisions; 0.3 added the runtime results from the [feasibility evidence](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-19-account-lifecycle-feasibility.md).
 
 **Codex findings N1–N8, where 0.5 addresses them:**
 
@@ -214,7 +214,7 @@ Status after package I-a (2026-12-04):
 
 | ID | Assumption | Why it matters |
 |---|---|---|
-| FV-A1 | Hosted Auth version and settings (minimum, requirements, HIBP entitlement, rate limits, `jwt_expiry`, current-password setting) | Policy enforcement and parity. **Hosted read. Done:** [2026-11-21 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md); access-token lifetime 3600 s read by the owner on 2026-12-04 |
+| FV-A1 | Hosted Auth version and settings (minimum, requirements, HIBP entitlement, rate limits, `jwt_expiry`, current-password setting) | Policy enforcement and parity. **Hosted read. Done:** [2026-11-21 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-hosted-auth-read-fv-a1.md); access-token lifetime 3600 s read by the owner on 2026-12-04 |
 | FV-A2 | CLI v3.2.0 bundles Auth v2.198.0 (confirmed from the CLI's Dockerfile); P01–P04 pass against it in a disposable stack; project compatibility with CLI 3.x recorded | Local and CI enforcement of code points |
 | FV-A3 | Overlapping recovery requests with auth-js 2.119.0 on React Native | Older-link outcome |
 | FV-A4 | `amr` `recovery` present after the exchange, after a refresh and after a password update | Cold-start gating |
@@ -260,7 +260,7 @@ Status after package I-a (2026-12-04):
 | OD-B6 | Maintenance pause for self-service deletion | Pause plus drain through the admission barrier (deletion §4.3) | **Accepted 2026-11-19** (the requirement; the mechanism is part of v0.6 review) |
 
 **Update 2026-11-26 (appended; the table above is unchanged):**
-- **OD-B7** stays open. Auth v2.198.0 cleans up flow states older than 24 hours only if `DB.CleanupEnabled` is set (default off), and the hosted setting is unknown. See the [retention boundaries](../release-readiness/2026-11-26-deletion-retention-boundaries.md).
+- **OD-B7** stays open. Auth v2.198.0 cleans up flow states older than 24 hours only if `DB.CleanupEnabled` is set (default off), and the hosted setting is unknown. See the [retention boundaries](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/release-readiness/2026-11-26-deletion-retention-boundaries.md).
 - **OD-B4** stays open. The corrected beta privacy draft says the support correspondence is kept, without a period.
 - **Owner decisions, 2026-11-26:**
   - **OD-B7:** no additional privileged deletion. Unknown retention is not accepted as final; it needs the hosted cleanup behaviour confirmed, or an authorized observation with an app-created account (KAN-77).
@@ -269,7 +269,7 @@ Status after package I-a (2026-12-04):
 **Update 2026-12-04 (appended; the table rows above carry the current status, the 2026-11-26 text stays as history):**
 - **OD-B3** accepted by the owner: 5 per user per 24 h, 5-minute in-flight window. The deletion spec's 2 minutes (§5.1, §5.3, D09) became 5.
 - **OD-B4** row now shows the 2026-11-26 decision for **support records (R-8)**; it was still "Open" in the table. The decision does not set a period for the Auth audit log (R-2), which is provider-retained (FV-A1: not in the database, 24 h on Free, documentation claim).
-- **OD-B7 reopened.** The hosted read (catalog and an aggregate, [record](../testing/2026-12-04-hosted-deletion-read.md)) shows `auth.flow_state` with 9 rows, all older than 24 h, the oldest about 24 days 19 h. Overdue rows were observed, so the 24-hour cleanup is not confirmed (disabled or failing cleanup or changed provider behaviour; v0.12.1, V12-3), and the 2026-11-26 condition (hosted cleanup confirmed) is not met. Options in deletion spec §7, R-2b: (a) the function deletes U's rows after the confirmed delete (acceptance criteria there: privileges and RLS, exact targeting, rollback on failure, concurrent flow creation); (b) a periodic purge (needs N, a scheduler, failure handling); (c) accept and disclose (explicit owner acceptance and a privacy-notice text). Recommendation (a), conditional on those criteria.
+- **OD-B7 reopened.** The hosted read (catalog and an aggregate, [record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-hosted-deletion-read.md)) shows `auth.flow_state` with 9 rows, all older than 24 h, the oldest about 24 days 19 h. Overdue rows were observed, so the 24-hour cleanup is not confirmed (disabled or failing cleanup or changed provider behaviour; v0.12.1, V12-3), and the 2026-11-26 condition (hosted cleanup confirmed) is not met. Options in deletion spec §7, R-2b: (a) the function deletes U's rows after the confirmed delete (acceptance criteria there: privileges and RLS, exact targeting, rollback on failure, concurrent flow creation); (b) a periodic purge (needs N, a scheduler, failure handling); (c) accept and disclose (explicit owner acceptance and a privacy-notice text). Recommendation (a), conditional on those criteria.
 - **OD-B5a decided (owner, 2026-12-04):** the operator checks for `ledger_failed` daily during the beta and always before any restore. **OD-B7 decided (owner, 2026-12-04):** option (a), conditional on its acceptance criteria.
 
 ## 5. Implementation sequence
@@ -308,6 +308,6 @@ No step starts without owner approval of this package, the Codex follow-up revie
 
 **Activation gate:** the pause stays set, and the app build with the in-app flow is not released, until every post-deploy check above has passed and the owner approves activation. Until then, ISSUE_TICKET, admission and the delete can only answer `PF_DELETION_PAUSED` (503 `maintenance`); fences and status calls still run, because they skip the barrier (spec §4.3).
 
-**Dated 2026-12-15 (KAN-59, I-c Task 20):** the owner approved activation and lifted the pause on 2026-12-15. Eight Task 17 rows had not fully passed: seven were not run and one passed with a recorded deviation. With the activation go, the owner accepted those eight rows by name as the waiver of "every post-deploy check above has passed" for them. The rows and the run are listed in the [activation record](../testing/2026-12-15-kan59-activation.md).
+**Dated 2026-12-15 (KAN-59, I-c Task 20):** the owner approved activation and lifted the pause on 2026-12-15. Eight Task 17 rows had not fully passed: seven were not run and one passed with a recorded deviation. With the activation go, the owner accepted those eight rows by name as the waiver of "every post-deploy check above has passed" for them. The rows and the run are listed in the [activation record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-15-kan59-activation.md).
 
 The usability work (UX-02, UX-04) proceeds independently and touches different files.

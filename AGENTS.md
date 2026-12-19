@@ -50,3 +50,5 @@ Follow the risk tiers, review, gate and PR description rules in [docs/process/ri
 ## Documentation maintenance
 
 Use [docs/README.md](docs/README.md) for documentation ownership and maintenance rules. Update existing guides for behavior changes; use Jira and the PR description for task progress and small changes. Preserve approved decisions and dated evidence; do not add duplicate ticket payloads, status registers or planning reports by default.
+
+Documents that no test, script or agent configuration here needs live in the owner's private repository MWSoftworks under `PantryFlow/`, with paths mirroring this repository (KAN-304, 2026-12-19): dated records, metrics rows and the production follow-up and advisory registers. Add or change them there through a branch and PR, and run its `PantryFlow/validate_docs.py`. Search it as well as `docs/` when checking a ticket or a decision.

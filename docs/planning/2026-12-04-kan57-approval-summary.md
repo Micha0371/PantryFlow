@@ -57,10 +57,10 @@ Both taken as recommended: **OD-B7 option (a), conditional on its tests**, and *
 - Schema `private` is absent on hosted; migration 00007 creates it. (The Auth version re-read moved to before deploy: hosted Auth schema migration `20261116120000` is newer than local `20261030120000`.)
 
 ## Evidence
-- [Round 4a, local](../testing/2026-12-04-account-lifecycle-feasibility-round4a.md); [round 4b, local, documentation claims labelled](../testing/2026-12-04-account-lifecycle-feasibility-round4b.md).
-- [Hosted catalog read](../testing/2026-12-04-hosted-deletion-read.md); [FV-A1 record](../testing/2026-11-21-hosted-auth-read-fv-a1.md) (access-token lifetime 3600 s read by the owner on 2026-12-04, matching OD-A8).
+- [Round 4a, local](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-account-lifecycle-feasibility-round4a.md); [round 4b, local, documentation claims labelled](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-account-lifecycle-feasibility-round4b.md).
+- [Hosted catalog read](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-04-hosted-deletion-read.md); [FV-A1 record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-11-21-hosted-auth-read-fv-a1.md) (access-token lifetime 3600 s read by the owner on 2026-12-04, matching OD-A8).
 - Plan: [package I-a](https://github.com/Micha0371/PantryFlow/blob/c76c17efbcbfbb228c54d79fbe0d86ec83e68ba9/docs/planning/2026-12-04-package-i-a-plan.md).
 
 ## Pending
-- **Codex review of v0.12:** done, verdict "close with fixes"; the fixes are in v0.12.1 ([review record](../reviews/2026-12-04/README.md)). Codex asked that OD-B7 and OD-B5a be decided before KAN-57 counts as fully settled; both were decided on 2026-12-04.
+- **Codex review of v0.12:** done, verdict "close with fixes"; the fixes are in v0.12.1 ([review record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/reviews/2026-12-04/README.md)). Codex asked that OD-B7 and OD-B5a be decided before KAN-57 counts as fully settled; both were decided on 2026-12-04.
 - KAN-57 moves to Done only after you approve this summary.
