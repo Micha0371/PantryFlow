@@ -45,8 +45,11 @@ req.on('error', error => { console.error(error.message); process.exit(1); });
 req.end(body);`;
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 // An ended process, also while it is still an unreaped zombie (this process cannot reap it while it is blocked).
-function gone(pid) {
-  try { process.kill(pid, 0); } catch { return true; }
+// Only ESRCH proves the process is gone: any other probe error (EPERM, EINVAL, ...) leaves it unknown, so a failed probe must never be
+// taken as an exit (taking every error as one could make a still-running helper look ended). `kill` is injectable for the classification test.
+function gone(pid, kill = process.kill) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { kill(pid, 0); } catch (error) { return error.code === 'ESRCH'; }
   try { return /^\d+ \(.*\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; }
 }
 function waitGone(pidFile) {
@@ -106,3 +109,4 @@ cp.fork = (file, ...rest) => {
 };
 const realExit = process.exit;
 process.exit = code => { record({ event: 'process.exit', code }); return realExit.call(process, code); };
+module.exports = { gone };

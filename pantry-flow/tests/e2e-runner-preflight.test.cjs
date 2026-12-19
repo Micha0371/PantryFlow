@@ -289,11 +289,42 @@ test('a helper that dies during the final verification fails an otherwise green 
 
 test('a helper whose process is gone but whose exit is never reported still fails the run with a named diagnostic', () => {
   const run = runRunner({ args: DELETION, sink: 'dies', world: { dieFlag: true, waitGone: ['sink'], ghostExit: 'e2e-ledger-sink.cjs' } });
+  assert.deepEqual(run.timeline.filter(entry => entry.event === 'gone').map(entry => entry.gone), [true], 'the sink process really ended before the runner looked');
   assert.equal(run.result.status, 1);
   assert.match(run.result.stderr, /Local ledger sink ended unexpectedly \(its exit was not reported\)/);
   assert.equal(fixtureCommands(run.timeline).includes('verify:account-deletion'), false);
   assert.ok(fixtureCommands(run.timeline).includes('cleanup'));
   assert.equal(run.lockLeft, false);
+});
+
+test('the fixture takes a helper as gone only for ESRCH, never for another probe error or an invalid pid', () => {
+  // Runs in an isolated child so the preload's child_process patches never touch this test process.
+  const logFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pf-gone-')), 'world.log');
+  const script = `const { gone } = require(process.argv[1]);
+const failing = code => () => { throw Object.assign(new Error(code), { code }); };
+let calls = 0;
+const counting = () => { calls += 1; };
+const out = {
+  esrch: gone(4242, failing('ESRCH')), eperm: gone(4242, failing('EPERM')), einval: gone(4242, failing('EINVAL')), noCode: gone(4242, () => { throw new Error('x'); }),
+  invalid: [0, -5, 1.5, NaN, Infinity, undefined, null, '12'].map(pid => gone(pid, counting)),
+  killCallsForInvalid: calls,
+  aliveNonexistentProc: gone(2147483646, () => {}),
+};
+console.log(JSON.stringify(out));`;
+  try {
+    const result = spawnSync(process.execPath, ['-e', script, world], { encoding: 'utf8', timeout: 20000, env: { ...process.env, PF_WORLD: '{}', PF_WORLD_LOG: logFile } });
+    assert.equal(result.status, 0, `probe child failed: ${result.stderr}`);
+    const out = JSON.parse(result.stdout);
+    assert.equal(out.esrch, true);
+    assert.equal(out.eperm, false, 'EPERM does not prove an exit');
+    assert.equal(out.einval, false);
+    assert.equal(out.noCode, false, 'a probe error without a code does not prove an exit');
+    assert.deepEqual(out.invalid, new Array(8).fill(false));
+    assert.equal(out.killCallsForInvalid, 0, 'an invalid pid is never probed');
+    assert.equal(out.aliveNonexistentProc, false, 'a successful probe of a pid without a /proc entry is not an exit');
+  } finally {
+    fs.rmSync(path.dirname(logFile), { recursive: true, force: true });
+  }
 });
 
 test('a helper whose spawn fails asynchronously (a real ENOENT error event) fails the run promptly, cleans up and leaves no startup timer', async () => {
