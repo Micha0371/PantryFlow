@@ -7,7 +7,7 @@ const { fork } = require('node:child_process');
 // KAN-127 phone check (DATA-TO-PHONE): the phone-session proxy forwards to the local stack like the
 // e2e proxy, but can leave data requests unanswered. Driven here against a stub upstream on free
 // ports, so a running local stack on 54321/54329 is never touched.
-const NO_ANSWER_MS = 300;
+const BOUND_MS = 10000; // only keeps a broken proxy from hanging a test; a slow answer is simply waited for
 
 async function start() {
   const seen = [];
@@ -32,23 +32,46 @@ async function start() {
     proxy.once('exit', code => reject(Error(`proxy exited ${code}`)));
   }).catch(error => { upstream.close(); throw error; });
   const open = new Set();
-  // Resolves with the answer, or with 'no answer' when none arrives in time (the request is then
-  // left open, as the phone's would be), or with 'closed' when the proxy drops the connection.
-  const send = (method, url) => new Promise(resolve => {
-    const req = http.request({ hostname: '127.0.0.1', port, path: url, method, agent: false }, res => {
-      clearTimeout(timer);
-      const chunks = [];
-      res.on('data', chunk => chunks.push(chunk));
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
+  const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+  // Starts a request; `outcome` resolves with the answer, or with 'closed' when the proxy drops the connection; `settled` says whether either happened yet.
+  const begin = (method, url) => {
+    const request = { settled: false };
+    request.outcome = new Promise(resolve => {
+      const req = http.request({ hostname: '127.0.0.1', port, path: url, method, agent: false }, res => {
+        const chunks = [];
+        res.on('data', chunk => chunks.push(chunk));
+        res.on('end', () => { request.settled = true; resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }); });
+      });
+      req.on('error', () => { request.settled = true; resolve('closed'); });
+      req.on('close', () => open.delete(req));
+      open.add(req);
+      // Like supabase-js: a body only on POST and PATCH (Node's parser refuses a DELETE with one).
+      req.end(method === 'POST' || method === 'PATCH' ? '{}' : undefined);
     });
-    const timer = setTimeout(() => resolve('no answer'), NO_ANSWER_MS);
-    req.on('error', () => { clearTimeout(timer); resolve('closed'); });
-    req.on('close', () => open.delete(req));
-    open.add(req);
-    // Like supabase-js: a body only on POST and PATCH (Node's parser refuses a DELETE with one).
-    req.end(method === 'POST' || method === 'PATCH' ? '{}' : undefined);
-  });
+    return request;
+  };
+  // A request the proxy answers (or drops): a slow answer is waited for, never taken for a held request.
+  const send = async (method, url) => {
+    let timer;
+    const bound = new Promise((_, reject) => { timer = setTimeout(() => reject(Error(`${method} ${url}: no answer within ${BOUND_MS} ms`)), BOUND_MS); });
+    try { return await Promise.race([begin(method, url).outcome, bound]); } finally { clearTimeout(timer); }
+  };
   const state = async () => JSON.parse((await send('GET', '/__test/state')).body);
+  // Polls the proxy's own state (bounded) until `ready(state)` holds.
+  const until = async (what, ready) => {
+    for (const deadline = Date.now() + BOUND_MS; Date.now() < deadline; await sleep(10)) { const current = await state(); if (ready(current)) return current; }
+    throw Error(`the proxy state never showed: ${what}`);
+  };
+  const recorded = current => current.swallowedWrites.length + current.swallowedFunctions.length;
+  // A request the proxy must leave unanswered. Held is observed in the proxy's state (and, for a swallow, the stack's recorded answer),
+  // not assumed after a timer: the request is held once the state says so, and must still be unanswered then.
+  const hold = async (method, url, { swallowed = false } = {}) => {
+    const before = await state();
+    const request = begin(method, url);
+    await until(`${method} ${url} held`, current => current.held > before.held && (!swallowed || recorded(current) > recorded(before)));
+    assert.equal(request.settled, false, `${method} ${url} was answered`);
+    return 'no answer';
+  };
   const stop = () => { for (const req of open) req.destroy(); proxy.kill(); upstream.close(); };
   // A request kept open until the proxy answers, drops it, or `ms` pass.
   const watch = (url, ms = 2000) => {
@@ -61,7 +84,7 @@ async function start() {
     open.add(req);
     return { result: () => Promise.race([outcome, new Promise(resolve => setTimeout(() => resolve('still open'), ms))]) };
   };
-  return { send, state, watch, seen, stop };
+  return { send, hold, until, state, watch, seen, stop };
 }
 
 const pantryRead = '/rest/v1/pantry_items?select=*';
@@ -83,14 +106,12 @@ test('hang-reads leaves data reads unanswered, still answers writes and Auth, an
   const p = await start();
   try {
     assert.equal((await p.send('GET', '/__test/hang-reads')).status, 200);
-    const held = p.send('GET', pantryRead);
-    assert.equal(await held, 'no answer', 'a data read gets no answer');
+    assert.equal(await p.hold('GET', pantryRead), 'no answer', 'a data read gets no answer');
     assert.equal((await p.send('POST', shoppingWrite)).status, 201, 'writes are still answered');
     assert.equal((await p.send('GET', authCall)).status, 200, 'Auth is still answered');
     assert.deepEqual(p.seen, [`POST ${shoppingWrite}`, `GET ${authCall}`], 'the held read never reached the stack');
     const watched = p.watch(pantryRead);
-    let during;
-    for (let i = 0; i < 20 && (during = await p.state()).held < 2; i++);
+    const during = await p.until('the read and the watched read held', current => current.held >= 2);
     assert.equal(during.hangReads, true);
     assert.equal(during.held, 2);
     assert.equal((await p.send('GET', '/__test/restore')).status, 200);
@@ -106,7 +127,7 @@ test('hang-reads?table= leaves only that table\'s reads unanswered', async () =>
   const p = await start();
   try {
     assert.equal((await p.send('GET', '/__test/hang-reads?table=pantry_items')).status, 200);
-    assert.equal(await p.send('GET', pantryRead), 'no answer', 'the named table\'s read gets no answer');
+    assert.equal(await p.hold('GET', pantryRead), 'no answer', 'the named table\'s read gets no answer');
     const household = '/rest/v1/pantry_household_members?select=household_id';
     assert.equal((await p.send('GET', household)).status, 200, 'another table\'s read is answered');
     assert.equal((await p.send('GET', '/rest/v1/pantry_items_archive?select=*')).status, 200, 'a table that only starts with the name is answered');
@@ -118,9 +139,9 @@ test('hang-writes leaves data writes unanswered and unsent, still answers reads'
   const p = await start();
   try {
     await p.send('GET', '/__test/hang-writes');
-    assert.equal(await p.send('POST', pantryWrite), 'no answer');
-    assert.equal(await p.send('PATCH', pantryWrite), 'no answer');
-    assert.equal(await p.send('DELETE', shoppingWrite), 'no answer');
+    assert.equal(await p.hold('POST', pantryWrite), 'no answer');
+    assert.equal(await p.hold('PATCH', pantryWrite), 'no answer');
+    assert.equal(await p.hold('DELETE', shoppingWrite), 'no answer');
     assert.equal((await p.send('GET', pantryRead)).status, 200, 'reads are still answered');
     assert.deepEqual(p.seen, [`GET ${pantryRead}`], 'no held write reached the stack, so none was committed');
     const s = await p.state();
@@ -133,7 +154,7 @@ test('swallow-writes sends the write to the stack but never answers the app, and
   const p = await start();
   try {
     await p.send('GET', '/__test/swallow-writes');
-    assert.equal(await p.send('POST', shoppingWrite), 'no answer', 'the app gets no answer');
+    assert.equal(await p.hold('POST', shoppingWrite, { swallowed: true }), 'no answer', 'the app gets no answer');
     assert.deepEqual(p.seen, [`POST ${shoppingWrite}`], 'the write reached the stack');
     const s = await p.state();
     assert.deepEqual(s.swallowedWrites, [{ method: 'POST', table: 'pantry_shopping_items', status: 201 }], 'the stack answered 201: committed');
@@ -148,8 +169,8 @@ test('hang-reads combined with swallow-writes: the write commits, and the re-rea
   try {
     await p.send('GET', '/__test/swallow-writes');
     await p.send('GET', '/__test/hang-reads');
-    assert.equal(await p.send('POST', pantryWrite), 'no answer');
-    assert.equal(await p.send('GET', pantryRead), 'no answer');
+    assert.equal(await p.hold('POST', pantryWrite, { swallowed: true }), 'no answer');
+    assert.equal(await p.hold('GET', pantryRead), 'no answer');
     assert.deepEqual(p.seen, [`POST ${pantryWrite}`]);
     const s = await p.state();
     assert.equal(s.hangReads, true);
@@ -211,7 +232,7 @@ test('swallow-function delivers the call upstream and leaves the client unanswer
   const p = await start();
   try {
     await p.send('GET', '/__test/swallow-function');
-    assert.equal(await p.send('POST', ticketCall), 'no answer', 'the app gets no answer');
+    assert.equal(await p.hold('POST', ticketCall, { swallowed: true }), 'no answer', 'the app gets no answer');
     assert.deepEqual(p.seen, [`POST ${ticketCall}`], 'the call reached the stack');
     const s = await p.state();
     assert.deepEqual(s.swallowedFunctions, [{ method: 'POST', function: 'delete-account/ticket', status: 201 }]);
@@ -226,7 +247,7 @@ test('restore answers function calls again', async () => {
   const p = await start();
   try {
     await p.send('GET', '/__test/swallow-function');
-    assert.equal(await p.send('POST', ticketCall), 'no answer');
+    assert.equal(await p.hold('POST', ticketCall, { swallowed: true }), 'no answer');
     await p.send('GET', '/__test/restore');
     const s = await p.state();
     assert.equal(s.swallowFunction, false);

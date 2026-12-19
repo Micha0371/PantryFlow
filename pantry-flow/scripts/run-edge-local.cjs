@@ -174,6 +174,17 @@ function stopSteps(pid, unregister, deps = stopDeps) {
   ];
 }
 
+// Starts the serve child with stdout and stderr appended to `logFile`. The parent's descriptor is closed as soon as
+// spawn has returned or thrown: the child holds its own inherited copy, so the parent must not leak one per start.
+function spawnServe(command, args, logFile, options = {}, { spawnChild = spawn, files = fs } = {}) {
+  const fd = files.openSync(logFile, 'a');
+  try {
+    return spawnChild(command, args, { cwd: root, stdio: ['ignore', fd, fd], ...options });
+  } finally {
+    files.closeSync(fd);
+  }
+}
+
 function startEdge() {
   fs.mkdirSync(outDir, { recursive: true });
   fs.mkdirSync(logDir, { recursive: true });
@@ -185,11 +196,9 @@ function startEdge() {
   // A stale log is never uploaded as the current one.
   fs.writeFileSync(serveRawLog, '');
   fs.writeFileSync(serveLog, '');
-  const fd = fs.openSync(serveRawLog, 'a');
   const launcher = path.join(root, 'node_modules/supabase/dist/supabase.js');
-  const child = spawn(process.execPath, [launcher, 'functions', 'serve', '--env-file', envFile], {
-    cwd: root, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true,
-  });
+  const child = spawnServe(process.execPath, [launcher, 'functions', 'serve', '--env-file', envFile], serveRawLog,
+    { detached: process.platform !== 'win32', windowsHide: true });
   let exited = false;
   child.on('exit', () => { exited = true; });
   child.unref();
@@ -302,7 +311,7 @@ function readAdmission(run = docker) {
   return String(result.stdout ?? '').trim() === 't';
 }
 
-module.exports = { runSession, signalGuard, readAdmission, sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
+module.exports = { runSession, signalGuard, readAdmission, sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, spawnServe, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];

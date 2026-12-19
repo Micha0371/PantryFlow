@@ -48,6 +48,51 @@ let proxy;
 // The served delete-account function and its ledger sink (only for the account-deletion flows); module level so the signal handler can stop them.
 let edge;
 let sink;
+// Only a test lowers the startup deadline of the two helper processes (10 s).
+const helperStartMs = Number(process.env.PANTRY_E2E_HELPER_START_MS) || 10000;
+// A helper that ended without this runner's own kill(): child -> what to report. helperLabels names every helper;
+// helperReady holds those that reported ready (a helper that failed to start is reported by its startup error, never as a death).
+const helperDeaths = new Map();
+const helperLabels = new Map();
+const helperReady = new Set();
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+// Forks a helper process (its own process: spawnSync blocks this one for a whole flow, which would starve an in-process helper).
+// `ready` settles on its first message, its error or exit, or the deadline; every settlement clears the timer and the startup listeners.
+// The child is returned at once so the caller can kill it on any path. A permanent watcher records an end that is not our own kill().
+function startHelper(file, label, env = {}) {
+  const child = fork(path.join(__dirname, file), { cwd: root, env: { ...process.env, ...env }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+  helperLabels.set(child, label);
+  child.on('error', error => helperDeaths.set(child, `${label} failed: ${error.message}`));
+  child.on('exit', (code, signal) => { if (!child.killed) helperDeaths.set(child, `${label} exited unexpectedly (${signal ?? `code ${code}`})`); });
+  const ready = new Promise((resolve, reject) => {
+    const settle = done => { clearTimeout(timer); child.off('message', onMessage); child.off('error', onError); child.off('exit', onExit); done(); };
+    const onMessage = () => { helperReady.add(child); settle(resolve); };
+    const onError = error => settle(() => reject(error));
+    const onExit = (code, signal) => settle(() => reject(Error(`${label} exited ${code ?? signal}`)));
+    const timer = setTimeout(() => settle(() => { child.kill(); reject(Error(`${label} did not start`)); }), helperStartMs);
+    child.on('message', onMessage);
+    child.on('error', onError);
+    child.on('exit', onExit);
+  });
+  return { child, ready };
+}
+// spawnSync keeps this process's event loop blocked for the whole flow, so a helper that died meanwhile is still a queued event:
+// let the loop run a full turn (timers, then the poll phase that reaps children and delivers exit events) before judging.
+// A helper whose process is gone but whose exit is not yet delivered gets a bounded wait; if none arrives it is still reported, never assumed alive.
+// Returns what to report for a ready helper that ended without our kill(), else null. Never throws.
+async function helperProblem(child) {
+  if (!child || !helperReady.has(child)) return null;
+  await pause(0);
+  await new Promise(resolve => setImmediate(resolve));
+  const unreported = () => !helperDeaths.has(child) && child.exitCode === null && child.signalCode === null;
+  for (let tries = 0; tries < 100 && unreported() && !isAlive(child.pid); tries++) await pause(10);
+  if (helperDeaths.has(child)) return helperDeaths.get(child);
+  if (!child.killed && (child.exitCode !== null || child.signalCode !== null || !isAlive(child.pid))) return `${helperLabels.get(child)} ended unexpectedly (its exit was not reported)`;
+  return null;
+}
+async function assertHelpersAlive(...helpers) {
+  for (const child of helpers) { const problem = await helperProblem(child); if (problem) throw new Error(problem); }
+}
 // KAN-302: CI uploads the output folder (android-e2e-diagnostics), and Maestro's debug output records the links a flow opens.
 // Sweeps it on every exit path (a Maestro child still alive on Ctrl-C can write after it); never throws; returns null, or the problem naming each file left unscrubbed (never a value).
 const scrubOutput = () => { try { const { leftovers } = scrubTree(out); return leftovers.length ? `Link codes left unscrubbed in ${out} (content withheld or file removed): ${leftovers.map(left => `${left.file} (${left.count ? `${left.count} lines` : left.error})`).join(', ')}` : null; } catch (error) { return `Could not scrub ${out}: ${error.message}`; } };
@@ -55,103 +100,103 @@ const scrubOutput = () => { try { const { leftovers } = scrubTree(out); return l
 // Always call it unconditionally and keep the first problem (a short-circuiting assignment would skip the restore).
 // A hung adb is cut off after 15 s (counts as a problem), so it cannot block a finally or the signal handler. Never throws, so it cannot replace a flow's own error; returns null on success or the problem text, which runAll records with ||=.
 const restoreFont = () => { try { run(adb, ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'], { timeout: 15000 }); return null; } catch (error) { console.error(`Could not restore font_scale 1.0: ${error.message}`); return `Could not restore font_scale 1.0: ${error.message}`; } };
+// The signal handler's steps are independent: one that throws is reported and the next still runs.
+const attempt = step => { try { step(); } catch (error) { console.error(error.message); } };
 async function runAll(flows) {
-let failure;
-let fontRestoreProblem;
-let admissionProblem;
-proxy = fork(path.join(__dirname, 'e2e-proxy.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_RUNNER_PID: String(process.pid) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
-try {
-await new Promise((resolve, reject) => {
- const timer = setTimeout(() => { proxy.kill(); reject(Error('Local test proxy did not start')); }, 10000);
- proxy.once('message', () => { clearTimeout(timer); resolve(); });
- proxy.once('error', reject);
- proxy.once('exit', code => reject(Error(`Local test proxy exited ${code}`)));
-});
-  // prepare resets only the four reserved fixture accounts, not the database.
-  // Build before invocation using e2e:prepare + e2e:build, then fresh fixtures here.
-  // prepare writes the env file (baked into the APK build); each flow then gets its own seed.
-  fixture('prepare');
-  run(adb, ['install', '-r', apk]);
-  run(adb, ['logcat', '-c']);
-  const maestroEnv = extra => ({ ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true', ...extra });
-  const maestroFlow = (file, report, extra) => run(maestro, [...maestroDevice(), 'test', ...testOptions, '--format', 'junit',
-    '--output', `.verification/maestro/${report.xml}`, '--debug-output', `.verification/maestro/${report.debug}`,
-    `.maestro/${file}.yaml`], { shell: process.platform === 'win32', env: maestroEnv(extra) });
-  const readState = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/confirmation-state.json'), 'utf8'));
-  const readRecovery = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/recovery-state.json'), 'utf8'));
-  for (const flow of flows) {
-    fixture(`seed:${flow.name}`);
-    const fontSteps = fontScaleSteps(flow);
-    try {
-      if (fontSteps) run(adb, fontSteps.set);
+  let failure;
+  let fontRestoreProblem;
+  let admissionProblem;
+  const started = startHelper('e2e-proxy.cjs', 'Local test proxy', { PANTRY_E2E_RUNNER_PID: String(process.pid) });
+  proxy = started.child;
+  try {
+    await started.ready;
+    // prepare resets only the four reserved fixture accounts, not the database.
+    // Build before invocation using e2e:prepare + e2e:build, then fresh fixtures here.
+    // prepare writes the env file (baked into the APK build); each flow then gets its own seed.
+    fixture('prepare');
+    run(adb, ['install', '-r', apk]);
+    run(adb, ['logcat', '-c']);
+    const maestroEnv = extra => ({ ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true', ...extra });
+    const maestroFlow = (file, report, extra) => run(maestro, [...maestroDevice(), 'test', ...testOptions, '--format', 'junit',
+      '--output', `.verification/maestro/${report.xml}`, '--debug-output', `.verification/maestro/${report.debug}`,
+      `.maestro/${file}.yaml`], { shell: process.platform === 'win32', env: maestroEnv(extra) });
+    const readState = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/confirmation-state.json'), 'utf8'));
+    const readRecovery = () => JSON.parse(fs.readFileSync(path.join(root, '.verification/recovery-state.json'), 'utf8'));
+    for (const flow of flows) {
+      fixture(`seed:${flow.name}`);
+      const fontSteps = fontScaleSteps(flow);
       try {
-      if (flow.edge && !edge) {
-        // The sink first (the function posts to it), then the function; startEdge returns once the gateway routes it. Admission stays paused.
-        // The sink runs in its own process: spawnSync blocks this one for the whole flow, which would starve an in-process sink.
-        sink = fork(path.join(__dirname, 'e2e-ledger-sink.cjs'), { cwd: root, env: { ...process.env, PANTRY_E2E_SINK_PORT: String(sinkPort) }, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
-        await new Promise((resolve, reject) => {
-          const timer = setTimeout(() => { sink.kill(); reject(Error('Local ledger sink did not start')); }, 10000);
-          sink.once('message', () => { clearTimeout(timer); resolve(); });
-          sink.once('error', reject);
-          sink.once('exit', code => reject(Error(`Local ledger sink exited ${code}`)));
-        });
-        edge = startEdge();
-      }
-      // 'open' is the only unpausing step in the runner; the finally below re-pauses it on every path, and the outer finally and the signal handler repeat that.
-      if (flow.edge) setAdmission(flow.edge !== 'open');
-      if (flow.name === 'confirmation') {
-        // One test: the PKCE link only opens in the app that registered, so the steps run as a unit.
-        maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
-        fixture('confirmation-first');
-        maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-first-complete.xml', debug: 'confirmation-first-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
-        fixture('confirmation-reset');
-        maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
-        fixture('confirmation-expired');
-        maestroFlow(CONFIRMATION_FILES.resend, { xml: 'confirmation-resend.xml', debug: 'confirmation-resend' }, { MAESTRO_CONFIRMATION_URL: readState().expired });
-        fixture('confirmation-resent');
-        maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-complete.xml', debug: 'confirmation-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
-      } else if (flow.name === 'recovery') {
-        // One test: the reset link only opens in the app that requested it. The fixture reads the link from Mailpit and
-        // Maestro gets it in an environment variable; it is never printed.
-        maestroFlow(RECOVERY_FILES.request, { xml: 'recovery-request.xml', debug: 'recovery-request' });
-        fixture('recovery-link');
-        maestroFlow(RECOVERY_FILES.reset, { xml: 'recovery-reset.xml', debug: 'recovery-reset' }, { MAESTRO_RESET_URL: readRecovery().reset });
-      } else if (flow.name === 'font-scale-change') {
-        // One test: the font changes while the app stays open, so the check file must not relaunch it.
-        maestroFlow(FONT_CHANGE_FILES.open, { xml: 'font-scale-change-open.xml', debug: 'font-scale-change-open' });
-        run(adb, fontSteps.change);
-        maestroFlow(FONT_CHANGE_FILES.check, { xml: 'font-scale-change-check.xml', debug: 'font-scale-change-check' });
-      } else {
-        maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
-      }
-      } finally { if (flow.edge) { try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; } } }
-    } finally { if (fontSteps) { const restored = restoreFont(); fontRestoreProblem ||= restored; } }
-    fixture(`verify:${flow.name}`);
+        if (fontSteps) run(adb, fontSteps.set);
+        try {
+          if (flow.edge && !edge) {
+            // The sink first (the function posts to it), then the function; startEdge returns once the gateway routes it. Admission stays paused.
+            const startedSink = startHelper('e2e-ledger-sink.cjs', 'Local ledger sink', { PANTRY_E2E_SINK_PORT: String(sinkPort) });
+            sink = startedSink.child;
+            await startedSink.ready;
+            edge = startEdge();
+          }
+          // 'open' is the only unpausing step in the runner; the finally below re-pauses it on every path, and the outer finally and the signal handler repeat that.
+          if (flow.edge) setAdmission(flow.edge !== 'open');
+          if (flow.name === 'confirmation') {
+            // One test: the PKCE link only opens in the app that registered, so the steps run as a unit.
+            maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
+            fixture('confirmation-first');
+            maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-first-complete.xml', debug: 'confirmation-first-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
+            fixture('confirmation-reset');
+            maestroFlow(CONFIRMATION_FILES.register, { xml: 'confirmation-register.xml', debug: 'confirmation-register' });
+            fixture('confirmation-expired');
+            maestroFlow(CONFIRMATION_FILES.resend, { xml: 'confirmation-resend.xml', debug: 'confirmation-resend' }, { MAESTRO_CONFIRMATION_URL: readState().expired });
+            fixture('confirmation-resent');
+            maestroFlow(CONFIRMATION_FILES.complete, { xml: 'confirmation-complete.xml', debug: 'confirmation-complete' }, { MAESTRO_CONFIRMATION_URL: readState().confirmed });
+          } else if (flow.name === 'recovery') {
+            // One test: the reset link only opens in the app that requested it. The fixture reads the link from Mailpit and
+            // Maestro gets it in an environment variable; it is never printed.
+            maestroFlow(RECOVERY_FILES.request, { xml: 'recovery-request.xml', debug: 'recovery-request' });
+            fixture('recovery-link');
+            maestroFlow(RECOVERY_FILES.reset, { xml: 'recovery-reset.xml', debug: 'recovery-reset' }, { MAESTRO_RESET_URL: readRecovery().reset });
+          } else if (flow.name === 'font-scale-change') {
+            // One test: the font changes while the app stays open, so the check file must not relaunch it.
+            maestroFlow(FONT_CHANGE_FILES.open, { xml: 'font-scale-change-open.xml', debug: 'font-scale-change-open' });
+            run(adb, fontSteps.change);
+            maestroFlow(FONT_CHANGE_FILES.check, { xml: 'font-scale-change-check.xml', debug: 'font-scale-change-check' });
+          } else {
+            maestroFlow(flow.file, { xml: flow.xml, debug: flow.debug });
+          }
+          // A helper that died during the flow (the deletion flows depend on the sink's ledger) fails the run, naming it.
+          await assertHelpersAlive(proxy, sink);
+        } finally { if (flow.edge) { try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; } } }
+      } finally { if (fontSteps) { const restored = restoreFont(); fontRestoreProblem ||= restored; } }
+      fixture(`verify:${flow.name}`);
+    }
+  } catch (error) { failure = error; }
+  finally {
+    const logs = spawnSync(adb, adbArgs(['logcat', '-d', '-v', 'threadtime']), { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+    // The dump holds the links the flows opened (KAN-302); only the scrubbed text is written. logcatProblem judges the raw capture.
+    fs.writeFileSync(path.join(out, 'android-logcat.txt'), scrubText(logs.stdout || logs.stderr || 'No logs captured'));
+    const problem = logcatProblem(logs);
+    if (problem) failure ||= new Error(problem);
+    // Last health check before this runner stops its helpers itself: a helper that died during the final verification or the
+    // diagnostics above is reported too, next to (never instead of) a failure that is already recorded.
+    for (const child of [proxy, sink]) {
+      const died = await helperProblem(child);
+      if (died && died !== failure?.message) { console.error(died); failure ||= new Error(died); }
+    }
+    if (flows.some(flow => fontScaleSteps(flow))) { const restored = restoreFont(); fontRestoreProblem ||= restored; }
+    if (fontRestoreProblem) failure ||= new Error(fontRestoreProblem);
+    // Deletion admission must end paused: stop() re-pauses (and captures the function log), and a direct re-pause covers a start that never completed.
+    if (flows.some(flow => flow.edge)) {
+      try { edge?.stop(); } catch (error) { admissionProblem ||= error.message; }
+      try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; }
+      try { sink?.kill(); } catch { /* the sink holds nothing that matters after the run */ }
+      if (admissionProblem) failure ||= new Error(admissionProblem);
+    }
+    try { fixture('cleanup'); } catch (error) { failure ||= error; }
+    // Last, so nothing written after it escapes the sweep.
+    const scrubProblem = scrubOutput();
+    if (scrubProblem) { console.error(scrubProblem); failure ||= new Error(scrubProblem); }
+    proxy.kill();
   }
-} catch (error) { failure = error; }
-finally {
-  const logs = spawnSync(adb, adbArgs(['logcat', '-d', '-v', 'threadtime']), { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
-  // The dump holds the links the flows opened (KAN-302); only the scrubbed text is written. logcatProblem judges the raw capture.
-  fs.writeFileSync(path.join(out, 'android-logcat.txt'), scrubText(logs.stdout || logs.stderr || 'No logs captured'));
-  const problem = logcatProblem(logs);
-  if (problem) failure ||= new Error(problem);
-  if (flows.some(flow => fontScaleSteps(flow))) { const restored = restoreFont(); fontRestoreProblem ||= restored; }
-  if (fontRestoreProblem) failure ||= new Error(fontRestoreProblem);
-  // Deletion admission must end paused: stop() re-pauses (and captures the function log), and a direct re-pause covers a start that never completed.
-  if (flows.some(flow => flow.edge)) {
-    try { edge?.stop(); } catch (error) { admissionProblem ||= error.message; }
-    try { repauseAdmission(); } catch (error) { admissionProblem ||= error.message; }
-    try { sink?.kill(); } catch { /* the sink holds nothing that matters after the run */ }
-    if (admissionProblem) failure ||= new Error(admissionProblem);
-  }
-  try { fixture('cleanup'); } catch (error) { failure ||= error; }
-  // Last, so nothing written after it escapes the sweep.
-  const scrubProblem = scrubOutput();
-  if (scrubProblem) { console.error(scrubProblem); failure ||= new Error(scrubProblem); }
-  proxy.kill();
-}
-if (failure) { console.error(failure.message); process.exitCode = 1; }
-
+  if (failure) { console.error(failure.message); process.exitCode = 1; }
 }
 // One e2e run at a time: the lock is taken before the proxy or any fixture reset and
 // released on every exit path (a killed runner leaves a dead pid, which the next run replaces).
@@ -163,7 +208,7 @@ async function main() {
   // Registered before the handler below, which exits: the stylus setting must be back before the process ends.
   registerSignalRestore(process, emulator);
   for (const [signal, code] of [['SIGINT', 130], ['SIGTERM', 143]]) {
-    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { try { edge?.stop(); repauseAdmission(); } catch (error) { console.error(error.message); } } sink?.kill(); proxy?.kill(); const scrubProblem = scrubOutput(); if (scrubProblem) console.error(scrubProblem); releaseRunLock(lock, process.pid); process.exit(code); });
+    process.once(signal, () => { if (flows.some(flow => fontScaleSteps(flow))) { restoreFont(); } if (flows.some(flow => flow.edge)) { attempt(() => edge?.stop()); attempt(() => repauseAdmission()); } sink?.kill(); proxy?.kill(); const scrubProblem = scrubOutput(); if (scrubProblem) console.error(scrubProblem); releaseRunLock(lock, process.pid); process.exit(code); });
   }
   try { await runWithEmulatorState(emulator, () => runAll(flows)); } finally { releaseRunLock(lock, process.pid); }
 }
