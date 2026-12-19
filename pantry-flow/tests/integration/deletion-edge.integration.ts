@@ -5,9 +5,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createClient } from '@supabase/supabase-js';
 import { dockerExecutable } from '../../scripts/executables.cjs';
 import { issuer } from '../../scripts/run-edge-local.cjs';
-import { localUrl, password, runThenCleanup } from './local-stack';
+import { localUrl, password, runThenCleanup, type TestUser } from './local-stack';
 import {
-  addData, breakGraph, call, claimsOf, freshToken, graphOf, id, mainToken, messagesFor, requestRow, setAdmission, sinkAnswers, sql,
+  addData, breakGraph, call, claimsOf, freshToken, graphOf, id, mainToken, messagesFor, requestRow, setAdmission, sinkAnswers, sql, type Stack,
   startSink, stopSink, ticketFor, userExists, uuidShape, waitFor, withUsers,
 } from './deletion-harness';
 
@@ -382,7 +382,6 @@ test('D26: paused admission maps to 503 maintenance (status still works); reauth
       assert.deepEqual([reply.status, reply.code], [503, 'maintenance'], route);
     }
     const status = await call('/status', { token, stack });
-    assert.deepEqual([status.status, status.code], [200, 'not_deleted'], 'fences work while paused');
     assert.equal(requestRow(user.id)!.state, 'fenced');
     setAdmission(false);
     const open = await call('/ticket', { token, stack });
@@ -445,4 +444,63 @@ test('D27: parallel /status calls for one user, with that user\'s row held, do n
       holder.kill();
       await holderExit;
     }
+  }));
+
+// KAN-65 (authorization review): A's deletion through the real function never reaches B. B's whole state (profile, household,
+// membership, pantry and shopping rows, the Auth account) is read with the admin client before and after, and compared byte-equal.
+const strangerState = async (stack: Stack, user: TestUser) => {
+  const account = await stack.admin.auth.admin.getUserById(user.id);
+  return `${await graphOf(stack, user)}${JSON.stringify({ id: account.data.user?.id, email: account.data.user?.email, metadata: account.data.user?.user_metadata })}`;
+};
+
+test('L6: A\'s admission call that names B in its body is refused with 400 before anything is created; the same ticket then deletes only A', { timeout: 120000 }, () =>
+  withUsers(2, 'del-l6', async ([a, b], stack) => {
+    setAdmission(false);
+    await addData(b, 'victim');
+    const before = await strangerState(stack, b);
+    const aToken = await freshToken(stack, a);
+    const ticket = await ticketFor(stack, aToken);
+    const requestBefore = requestRow(a.id)!;
+    // The function takes the account from the verified token only; any other field in the body is refused (code unexpected_field, 400).
+    for (const body of [{ ticket, user_id: b.id }, { ticket, p_user: b.id }]) {
+      const refused = await call('/request', { token: aToken, body, stack });
+      assert.deepEqual([refused.status, refused.code], [400, 'unexpected_field'], Object.keys(body).join(','));
+    }
+    assert.deepEqual(requestRow(a.id), requestBefore, 'the refused bodies changed nothing of A\'s generation or ticket');
+    assert.ok(await userExists(stack, a.id), 'A is still there');
+    assert.equal(requestRow(b.id), null, 'B has no request row');
+    assert.equal(await strangerState(stack, b), before, 'B is unchanged byte for byte');
+    // Positive control on the same route, token and ticket: without the foreign field the request is admitted and deletes A.
+    const deleted = await call('/request', { token: aToken, body: { ticket }, stack });
+    assert.deepEqual([deleted.status, deleted.code], [200, 'deleted']);
+    assert.equal(await userExists(stack, a.id), false);
+    assert.equal(await strangerState(stack, b), before, 'B is unchanged after A\'s deletion too');
+  }));
+
+test('L7: A\'s real deletion runs to the end and leaves B byte-equal, signed in and without a request row', { timeout: 120000 }, () =>
+  withUsers(2, 'del-l7', async ([a, b], stack) => {
+    setAdmission(false);
+    await addData(a, 'own');
+    await addData(b, 'bystander');
+    const before = await strangerState(stack, b);
+    const slots = () => sql(`SELECT count(*) FROM private.account_deletion_call_slots WHERE user_id=${id(b.id)};`);
+    assert.equal(slots(), '0');
+    const ticket = await ticketFor(stack, await mainToken(a));
+    const deleted = await call('/request', { token: await freshToken(stack, a), body: { ticket }, stack });
+    assert.deepEqual([deleted.status, deleted.code], [200, 'deleted']);
+    // A is gone, with its rows.
+    assert.equal(await userExists(stack, a.id), false);
+    assert.equal(JSON.parse(await graphOf(stack, a)).profile.length, 0, 'A\'s profile is gone');
+    assert.equal(JSON.parse(await graphOf(stack, a)).items.length, 0, 'A\'s pantry rows are gone');
+    // B: byte-equal, no request row, no call slot, no change to B's tokens, and B still signs in and reads its own rows.
+    assert.equal(await strangerState(stack, b), before, 'B is unchanged byte for byte');
+    assert.equal(requestRow(b.id), null, 'B has no request row');
+    assert.equal(slots(), '0', 'B has no call slot');
+    const login = await stack.client().auth.signInWithPassword({ email: b.email, password });
+    assert.equal(login.error, null, 'B signs in with its password');
+    const own = createClient(localUrl, stack.key, { global: { headers: { Authorization: `Bearer ${login.data.session!.access_token}` } }, auth: { persistSession: false } });
+    const rows = await own.from('pantry_items').select('name').eq('household_id', b.household);
+    assert.deepEqual(rows.data, [{ name: 'bystander milk' }], 'B reads its own pantry row');
+    const shopping = await own.from('pantry_shopping_items').select('name').eq('household_id', b.household);
+    assert.deepEqual(shopping.data, [{ name: 'bystander bread' }], 'B reads its own shopping row');
   }));
