@@ -703,6 +703,7 @@ test('guide section 5 step 4 checks with SQL the owner can run, not with tokens'
   assert.ok(step4.includes('`paused` is `t`'), 'paused');
   assert.ok(step4.includes('`selected_total` equals the number of UUIDs in the literal the selection tool printed (0 only when it printed `{}`)'), 'total tied to the printed literal');
   assert.ok(step4.includes('If `selected_total` is above 0 and `selected_present` is 0, stop: it is the wrong project or a wrong literal.'), 'present 0 is a stop');
+  assert.ok(step4.includes('An empty selection (`{}`) counts only after the owner has confirmed the ledger file and the recovery point and that no intent falls in the window; record that confirmation'), 'empty selection needs the owner');
   assert.ok(/-v ON_ERROR_STOP=1 -v selected="<the same literal>" -f pantry-flow\/scripts\/rehearsal\/containment-check\.sql/.test(step4), 'check stops on error');
   assert.ok(step4.includes('`selected_missing` lists every selected UUID that is not in `auth.users`'), 'missing UUIDs');
   assert.ok(step4.includes("The one sign-in is the owner's **own test account** (outside the selection)"), 'own test account only');

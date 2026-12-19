@@ -1,5 +1,5 @@
 -- Read-only check after the containment step (operator guide section 5, step 4). Run it with psql against the same
--- project: psql -v selected='{uuid,uuid}' -f <this file>. It changes nothing.
+-- project: psql -v ON_ERROR_STOP=1 -v selected='{uuid,uuid}' -f <this file>. It changes nothing.
 -- Expected: sessions, refresh_tokens, one_time_tokens, flow_state and oauth_authorizations are 0; selected_present
 -- equals selected_banned; selected_missing is empty (a selected UUID that is not in auth.users is listed, and is no
 -- error by itself: it may be an account deleted before the recovery point); paused is t.
