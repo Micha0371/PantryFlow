@@ -6,7 +6,7 @@ const { selectFlows, fontScaleSteps, CONFIRMATION_FILES, RECOVERY_FILES, FONT_CH
 const { logcatProblem } = require('./e2e-logcat.cjs');
 const { scrubText, scrubTree } = require('./e2e-scrub.cjs');
 const { createEmulatorState, runWithEmulatorState, registerSignalRestore } = require('./e2e-emulator-state.cjs');
-const { startEdge, setAdmission, repauseAdmission, sinkPort } = require('./run-edge-local.cjs');
+const { startEdge, setAdmission, repauseAdmission, sinkPort, sinkBindHost } = require('./run-edge-local.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
 fs.mkdirSync(out, { recursive: true });
@@ -130,7 +130,8 @@ async function runAll(flows) {
         try {
           if (flow.edge && !edge) {
             // The sink first (the function posts to it), then the function; startEdge returns once the gateway routes it. Admission stays paused.
-            const startedSink = startHelper('e2e-ledger-sink.cjs', 'Local ledger sink', { PANTRY_E2E_SINK_PORT: String(sinkPort) });
+            // The sink listens on one address (KAN-219: loopback, or the stack gateway on Linux; it throws when none is usable), never on all interfaces.
+            const startedSink = startHelper('e2e-ledger-sink.cjs', 'Local ledger sink', { PANTRY_E2E_SINK_PORT: String(sinkPort), PANTRY_E2E_SINK_BIND: sinkBindHost() });
             sink = startedSink.child;
             await startedSink.ready;
             edge = startEdge();
