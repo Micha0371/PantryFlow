@@ -3,6 +3,9 @@
 // (project pantryflow-kan67, ports 554xx), never on the shared test stack and never on a hosted project.
 //   --reference  fresh stack with all migrations, no data: catalog, inventory and ledger become the reference
 //   --upgrade    empty stack, one migration at a time with synthetic rows, refusal cases, preservation checks
+//   --restore    --upgrade, then a logical backup of the populated stack restored into a new empty project, with
+//                the deletion cases, containment, post-restore checks and the pgTAP suite (rehearsal/restore.cjs)
+//   --all        --reference if reference-latest is missing, then --restore
 // Evidence goes to .verification/kan67/<stamp>/ (counts, md5 fingerprints and catalog JSON, no ids or emails).
 // Keys read from `supabase status` stay in memory.
 const fs = require('node:fs');
@@ -10,6 +13,7 @@ const path = require('node:path');
 const { spawnSync, execFileSync } = require('node:child_process');
 const { dockerExecutable } = require('./executables.cjs');
 const lib = require('./rehearsal/lib.cjs');
+const restore = require('./rehearsal/restore.cjs');
 
 const root = path.resolve(__dirname, '..');
 const launcher = path.join(root, 'node_modules/supabase/dist/supabase.js');
@@ -42,8 +46,7 @@ function cli(args, timeout = 300000) {
 function stackStatus() {
   const result = cli(['status', '-o', 'json'], 60000);
   if (result.status !== 0) throw new Error('supabase status failed');
-  const start = result.stdout.indexOf('{');
-  return JSON.parse(result.stdout.slice(start));
+  return lib.parseStatusJson(result.stdout);
 }
 
 // A failed stop while another error is in flight is only reported; the original error is what surfaces.
@@ -105,10 +108,13 @@ function startStack({ migrations = 'none' } = {}) {
 const psqlBase = ['exec', '-i', '-e', 'PGCLIENTENCODING=UTF8', lib.DB_CONTAINER, 'psql', '-U', 'postgres', '-d', 'postgres', '-X', '-q', '-At', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose'];
 
 // Result form: { status, stdout, stderr }. SQL goes through stdin; vars become psql variables (:'name').
-function sqlResult(sql, vars = {}) {
+// opts.role: the database role (postgres by default); opts.args: extra psql flags; opts.timeout in ms.
+function sqlResult(sql, vars = {}, { role = 'postgres', args = [], timeout = 120000 } = {}) {
   lib.assertRehearsalContainer(lib.DB_CONTAINER);
+  if (!['postgres', 'supabase_admin'].includes(role)) throw new Error('unexpected database role');
   const varArgs = Object.entries(vars).flatMap(([name, value]) => ['-v', `${name}=${value}`]);
-  const result = spawnSync(dockerExecutable(), [...psqlBase, ...varArgs], { input: sql, encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
+  const base = psqlBase.map((arg, index) => (psqlBase[index - 1] === '-U' ? role : arg));
+  const result = spawnSync(dockerExecutable(), [...base, ...args, ...varArgs], { input: sql, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
   return { status: result.status ?? 1, stdout: (result.stdout ?? '').trim(), stderr: result.stderr ?? '' };
 }
 
@@ -238,7 +244,7 @@ function refusalCase({ id, key, n, expectState, expectMessage, vars }) {
     rows_equal: lib.canonical(lib.evidenceRows(before.tables)) === lib.canonical(lib.evidenceRows(after.tables))
       && lib.comparePreservation(before.tables, after.tables).length === 0,
   };
-  const record = { case: id, before_migration: migrationFiles()[n - 1].slice(0, 5), cli_exit: result.status, sqlstate, expected_sqlstate: expectState, message: lib.scrubMessage(output), checks, timings };
+  const record = { case: id, before_migration: migrationFiles()[n - 1].slice(0, 5), cli_exit: result.status, sqlstate, expected_sqlstate: expectState, message: lib.scrubMessage(output), checks, md5: lib.textHashes(before, after), timings };
   state.run.cases.push(record);
   const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
   if (failed.length) throw new Finding(`${id}: ${failed.join(', ')}`);
@@ -439,6 +445,27 @@ async function runUpgrade({ keepUp = false } = {}) {
   return { users: ctx.users, last: ctx.last, timings };
 }
 
+// ---------------------------------------------------------------- restore
+
+// The helpers the restore module needs, so that it never imports this file.
+function restoreHelpers() {
+  return {
+    Finding, PASSWORD, root, stackDir, stackMigrations, runDir: state.runDir, run: state.run,
+    cli, sqlResult, runSql, readSql, readRows, snapshot, stopStack, startStack, stackStatus, createUser, userEmail, writeJson, timed,
+  };
+}
+
+// --restore: the populated upgrade first (stack A stays up), then the restore into B; whichever stack is up is stopped at the end.
+async function runRestorePhase() {
+  const up = await runUpgrade({ keepUp: true });
+  state.run.server_version = up.last?.inventory?.server_version ?? null;
+  let failure = null;
+  try { await restore.runRestore(restoreHelpers(), up); } catch (error) {
+    failure = error;
+    throw error;
+  } finally { lib.settleStop(failure, () => timed(state.run.restore?.timings_ms ?? {}, 'stop_b_ms', stopStack), reportStopFailure); }
+}
+
 // ---------------------------------------------------------------- run record
 
 function stamp(date = new Date()) {
@@ -472,6 +499,7 @@ function summary() {
     for (const entry of run.cases) out.push(`- ${entry.case}: ${entry.sqlstate ? `SQLSTATE ${entry.sqlstate}` : (entry.expected ?? (entry.refused ? 'refused' : 'done'))}${entry.checks ? ` (ledger/catalog/inventory/rows unchanged: ${Object.values(entry.checks).every(Boolean)})` : ''}`);
     out.push('');
   }
+  out.push(...restore.restoreSummary(run.restore));
   out.push('## Preservation', '', 'Method: per-row md5 hashes in memory (ids never written). After every migration all rows seeded before must be unchanged; after each seed they must be unchanged except the intended rows listed in run.json (intended_changes). A mismatch stops the run.', '');
   out.push(`Checks: ${run.preservation.length}, all ok: ${run.preservation.every(entry => entry.ok)}`, '');
   if (run.drift) out.push('## Drift against the reference', '', `Equal: ${run.drift.equal} (the hosted helpers rls_auto_enable() and ensure_rls are ignored if present)`, '');
@@ -496,9 +524,12 @@ async function main(argv) {
   let error = null;
   try {
     if (args.mode === 'reference') runReference();
-    else {
+    else if (args.mode === 'upgrade') {
       const upgraded = await runUpgrade();
       state.run.server_version = upgraded.last?.inventory?.server_version ?? null;
+    } else {
+      if (args.mode === 'all' && !fs.existsSync(path.join(referenceDir, 'reference-catalog.json'))) runReference();
+      await runRestorePhase();
     }
   } catch (caught) { error = caught; }
   endRun(error);
@@ -512,7 +543,7 @@ module.exports = {
   parseArgs: lib.parseArgs, comparePreservation: lib.comparePreservation, fingerprintSql: lib.fingerprintSql,
   parseFingerprintOutput: lib.parseFingerprintOutput, evidenceRows: lib.evidenceRows, sqlstateOf: lib.sqlstateOf,
   scrubMessage: lib.scrubMessage, HOSTED_ALLOWLIST: lib.HOSTED_ALLOWLIST,
-  startStack, stopStack, stackStatus, remainingContainers, runSql, snapshot, createUser, runUpgrade, runReference, stamp,
+  parseStatusJson: lib.parseStatusJson, startStack, stopStack, stackStatus, remainingContainers, runSql, snapshot, createUser, runUpgrade, runReference, stamp, beginRun,
 };
 
 if (require.main === module) {

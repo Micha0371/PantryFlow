@@ -46,9 +46,9 @@ function assertRehearsalContainer(name) {
   return name;
 }
 
-const USAGE = 'usage: node scripts/rehearse-migrations.cjs --reference | --upgrade';
+const USAGE = 'usage: node scripts/rehearse-migrations.cjs --reference | --upgrade | --restore | --all';
 function parseArgs(argv) {
-  if (argv.length !== 1 || !['--reference', '--upgrade'].includes(argv[0])) throw new Error(USAGE);
+  if (argv.length !== 1 || !['--reference', '--upgrade', '--restore', '--all'].includes(argv[0])) throw new Error(USAGE);
   return { mode: argv[0].slice(2) };
 }
 
@@ -244,3 +244,28 @@ function parseKeyLines(stdout) {
 }
 
 Object.assign(module.exports, { sqlSection, uuidLiteral, parseKeyLines, UUID_SHAPE });
+
+// The JSON object of `supabase status -o json` (it may follow log lines). The message is fixed on purpose:
+// a JSON.parse error can quote the input, which holds keys.
+function parseStatusJson(stdout) {
+  try {
+    const parsed = JSON.parse(stdout.slice(stdout.indexOf('{')));
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+  } catch { /* fixed message below */ }
+  throw new Error('supabase status output is not valid JSON');
+}
+
+const nodeCrypto = require('node:crypto');
+const md5Text = text => nodeCrypto.createHash('md5').update(text, 'utf8').digest('hex');
+
+// md5 of the catalog, inventory and ledger text before and after a refusal, so "byte-equal" can be re-checked later.
+function textHashes(before, after) {
+  const ledgerText = snap => JSON.stringify(snap.ledger);
+  return {
+    catalog_before: md5Text(before.catalogRaw), catalog_after: md5Text(after.catalogRaw),
+    inventory_before: md5Text(before.inventoryRaw), inventory_after: md5Text(after.inventoryRaw),
+    ledger_before: md5Text(ledgerText(before)), ledger_after: md5Text(ledgerText(after)),
+  };
+}
+
+Object.assign(module.exports, { parseStatusJson, md5Text, textHashes });

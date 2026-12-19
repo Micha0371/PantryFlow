@@ -82,12 +82,33 @@ test('snapshot comparison ignores key order', () => {
   assert.equal(compareSnapshots({ a: 1, b: [{ name: 'x', v: 1, w: 2 }] }, { b: [{ w: 2, name: 'x', v: 1 }], a: 1 }).equal, true);
 });
 
-test('argument parsing: exactly one of --reference or --upgrade', () => {
+test('argument parsing: exactly one of --reference, --upgrade, --restore or --all', () => {
   assert.deepEqual(parseArgs(['--reference']), { mode: 'reference' });
   assert.deepEqual(parseArgs(['--upgrade']), { mode: 'upgrade' });
-  for (const bad of [[], ['--all'], ['--restore'], ['--upgrade', '--reference'], ['upgrade'], ['--reference', 'x']]) {
+  assert.deepEqual(parseArgs(['--restore']), { mode: 'restore' });
+  assert.deepEqual(parseArgs(['--all']), { mode: 'all' });
+  for (const bad of [[], ['--upgrade', '--reference'], ['--all', '--restore'], ['upgrade'], ['--reference', 'x'], ['--restore=1']]) {
     assert.throws(() => parseArgs(bad), /usage/u);
   }
+});
+
+test('status parsing: a malformed document gives a fixed message without any input text', () => {
+  const fake = 'sb_secret_FAKEKEY1234567890';
+  for (const bad of [`{"SECRET_KEY":"${fake}",`, `noise {"SECRET_KEY": ${fake}}`, `{"a":"${fake}" "b":1}`, '', 'no json at all']) {
+    let message = null;
+    try { lib.parseStatusJson(bad); } catch (error) { message = error.message; }
+    assert.equal(message, 'supabase status output is not valid JSON');
+    assert.doesNotMatch(message, /FAKEKEY|sb_secret/u);
+  }
+  assert.deepEqual(lib.parseStatusJson('log line\n{"API_URL":"x"}'), { API_URL: 'x' });
+});
+
+test('every negative case records the md5 of its before and after texts', () => {
+  assert.equal(lib.md5Text('abc'), '900150983cd24fb0d6963f7d28e17f72');
+  const record = lib.textHashes({ catalogRaw: 'c1', inventoryRaw: 'i1', ledger: ['00001'] }, { catalogRaw: 'c1', inventoryRaw: 'i1', ledger: ['00001'] });
+  assert.deepEqual(Object.keys(record).sort(), ['catalog_after', 'catalog_before', 'inventory_after', 'inventory_before', 'ledger_after', 'ledger_before']);
+  assert.equal(record.catalog_before, record.catalog_after);
+  assert.notEqual(record.catalog_before, record.inventory_before);
 });
 
 test('the script is guarded by require.main and exports the Task C helpers', () => {
