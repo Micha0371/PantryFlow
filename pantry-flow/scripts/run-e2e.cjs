@@ -80,14 +80,21 @@ function startHelper(file, label, env = {}) {
 // let the loop run a full turn (timers, then the poll phase that reaps children and delivers exit events) before judging.
 // A helper whose process is gone but whose exit is not yet delivered gets a bounded wait; if none arrives it is still reported, never assumed alive.
 // Returns what to report for a ready helper that ended without our kill(), else null. Never throws.
+// "Gone" is not only a failed kill(pid, 0): on Linux an ended child that is not reaped yet is a zombie, and kill(pid, 0) still succeeds for it,
+// so the loop would not wait for the exit event and the death would go unnoticed. /proc/<pid>/stat state Z marks that case. Where /proc
+// cannot be read (Windows, macOS) or the pid is unknown, the answer stays the shared isAlive() one (EPERM and errors never prove an exit).
+function helperGone(pid) {
+  if (!isAlive(pid)) return true;
+  try { return /^\d+ \(.*\) Z /.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; }
+}
 async function helperProblem(child) {
   if (!child || !helperReady.has(child)) return null;
   await pause(0);
   await new Promise(resolve => setImmediate(resolve));
   const unreported = () => !helperDeaths.has(child) && child.exitCode === null && child.signalCode === null;
-  for (let tries = 0; tries < 100 && unreported() && !isAlive(child.pid); tries++) await pause(10);
+  for (let tries = 0; tries < 100 && unreported() && helperGone(child.pid); tries++) await pause(10);
   if (helperDeaths.has(child)) return helperDeaths.get(child);
-  if (!child.killed && (child.exitCode !== null || child.signalCode !== null || !isAlive(child.pid))) return `${helperLabels.get(child)} ended unexpectedly (its exit was not reported)`;
+  if (!child.killed && (child.exitCode !== null || child.signalCode !== null || helperGone(child.pid))) return `${helperLabels.get(child)} ended unexpectedly (its exit was not reported)`;
   return null;
 }
 async function assertHelpersAlive(...helpers) {

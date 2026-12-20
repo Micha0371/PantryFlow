@@ -314,6 +314,20 @@ test('a helper whose process is gone but whose exit is never reported still fail
   assert.equal(run.lockLeft, false);
 });
 
+test('a helper that is a zombie (positive kill probe, state Z) whose exit event arrives late still fails the run with its own diagnostic before any verify', () => {
+  // KAN-219 CI: on Linux an ended, unreaped child still answers kill(pid, 0). The world holds the exit event back and models that state.
+  for (const [args, helper, file, label, verify] of [[['--flow', 'slice-1-1'], 'proxy', 'e2e-proxy.cjs', 'Local test proxy', 'verify:slice-1-1'], [DELETION, 'sink', 'e2e-ledger-sink.cjs', 'Local ledger sink', 'verify:account-deletion']]) {
+    const run = runRunner({ args, [helper]: 'dies', world: { dieFlag: true, waitGone: [helper], delayExit: file, delayExitMs: 300 } });
+    const events = run.timeline.map(entry => entry.event);
+    assert.ok(events.includes('exit-held') && events.indexOf('exit-held') < events.indexOf('exit-released'), 'the exit event was held back, then delivered');
+    assert.equal(run.result.status, 1);
+    assert.match(run.result.stderr, new RegExp(`${label} exited unexpectedly \\(code 7\\)`));
+    assert.equal(fixtureCommands(run.timeline).includes(verify), false, 'the flow was not verified');
+    assert.ok(fixtureCommands(run.timeline).includes('cleanup'));
+    assert.equal(run.lockLeft, false);
+  }
+});
+
 test('the fixture takes a helper as gone only for ESRCH, never for another probe error or an invalid pid', () => {
   // Runs in an isolated child so the preload's child_process patches never touch this test process.
   const logFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pf-gone-')), 'world.log');
