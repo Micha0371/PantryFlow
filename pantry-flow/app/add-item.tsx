@@ -175,7 +175,7 @@ function AddItemModalContent() {
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>{t('item_add_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('item_add_title')}</Text>
           <InlineError message={loadError ? t(loadError) : null} style={styles.loadError} />
           {loadError ? <Button label={t('common_retry')} onPress={() => { void retry(); }} style={styles.retry} /> : null}
 

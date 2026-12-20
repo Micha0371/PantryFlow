@@ -95,7 +95,7 @@ export default function ForgotPasswordScreen() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
       <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
         <BrandHeader />
-        <Text style={styles.title}>{t('reset_request_title')}</Text>
+        <Text style={styles.title} accessibilityRole="header">{t('reset_request_title')}</Text>
         <Text style={styles.hint}>{t('reset_request_hint')}</Text>
         <Input
           label={t('auth_email')}
@@ -147,5 +147,5 @@ const styles = StyleSheet.create({
   wait: { ...typography.small, color: colors.textMuted, marginTop: spacing.sm },
   switchRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', marginTop: spacing.xl },
   target: { minHeight: 48, justifyContent: 'center' },
-  link: { ...typography.body, color: colors.primary, fontWeight: '600' },
+  link: { ...typography.body, color: colors.primaryDark, fontWeight: '600' },
 });

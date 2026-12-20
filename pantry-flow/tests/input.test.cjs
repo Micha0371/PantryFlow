@@ -68,7 +68,7 @@ test('the field gets the error border only while an error is shown', () => {
     assert.equal(flat(field().props.style).borderColor, theme.colors.danger);
     assert.equal(field().props.testID, 'field');
     act(() => renderer.update(React.createElement(Input, { error: null, testID: 'field' })));
-    assert.equal(flat(field().props.style).borderColor, theme.colors.border);
+    assert.equal(flat(field().props.style).borderColor, theme.colors.fieldBorder);
   } finally { act(() => renderer.unmount()); }
 });
 
@@ -121,5 +121,16 @@ test('hintTestID goes on the Text that shows the hint (KAN-208)', () => {
   act(() => { renderer = create(React.createElement(Input, { hint: 'Help', testID: 'field' })); });
   try {
     assert.equal(renderer.root.findAllByType('Text').find(n => n.props.children === 'Help').props.testID, undefined);
+  } finally { act(() => renderer.unmount()); }
+});
+
+// KAN-312: the field boundary uses fieldBorder (3:1), not the card border; placeholders use mutedOnSurface.
+test('the field boundary is fieldBorder and the placeholder is mutedOnSurface (KAN-312)', () => {
+  const { Input } = loadInput();
+  const renderer = render(null, { Input });
+  try {
+    const field = renderer.root.findByType('TextInput');
+    assert.equal(flat(field.props.style).borderColor, theme.colors.fieldBorder);
+    assert.equal(field.props.placeholderTextColor, theme.colors.mutedOnSurface);
   } finally { act(() => renderer.unmount()); }
 });

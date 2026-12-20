@@ -13,7 +13,7 @@ import { FooterFitContext } from './footer-fit';
 type Variant = 'primary' | 'secondary' | 'danger';
 
 const BACKGROUND: Record<Variant, string> = {
-  primary: colors.primary,
+  primary: colors.primaryDark,
   secondary: 'transparent',
   danger: colors.danger,
 };

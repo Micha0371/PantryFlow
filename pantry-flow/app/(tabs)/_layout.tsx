@@ -11,7 +11,7 @@ import { colors } from '@/lib/theme';
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
 function tabIcon(name: IconName) {
   return function TabIcon({ focused, size }: { focused: boolean; size: number }) {
-    return <Ionicons name={name} size={size} color={focused ? colors.primary : colors.textMuted} />;
+    return <Ionicons name={name} size={size} color={focused ? colors.primaryDark : colors.mutedOnSurface} />;
   };
 }
 const PantryIcon = tabIcon('cube-outline');
@@ -30,8 +30,8 @@ export default function TabsLayout() {
     <AuthGate requireSession>
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: colors.textMuted,
+        tabBarActiveTintColor: colors.primaryDark,
+        tabBarInactiveTintColor: colors.mutedOnSurface,
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border, ...barHeight },
         headerStyle: { backgroundColor: colors.bg },
         headerTitleStyle: { color: colors.text },

@@ -42,7 +42,7 @@ export default function ConfirmEmailScreen() {
   };
   return <SafeAreaView style={styles.safe}>
     <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-      <Text style={styles.title}>{t('auth_check_email_title')}</Text>
+      <Text style={styles.title} accessibilityRole="header">{t('auth_check_email_title')}</Text>
       <Text style={styles.message}>{t('auth_confirmation_recovery')}</Text>
       <Input label={t('auth_email')} value={email} onChangeText={setEmail} autoCapitalize="none"
         autoComplete="email" keyboardType="email-address" maxLength={254} testID="confirmation-email" error={error} />

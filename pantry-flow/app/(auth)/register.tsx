@@ -86,7 +86,7 @@ export default function RegisterScreen() {
 
   if (confirmation) return <SafeAreaView style={styles.safe}>
     <View style={styles.confirmContainer}>
-      <Text style={styles.confirmTitle}>{t('auth_check_email_title')}</Text>
+      <Text style={styles.confirmTitle} accessibilityRole="header">{t('auth_check_email_title')}</Text>
       <Text style={styles.message}>{t('auth_check_email_message')}</Text>
       <Button testID="register-resend-confirmation" label={t('auth_resend_confirmation')} onPress={() => router.replace('/(auth)/confirm-email')} />
       <Button variant="secondary" label={t('auth_go_to_login')} onPress={() => router.replace('/(auth)/login')} />
@@ -106,7 +106,7 @@ export default function RegisterScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <BrandHeader />
-          <Text style={styles.title}>{t('auth_register_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('auth_register_title')}</Text>
 
           <Input
             label={t('auth_name')}
@@ -223,5 +223,5 @@ const styles = StyleSheet.create({
   switchText: { ...typography.body, color: colors.textMuted },
   // Prompt and link wrap onto two lines at large font sizes; the link keeps a 48 dp target.
   switchTarget: { minHeight: 48, justifyContent: 'center' },
-  switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
+  switchLink: { ...typography.body, color: colors.primaryDark, fontWeight: '600' },
 });

@@ -2,8 +2,12 @@ export const colors = {
   bg: '#F6F5F1',
   surface: '#FFFFFF',
   border: '#E6E4DC',
+  // Text field and search field boundary only (3:1); border stays for cards and dividers.
+  fieldBorder: '#7F8A83',
   text: '#1F2A24',
-  textMuted: '#6B7A72',
+  textMuted: '#465B4D',
+  // Only allowed on colors.surface (4.51:1): tab bar inactive tint and input placeholders.
+  mutedOnSurface: '#6B7A72',
   primary: '#5B8C6A',
   primaryDark: '#416B4E',
   primaryOn: '#FFFFFF',
@@ -13,6 +17,12 @@ export const colors = {
     in_stock: '#5B8C6A',
     low: '#C48B2A',
     out: '#B0544C',
+  },
+  // Status words (4.5:1); status keeps the dot and the outlined badge border.
+  statusText: {
+    in_stock: '#416B4E',
+    low: '#7D5310',
+    out: '#963D36',
   },
   statusBg: {
     in_stock: '#E3EEE5',
