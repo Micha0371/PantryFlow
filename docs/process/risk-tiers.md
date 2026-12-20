@@ -80,7 +80,7 @@ Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets
 - **Open the PR only when the branch is ready to merge:** the local gate is green, the reviews its tier requires are done, and the description is final except the CI and Android run links, which are added after the first run.
 - **One open PR at a time.** Before opening, list the open PRs (`python tools/github/github.py list`). If one is open, wait until it has merged or closed, then merge `main` in once and open yours: one CI run per PR. This includes PRs that were already open when this section merged. When several branches are ready, the one whose last required review finished first goes first.
 - **A CI failure on the open PR is fixed on that PR,** which keeps the slot unless the owner closes it.
-- **If two PRs open at once** (both sessions saw none open), the one opened later is closed and its session tells the owner; it reopens after the other has merged.
+- **If two PRs open at once** (both sessions saw none open), the session whose PR was created later (`created` in `github.py list`) tells the owner, who closes it in the GitHub UI (the tool cannot close PRs); it reopens after the other has merged.
 - **Exceptions come only from the owner:** another order, or a second open PR (for example a hotfix). The PR description records it.
 - **Record admission in the PR description:** one line, `B1: ready <UTC time the last required review finished>; open PRs at opening: none` (or the PR number and the owner's exception).
 
