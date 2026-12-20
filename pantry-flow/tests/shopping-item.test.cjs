@@ -80,6 +80,14 @@ test('toggle touch target is at least 44pt including hitSlop', () => {
   });
 });
 
+test('G6: the name press target is at least 48 dp tall (KAN-63)', () => {
+  withRow({ item: item(), onPress: () => {} }, root => {
+    const press = root.findByProps({ testID: 'shopping-item-i1' });
+    const s = flat(press.props.style({ pressed: false }));
+    assert.ok(s.minHeight >= 48, `minHeight was ${s.minHeight}`);
+  });
+});
+
 test('a note shows under the name in one muted line and is part of the TalkBack name (KAN-159)', () => {
   withRow({ item: item({ note: '250 g' }), onPress: () => {} }, root => {
     const press = root.findByProps({ testID: 'shopping-item-i1' });

@@ -41,9 +41,8 @@ import { useFabVisibility } from '@/hooks/useFabVisibility';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useTranslation } from '@/lib/i18n';
 import { colors, radii, spacing, typography } from '@/lib/theme';
+import { FAB_OFFSET, FAB_SIZE, LIST_BOTTOM_CLEARANCE } from '@/lib/fab-geometry';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
-
-const FAB_SIZE = 56;
 
 // The announcement for a restock outcome that is not a failure.
 const CART_ANNOUNCE_KEY = {
@@ -312,7 +311,7 @@ export default function PantryScreen() {
 
   // UX-03: the Add button slides away while the list scrolls down; the empty and no-match states have no list to scroll.
   const listShown = items.length > 0 && !((filtersActive || trimmedQuery) && results.length === 0);
-  const fab = useFabVisibility(listShown, FAB_SIZE + spacing.xl + keyboardOverlap);
+  const fab = useFabVisibility(listShown, FAB_SIZE + FAB_OFFSET + keyboardOverlap);
 
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
@@ -488,7 +487,7 @@ export default function PantryScreen() {
         >
           <Pressable
             onPress={() => { Keyboard.dismiss(); openScreen('/add-item'); }}
-            style={({ pressed }) => [styles.fab, { bottom: spacing.xl + keyboardOverlap }, pressed && styles.fabPressed]}
+            style={({ pressed }) => [styles.fab, { bottom: FAB_OFFSET + keyboardOverlap }, pressed && styles.fabPressed]}
             accessibilityRole="button"
             accessibilityLabel={t('item_add_button')}
             testID="pantry-fab-add"
@@ -512,7 +511,7 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: spacing.lg,
-    paddingBottom: spacing.xxl * 2.5,
+    paddingBottom: LIST_BOTTOM_CLEARANCE,
   },
   refreshError: { ...typography.small, color: colors.danger, paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   restockHint: { ...typography.small, color: colors.textMuted, paddingBottom: spacing.sm },
@@ -532,7 +531,7 @@ const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
     right: spacing.xl,
-    bottom: spacing.xl,
+    bottom: FAB_OFFSET,
     width: FAB_SIZE,
     height: FAB_SIZE,
     borderRadius: radii.pill,

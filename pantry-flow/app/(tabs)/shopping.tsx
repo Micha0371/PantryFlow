@@ -591,7 +591,7 @@ function HouseholdShoppingScreen() {
           extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
-              <Text style={styles.sectionHeader} testID="shopping-section-completed">{section.title}</Text>
+              <Text style={styles.sectionHeader} accessibilityRole="header" testID="shopping-section-completed">{section.title}</Text>
               {activeFilter === 'all' ? (
               <View style={styles.bulkActions}>
                 {itemsToMark.length > 0 ? (
@@ -626,7 +626,7 @@ function HouseholdShoppingScreen() {
               {hintUnderRestock ? null : bulkHint}
             </View>
           ) : (
-            <Text style={styles.sectionHeader} testID={`shopping-section-${section.key}`}>
+            <Text style={styles.sectionHeader} accessibilityRole="header" testID={`shopping-section-${section.key}`}>
               {section.title}
             </Text>
           )}

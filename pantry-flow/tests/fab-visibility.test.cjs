@@ -245,3 +245,49 @@ test('UX-03: no slide when the list comes back after a hidden button (the first 
 test('UX-03: the initial scroll state is frozen', () => {
   assert.equal(Object.isFrozen(fab.initialFabScroll), true);
 });
+
+const geometry = load('lib/fab-geometry.ts');
+const fabStyle = h => {
+  const btn = h.renderer.root.findByProps({ testID: 'pantry-fab-add' });
+  // style is a function of { pressed }; flatten the unpressed result
+  return Object.assign({}, ...[].concat(btn.props.style({ pressed: false })).filter(Boolean));
+};
+
+test('KAN-215: the list bottom clears the Add button by a margin, derived from its geometry', () => {
+  assert.equal(geometry.LIST_BOTTOM_CLEARANCE, geometry.FAB_SIZE + geometry.FAB_OFFSET + geometry.FAB_CLEARANCE_MARGIN);
+  assert.ok(geometry.FAB_CLEARANCE_MARGIN > 0);
+  const h = screen();
+  try {
+    const list = h.renderer.root.findByType('FlatList');
+    assert.equal(list.props.contentContainerStyle.paddingBottom, geometry.LIST_BOTTOM_CLEARANCE);
+    const style = fabStyle(h);
+    assert.equal(style.bottom, geometry.FAB_OFFSET);
+    assert.equal(style.height, geometry.FAB_SIZE);
+  } finally { h.unmount(); }
+});
+
+test('KAN-215: with the keyboard open the padding stays and the overlap moves list and button together', () => {
+  const h = screen({ overlap: 300 });
+  try {
+    const list = h.renderer.root.findByType('FlatList');
+    assert.equal(list.props.style.marginBottom, 300);
+    assert.equal(list.props.contentContainerStyle.paddingBottom, geometry.LIST_BOTTOM_CLEARANCE);
+    assert.equal(fabStyle(h).bottom, geometry.FAB_OFFSET + 300);
+  } finally { h.unmount(); }
+});
+
+test('KAN-215: empty and no-match states get no clearance padding', () => {
+  const noPadding = h => {
+    const scrolls = h.renderer.root.findAllByType('ScrollView');
+    assert.ok(scrolls.length > 0);
+    for (const s of scrolls) assert.equal([].concat(s.props.contentContainerStyle).filter(Boolean).some(st => st.paddingBottom != null), false);
+  };
+  const empty = screen({ items: [] });
+  try { noPadding(empty); } finally { empty.unmount(); }
+  const none = screen({ filter: { query: 'x' } });
+  try {
+    act(() => none.renderer.root.findByType('SearchField').props.onChangeText('x'));
+    assert.equal(none.renderer.root.findAllByType('FlatList').length, 0);
+    noPadding(none);
+  } finally { none.unmount(); }
+});
