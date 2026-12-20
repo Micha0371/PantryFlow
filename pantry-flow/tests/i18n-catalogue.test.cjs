@@ -114,6 +114,10 @@ test('the three new categories carry the approved texts and the category order i
   assert.deepEqual([...CATEGORIES], ['dairy', 'meat_deli', 'protein', 'produce', 'bakery', 'grains', 'canned', 'frozen',
     'ready_meals', 'beverages', 'snacks', 'condiments', 'cleaning', 'personal', 'other']);
 });
+// KAN-210 (UX-63): the English produce label is the owner-approved 'Fruit & vegetables'; the stored key stays 'produce'.
+test('the produce category carries the owner-approved display texts', () => {
+  assert.deepEqual([en.cat_produce, de.cat_produce], ['Fruit & vegetables', 'Obst & Gemüse']);
+});
 // KAN-159: the screen tests echo keys, so the owner-approved wording is pinned against the real catalogue.
 test('the shopping note texts are the owner-approved wording in English and German', () => {
   const approved = {

@@ -56,7 +56,7 @@ export const en = {
   // Categories
   cat_dairy: 'Dairy',
   cat_grains: 'Grains',
-  cat_produce: 'Produce',
+  cat_produce: 'Fruit & vegetables',
   cat_protein: 'Protein',
   cat_canned: 'Canned',
   cat_frozen: 'Frozen',
