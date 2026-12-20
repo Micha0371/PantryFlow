@@ -1,5 +1,5 @@
 {
-  "commit": "1f3ddf39618268a66165bf782a85192d2d74b9d8",
+  "commit": "9a07a07441933f57d1f2343f01fbad48783f8953",
   "files": {
     "confluence/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "confluence/README.md": "8beafbc93968a1b9fdc1a05fbf8f19449e46220a81b9afdee82a9e9d67d1af52",
@@ -18,9 +18,9 @@
     "github/test_repos.py": "08040c9140fa3ef371789283b76bae30fb71715aeedccb5481b91582042042ad",
     "github/test_safety.py": "a78c6c3ed26c1bb64080ec2061d09eaffb0bf74c0cc5b1eb558f609301fc15db",
     "jira/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
-    "jira/README.md": "2812b93414b07a1d2898c275eea05a212cc0efc3ea058f0e7c03a1969abb6b3a",
+    "jira/README.md": "5f6d0d17eeb4cf9092162d9fc4059f88b65d4aaccaa237b9091fc5ee5e1f7e66",
     "jira/config.example.json": "4a578e3c031cd029105d655104aa78206a158d82a1d4ecdd61d19fd46ad7c91e",
-    "jira/jira.py": "035adbd316e0f3eb26b3bcbe19efe6e7417baecc076032e34f94ef255ea4b0c5",
+    "jira/jira.py": "9a1e9da280701ffb6b01287c8b5dc9f6d3f4563c30b2b43b457252944fd3c5fd",
     "jira/jira_ledger.py": "73c0273b1761c872ff5e4649214fca44417222c6a6adf058f35e3417f1749238",
     "jira/run_tests.py": "9c7fb5c45c2b84a2f77d27c57f0f493ad52d3754c5badf5393ad1fdf7d3d1f12",
     "jira/test_comments.py": "e40a6870ce441f77f24457e8c37966e0cac00a579debca569431bff2db2376dc",
@@ -28,6 +28,7 @@
     "jira/test_hierarchy.py": "d01bc2b43b7de9bebfc55ee7ed3c714208512f09fc750e8e6889728f0cfd6d61",
     "jira/test_jira.py": "cd6b84a760bb3c936e112d5170dba56ef5f33c800fc7bfa8878cc09635c98608",
     "jira/test_ledger.py": "17d3c998341b7c9e74cf0dfaf5da15caaabb4df2c021072c2a0b82261f0d11e2",
+    "jira/test_list_summary.py": "3a44251f78435e76fd6510fe76fe08330362dc66dafd93b63b5a270c9cbcb7df",
     "jira/test_priority.py": "f2b75340dda774dd2c9740122a3dd71666713cdcebdc990099aa64d6ce4b2c01",
     "jira/test_projects.py": "d2234e257766580b846868fad8312a1bc7c0fe880f1f93ba1726c7525dffe5de",
     "jira/test_safety.py": "528784fdc39225b7031bca77eb5bacaadf12429a4326cbbfc65bc692c3ef0cbb",
@@ -35,5 +36,5 @@
     "pin_tool.py": "69e69e1e1bbd456d2f9a0155ed86d584ca3e0789818c4399fe7e617f34956aa3"
   },
   "source": "MWSoftworks/tooling",
-  "tag": "tooling-v1.4.0"
+  "tag": "tooling-v1.5.0"
 }

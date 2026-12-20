@@ -602,10 +602,24 @@ def check_connection(jira, project, allowlist=None):
             "issueTypes": [{"id": t["id"], "name": t["name"]} for t in info.get("issueTypes", [])], **extra}
 
 
+def summary_filter(value):
+    # Fixed diagnostic: the refused text is never echoed.
+    text = value.strip() if isinstance(value, str) else ""
+    if not 1 <= len(text) <= 255 or not text.isprintable():
+        raise Failure("Summary filter must be 1-255 printable characters")
+    return text
+
+
 def list_issues(args, jira, project):
     query = "project = " + jql_string(project)
     if args.status:
         query += " AND status = " + jql_string(args.status)
+    summary = getattr(args, "summary", None)
+    if summary is not None:
+        summary = summary_filter(summary)
+        # Jira's ~ is a token/phrase search with stemming and Lucene syntax inside the string;
+        # the substring check below keeps only summaries that literally contain the text.
+        query += " AND summary ~ " + jql_string('"' + summary + '"')
     query += " ORDER BY updated DESC"
     body = {"jql": query, "maxResults": args.limit,
             "fields": ["summary", "status", "issuetype", "labels", "updated", "parent", "priority"]}
@@ -614,8 +628,13 @@ def list_issues(args, jira, project):
     result = jira.call("POST", "/search/jql", body)
     for item in result.get("issues", []):
         issue_key(item.get("key", ""), project)
-    return {"issues": [issue_view(i, jira.site) for i in result.get("issues", [])],
-            "nextPage": result.get("nextPageToken"), "isLast": result.get("isLast", True)}
+    issues = [issue_view(i, jira.site) for i in result.get("issues", [])]
+    view = {"issues": issues, "nextPage": result.get("nextPageToken"), "isLast": result.get("isLast", True)}
+    if summary is not None:
+        needle = summary.casefold()
+        view["issues"] = [i for i in issues if isinstance(i["summary"], str) and needle in i["summary"].casefold()]
+        view["filteredOut"] = len(issues) - len(view["issues"])
+    return view
 
 
 def get_issue(args, jira, key, route):
@@ -1445,6 +1464,8 @@ def parser():
     listing.add_argument("--status")
     listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     listing.add_argument("--page")
+    listing.add_argument("--summary", type=summary_filter,
+                         help="Issues whose summary contains this text (Jira phrase search, then a literal check)")
     for name in ["get", "edit-metadata", "create", "update", "transitions", "transition", "comment", "comments"]:
         command = sub.add_parser(name, parents=[scoped])
         if name != "create":
