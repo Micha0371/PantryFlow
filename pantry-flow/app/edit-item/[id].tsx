@@ -185,7 +185,7 @@ function EditItemModalContent() {
           <View style={styles.statusRow} accessibilityRole="radiogroup" accessibilityLabel={t('item_status')} collapsable={false}>
             {STATUSES.map((s) => {
               const selected = s === status;
-              const color = colors.status[s];
+              const color = colors.statusText[s];
               const bg = selected ? color : colors.surface;
               const fg = selected ? colors.primaryOn : color;
               return (

@@ -71,10 +71,10 @@ export const filterChipStyles = StyleSheet.create({
   chip: { minHeight: 48, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.pill, borderWidth: 1 },
   chipRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   chipIdle: { backgroundColor: colors.surface, borderColor: colors.border },
-  chipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   chipText: { ...typography.label },
   chipTextIdle: { color: colors.text },
   chipTextSelected: { color: colors.primaryOn, fontWeight: '600' },
-  badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  badge: { minWidth: 22, minHeight: 22, borderRadius: 11, paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primaryDark },
   badgeText: { ...typography.small, color: colors.primaryOn, fontWeight: '600' },
 });

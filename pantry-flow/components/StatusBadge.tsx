@@ -6,12 +6,13 @@ import { useTranslation } from '@/lib/i18n';
 export function StatusBadge({ status, outlined = false }: { status: StatusKey; outlined?: boolean }) {
   const { t } = useTranslation();
   const fg = colors.status[status];
+  const textColor = colors.statusText[status];
   const bg = colors.statusBg[status];
 
   return (
     <View style={[styles.badge, { backgroundColor: bg }, outlined && { borderWidth: 1, borderColor: fg }]}>
       <View style={[styles.dot, { backgroundColor: fg }]} />
-      <Text style={[styles.text, { color: fg }]}>{t(`status_${status}`)}</Text>
+      <Text style={[styles.text, { color: textColor }]}>{t(`status_${status}`)}</Text>
     </View>
   );
 }

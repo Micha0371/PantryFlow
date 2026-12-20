@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
     minWidth: 48,
     minHeight: 48,
     paddingHorizontal: spacing.md,
-    // A neutral frame (textMuted on the white card is 4.51:1) marks the chip as a control.
+    // A neutral frame (textMuted on the white card is 7.33:1) marks the chip as a control.
     borderWidth: 1,
     borderColor: colors.textMuted,
     borderRadius: radii.md,

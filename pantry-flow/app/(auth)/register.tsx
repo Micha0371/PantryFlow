@@ -223,5 +223,5 @@ const styles = StyleSheet.create({
   switchText: { ...typography.body, color: colors.textMuted },
   // Prompt and link wrap onto two lines at large font sizes; the link keeps a 48 dp target.
   switchTarget: { minHeight: 48, justifyContent: 'center' },
-  switchLink: { ...typography.body, color: colors.primary, fontWeight: '600' },
+  switchLink: { ...typography.body, color: colors.primaryDark, fontWeight: '600' },
 });

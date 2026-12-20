@@ -226,3 +226,12 @@ test('the status control frame has at least 3:1 contrast against the card', asyn
   const style = StyleSheet.flatten(screen.getByTestId('pantry-item-status-i1').props.style);
   expect(contrast(style.borderColor as string, colors.surface)).toBeGreaterThanOrEqual(3);
 });
+
+// KAN-312: the status word uses the darker statusText colour; the dot and the outlined border keep status.
+test('the status badge word uses statusText while the dot keeps the status colour', async () => {
+  await setup();
+  const word = StyleSheet.flatten(screen.getByText('Low').props.style);
+  expect(word.color).toBe(colors.statusText.low);
+  const dot = screen.getByText('Low').parent!.children.find((c: any) => typeof c !== 'string' && StyleSheet.flatten(c.props.style)?.width === 6) as any;
+  expect(StyleSheet.flatten(dot.props.style).backgroundColor).toBe(colors.status.low);
+});
