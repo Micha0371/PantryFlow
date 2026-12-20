@@ -618,11 +618,14 @@ def list_issues(args, jira, project):
             "nextPage": result.get("nextPageToken"), "isLast": result.get("isLast", True)}
 
 
-def get_issue(_args, jira, key, route):
+def get_issue(args, jira, key, route):
     result = jira.call("GET", route + "?fields=summary,description,status,issuetype,labels,updated,parent,priority")
     if result.get("key") != key:
         raise Failure("Jira issue identity did not match request")
-    return issue_view(result, jira.site)
+    view = issue_view(result, jira.site)
+    if getattr(args, "text", False):
+        view["description"] = adf_text(view["description"])
+    return view
 
 
 def edit_metadata(_args, jira, key, route):
@@ -1450,6 +1453,8 @@ def parser():
             command.add_argument("--input", required=True)
         if name == "transition":
             command.add_argument("--to", required=True)
+        if name == "get":
+            command.add_argument("--text", action="store_true", help="Return the description as plain text")
         if name == "comments":
             command.add_argument("--limit", type=int, choices=range(1, 51), default=10)
         if name in ("create", "update", "transition", "comment"):

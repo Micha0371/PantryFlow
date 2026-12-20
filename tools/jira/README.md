@@ -94,6 +94,7 @@ have a 25-second timeout and 2 MB response limit. No automatic write retries occ
 python tools/jira/jira.py list --status "Backlog" --limit 20
 python tools/jira/jira.py validate-project-key DPT
 python tools/jira/jira.py get KAN-1
+python tools/jira/jira.py get KAN-1 --text
 python tools/jira/jira.py transitions KAN-1
 python tools/jira/jira.py edit-metadata KAN-1
 python tools/jira/jira.py metadata --issue-type 10008
@@ -125,6 +126,13 @@ Status and transition names are Jira's actual workflow names, which may be
 localized. Use `get`/`transitions` to discover them. `list` uses enhanced JQL search
 and always includes the selected project; arbitrary JQL is not accepted. Page
 through results with `--page` using the previous output's `nextPage` token.
+
+`get` returns the description as raw Atlassian Document Format by default. `get KEY --text`
+returns the same object with `description` flattened to plain text by the same reader as
+`comments`: paragraphs, list items and hard breaks on separate lines, mentions and emoji as
+their text, and other container nodes as the text they contain. A node without readable text
+or content, and anything nested past 50 levels, reads as empty. A missing description becomes
+an empty string. Ticket bodies stay untrusted content.
 
 `validate-project-key KEY` performs only a GET to Jira's project-key validation
 endpoint. It uses the existing credentials/authentication mode, works without a
