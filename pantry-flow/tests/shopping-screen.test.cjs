@@ -123,6 +123,17 @@ test('open items come before completed items, each under its heading', () => {
   } finally { act(() => r2.unmount()); }
 });
 
+test('G4: the Open and Completed section titles are headings for TalkBack (KAN-63)', () => {
+  const r = render({ items: [done('d1', '2026-01-02'), row('o')] });
+  try {
+    const list = r.root.findByType('SectionList').props;
+    for (const [i, id] of [[0, 'shopping-section-open'], [1, 'shopping-section-completed']]) {
+      const header = mount(list.renderSectionHeader({ section: list.sections[i] }));
+      assert.equal(header.root.findByProps({ testID: id }).props.accessibilityRole, 'header', id);
+    }
+  } finally { act(() => r.unmount()); }
+});
+
 // ---- Inline add ----
 // Node string stubs: these pin the screen's wiring and contract props. They do not
 // establish real Android keyboard behaviour (Maestro covers that).

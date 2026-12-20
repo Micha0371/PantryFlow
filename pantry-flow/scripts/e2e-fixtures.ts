@@ -121,7 +121,9 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
   // TEST-08 (KAN-192): two categories so the Filters button exists; Edit Item's Delete is opened and cancelled.
   // KAN-195: two open free shopping entries in two categories, so the shopping Filters button exists too (this seed is the large-font flow's alone).
   'large-font': async (stack, alice) => {
-    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }, { name: 'Rice' }]);
+    // Two inserts: Milk gets the older created_at, so it is the last pantry row (newest first) and the KAN-215 cart tap needs the scroll.
+    await addPantry(alice, [{ name: 'Milk', category: 'dairy', status: 'out' }]);
+    await addPantry(alice, [{ name: 'Rice' }]);
     await addShopping(alice, [{ name: 'Bread', category: 'bakery' }, { name: 'Cheddar', category: 'dairy' }]);
     await assertSeeded(stack, alice, { pantry: [milkOut, stocked[0]],
       shopping: [{ name: 'Bread', linked: false, checked: false }, { name: 'Cheddar', linked: false, checked: false }] });
@@ -484,7 +486,7 @@ async function recoveryLink(stack: Stack) {
 }
 
 async function verifyLargeFont(stack: Stack) {
-  // The flow cancels Delete's confirmation, so nothing may have changed. Ordinary clients only.
+  // The flow cancels Delete's confirmation; its one write is the KAN-215 cart tap on Milk. Ordinary clients only.
   const alice = stack.client();
   assert.equal((await alice.auth.signInWithPassword({ email: emails[0], password })).error, null);
   const pantry = await alice.from('pantry_items').select('name, category, status').order('name');
@@ -492,10 +494,11 @@ async function verifyLargeFont(stack: Stack) {
   assert.deepEqual(pantry.data, [milkOut, stocked[0]], 'The large-font flow must leave Milk (Out) and Rice as seeded; Delete was cancelled');
   const shopping = await alice.from('pantry_shopping_items').select('name, category, is_checked').order('name');
   assert.equal(shopping.error, null);
-  assert.deepEqual(shopping.data, [{ name: 'Bread', category: 'bakery', is_checked: false }, { name: 'Cheddar', category: 'dairy', is_checked: false }],
-    'The large-font flow only opens and closes the shopping sheet; Bread and Cheddar stay as seeded');
+  assert.deepEqual(shopping.data, [{ name: 'Bread', category: 'bakery', is_checked: false }, { name: 'Cheddar', category: 'dairy', is_checked: false },
+      { name: 'Milk', category: 'dairy', is_checked: false }],
+    'The large-font flow only opens and closes the shopping sheet and adds Milk (dairy) with the KAN-215 cart tap; Bread and Cheddar stay as seeded');
   await alice.auth.signOut();
-  console.log('Verified the large-font flow wrote nothing: Milk, Rice, Bread and Cheddar unchanged.');
+  console.log('Verified the large-font flow: pantry unchanged (Milk, Rice); shopping holds Bread, Cheddar and the one Milk entry from the cart tap.');
 }
 
 async function verifyFontScaleChange(stack: Stack) {
