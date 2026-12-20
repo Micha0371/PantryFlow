@@ -92,6 +92,7 @@ have a 25-second timeout and 2 MB response limit. No automatic write retries occ
 
 ```text
 python tools/jira/jira.py list --status "Backlog" --limit 20
+python tools/jira/jira.py list --summary "ASSESS-02"
 python tools/jira/jira.py validate-project-key DPT
 python tools/jira/jira.py get KAN-1
 python tools/jira/jira.py get KAN-1 --text
@@ -126,6 +127,30 @@ Status and transition names are Jira's actual workflow names, which may be
 localized. Use `get`/`transitions` to discover them. `list` uses enhanced JQL search
 and always includes the selected project; arbitrary JQL is not accepted. Page
 through results with `--page` using the previous output's `nextPage` token.
+
+`list --summary TEXT` returns the issues whose summary contains TEXT; it combines
+with `--status`, `--limit` and `--page`. TEXT is trimmed and must be 1-255 printable
+characters; anything else is refused with a fixed message that does not repeat it.
+Matching has two steps:
+
+1. The tool adds one clause, `summary ~ "\"TEXT\""`, to its fixed query (TEXT is
+   escaped as a JQL string). Jira's `~` is a word and phrase search, not a substring
+   search: it matches whole indexed tokens with stemming. An ID such as `TOOL-12` is
+   one token, so neither the prefix `TOOL-1` nor the word `TOOL` finds it.
+2. The tool then keeps only the returned issues whose summary literally contains
+   TEXT, compared case-folded (so `STRASSE` also matches `Straße`), and reports the
+   dropped count as `filteredOut`. Stemmed words and Lucene operators or quotes inside
+   TEXT can make Jira return extra issues; this step removes them. A page can
+   therefore hold fewer than `--limit` issues, or none, while `isLast` is still false:
+   keep following `nextPage`.
+
+The filter cannot add what Jira did not return: quotes, backslashes, wildcards (`*`,
+`?`) and other Lucene characters in TEXT can also make Jira miss an issue that does
+contain it. Search plain words or a full ID.
+
+Jira's search index can lag behind recent writes, so an issue created or renamed a
+moment ago may not be found yet. To check whether an ID such as `ASSESS-02` is taken,
+search the full ID, not a prefix.
 
 `get` returns the description as raw Atlassian Document Format by default. `get KEY --text`
 returns the same object with `description` flattened to plain text by the same reader as
