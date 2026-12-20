@@ -146,7 +146,7 @@ function EditShoppingItemContent() {
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>{t('shopping_edit_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('shopping_edit_title')}</Text>
 
           <Input
             label={t('item_name')}

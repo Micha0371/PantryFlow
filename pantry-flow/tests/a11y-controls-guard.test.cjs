@@ -143,6 +143,114 @@ test('the guard notices missing folders, stale allowlist entries and planted vio
   }
 });
 
+// KAN-313: screen titles are headings. Every <Text> styled with styles.title / styles.confirmTitle
+// (as the value or inside an array) declares accessibilityRole="header", unless its nearest JSX
+// parent element already does (FilterSheet: the title sits inside a header View).
+const TITLE_STYLES = new Set(['styles.title', 'styles.confirmTitle']);
+
+// Exact number of title Texts per file (file relative to the app root). A removed title, a renamed
+// style or a file missing from this table fails the tree test instead of silently matching nothing.
+const TITLE_COUNTS = {
+  'app/(auth)/confirm-email.tsx': 1,
+  'app/(auth)/forgot-password.tsx': 1,
+  'app/(auth)/login.tsx': 1,
+  'app/(auth)/register.tsx': 2,
+  'app/account-deleted.tsx': 1,
+  'app/add-item.tsx': 1,
+  'app/auth/callback.tsx': 1,
+  'app/auth/reset.tsx': 2,
+  'app/change-password.tsx': 1,
+  'app/delete-account.tsx': 3,
+  'app/edit-item/[id].tsx': 1,
+  'app/shopping-item/[id].tsx': 1,
+  'components/EmptyState.tsx': 1,
+  'components/FilterSheet.tsx': 1,
+};
+
+function hasHeaderRole(opening, sf) {
+  return opening.attributes.properties.some(a => ts.isJsxAttribute(a) && a.name.getText(sf) === 'accessibilityRole'
+    && a.initializer && ts.isStringLiteral(a.initializer) && a.initializer.text === 'header');
+}
+
+function usesTitleStyle(opening, sf) {
+  const style = opening.attributes.properties.find(a => ts.isJsxAttribute(a) && a.name.getText(sf) === 'style');
+  if (!style || !style.initializer || !ts.isJsxExpression(style.initializer) || !style.initializer.expression) return false;
+  const expr = style.initializer.expression;
+  const parts = ts.isArrayLiteralExpression(expr) ? expr.elements : [expr];
+  return parts.some(p => TITLE_STYLES.has(p.getText(sf)));
+}
+
+// Returns one entry per title Text: { line, ok } where ok means it is (or sits under) a header.
+function findTitleTexts(source, fileName) {
+  const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const out = [];
+  const visit = node => {
+    if (ts.isJsxOpeningElement(node) && node.tagName.getText(sf) === 'Text' && usesTitleStyle(node, sf)) {
+      const parent = node.parent.parent;
+      const parentHeader = parent && ts.isJsxElement(parent) && hasHeaderRole(parent.openingElement, sf);
+      const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+      out.push({ line, ok: hasHeaderRole(node, sf) || Boolean(parentHeader) });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+function titleProblems(root, counts) {
+  const problems = [];
+  const seen = new Set();
+  for (const file of scannedFiles(root)) {
+    const rel = path.relative(root, file).split(path.sep).join('/');
+    const titles = findTitleTexts(fs.readFileSync(file, 'utf8'), rel);
+    const expected = counts[rel] ?? 0;
+    if (titles.length > 0) seen.add(rel);
+    if (titles.length !== expected) problems.push(`${rel}: found ${titles.length} title Text(s), expected ${expected}`);
+    for (const t of titles) if (!t.ok) problems.push(`${rel}:${t.line}: title <Text> lacks accessibilityRole="header"`);
+  }
+  for (const rel of Object.keys(counts)) {
+    if (!seen.has(rel)) problems.push(`${rel}: listed in TITLE_COUNTS but no title Text found`);
+  }
+  return problems;
+}
+
+test('a title Text needs accessibilityRole="header"', () => {
+  assert.deepEqual(findTitleTexts('const a = <Text style={styles.title}>x</Text>;', 'a.tsx').map(t => t.ok), [false]);
+  assert.deepEqual(findTitleTexts('const a = <Text style={styles.confirmTitle}>x</Text>;', 'a.tsx').map(t => t.ok), [false]);
+  assert.deepEqual(findTitleTexts('const a = <Text style={[styles.x, styles.title]}>x</Text>;', 'a.tsx').map(t => t.ok), [false]);
+  assert.deepEqual(findTitleTexts('const a = <Text style={styles.title} accessibilityRole="header">x</Text>;', 'a.tsx').map(t => t.ok), [true]);
+  assert.deepEqual(findTitleTexts('const a = <Text style={styles.title} accessibilityRole="text">x</Text>;', 'a.tsx').map(t => t.ok), [false]);
+  assert.deepEqual(findTitleTexts('const a = <Text style={styles.body}>x</Text>;', 'a.tsx'), []);
+});
+
+test('a title inside a header parent is accepted', () => {
+  const ok = 'const a = <View accessibilityRole="header"><Text style={styles.title}>x</Text></View>;';
+  assert.deepEqual(findTitleTexts(ok, 'a.tsx').map(t => t.ok), [true]);
+  const bad = 'const a = <View><Text style={styles.title}>x</Text></View>;';
+  assert.deepEqual(findTitleTexts(bad, 'a.tsx').map(t => t.ok), [false]);
+});
+
+test('every screen title in the real tree is a heading, with exact counts per file', () => {
+  assert.deepEqual(titleProblems(appRoot, TITLE_COUNTS), []);
+});
+
+test('the title guard notices lost roles, removed titles and unlisted titles', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-a11y-title-'));
+  try {
+    for (const sub of SOURCE_DIRS) fs.mkdirSync(path.join(dir, sub));
+    const file = path.join(dir, 'app', 'c.tsx');
+    fs.writeFileSync(file, 'const c = <Text style={styles.title}>x</Text>;');
+    assert.equal(titleProblems(dir, { 'app/c.tsx': 1 }).length, 1);
+    fs.writeFileSync(file, 'const c = <Text style={styles.title} accessibilityRole="header">x</Text>;');
+    assert.deepEqual(titleProblems(dir, { 'app/c.tsx': 1 }), []);
+    assert.equal(titleProblems(dir, {}).length, 1);
+    assert.equal(titleProblems(dir, { 'app/c.tsx': 2 }).length, 1);
+    assert.equal(titleProblems(dir, { 'app/c.tsx': 1, 'app/gone.tsx': 1 }).length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 module.exports = { findViolations, compareWithAllowlist };
 
 test('an allowlist entry matches exactly its count, in both directions', () => {

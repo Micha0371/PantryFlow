@@ -102,7 +102,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled"
         >
           <BrandHeader />
-          <Text style={styles.title}>{t('auth_login_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('auth_login_title')}</Text>
           {notice ? <Text style={styles.notice} testID="login-notice">{notice}</Text> : null}
 
           <Input

@@ -167,7 +167,7 @@ function EditItemModalContent() {
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>{t('item_edit_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('item_edit_title')}</Text>
 
           <Input
             label={t('item_name')}

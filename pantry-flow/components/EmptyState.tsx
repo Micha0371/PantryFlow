@@ -15,7 +15,7 @@ interface Props {
 export function EmptyState({ title, subtitle, ctaLabel, onCtaPress, secondaryLabel, onSecondaryPress }: Props) {
   return (
     <View style={styles.wrap} testID="empty-state">
-      <Text style={styles.title}>{title}</Text>
+      <Text style={styles.title} accessibilityRole="header">{title}</Text>
       {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
       {ctaLabel && onCtaPress ? (
         <Button label={ctaLabel} onPress={onCtaPress} style={styles.cta} testID="empty-state-cta" />
