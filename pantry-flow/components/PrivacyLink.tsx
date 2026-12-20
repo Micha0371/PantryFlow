@@ -29,6 +29,6 @@ export function PrivacyLink({ testID, errorTestID }: Readonly<{ testID: string; 
 const styles = StyleSheet.create({
   row: { alignItems: 'center', marginTop: spacing.md },
   target: { minHeight: 48, justifyContent: 'center' },
-  link: { ...typography.body, color: colors.primary, fontWeight: '600' },
+  link: { ...typography.body, color: colors.primaryDark, fontWeight: '600' },
   error: { ...typography.small, color: colors.danger, textAlign: 'center' },
 });

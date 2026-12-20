@@ -37,7 +37,7 @@ export function Input({ label, hint, hintTestID, error, announceKey, style, trai
       {label ? <Text style={styles.label}>{label}</Text> : null}
       <View style={trailing ? styles.row : null}>
         <TextInput
-          placeholderTextColor={colors.textMuted}
+          placeholderTextColor={colors.mutedOnSurface}
           style={[styles.input, error ? styles.inputError : null, trailing ? styles.inputWithTrailing : null, style]}
           {...rest}
           // The visible label is a separate Text, so it is also the field's accessible name; without it
@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.fieldBorder,
     borderRadius: radii.md,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,

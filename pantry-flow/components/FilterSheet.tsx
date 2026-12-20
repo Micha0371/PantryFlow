@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   secondary: { backgroundColor: colors.surface, borderColor: colors.border },
-  primary: { backgroundColor: colors.primary, borderColor: colors.primary },
+  primary: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   buttonText: { ...typography.label },
   secondaryText: { color: colors.text },
   primaryText: { color: colors.primaryOn, fontWeight: '600' },

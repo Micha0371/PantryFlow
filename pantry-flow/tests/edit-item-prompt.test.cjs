@@ -422,6 +422,28 @@ test('the status pills are a radio group named Status with the checked state and
   } finally { act(() => renderer.unmount()); }
 });
 
+// KAN-312: pill text and border use the darker status word colours; the selected pill fills with them.
+test('the status pills use statusText for border and text, selected fills with it (KAN-312)', () => {
+  const { renderer, by } = render({ current: 'low' });
+  try {
+    const flat = style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean));
+    const { colors } = theme;
+    for (const s of constants.STATUSES) {
+      const pill = by(`edit-item-status-${s}`);
+      const style = flat(pill.props.style);
+      const text = flat(pill.findByType('Text').props.style);
+      assert.equal(style.borderColor, colors.statusText[s], s);
+      if (s === 'low') {
+        assert.equal(style.backgroundColor, colors.statusText[s]);
+        assert.equal(text.color, colors.primaryOn);
+      } else {
+        assert.equal(style.backgroundColor, colors.surface, s);
+        assert.equal(text.color, colors.statusText[s], s);
+      }
+    }
+  } finally { act(() => renderer.unmount()); }
+});
+
 test('the category and location chips on Edit Item are named after their section (KAN-100)', () => {
   const { renderer } = render();
   try {

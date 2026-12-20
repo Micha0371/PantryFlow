@@ -237,7 +237,7 @@ function Finishing({ phase, refresh }: Readonly<{ phase: CredentialOp['phase']; 
     }).catch(() => undefined);
   };
   return <View style={styles.container}>
-    <Text style={styles.title} accessibilityLiveRegion="polite" testID="reset-finishing">{t('signout_finishing')}</Text>
+    <Text style={styles.title} accessibilityRole="header" accessibilityLiveRegion="polite" testID="reset-finishing">{t('signout_finishing')}</Text>
     {stalled ? <Text style={styles.message} accessibilityLiveRegion="polite" testID="reset-stalled">{t('signout_stalled')}</Text> : null}
     <ActivityIndicator testID="reset-progress" color={colors.primary} style={styles.spinner} />
     <Button testID="reset-retry" label={t('common_retry')} onPress={retry} disabled={waiting} />
@@ -321,7 +321,7 @@ function NewPasswordForm({ email, refresh, hidden, onUpdating, cancelling, cance
   return <View ref={screenRef} style={[{ flex: 1 }, hidden && styles.hidden]}><KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
     <ScrollView style={{ marginBottom: overlap }} contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
       <View>
-        <Text style={styles.title} testID="reset-title">{t('reset_new_password_title')}</Text>
+        <Text style={styles.title} accessibilityRole="header" testID="reset-title">{t('reset_new_password_title')}</Text>
         {/* One TalkBack stop reads the whole sentence; the label and the address are two lines so the address never breaks mid-word. */}
         <View style={styles.emailBlock} accessible accessibilityLabel={emailSentence}>
           <Text style={styles.email} testID="reset-email-label">{emailLabel}</Text>

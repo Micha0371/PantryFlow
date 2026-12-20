@@ -15,7 +15,7 @@ const { colors } = theme;
 
 test('each variant has its background, border and text colors', () => {
   const expected = {
-    primary: { bg: colors.primary, border: 'transparent', fg: colors.primaryOn },
+    primary: { bg: colors.primaryDark, border: 'transparent', fg: colors.primaryOn },
     secondary: { bg: 'transparent', border: colors.border, fg: colors.text },
     danger: { bg: colors.danger, border: 'transparent', fg: colors.primaryOn },
   };

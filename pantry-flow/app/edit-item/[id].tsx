@@ -167,7 +167,7 @@ function EditItemModalContent() {
           contentContainerStyle={styles.container}
           keyboardShouldPersistTaps="handled"
         >
-          <Text style={styles.title}>{t('item_edit_title')}</Text>
+          <Text style={styles.title} accessibilityRole="header">{t('item_edit_title')}</Text>
 
           <Input
             label={t('item_name')}
@@ -185,7 +185,7 @@ function EditItemModalContent() {
           <View style={styles.statusRow} accessibilityRole="radiogroup" accessibilityLabel={t('item_status')} collapsable={false}>
             {STATUSES.map((s) => {
               const selected = s === status;
-              const color = colors.status[s];
+              const color = colors.statusText[s];
               const bg = selected ? color : colors.surface;
               const fg = selected ? colors.primaryOn : color;
               return (

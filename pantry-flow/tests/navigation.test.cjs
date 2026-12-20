@@ -87,7 +87,7 @@ test('each tab icon has its Ionicons name and the focused or muted color', () =>
     act(() => { renderer = create(React.createElement(Layout)); });
     const icons = { index: 'cube-outline', shopping: 'cart-outline', settings: 'settings-outline' };
     for (const screen of renderer.root.findAllByType('TabScreen')) {
-      for (const [focused, color] of [[true, theme.colors.primary], [false, theme.colors.textMuted]]) {
+      for (const [focused, color] of [[true, theme.colors.primaryDark], [false, theme.colors.mutedOnSurface]]) {
         let icon;
         act(() => { icon = create(React.createElement(screen.props.options.tabBarIcon, { focused, size: 24, color: 'ignored' })); });
         const node = icon.root.findByType('Icon');

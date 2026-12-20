@@ -19,7 +19,7 @@ export function SearchField({ value, onChangeText }: Readonly<Props>) {
         value={value}
         onChangeText={onChangeText}
         placeholder={t('pantry_search_placeholder')}
-        placeholderTextColor={colors.textMuted}
+        placeholderTextColor={colors.mutedOnSurface}
         accessibilityRole="search"
         accessibilityLabel={t('pantry_search_label')}
         returnKeyType="search"
@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.fieldBorder,
     borderRadius: radii.md,
     marginHorizontal: spacing.lg,
     marginTop: spacing.lg,
