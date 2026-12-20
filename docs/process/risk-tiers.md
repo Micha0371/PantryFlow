@@ -72,6 +72,17 @@ Owner decision, 2026-12-19. After any merge into `main`, every other open PR is 
 - When another PR will merge first (the order the owner named or accepted), hold the push of a new PR, merge `main` in once after it, then push: one CI run per PR.
 - Since 2026-12-19 (KAN-304) dated records, metrics rows and register updates go to the private documentation repository, whose merges do not move this repository's `main`. The rule therefore covers the docs PRs that remain here (this page, the docs README, specs, runbooks, test-read docs) and code PRs among themselves.
 
+## No PR until ready (experiment B1)
+
+Owner decision, 2026-12-20. A bounded experiment that tightens the merge-order rule above. It runs for the next 30 PRs merged into `main` after this section merges, then the owner decides whether it stays. It changes no workflow, branch protection, required check or tool. Reason: from 2026-11-23 to 2026-12-20, 110 of 459 PR heads were branch updates or local merges of `main` after another PR merged, about 15 % of all runner-minutes, each adding about 16 minutes of waiting. The design, the baseline (the 31 PRs merged since the merge-order rule) and the success criteria are in the owner's private records.
+
+- **Work on a pushed branch, without a PR.** A push to any branch other than `main` starts no workflow here (every `push` trigger is limited to `main`), so pushing for backup or handover costs no CI. A draft PR is an open PR: it runs the full CI, so it is not used for early feedback; the local gate is.
+- **Open the PR only when the branch is ready to merge:** the local gate is green, the reviews its tier requires are done, and the description is final.
+- **One open PR at a time.** Before opening, list the open PRs (`python tools/github/github.py list`). If one is open, wait until it has merged or closed, then merge `main` in once and open yours: one CI run per PR. When several branches are ready, the first one ready goes first.
+- **Exceptions come only from the owner:** another order, or a second open PR (for example a hotfix). The PR description records it.
+- **Record admission in the PR description:** one line, `B1: ready <UTC time>; open PRs at opening: none` (or the PR number and the owner's exception).
+- PRs already open when this section merges are not affected.
+
 ## Deletion operator guide edits
 
 Owner decision, 2026-12-15 (KAN-280, after the 2026-12-12 quality assessment finding Q27-07 on governance and documentation overhead). None of these relaxes a tier, a review rule or a hosted authorization gate.
@@ -92,6 +103,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-15 (KAN-280; owner decision):** the "Deletion operator guide edits" section was added.
 - **2026-12-19 (workflow rules after the repo slimming, KAN-304; owner decisions):** the close-bundle rule was added under "Package close" (with a pointer in "Rules that never relax"), the "Merge order across parallel sessions" section was added, and the estimate-first rule now asks for proposals scaled by a fixed factor of 0.3.
 - **2026-12-19 (KAN-309):** the review-subagents bullet was added under "Tiers"; it names the four definitions in `.claude/agents/` and changes no round, tier or model rule.
+- **2026-12-20 (owner decision):** the "No PR until ready (experiment B1)" section was added; self-admission, one open PR at a time, for 30 merged PRs.
 
 ## Open questions
 
