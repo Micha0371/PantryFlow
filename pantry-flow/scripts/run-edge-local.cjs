@@ -3,6 +3,7 @@
 // tests. The caller already holds the shared run lock; nothing here resets or stops the stack.
 // Everything it writes sits under the ignored .verification/edge/ and holds local-stack values (the local stack's shared default secret key, no project secret).
 const fs = require('node:fs');
+const net = require('node:net');
 const path = require('node:path');
 const { spawn, spawnSync, execFileSync } = require('node:child_process');
 const { dockerExecutable, taskkillExecutable } = require('./executables.cjs');
@@ -32,11 +33,28 @@ const redact = text => text.replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/gu, '<jwt>').repl
 
 // Where the edge container reaches the test's ledger sink. Docker Desktop names the host; on Linux the
 // container is not given that name, so the bridge gateway of the stack network is used instead.
-function sinkHost(platform = process.platform, env = process.env, inspect = () => docker(['network', 'inspect', network, '-f', '{{range .IPAM.Config}}{{.Gateway}} {{end}}'])) {
+const inspectNetwork = () => docker(['network', 'inspect', network, '-f', '{{range .IPAM.Config}}{{.Gateway}} {{end}}']);
+const stackGateway = inspect => String(inspect().stdout ?? '').trim().split(/\s+/u).find(value => /^\d+\.\d+\.\d+\.\d+$/u.test(value));
+
+function sinkHost(platform = process.platform, env = process.env, inspect = inspectNetwork) {
   if (env.PF_EDGE_SINK_HOST) return env.PF_EDGE_SINK_HOST;
   if (platform !== 'linux') return 'host.docker.internal';
-  const gateway = String(inspect().stdout ?? '').trim().split(/\s+/u).find(value => /^\d+\.\d+\.\d+\.\d+$/u.test(value));
+  const gateway = stackGateway(inspect);
   if (!gateway) throw new Error('Cannot find the stack network gateway for the ledger sink; set PF_EDGE_SINK_HOST');
+  return gateway;
+}
+
+// The one address the test's ledger sink listens on (KAN-219), never the wildcard. Windows (verified) and macOS (not exercised): Docker Desktop
+// forwards host.docker.internal to the host's loopback. Linux: the stack network's bridge gateway, the address the container reaches
+// (the same inspection as sinkHost). PF_EDGE_SINK_HOST only changes where the container is told to post; it can name a DNS
+// or remote host, so it is never taken as a bind address. Throws when the gateway is missing or not a usable unicast address.
+function sinkBindHost(platform = process.platform, inspect = inspectNetwork) {
+  if (platform !== 'linux') return '127.0.0.1';
+  const gateway = stackGateway(inspect);
+  const octets = gateway ? gateway.split('.').map(Number) : [];
+  const usable = octets.length === 4 && octets.every(octet => octet >= 0 && octet <= 255) && net.isIPv4(gateway)
+    && octets[0] !== 0 && octets[0] !== 127 && octets[0] < 224;
+  if (!usable) throw new Error('Cannot bind the ledger sink: no usable IPv4 gateway found for the stack network (is the local stack running?). It never falls back to all interfaces');
   return gateway;
 }
 
@@ -311,7 +329,7 @@ function readAdmission(run = docker) {
   return String(result.stdout ?? '').trim() === 't';
 }
 
-module.exports = { runSession, signalGuard, readAdmission, sinkHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, spawnServe, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
+module.exports = { runSession, signalGuard, readAdmission, sinkHost, sinkBindHost, edgeEnvText, localSecretKey, redact, publishServeLog, publishOnExit, waitForExit, processAlive, teardown, stopSteps, stopDeps, withEdgeFunction, startEdge, spawnServe, repauseAdmission, setAdmission, admissionSql, containerLog, envFile, serveLog, sinkPort, issuer };
 
 if (require.main === module) {
   const command = process.argv[2];
@@ -339,7 +357,7 @@ if (require.main === module) {
       };
       // Resolves on Enter (a closed stdin is not an Enter: the session then waits for a signal, which runSession's guard handles).
       const wait = () => new Promise(resolve => process.stdin.once('data', () => resolve('enter')));
-      runSession({ paused: process.argv[3] === '--paused', lock, guard: signalGuard(), startSink: () => startLedgerSink(sinkPort), startEdge, setAdmission, readAdmission, wait })
+      runSession({ paused: process.argv[3] === '--paused', lock, guard: signalGuard(), startSink: () => startLedgerSink(sinkPort, undefined, sinkBindHost()), startEdge, setAdmission, readAdmission, wait })
         .then(code => { process.exitCode = code; }, error => {
           console.error(`Edge helper failed: ${redact(String(error.message))}`);
           process.exitCode = 1;

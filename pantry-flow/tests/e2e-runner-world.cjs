@@ -4,7 +4,7 @@
 // timeline (PF_WORLD_LOG) so a test can assert order. The runner source itself runs unchanged.
 // Configuration: PF_WORLD (JSON): devices, stylus, qemu, wmSize, pmClear, failOn (adb substrings that exit 1),
 // maestroStatus, signalInMaestro ('SIGINT' | 'SIGTERM': dispatched synchronously on the first Maestro start),
-// dieInVerify (the helpers die during the first verify:* fixture instead), forkError / ghostExit (a helper file name, see below),
+// dieInVerify (the helpers die during the first verify:* fixture instead), forkError / ghostExit / delayExit (a helper file name, see below; delayExit takes delayExitMs),
 // lockFile and leakFile (a file the "Maestro" writes a link code into), postToSink (a port: the "Maestro" posts one ledger message
 // to it from a second process, while this runner process is blocked), dieFlag (a file the "Maestro" creates: a helper stub in mode
 // 'dies' exits when it appears, so it dies while the runner is blocked, after it was ready) and waitGone (pid files: the "Maestro" waits, bounded, until
@@ -91,6 +91,16 @@ cp.spawnSync = (exe, args = [], options = {}) => {
 // forkError (a helper file name): the runner's fork of that helper yields a REAL spawn of an executable that does not exist, so the
 // ChildProcess 'error' event (ENOENT) arrives asynchronously, as for a failed fork. ghostExit (a helper file name): the real child is
 // returned, but its exit event is swallowed and its exit code hidden, as if the exit had never been delivered.
+const zombies = new Set();
+if (config.delayExit) {
+  const realKill = process.kill;
+  const realRead = fs.readFileSync;
+  process.kill = function kill(pid, signal) { return signal === 0 && zombies.has(pid) ? true : realKill.call(process, pid, signal); };
+  fs.readFileSync = function readFileSync(file, ...rest) {
+    const match = /^\/proc\/(\d+)\/stat$/.exec(String(file));
+    return match && zombies.has(Number(match[1])) ? `${match[1]} (node) Z 1 ${match[1]} 0 0 -1 0\n` : realRead.call(fs, file, ...rest);
+  };
+}
 const realFork = cp.fork;
 cp.fork = (file, ...rest) => {
   const name = path.basename(String(file));
@@ -99,6 +109,24 @@ cp.fork = (file, ...rest) => {
     return cp.spawn(path.join(os.tmpdir(), 'pf-no-such-executable'), [], { stdio: 'ignore' });
   }
   const child = realFork(file, ...rest);
+  if (config.delayExit === name) {
+    // The exit is delivered late (delayExitMs after the loop first sees it) and meanwhile the helper looks like an unreaped Linux zombie:
+    // exitCode/signalCode read null, kill(pid, 0) succeeds and /proc/<pid>/stat says state Z. Then the real exit is replayed.
+    // Node emits ('exit', this.exitCode, this.signalCode) through the getters above, so the held args are masked null; replay the saved real values instead.
+    let hidden = true;
+    let exitCode = null;
+    let signalCode = null;
+    Object.defineProperty(child, 'exitCode', { get: () => (hidden ? null : exitCode), set: value => { exitCode = value; }, configurable: true });
+    Object.defineProperty(child, 'signalCode', { get: () => (hidden ? null : signalCode), set: value => { signalCode = value; }, configurable: true });
+    const emit = child.emit.bind(child);
+    child.emit = (event, ...args) => {
+      if (event !== 'exit' || !hidden) return emit(event, ...args);
+      zombies.add(child.pid);
+      record({ event: 'exit-held', pid: child.pid });
+      setTimeout(() => { hidden = false; zombies.delete(child.pid); record({ event: 'exit-released', pid: child.pid }); emit(event, exitCode, signalCode); }, config.delayExitMs || 300);
+      return true;
+    };
+  }
   if (config.ghostExit === name) {
     const emit = child.emit.bind(child);
     child.emit = (event, ...args) => (event === 'exit' ? false : emit(event, ...args));

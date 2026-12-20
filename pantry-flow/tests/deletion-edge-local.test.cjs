@@ -4,16 +4,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { edgeEnvText, sinkHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction, runSession, signalGuard, spawnServe } = require('../scripts/run-edge-local.cjs');
+const { edgeEnvText, sinkHost, sinkBindHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction, runSession, signalGuard, spawnServe } = require('../scripts/run-edge-local.cjs');
 const { EventEmitter } = require('node:events');
 const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
 const root = path.resolve(__dirname, '..');
 // The harness is a TypeScript module of the integration tests; its imports of the stack are inert stubs here.
-const loadHarness = () => load('tests/integration/deletion-harness.ts', {
+const loadHarness = (edge = {}, stack = {}) => load('tests/integration/deletion-harness.ts', {
   'node:test': {}, '@supabase/supabase-js': { createClient: () => ({}) },
-  './local-stack': {}, './deletion-teardown': {}, '../../scripts/run-edge-local.cjs': { issuer: '', sinkPort: 0 }, '../../scripts/e2e-ledger-sink.cjs': {},
+  './local-stack': stack, './deletion-teardown': {}, '../../scripts/run-edge-local.cjs': { issuer: '', sinkPort: 0, sinkBindHost: () => '127.0.0.1', ...edge }, '../../scripts/e2e-ledger-sink.cjs': {},
   '../../scripts/executables.cjs': {}, '../../scripts/deletion-race-tools.cjs': require('../scripts/deletion-race-tools.cjs'),
 });
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -288,6 +288,55 @@ test('the ledger sink host is the Docker Desktop name, the stack gateway on Linu
   assert.equal(sinkHost('linux', { PF_EDGE_SINK_HOST: '10.1.2.3' }, never), '10.1.2.3');
   assert.equal(sinkHost('linux', {}, () => ({ stdout: '172.18.0.1 \n' })), '172.18.0.1');
   assert.throws(() => sinkHost('linux', {}, () => ({ stdout: '' })), /PF_EDGE_SINK_HOST/u);
+});
+
+test('the ledger sink bind address is loopback off Linux and the validated stack gateway on Linux, never the override or a wildcard', () => {
+  const never = () => { throw new Error('must not inspect'); };
+  assert.equal(sinkBindHost('win32', never), '127.0.0.1');
+  assert.equal(sinkBindHost('darwin', never), '127.0.0.1');
+  assert.equal(sinkBindHost('linux', () => ({ stdout: '172.18.0.1 \n' })), '172.18.0.1');
+  assert.equal(sinkBindHost('linux', () => ({ stdout: 'fe80::1 172.19.0.1 ' })), '172.19.0.1', 'the first IPv4 gateway');
+  // The sinkHost compatibility: the advertised host is unchanged and the override (which may be a DNS or remote name) is not a bind input.
+  assert.equal(sinkHost('linux', { PF_EDGE_SINK_HOST: 'sink.example.test' }, never), 'sink.example.test');
+  assert.equal(sinkBindHost('linux', () => ({ stdout: '172.18.0.1' })), '172.18.0.1');
+  for (const stdout of ['', '   ', 'fe80::1', '0.0.0.0', '127.0.0.1', '255.255.255.255', '224.0.0.1', '300.1.1.1', '1.2.3']) {
+    assert.throws(() => sinkBindHost('linux', () => ({ stdout })), /no usable IPv4 gateway.*never falls back/su, JSON.stringify(stdout));
+  }
+  assert.throws(() => sinkBindHost('linux', () => ({ status: 1 })), /no usable IPv4 gateway/u, 'a failed docker inspect');
+});
+
+test('the manual session starts the sink on the resolved bind address', () => {
+  // Static wiring guard: the session caller passes sinkBindHost() as the third argument; no wildcard literal remains in the callers.
+  assert.match(read('scripts/run-edge-local.cjs'), /startLedgerSink\(sinkPort, undefined, sinkBindHost\(\)\)/u);
+  assert.match(read('scripts/run-e2e.cjs'), /PANTRY_E2E_SINK_BIND: sinkBindHost\(\)/u);
+  for (const file of ['scripts/run-e2e.cjs', 'scripts/run-edge-local.cjs', 'tests/integration/deletion-harness.ts']) {
+    assert.doesNotMatch(read(file).replace(/\/\/.*$/gmu, ''), /['"]0\.0\.0\.0['"]/u, `${file} has no wildcard listen address`);
+  }
+});
+
+test('the integration harness sink listens on the resolved bind address only', async t => {
+  const net = require('node:net');
+  const port = await new Promise(resolve => { const probe = net.createServer(); probe.listen(0, '127.0.0.1', () => { const { port: free } = probe.address(); probe.close(() => resolve(free)); }); });
+  let asked = 0;
+  const harness = loadHarness({ sinkPort: port, sinkBindHost: () => { asked += 1; return '127.0.0.1'; } }, { localStack: () => ({ admin: undefined }) });
+  const connects = (host) => new Promise(resolve => {
+    const socket = net.connect({ host, port });
+    socket.setTimeout(2000);
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('timeout', () => { socket.destroy(); resolve(false); });
+    socket.once('error', () => { socket.destroy(); resolve(false); });
+  });
+  await harness.startSink();
+  try {
+    assert.equal(asked, 1);
+    assert.equal(await connects('127.0.0.1'), true);
+    const other = Object.values(os.networkInterfaces()).flat().find(entry => entry && entry.family === 'IPv4' && !entry.internal)?.address;
+    if (other) assert.equal(await connects(other), false, `a wildcard listener would answer on ${other}`);
+    else t.diagnostic('no non-loopback IPv4 address: the other-interface check was skipped');
+  } finally { await harness.stopSink(); }
+  // An unresolved bind address fails the start instead of listening somewhere else.
+  const failing = loadHarness({ sinkPort: 0, sinkBindHost: () => { throw new Error('no usable IPv4 gateway'); } }, { localStack: () => ({ admin: undefined }) });
+  await assert.rejects(() => failing.startSink(), /no usable IPv4 gateway/u);
 });
 
 const RACE_FILE = 'tests/integration/deletion-races.integration.ts';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { sinkPort } from '../../scripts/run-edge-local.cjs';
+import { sinkPort, sinkBindHost } from '../../scripts/run-edge-local.cjs';
 import { recordOf } from '../../scripts/e2e-ledger-sink.cjs';
 import { HOLD_BUDGET_MS } from '../../scripts/deletion-race-tools.cjs';
 import { localStack, localUrl, password, createTestUsers, removeTestUsersDeletionAware, runThenCleanup, type TestUser } from './local-stack';
@@ -64,8 +64,8 @@ export async function startSink() {
   sink = http.createServer((request, response) => { void onLedgerRequest(request, response); });
   await new Promise<void>((resolve, reject) => {
     sink!.once('error', reject);
-    // Not loopback: the edge container reaches the host through the Docker gateway address, not 127.0.0.1.
-    sink!.listen(sinkPort, '0.0.0.0', resolve);
+    // One address, never the wildcard (KAN-219): loopback on Docker Desktop, the stack network gateway on Linux (throws when none is found).
+    sink!.listen(sinkPort, sinkBindHost(), resolve);
   });
 }
 export async function stopSink() {
