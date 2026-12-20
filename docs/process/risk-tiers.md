@@ -74,14 +74,15 @@ Owner decision, 2026-12-19. After any merge into `main`, every other open PR is 
 
 ## No PR until ready (experiment B1)
 
-Owner decision, 2026-12-20. A bounded experiment that tightens the merge-order rule above. It runs for the next 30 PRs merged into `main` after this section merges, then the owner decides whether it stays. It changes no workflow, branch protection, required check or tool. Reason: from 2026-11-23 to 2026-12-20, 110 of 459 PR heads were branch updates or local merges of `main` after another PR merged, about 15 % of all runner-minutes, each adding about 16 minutes of waiting. The design, the baseline (the 31 PRs merged since the merge-order rule) and the success criteria are in the owner's private records.
+Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets of the merge-order rule above while it runs (the rule's last bullet, on what it covers, still applies). It runs for the next 30 PRs merged into `main` after this section merges, then the owner decides whether it stays. It changes no workflow, branch protection, required check or tool, and relaxes none of the "Rules that never relax". Reason: from 2026-11-23 to 2026-12-20, 110 of 459 PR heads were branch updates or local merges of `main` after another PR merged, about 15 % of the runner-minutes in that period, with a median of about 16 minutes of waiting each. The design, the baseline and the success criteria are in the owner's private records.
 
-- **Work on a pushed branch, without a PR.** A push to any branch other than `main` starts no workflow here (every `push` trigger is limited to `main`), so pushing for backup or handover costs no CI. A draft PR is an open PR: it runs the full CI, so it is not used for early feedback; the local gate is.
-- **Open the PR only when the branch is ready to merge:** the local gate is green, the reviews its tier requires are done, and the description is final.
-- **One open PR at a time.** Before opening, list the open PRs (`python tools/github/github.py list`). If one is open, wait until it has merged or closed, then merge `main` in once and open yours: one CI run per PR. When several branches are ready, the first one ready goes first.
+- **Work on a pushed branch, without a PR.** A push to any branch other than `main` starts no workflow here (every `push` trigger is limited to `main`). Pushes still follow the gate rule under "Rules that never relax". A draft PR is an open PR: it runs the full CI, so it is not used for early feedback; the local gate is.
+- **Open the PR only when the branch is ready to merge:** the local gate is green, the reviews its tier requires are done, and the description is final except the CI and Android run links, which are added after the first run.
+- **One open PR at a time.** Before opening, list the open PRs (`python tools/github/github.py list`). If one is open, wait until it has merged or closed, then merge `main` in once and open yours: one CI run per PR. This includes PRs that were already open when this section merged. When several branches are ready, the one whose last required review finished first goes first.
+- **A CI failure on the open PR is fixed on that PR,** which keeps the slot unless the owner closes it.
+- **If two PRs open at once** (both sessions saw none open), the one opened later is closed and its session tells the owner; it reopens after the other has merged.
 - **Exceptions come only from the owner:** another order, or a second open PR (for example a hotfix). The PR description records it.
-- **Record admission in the PR description:** one line, `B1: ready <UTC time>; open PRs at opening: none` (or the PR number and the owner's exception).
-- PRs already open when this section merges are not affected.
+- **Record admission in the PR description:** one line, `B1: ready <UTC time the last required review finished>; open PRs at opening: none` (or the PR number and the owner's exception).
 
 ## Deletion operator guide edits
 
