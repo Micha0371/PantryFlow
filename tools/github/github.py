@@ -1,13 +1,19 @@
 """Local GitHub CLI. Credentials never cross the process boundary."""
 import argparse
+import contextlib
 import ctypes
 from ctypes import wintypes
+import hashlib
+import http.client
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import sys
 import time
 from urllib import error, parse, request
+import zipfile
 
 HOME = Path(__file__).resolve().parent
 CONFIG = HOME / "config.local.json"
@@ -24,6 +30,22 @@ MAX_REPOS = 10
 MAX_READ_FAILURES = 5
 CHECK_PAGES = 5
 COMMENT_PAGES = 10
+LOG_CAP = 25_000_000
+ZIP_CAP = 100_000_000
+EXTRACT_CAP = 300_000_000
+EXTRACT_MAX_ENTRIES = 2000
+EXTRACT_MAX_RATIO = 100
+RATIO_MIN_BYTES = 1_000_000
+DOWNLOAD_SECONDS = 300
+CHUNK = 65536
+REPO_ROOT = HOME.parent.parent
+# Storage hosts GitHub redirects log and artifact downloads to: the GitHub meta endpoint,
+# `domains.actions`, read 2026-12-20 (https://api.github.com/meta).
+STORAGE_HOSTS = frozenset("productionresultssa" + str(n) + ".blob.core.windows.net"
+                          for n in (*range(0, 20), *range(30, 50), *range(100, 200)))
+STORAGE_SUFFIX = ".actions.githubusercontent.com"
+STORAGE_PATTERN = re.compile(r"[a-z0-9-]+(\.[a-z0-9-]+)*" + re.escape(STORAGE_SUFFIX), flags=re.ASCII)
+OUT_MESSAGE = "Output directory must be new or empty, not a link, and outside the tool's repository"
 NUMBER = r"[1-9][0-9]{0,9}"
 BRANCH = re.compile(r"[A-Za-z0-9._/-]{1,200}", flags=re.ASCII)
 
@@ -160,6 +182,23 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
+def rate_limit_check(status, headers):
+    """Raise RateLimited for a rate-limit response; return None otherwise."""
+    retry = headers.get("Retry-After", "") if headers else ""
+    remaining = headers.get("X-RateLimit-Remaining", "") if headers else ""
+    reset = headers.get("X-RateLimit-Reset", "") if headers else ""
+    if status == 429 or (status == 403 and retry):
+        # Only emit a bounded integer, never the raw header or error body.
+        seconds = int(retry) if re.fullmatch(r"\d{1,5}", retry, flags=re.ASCII) else None
+        raise RateLimited(seconds) from None
+    if status == 403 and remaining == "0":
+        seconds = None
+        if re.fullmatch(r"\d{1,12}", reset, flags=re.ASCII):
+            delta = int(reset) - int(time.time())
+            seconds = max(0, min(delta, 3600))
+        raise RateLimited(seconds) from None
+
+
 class HTTP:
     def __init__(self):
         # Do not inherit proxies or forward credentials through redirects.
@@ -182,20 +221,9 @@ class HTTP:
                 return response.status, response.headers, json.loads(payload) if payload else {}
         except error.HTTPError as exc:
             status = exc.code
-            retry = exc.headers.get("Retry-After", "") if exc.headers else ""
-            remaining = exc.headers.get("X-RateLimit-Remaining", "") if exc.headers else ""
-            reset = exc.headers.get("X-RateLimit-Reset", "") if exc.headers else ""
+            rate_headers = exc.headers
             exc.close()
-            if status == 429 or (status == 403 and retry):
-                # Only emit a bounded integer, never the raw header or error body.
-                seconds = int(retry) if re.fullmatch(r"\d{1,5}", retry, flags=re.ASCII) else None
-                raise RateLimited(seconds) from None
-            if status == 403 and remaining == "0":
-                seconds = None
-                if re.fullmatch(r"\d{1,12}", reset, flags=re.ASCII):
-                    delta = int(reset) - int(time.time())
-                    seconds = max(0, min(delta, 3600))
-                raise RateLimited(seconds) from None
+            rate_limit_check(status, rate_headers)
             # Never echo a server error body, request headers or arbitrary exception.
             return status, exc.headers, {}
         except RecursionError:
@@ -204,6 +232,62 @@ class HTTP:
             raise TransientFailure("GitHub request failed; check network, TLS and configuration") from None
         except ValueError:
             raise Failure("GitHub request failed; check network, TLS and configuration") from None
+
+    def locate(self, url, auth):
+        """One authenticated GET to the API; returns (status, headers, location) without following."""
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "PantryFlow-GitHub/1",
+                   "X-GitHub-Api-Version": "2022-11-28"}
+        if auth:
+            headers["Authorization"] = auth
+        try:
+            with self.opener.open(request.Request(url, headers=headers, method="GET"), timeout=25) as response:
+                return response.status, response.headers, None
+        except error.HTTPError as exc:
+            status, received = exc.code, exc.headers
+            exc.close()
+            rate_limit_check(status, received)
+            if status in (301, 302, 303, 307, 308):
+                values = received.get_all("Location") if received else None
+                return status, received, values[0] if values and len(values) == 1 else None
+            return status, received, None
+        except (error.URLError, TimeoutError, OSError, http.client.HTTPException):
+            raise TransientFailure("GitHub request failed; check network, TLS and configuration") from None
+        except ValueError:
+            raise Failure("GitHub request failed; check network, TLS and configuration") from None
+
+    def stream(self, url, cap, seconds):
+        """Yield the body of an unauthenticated GET in chunks, bounded by size and wall-clock time."""
+        req = request.Request(url, headers={"Accept": "*/*", "User-Agent": "PantryFlow-GitHub/1"}, method="GET")
+        started = time.monotonic()
+        try:
+            with self.opener.open(req, timeout=25) as response:
+                declared = response.headers.get("Content-Length", "") if response.headers else ""
+                expected = int(declared) if re.fullmatch(r"\d{1,15}", declared, flags=re.ASCII) else None
+                if expected is not None and expected > cap:
+                    raise Failure("Download exceeds the size limit")
+                total = 0
+                while True:
+                    # read1: one receive per call, so the wall clock is checked between receives.
+                    chunk = response.read1(CHUNK)
+                    if not chunk:
+                        # http.client returns b"" (no error) when a sized body ends early.
+                        if expected is not None and total != expected:
+                            raise Failure("Download ended early; nothing was saved")
+                        return
+                    total += len(chunk)
+                    if total > cap:
+                        raise Failure("Download exceeds the size limit")
+                    if time.monotonic() > started + seconds:
+                        raise Failure("Download exceeded the time limit")
+                    yield chunk
+        except error.HTTPError as exc:
+            status = exc.code
+            exc.close()
+            if 300 <= status < 400:
+                raise Failure("Download redirect refused: second redirect") from None
+            raise Failure("Storage host refused the download (HTTP " + str(status) + ")") from None
+        except (error.URLError, TimeoutError, OSError, ValueError, http.client.HTTPException):
+            raise TransientFailure("Download failed; check network and TLS") from None
 
 
 def require_success(status):
@@ -218,6 +302,90 @@ def require_success(status):
                     422: "GitHub rejected the field values; re-read before retrying"}
         raise HttpStatusFailure(messages.get(status, "GitHub request rejected") + " (HTTP " + str(status) + ")",
                                 status)
+
+
+def storage_url(location):
+    """Validate a redirect target; returns (url, host). Messages never carry the path or query."""
+    host = ""
+    host_refused = False
+    try:
+        if not isinstance(location, str) or not location or re.search(r"[\x00-\x20\x7f]", location):
+            raise ValueError()
+        parts = parse.urlsplit(location)
+        host = (parts.hostname or "").lower()
+        if host.endswith("."):
+            host = host[:-1]
+        if parts.scheme != "https" or parts.username is not None or parts.password is not None \
+                or parts.port not in (None, 443):
+            raise ValueError()
+        if host not in STORAGE_HOSTS and not STORAGE_PATTERN.fullmatch(host):
+            host_refused = True
+            raise ValueError()
+    except ValueError:
+        # Name the host only when the host test itself failed.
+        if host_refused and re.fullmatch(r"[a-z0-9.-]{1,253}", host, flags=re.ASCII):
+            raise Failure("Download redirect refused: host not allowed: " + host) from None
+        raise Failure("Download redirect refused") from None
+    return location, host
+
+
+def save_stream(chunks, final, cap, expected_size=None, expected_sha256=None):
+    """Write chunks to <final>.part, verify, then rename; the final name only ever holds a complete file."""
+    if final.exists() or final.is_symlink():
+        raise Failure("Output file already exists")
+    part = final.with_name(final.name + ".part")
+    digest, total = hashlib.sha256(), 0
+    created = False
+    try:
+        with open(part, "xb") as handle:
+            created = True
+            for chunk in chunks:
+                total += len(chunk)
+                if total > cap:
+                    raise Failure("Download exceeds the size limit")
+                digest.update(chunk)
+                handle.write(chunk)
+        if expected_size is not None and total != expected_size:
+            raise Failure("Download size did not match GitHub's record")
+        if expected_sha256 is not None and digest.hexdigest() != expected_sha256.lower():
+            raise Failure("Download digest did not match GitHub's record")
+        os.replace(part, final)
+    except BaseException:
+        # Remove only a .part this call created; a pre-existing one is not ours.
+        if created:
+            try:
+                part.unlink()
+            except FileNotFoundError:
+                pass
+        raise
+    return {"path": str(final), "bytes": total, "sha256": digest.hexdigest()}
+
+
+def link_or_junction(path):
+    return path.is_symlink() or os.path.isjunction(path)
+
+
+def prepare_out(value):
+    """Validate --out without creating it: new or empty, no link, outside the tool's repository."""
+    try:
+        path = Path(value)
+        if link_or_junction(path) or (path.exists() and (not path.is_dir() or any(path.iterdir()))):
+            raise Failure(OUT_MESSAGE)
+        resolved = path.resolve()
+        if resolved.is_relative_to(REPO_ROOT.resolve()):
+            raise Failure(OUT_MESSAGE)
+    except (OSError, ValueError, TypeError):
+        raise Failure(OUT_MESSAGE) from None
+    return resolved
+
+
+def ensure_out(path):
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        if link_or_junction(path) or not path.is_dir() or any(path.iterdir()):
+            raise Failure(OUT_MESSAGE)
+    except OSError:
+        raise Failure(OUT_MESSAGE) from None
 
 
 def next_page(headers):
@@ -258,6 +426,22 @@ class GitHub:
             raise WriteOutcomeUnknown()
         require_success(status)
         return result, headers
+
+    def download(self, route, cap, final, expected_size=None, expected_sha256=None):
+        """GET an API route that redirects to storage; the token goes to the API only."""
+        if not route.startswith("/") or "://" in route:
+            raise Failure("Invalid internal GitHub route")
+        status, headers, location = self.http.locate(API + route, self.auth)
+        if location is None:
+            if 300 <= status < 400:
+                raise Failure("GitHub answered with an unusable download redirect")
+            require_success(status)
+            raise Failure("GitHub answered without a download redirect")
+        self.sensitive.append(location)
+        url, host = storage_url(location)
+        with contextlib.closing(self.http.stream(url, cap, DOWNLOAD_SECONDS)) as chunks:
+            result = save_stream(chunks, final, cap, expected_size, expected_sha256)
+        return {**result, "redirectHost": host}
 
     def safe(self, result):
         # ASCII-only JSON (non-ASCII as \u escapes) reads correctly in any console code page.
@@ -955,6 +1139,220 @@ def list_runs(args, gh):
             "nextPage": following, "isLast": following is None}
 
 
+def action_id(value):
+    value = str(value)
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", value, flags=re.ASCII):
+        raise Failure("ID must be a positive integer")
+    return value
+
+
+def int_or_none(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def failed_steps(job):
+    steps = job.get("steps")
+    return [s["name"] for s in steps if isinstance(s, dict) and s.get("conclusion") == "failure"
+            and isinstance(s.get("name"), str)] if isinstance(steps, list) else []
+
+
+def list_jobs(args, gh):
+    """Jobs and artifacts of one workflow run: metadata only, read-only."""
+    run = action_id(args.run_id)
+    base = "/repos/" + gh.repo + "/actions/runs/" + run
+    jobs, route = [], base + "/jobs?per_page=100"
+    for read in range(CHECK_PAGES):
+        result, headers = gh.call("GET", route)
+        if not isinstance(result, dict) or not isinstance(result.get("jobs"), list):
+            raise Failure("Unexpected GitHub jobs response")
+        jobs.extend(j for j in result["jobs"] if isinstance(j, dict))
+        page = next_page(headers)
+        if page is None:
+            break
+        if read == CHECK_PAGES - 1:
+            raise Failure("Too many jobs to list; inspect them in GitHub")
+        route = base + "/jobs?per_page=100&page=" + page
+    result, _ = gh.call("GET", base + "/artifacts?per_page=100")
+    if not isinstance(result, dict) or not isinstance(result.get("artifacts"), list):
+        raise Failure("Unexpected GitHub artifacts response")
+    artifacts = [a for a in result["artifacts"] if isinstance(a, dict)]
+    total = int_or_none(result.get("total_count"))
+    return {"run": int(run),
+            "jobs": [{"id": int_or_none(j.get("id")), "name": text_or_none(j.get("name")),
+                      "status": text_or_none(j.get("status")), "conclusion": text_or_none(j.get("conclusion")),
+                      "started": text_or_none(j.get("started_at")), "completed": text_or_none(j.get("completed_at")),
+                      "failedSteps": failed_steps(j)} for j in jobs],
+            "artifacts": [{"id": int_or_none(a.get("id")), "name": text_or_none(a.get("name")),
+                           "sizeInBytes": int_or_none(a.get("size_in_bytes")),
+                           "expired": a["expired"] if isinstance(a.get("expired"), bool) else None,
+                           "expires": text_or_none(a.get("expires_at"))} for a in artifacts],
+            "artifactsTruncated": total is not None and total > len(result["artifacts"])}
+
+
+def save_log(args, gh):
+    """Download one job log into a new --out directory as job-<id>.log; prints metadata only."""
+    job = action_id(args.job_id)
+    out = prepare_out(args.out)
+    ensure_out(out)
+    saved = gh.download("/repos/" + gh.repo + "/actions/jobs/" + job + "/logs", LOG_CAP,
+                        out / ("job-" + job + ".log"))
+    return {"job": int(job), "files": [{"path": str(saved["path"]), "bytes": saved["bytes"],
+                                        "sha256": saved["sha256"]}],
+            "redirectHost": saved["redirectHost"]}
+
+
+def artifact_name(value):
+    # The value is never echoed: names are caller-supplied and may be sensitive.
+    if not isinstance(value, str) or not 1 <= len(value) <= 256 or any(ord(c) < 0x20 or ord(c) == 0x7f for c in value):
+        raise Failure("Artifact name must be 1-256 printable characters")
+    return value
+
+
+ARCHIVE_REFUSED = "Archive refused: unsafe or oversized entry"
+ARCHIVE_UNREADABLE = "Archive could not be read"
+FORBIDDEN_NAME_CHARS = frozenset(':<>"|?*')
+RESERVED_NAMES = frozenset(["CON", "PRN", "AUX", "NUL"] + ["COM" + str(n) for n in range(1, 10)]
+                           + ["LPT" + str(n) for n in range(1, 10)])
+
+
+def entry_segments(name):
+    """Path segments of a safe archive entry name, or None when the name is unsafe on any platform."""
+    if name[:1] in ("/", "\\") or "\\" in name or re.match(r"[A-Za-z]:", name):
+        return None
+    if any(ord(c) < 0x20 or ord(c) == 0x7f or c in FORBIDDEN_NAME_CHARS for c in name):
+        return None
+    segments = (name[:-1] if name.endswith("/") else name).split("/")
+    for segment in segments:
+        if segment in ("", ".", "..") or segment[-1] in ". " or segment.split(".")[0].upper() in RESERVED_NAMES:
+            return None
+    return segments
+
+
+def check_archive(infos):
+    """Pass 1: return [(info, segments, is_dir)] or refuse the whole archive."""
+    if len(infos) > EXTRACT_MAX_ENTRIES:
+        raise Failure(ARCHIVE_REFUSED)
+    plan, seen, files, folders, declared = [], set(), set(), set(), 0
+    for info in infos:
+        # orig_filename keeps a backslash that ZipInfo.filename turns into "/" on Windows.
+        name = info.orig_filename
+        segments = entry_segments(name)
+        if segments is None or info.flag_bits & 0x1:
+            raise Failure(ARCHIVE_REFUSED)
+        mode_type = (info.external_attr >> 16) & 0o170000
+        if mode_type not in (0, 0o100000, 0o040000):
+            raise Failure(ARCHIVE_REFUSED)
+        key = name.casefold()
+        if key in seen:
+            raise Failure(ARCHIVE_REFUSED)
+        seen.add(key)
+        is_dir = name.endswith("/")
+        full = "/".join(segments).casefold()
+        parents = ["/".join(segments[:n]).casefold() for n in range(1, len(segments))]
+        folders.update(parents)
+        if is_dir:
+            folders.add(full)
+        else:
+            files.add(full)
+        declared += info.file_size
+        if info.file_size > RATIO_MIN_BYTES and info.file_size > EXTRACT_MAX_RATIO * max(info.compress_size, 1):
+            raise Failure(ARCHIVE_REFUSED)
+        plan.append((info, segments, is_dir))
+    if files & folders or declared > EXTRACT_CAP:
+        raise Failure(ARCHIVE_REFUSED)
+    return plan
+
+
+def write_entry(archive, info, destination):
+    written = 0
+    with archive.open(info) as source, open(destination, "xb") as handle:
+        while True:
+            chunk = source.read(CHUNK)
+            if not chunk:
+                break
+            written += len(chunk)
+            if written > info.file_size:
+                raise Failure(ARCHIVE_REFUSED)
+            handle.write(chunk)
+    if written != info.file_size:
+        raise Failure(ARCHIVE_REFUSED)
+    return written
+
+
+def safe_extract(zip_path, target):
+    """Extract a downloaded artifact zip into the new directory target; never trusts entry names or sizes."""
+    zip_path, target = Path(zip_path), Path(target)
+    try:
+        if zip_path.stat().st_size > ZIP_CAP:
+            raise Failure(ARCHIVE_UNREADABLE)
+        archive = zipfile.ZipFile(zip_path)
+    except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
+        raise Failure(ARCHIVE_UNREADABLE) from None
+    with archive:
+        try:
+            plan = check_archive(archive.infolist())
+        except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError):
+            raise Failure(ARCHIVE_UNREADABLE) from None
+        try:
+            target.mkdir()
+        except OSError:
+            raise Failure(ARCHIVE_REFUSED) from None
+        try:
+            root, total, count = target.resolve(), 0, 0
+            for info, segments, is_dir in plan:
+                destination = root.joinpath(*segments)
+                if not destination.resolve().is_relative_to(root):
+                    raise Failure(ARCHIVE_REFUSED)
+                if is_dir:
+                    destination.mkdir(parents=True, exist_ok=True)
+                    continue
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                if not destination.parent.resolve().is_relative_to(root):
+                    raise Failure(ARCHIVE_REFUSED)
+                total += write_entry(archive, info, destination)
+                count += 1
+                if total > EXTRACT_CAP:
+                    raise Failure(ARCHIVE_REFUSED)
+        except BaseException as exc:
+            shutil.rmtree(target, ignore_errors=True)
+            if isinstance(exc, Exception):
+                raise Failure(ARCHIVE_REFUSED) from None
+            raise
+    return {"dir": str(target), "files": count, "bytes": total}
+
+
+def save_artifact(args, gh):
+    """Download one run artifact zip (and optionally extract it) into a new --out directory."""
+    run, name = action_id(args.run_id), artifact_name(args.name)
+    out = prepare_out(args.out)
+    result, _ = gh.call("GET", "/repos/" + gh.repo + "/actions/runs/" + run
+                        + "/artifacts?per_page=100&name=" + parse.quote(name, safe=""))
+    if not isinstance(result, dict) or not isinstance(result.get("artifacts"), list):
+        raise Failure("Unexpected GitHub artifacts response")
+    matches = [a for a in result["artifacts"] if isinstance(a, dict) and a.get("name") == name]
+    found = matches[0] if len(matches) == 1 else {}
+    workflow = found.get("workflow_run")
+    identifier, size = int_or_none(found.get("id")), int_or_none(found.get("size_in_bytes"))
+    if (len(matches) != 1 or found.get("expired") is True or identifier is None or size is None
+            or not isinstance(workflow, dict) or int_or_none(workflow.get("id")) != int(run)):
+        raise Failure("No single unexpired artifact with that name in this run")
+    if size > ZIP_CAP:
+        raise Failure("Artifact exceeds the size limit")
+    digest, expected = found.get("digest"), None
+    if digest is not None:
+        if not isinstance(digest, str) or not re.fullmatch(r"sha256:[0-9a-f]{64}", digest, flags=re.ASCII):
+            raise Failure("Unexpected artifact digest format")
+        expected = digest[len("sha256:"):]
+    aid = str(identifier)
+    ensure_out(out)
+    saved = gh.download("/repos/" + gh.repo + "/actions/artifacts/" + aid + "/zip", ZIP_CAP,
+                        out / ("artifact-" + aid + ".zip"), expected_size=size, expected_sha256=expected)
+    extracted = safe_extract(saved["path"], out / ("artifact-" + aid)) if args.extract else None
+    return {"run": int(run), "artifact": identifier,
+            "files": [{"path": str(saved["path"]), "bytes": saved["bytes"], "sha256": saved["sha256"]}],
+            "redirectHost": saved["redirectHost"], "extracted": extracted}
+
+
 # Commands that read one item with no local payload after the kind check.
 READ_COMMANDS = {"get": get_item, "comments": list_comments}
 
@@ -979,6 +1377,23 @@ def execute(args, gh, repo, repos=None):
         sha = commit_sha(args.sha)
         identity(gh)
         return commit_checks(gh, sha)
+    if args.command == "jobs":
+        action_id(args.run_id)
+        identity(gh)
+        return list_jobs(args, gh)
+    if args.command == "logs":
+        # Bad IDs and a bad --out must fail before any network read.
+        action_id(args.job_id)
+        prepare_out(args.out)
+        identity(gh)
+        return save_log(args, gh)
+    if args.command == "artifact":
+        # Bad IDs, a bad name and a bad --out must fail before any network read.
+        action_id(args.run_id)
+        artifact_name(args.name)
+        prepare_out(args.out)
+        identity(gh)
+        return save_artifact(args, gh)
     if args.command == "merge":
         commit_sha(args.sha)
     info = identity(gh)
@@ -1041,6 +1456,16 @@ def parser():
     runs.add_argument("--page", type=int, choices=range(1, 1001))
     checks = sub.add_parser("checks")
     checks.add_argument("sha", type=commit_sha)
+    jobs = sub.add_parser("jobs")
+    jobs.add_argument("run_id", type=action_id)
+    logs = sub.add_parser("logs")
+    logs.add_argument("job_id", type=action_id)
+    logs.add_argument("--out", required=True)
+    artifact = sub.add_parser("artifact")
+    artifact.add_argument("run_id", type=action_id)
+    artifact.add_argument("--name", required=True, type=artifact_name)
+    artifact.add_argument("--out", required=True)
+    artifact.add_argument("--extract", action="store_true", help="Also extract the zip safely")
     updating = sub.add_parser("update-branch")
     updating.add_argument("number", type=item_number)
     updating.add_argument("--expected-sha", required=True, type=commit_sha)
@@ -1085,6 +1510,9 @@ def main():
         allowlist = allowed_repos(settings)
         if repo is None and allowlist and args.command != "check":
             raise Failure("No default repository is configured; choose one with --repo OWNER/NAME from the allowlist")
+        # A bad --out must fail before the token is read.
+        if getattr(args, "out", None) is not None:
+            prepare_out(args.out)
         gh = GitHub(credential(CREDENTIAL_TARGET), repo,
                     allow_writes=getattr(args, "apply", False) is True)
         print(gh.safe(execute(args, gh, repo, allowlist)))
