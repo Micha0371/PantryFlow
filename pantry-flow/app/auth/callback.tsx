@@ -44,7 +44,7 @@ export default function ConfirmationCallback() {
 
   return <SafeAreaView style={styles.safe}>
     <View style={styles.container}>
-      <Text style={styles.title}>{t(TITLE[phase])}</Text>
+      <Text style={styles.title} accessibilityLiveRegion="polite">{t(TITLE[phase])}</Text>
       {phase === 'working' ? <ActivityIndicator testID="confirmation-progress" color={colors.primary} style={styles.spinner} /> : <>
         {phase === 'invalid' && <Text style={styles.message}>{t('auth_confirmation_recovery')}</Text>}
         <Button testID="confirmation-recover" label={t(phase === 'already' ? 'nav_pantry' : 'auth_resend_confirmation')}

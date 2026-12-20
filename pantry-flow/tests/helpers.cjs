@@ -31,6 +31,7 @@ exports.load = (file, stubs = {}) => {
     // The pantry Add button's scroll hiding (UX-03) is inert here (always visible); tests/fab-visibility.test.cjs loads the real hook.
     '@/hooks/useFabVisibility': () => ({ useFabVisibility: () => ({ visible: true, slide: 0, onScroll: () => {}, onLayout: () => {}, onContentSizeChange: () => {} }) }),
     '@/lib/fab-visibility': () => exports.load('lib/fab-visibility.ts'),
+    '@/lib/fab-geometry': () => exports.load('lib/fab-geometry.ts'),
     // The privacy link on the auth screens (KAN-193) is an inert host element here; tests/components and tests/legal-links.test.cjs cover it.
     '@/components/PrivacyLink': () => ({ PrivacyLink: 'PrivacyLink' }),
     // Screen-reader announcements are inert unless a test stubs them to observe.

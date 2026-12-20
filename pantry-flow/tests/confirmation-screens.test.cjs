@@ -1,5 +1,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+
+test('G7: the callback title is a polite live region, so TalkBack reads the phase change (KAN-63)', () => {
+  const Screen = load('app/auth/callback.tsx', { ...shared,
+    'expo-router': { useRouter: () => ({ replace: () => {} }), useLocalSearchParams: () => ({ code: 'real-code' }) },
+    '@/lib/auth': { useAuth: () => ({ loading: false, user: null }) },
+    '@/lib/email-confirmation': { confirmationCode: parser, confirmEmail: () => deferred().promise },
+  }).default;
+  let view;
+  try {
+    act(() => { view = create(React.createElement(Screen)); });
+    const title = view.root.findAll(n => n.type === 'Text' && n.props.children === 'auth_confirming');
+    assert.equal(title.length, 1);
+    assert.equal(title[0].props.accessibilityLiveRegion, 'polite');
+  } finally { if (view) act(() => view.unmount()); }
+});
 const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { load, deferred } = require('./helpers.cjs');

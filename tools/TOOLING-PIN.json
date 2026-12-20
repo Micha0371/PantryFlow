@@ -1,5 +1,5 @@
 {
-  "commit": "6d6cfaba03cd27852ec610136e334c521441e0ba",
+  "commit": "c2f559de1941f33d456ded166815fb422159ab33",
   "files": {
     "confluence/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
     "confluence/README.md": "8beafbc93968a1b9fdc1a05fbf8f19449e46220a81b9afdee82a9e9d67d1af52",
@@ -17,12 +17,13 @@
     "github/test_repos.py": "08040c9140fa3ef371789283b76bae30fb71715aeedccb5481b91582042042ad",
     "github/test_safety.py": "a78c6c3ed26c1bb64080ec2061d09eaffb0bf74c0cc5b1eb558f609301fc15db",
     "jira/.gitignore": "35e82584837ab32149422959775ed0b350f46738d434cdeeffb9b1b4f06bd305",
-    "jira/README.md": "88a8064dbe4df5c9a33c9dd327d6d86c64632c262bf70d77e04c83c19abdfa6f",
+    "jira/README.md": "2812b93414b07a1d2898c275eea05a212cc0efc3ea058f0e7c03a1969abb6b3a",
     "jira/config.example.json": "4a578e3c031cd029105d655104aa78206a158d82a1d4ecdd61d19fd46ad7c91e",
-    "jira/jira.py": "cfa7220dfabbcee054a11f6523ab676a0e75efc8e679219f39da9ad3c4a94900",
+    "jira/jira.py": "035adbd316e0f3eb26b3bcbe19efe6e7417baecc076032e34f94ef255ea4b0c5",
     "jira/jira_ledger.py": "73c0273b1761c872ff5e4649214fca44417222c6a6adf058f35e3417f1749238",
     "jira/run_tests.py": "9c7fb5c45c2b84a2f77d27c57f0f493ad52d3754c5badf5393ad1fdf7d3d1f12",
     "jira/test_comments.py": "e40a6870ce441f77f24457e8c37966e0cac00a579debca569431bff2db2376dc",
+    "jira/test_get_text.py": "b710904d055370f27063f4f6b7696c94b678db27977ddfb6a815acdc360795ec",
     "jira/test_hierarchy.py": "d01bc2b43b7de9bebfc55ee7ed3c714208512f09fc750e8e6889728f0cfd6d61",
     "jira/test_jira.py": "cd6b84a760bb3c936e112d5170dba56ef5f33c800fc7bfa8878cc09635c98608",
     "jira/test_ledger.py": "17d3c998341b7c9e74cf0dfaf5da15caaabb4df2c021072c2a0b82261f0d11e2",
@@ -33,5 +34,5 @@
     "pin_tool.py": "69e69e1e1bbd456d2f9a0155ed86d584ca3e0789818c4399fe7e617f34956aa3"
   },
   "source": "MWSoftworks/tooling",
-  "tag": "tooling-v1.2.1"
+  "tag": "tooling-v1.3.0"
 }

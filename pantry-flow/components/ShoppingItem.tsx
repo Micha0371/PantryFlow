@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   toggle: { padding: spacing.xs, marginRight: spacing.sm },
-  nameWrap: { flex: 1, paddingVertical: spacing.sm },
+  nameWrap: { flex: 1, minHeight: 48, justifyContent: 'center', paddingVertical: spacing.sm },
   remove: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center', marginLeft: spacing.xs },
   pressed: { opacity: 0.75 },
   name: { ...typography.body, color: colors.text },
