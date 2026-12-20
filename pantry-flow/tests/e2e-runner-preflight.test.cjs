@@ -17,7 +17,7 @@ const STYLUS_PUT = 'shell settings put secure stylus_handwriting_enabled';
 // The proxy and the (stub) sink behave as PF_PROXY_MODE / PF_SINK_MODE say: ready (default), dies (ready, then exit 7 once PF_DIE_FLAG exists),
 // exit-early (exit 3 before ready) or never (alive, never ready). Each writes its pid first, so the test can see it ended.
 const HELPER_STUB = (name, pidEnv, modeEnv) => `const fs = require('node:fs');
-fs.appendFileSync(process.env.PF_WORLD_LOG, JSON.stringify({ tool: '${name}', event: 'start' }) + '\\n');
+fs.appendFileSync(process.env.PF_WORLD_LOG, JSON.stringify({ tool: '${name}', event: 'start', bind: process.env.PANTRY_E2E_SINK_BIND }) + '\\n');
 fs.writeFileSync(process.env.${pidEnv}, String(process.pid));
 const mode = process.env.${modeEnv} || 'ready';
 if (mode === 'exit-early') process.exit(3);
@@ -31,6 +31,7 @@ const config = JSON.parse(process.env.PF_EDGE_STUB || '{}');
 const log = entry => fs.appendFileSync(process.env.PF_WORLD_LOG, JSON.stringify({ tool: 'edge', ...entry }) + '\\n');
 module.exports = {
   sinkPort: config.sinkPort ?? 0,
+  sinkBindHost: () => { if (config.bindThrows) throw new Error('injected: no usable gateway'); return config.bind ?? '127.0.0.1'; },
   startEdge: () => { log({ event: 'start' }); return { stop: () => { log({ event: 'stop' }); if (config.stopThrows) throw new Error('injected stop failure'); } }; },
   setAdmission: paused => log({ event: 'setAdmission', paused }),
   repauseAdmission: () => { log({ event: 'repause' }); if (config.repauseThrows) throw new Error('injected repause failure'); },
@@ -205,6 +206,22 @@ test('the real ledger sink answers while the runner is blocked in its Maestro sp
   assert.equal(lockLeft, false);
 });
 
+test('the runner hands the sink child the bind address from sinkBindHost (KAN-219)', () => {
+  const { result, timeline } = runRunner({ args: DELETION, edge: { bind: '127.0.0.9' } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(timeline.find(entry => entry.tool === 'sink' && entry.event === 'start').bind, '127.0.0.9');
+});
+
+test('a bind address that cannot be resolved fails the run before the sink or the function starts, and cleans up', () => {
+  const { result, timeline, pids, lockLeft } = runRunner({ args: DELETION, edge: { bindThrows: true } });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /no usable gateway/);
+  assert.equal(pids.sink, null, 'no sink was started');
+  assert.deepEqual(edgeEvents(timeline), ['repause', 'repause'], 'admission is re-paused directly; the function never started');
+  assert.ok(fixtureCommands(timeline).includes('cleanup'));
+  assert.equal(lockLeft, false);
+});
+
 test('a flow without a deletion edge starts neither the sink nor the function', () => {
   const { result, timeline, pids } = runRunner({});
   assert.equal(result.status, 0, result.stderr);
@@ -295,6 +312,20 @@ test('a helper whose process is gone but whose exit is never reported still fail
   assert.equal(fixtureCommands(run.timeline).includes('verify:account-deletion'), false);
   assert.ok(fixtureCommands(run.timeline).includes('cleanup'));
   assert.equal(run.lockLeft, false);
+});
+
+test('a helper that is a zombie (positive kill probe, state Z) whose exit event arrives late still fails the run with its own diagnostic before any verify', () => {
+  // KAN-219 CI: on Linux an ended, unreaped child still answers kill(pid, 0). The world holds the exit event back and models that state.
+  for (const [args, helper, file, label, verify] of [[['--flow', 'slice-1-1'], 'proxy', 'e2e-proxy.cjs', 'Local test proxy', 'verify:slice-1-1'], [DELETION, 'sink', 'e2e-ledger-sink.cjs', 'Local ledger sink', 'verify:account-deletion']]) {
+    const run = runRunner({ args, [helper]: 'dies', world: { dieFlag: true, waitGone: [helper], delayExit: file, delayExitMs: 300 } });
+    const events = run.timeline.map(entry => entry.event);
+    assert.ok(events.includes('exit-held') && events.indexOf('exit-held') < events.indexOf('exit-released'), 'the exit event was held back, then delivered');
+    assert.equal(run.result.status, 1);
+    assert.match(run.result.stderr, new RegExp(`${label} exited unexpectedly \\(code 7\\)`));
+    assert.equal(fixtureCommands(run.timeline).includes(verify), false, 'the flow was not verified');
+    assert.ok(fixtureCommands(run.timeline).includes('cleanup'));
+    assert.equal(run.lockLeft, false);
+  }
 });
 
 test('the fixture takes a helper as gone only for ESRCH, never for another probe error or an invalid pid', () => {
