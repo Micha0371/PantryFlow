@@ -285,6 +285,11 @@ jobs:
     timeout-minutes: 60
     needs: [changes]
     steps:
+      # TEMPORARY (KAN-108 verification, removed before review): fails android at once to show
+      # branch protection blocks the PR while Android fails.
+      - name: KAN-108 temporary failure
+        working-directory: .
+        run: exit 1
       # CI-PORT-01: Linux gives outgoing connections ports 32768-60999, which include the fixed
       # local Supabase ports (supabase/config.toml, 54320-54329). Reserve them before anything
       # (checkout, npm, image pulls) opens a connection, so Docker can always bind them. Writing
