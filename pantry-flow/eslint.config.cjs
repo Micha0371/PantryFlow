@@ -1,5 +1,6 @@
 // Local Sonar reliability check (KAN-284). The rule lists and their source are in scripts/sonar-rules.cjs.
 const sonarjs = require('eslint-plugin-sonarjs');
+const reactHooks = require('eslint-plugin-react-hooks');
 const tsParser = require('@typescript-eslint/parser');
 const globals = require('globals');
 const { MAIN_RULES, TEST_RULES } = require('./scripts/sonar-rules.cjs');
@@ -8,6 +9,7 @@ const asErrors = names => Object.fromEntries(names.map(name => [`sonarjs/${name}
 const sourceGlobals = { ...globals.node, ...globals.browser, ...globals.jest };
 const EXT = '{js,cjs,mjs,ts,tsx,cts,mts}';
 const TEST_FILES = [`tests/**/*.${EXT}`, `**/*.test.${EXT}`];
+const HOOK_FILES = ['**/*.{js,cjs,mjs,jsx,ts,tsx,cts,mts}'];
 
 module.exports = [
   { ignores: ['node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**', 'coverage/**'] },
@@ -23,4 +25,11 @@ module.exports = [
   { files: TEST_FILES, plugins: { sonarjs }, rules: asErrors(TEST_RULES) },
   // Untyped mode: no-reference-error needs type information for TypeScript files.
   { files: ['**/*.{ts,tsx,cts,mts}'], rules: { 'sonarjs/no-reference-error': 'off' } },
+  // KAN-143: only the two classic Hooks rules. Accepted exhaustive-deps findings are counted per file in
+  // eslint-suppressions.json (reasons: docs/testing/README.md, "Lint suppressions").
+  {
+    files: HOOK_FILES,
+    plugins: { 'react-hooks': reactHooks },
+    rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
+  },
 ];

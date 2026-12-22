@@ -2183,12 +2183,12 @@ function renderBlurrable(state) {
   const listeners = [];
   const alerts = [];
   const shared = makeShared([], [], alerts);
-  const focusEffect = callback => {
+  const useFocusStub = callback => {
     const [on, setOn] = React.useState(true);
     React.useEffect(() => { listeners.push(setOn); return () => { listeners.splice(listeners.indexOf(setOn), 1); }; }, []);
     React.useEffect(() => (on ? callback() : undefined), [callback, on]);
   };
-  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared, 'expo-router': { useRouter: () => ({ push() {} }), useFocusEffect: focusEffect },
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared, 'expo-router': { useRouter: () => ({ push() {} }), useFocusEffect: useFocusStub },
     '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
