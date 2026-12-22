@@ -50,6 +50,7 @@ const toolingAllowlist = new Map(Object.entries({
   "hosted-validation-build.test.cjs": "tests the manual email-validation build script",
   "jest-config.test.cjs": "tests the jest configuration (an empty run must fail)",
   "phone-fault-proxy.test.cjs": "tests the phone fault proxy of the e2e tooling",
+  "pr-description.test.cjs": "tests the PR description check and its workflow wiring",
   "run-tests-alone.test.cjs": "tests the run-each-test-alone runner",
   "scheduled-alert.test.cjs": "tests the scheduled-run alert wiring in the CI workflow",
   "sonar-check.test.cjs": "tests the Sonar check script",
