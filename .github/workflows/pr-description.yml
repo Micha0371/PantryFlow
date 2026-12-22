@@ -1,0 +1,32 @@
+name: PR description
+# Reports the mandatory description fields a pull request lacks (docs/process/risk-tiers.md).
+# The job reads the CURRENT description from the API, so after editing the text a rerun of the failed job
+# sees the correction. The `edited` trigger is left out on purpose: it would start a second run and leave
+# the old red one on the commit, which `github.py merge` refuses.
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  pr-description:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - name: Check the description
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        # The body is fetched first, so a failed request fails here instead of being read as a description.
+        run: |
+          if ! body="$(gh api "repos/$REPO/pulls/$NUMBER" --jq '.body // ""')"; then
+            echo '::error::Could not read the PR description from the GitHub API'
+            exit 1
+          fi
+          printf '%s\n' "$body" | node pantry-flow/scripts/pr-description.cjs
