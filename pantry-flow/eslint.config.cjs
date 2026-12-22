@@ -9,7 +9,7 @@ const asErrors = names => Object.fromEntries(names.map(name => [`sonarjs/${name}
 const sourceGlobals = { ...globals.node, ...globals.browser, ...globals.jest };
 const EXT = '{js,cjs,mjs,ts,tsx,cts,mts}';
 const TEST_FILES = [`tests/**/*.${EXT}`, `**/*.test.${EXT}`];
-const HOOK_FILES = ['**/*.{js,cjs,mjs,jsx,ts,tsx,cts,mts}'];
+const HOOK_FILES = [`**/*.${EXT}`];
 
 module.exports = [
   { ignores: ['node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**', 'coverage/**'] },

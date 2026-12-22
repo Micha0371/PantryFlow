@@ -8,10 +8,18 @@ const { ESLint } = require('eslint');
 // The Node API applies no suppressions (`applySuppressions` is false by default), so the probes see every message.
 const root = path.join(__dirname, '..');
 const eslint = new ESLint({ cwd: root, overrideConfigFile: path.join(root, 'eslint.config.cjs') });
+// One probe path per source folder, so an override that turns a rule off for one folder fails too.
+const PROBE_DIRS = ['app', 'components', 'hooks', 'lib'];
+// Each Hooks message as "rule:severity"; 2 is error. `test:sonar` runs with --quiet, so a warning would not fail it.
 const hookRules = async code => {
-  const [result] = await eslint.lintText(code, { filePath: path.join(root, 'components', '__lint_probe__.tsx') });
-  assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages));
-  return result.messages.map(m => m.ruleId).filter(id => id?.startsWith('react-hooks/'));
+  const perDir = {};
+  for (const dir of PROBE_DIRS) {
+    const [result] = await eslint.lintText(code, { filePath: path.join(root, dir, '__lint_probe__.tsx') });
+    assert.equal(result.fatalErrorCount, 0, JSON.stringify(result.messages));
+    perDir[dir] = result.messages.filter(m => m.ruleId?.startsWith('react-hooks/')).map(m => `${m.ruleId}:${m.severity}`);
+  }
+  for (const dir of PROBE_DIRS) assert.deepEqual(perDir[dir], perDir[PROBE_DIRS[0]], dir);
+  return perDir[PROBE_DIRS[0]];
 };
 
 test('a conditional hook is reported by rules-of-hooks', async () => {
@@ -21,7 +29,7 @@ export function Probe({ on }: { on: boolean }) {
   return null;
 }
 `;
-  assert.deepEqual(await hookRules(code), ['react-hooks/rules-of-hooks']);
+  assert.deepEqual(await hookRules(code), ['react-hooks/rules-of-hooks:2']);
 });
 
 test('a missing effect dependency is reported by exhaustive-deps', async () => {
@@ -31,7 +39,7 @@ export function Probe({ name }: { name: string }) {
   return null;
 }
 `;
-  assert.deepEqual(await hookRules(code), ['react-hooks/exhaustive-deps']);
+  assert.deepEqual(await hookRules(code), ['react-hooks/exhaustive-deps:2']);
 });
 
 test('a clean component has no Hooks finding', async () => {
