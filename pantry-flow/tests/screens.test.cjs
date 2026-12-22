@@ -192,7 +192,7 @@ test('email-confirmation signup shows instructions and does not navigate to the 
   let renderer;
   act(() => { renderer = create(React.createElement(Register)); });
   const inputs = renderer.root.findAllByType('Input');
-  act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); });
+  act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); inputs[3].props.onChangeText('milk and eggs on tuesday'); });
   await act(async () => renderer.root.findByType('Button').props.onPress());
   assert.deepEqual(navigation, []);
   assert.match(JSON.stringify(renderer.toJSON()), /auth_check_email_message/);
@@ -421,7 +421,7 @@ for (const [file, label] of [['app/add-item.tsx', 'item_add_button'], ['app/edit
 for (const [file, fill, failing] of [
   ['app/(auth)/login.tsx', inputs => { inputs[0].props.onChangeText('a@example.com'); inputs[1].props.onChangeText('wrong'); },
     { signIn: async () => { throw new Error('denied'); } }],
-  ['app/(auth)/register.tsx', inputs => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); },
+  ['app/(auth)/register.tsx', inputs => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); inputs[3].props.onChangeText('milk and eggs on tuesday'); },
     { signUp: async () => { throw new Error('denied'); } }],
 ]) {
   test(`${file}: each failed submit gives the error field a new announceKey (KAN-84)`, async () => {
@@ -435,8 +435,8 @@ for (const [file, fill, failing] of [
     act(() => { renderer = create(React.createElement(Screen)); });
     try {
       act(() => fill(renderer.root.findAllByType('Input')));
-      // The form error sits on the password field, the last field with an error prop (registration's email field has its own).
-      const field = () => renderer.root.findAllByType('Input').filter(i => 'error' in i.props).at(-1);
+      // The form error sits on the password field (registration's email and repeat fields have their own).
+      const field = () => renderer.root.findAllByType('Input').find(i => String(i.props.testID).endsWith('-password'));
       const before = field().props.announceKey;
       await act(async () => renderer.root.findByType('Button').props.onPress());
       const first = field().props.announceKey;
@@ -485,12 +485,12 @@ test('registration shows the connection message for an unreachable server and it
   act(() => { renderer = create(React.createElement(Screen)); });
   try {
     const inputs = renderer.root.findAllByType('Input');
-    act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); });
+    act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); inputs[3].props.onChangeText('milk and eggs on tuesday'); });
     const shown = async error => {
       failure = error;
       await act(async () => renderer.root.findByType('Button').props.onPress());
-      // The form error sits on the password field, the last field with an error prop (the email field has its own).
-      return renderer.root.findAllByType('Input').filter(i => 'error' in i.props).at(-1).props.error;
+      // The form error sits on the password field (the email and repeat fields have their own).
+      return renderer.root.findAllByType('Input').find(i => i.props.testID === 'register-password').props.error;
     };
     assert.equal(await shown(new AuthRetryableFetchError('Network request failed', 0)), 'err_auth_connection');
     assert.equal(await shown(new AuthApiError('Password is too weak', 422, 'weak_password')), 'err_register_failed');
@@ -595,8 +595,10 @@ function passwordScreen(file, auth, extra = {}) {
   const inputs = () => renderer.root.findAllByType('Input');
   const password = () => inputs().find(i => String(i.props.testID).endsWith('password'));
   const email = () => inputs().find(i => String(i.props.testID).endsWith('email'));
-  return { renderer, inputs, password, email, error: () => password().props.error, emailError: () => email().props.error,
-    fill: value => act(() => { inputs()[0].props.onChangeText('Alice'); inputs()[1].props.onChangeText('a@example.com'); password().props.onChangeText(value); }),
+  // Only registration has it (KAN-329); fill() types the same password into both.
+  const repeat = () => inputs().find(i => i.props.testID === 'register-repeat');
+  return { renderer, inputs, password, email, repeat, error: () => password().props.error, emailError: () => email().props.error,
+    fill: value => act(() => { inputs()[0].props.onChangeText('Alice'); inputs()[1].props.onChangeText('a@example.com'); password().props.onChangeText(value); repeat()?.props.onChangeText(value); }),
     submit: () => act(async () => renderer.root.findByType('Button').props.onPress()) };
 }
 

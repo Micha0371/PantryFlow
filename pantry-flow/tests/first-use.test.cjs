@@ -123,6 +123,8 @@ test('registration: the hint follows the disabled state of Create Account and is
     typeInto(r, 'register-email', 'a@b.co');
     assert.equal(byId(r, 'register-hint').length, 1, 'a missing password keeps it disabled');
     typeInto(r, 'register-password', 'x');
+    assert.equal(submit().props.disabled, true, 'a missing repeat keeps it disabled');
+    typeInto(r, 'register-repeat', 'x');
     assert.equal(submit().props.disabled, false);
     assert.equal(submit().props.accessibilityHint, undefined);
     assert.equal(byId(r, 'register-hint').length, 0);

@@ -39,6 +39,8 @@ export const de: Record<TranslationKey, string> = {
   auth_password_remaining_one: 'weiteres Zeichen nötig',
   auth_password_minimum_met: '✓ Mindestlänge erreicht',
   auth_password_too_long: 'Dieses Passwort ist zu lang. Buchstaben mit Akzenten und Emojis brauchen mehr Platz, verwende also weniger Zeichen.',
+  auth_password_repeat: 'Passwort wiederholen',
+  auth_password_mismatch: 'Die Passwörter stimmen nicht überein.',
   auth_password_show: 'Passwort anzeigen',
   auth_password_hide: 'Passwort verbergen',
   auth_name_placeholder: 'Dein Name',

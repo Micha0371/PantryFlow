@@ -15,6 +15,7 @@ import { BrandHeader } from '@/components/BrandHeader';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { PrivacyLink } from '@/components/PrivacyLink';
+import { PasswordVisibilityToggle } from '@/components/PasswordVisibilityToggle';
 import { NewPasswordField, newPasswordMessage } from '@/components/NewPasswordField';
 import { useAuth } from '@/lib/auth';
 import { signUpErrorKey } from '@/lib/auth-error';
@@ -40,15 +41,20 @@ export default function RegisterScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  const [repeatVisible, setRepeatVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const { error, failures, setError } = useFormError();
   // The email's own message sits on the email field (review of #129), not on the password field.
   const emailForm = useFormError();
+  // The mismatch message sits on the repeat field (KAN-329), so the password field keeps its status line.
+  const repeatForm = useFormError();
   const submitLock = useRef(false);
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const repeatRef = useRef<React.ComponentRef<typeof TextInput>>(null);
 
-  const registerDisabled = !name.trim() || !email.trim() || !password;
+  const registerDisabled = !name.trim() || !email.trim() || !password || !repeat;
 
   const onSubmit = async () => {
     if (submitLock.current) return;
@@ -56,6 +62,7 @@ export default function RegisterScreen() {
     const address = email.trim();
     if (!isEmailShape(address)) {
       setError(null);
+      repeatForm.setError(null);
       emailForm.setError(t('err_email_invalid'));
       return;
     }
@@ -64,9 +71,17 @@ export default function RegisterScreen() {
     // password itself is sent exactly as typed (no trimming, truncation or normalization).
     const evaluation = evaluateNewPassword(password);
     if (!evaluation.meetsMinimum || evaluation.tooLong) {
+      repeatForm.setError(null);
       setError(newPasswordMessage(evaluation, t));
       return;
     }
+    // Compared exactly as typed, like the password that is sent.
+    if (repeat !== password) {
+      setError(null);
+      repeatForm.setError(t('auth_password_mismatch'));
+      return;
+    }
+    repeatForm.setError(null);
     submitLock.current = true;
     setError(null);
     setSubmitting(true);
@@ -140,16 +155,36 @@ export default function RegisterScreen() {
           />
           <NewPasswordField
             ref={passwordRef}
-            returnKeyType="go"
-            onSubmitEditing={() => { if (!registerDisabled) void onSubmit(); }}
+            returnKeyType="next"
+            submitBehavior="submit"
+            onSubmitEditing={() => repeatRef.current?.focus()}
             label={t('auth_password')}
             value={password}
             // Typing again clears a shown error, so the live status line returns (owner decision 2026-11-28).
-            onChangeText={value => { setPassword(value); if (error) setError(null); }}
+            onChangeText={value => { setPassword(value); if (error) setError(null); if (repeatForm.error) repeatForm.setError(null); }}
             testID="register-password"
             error={error}
             announceKey={failures}
           />
+          <View style={styles.repeat}>
+            <Input
+              ref={repeatRef}
+              label={t('auth_password_repeat')}
+              value={repeat}
+              onChangeText={value => { setRepeat(value); if (repeatForm.error) repeatForm.setError(null); }}
+              secureTextEntry={!repeatVisible}
+              autoComplete="new-password"
+              textContentType="newPassword"
+              autoCorrect={false}
+              autoCapitalize="none"
+              returnKeyType="go"
+              onSubmitEditing={() => { if (!registerDisabled) void onSubmit(); }}
+              testID="register-repeat"
+              error={repeatForm.error}
+              announceKey={repeatForm.failures}
+              trailing={<PasswordVisibilityToggle visible={repeatVisible} onToggle={() => setRepeatVisible(v => !v)} testID="register-repeat-toggle" />}
+            />
+          </View>
 
           <Button
             label={t('auth_register_button')}
@@ -203,6 +238,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.xl,
   },
+  // The password's policy line above has no bottom margin of its own.
+  repeat: { marginTop: spacing.md },
   // The "Check your email" view matches confirm-email.tsx: the gap spaces the stack.
   confirmContainer: {
     paddingHorizontal: formLayout.paddingHorizontal,

@@ -35,6 +35,8 @@ export const en = {
   auth_password_remaining_one: 'more character needed',
   auth_password_minimum_met: '✓ Minimum length reached',
   auth_password_too_long: 'This password is too long. Letters with accents and emoji take up more space, so use fewer characters.',
+  auth_password_repeat: 'Repeat password',
+  auth_password_mismatch: "The passwords don't match.",
   auth_password_show: 'Show password',
   auth_password_hide: 'Hide password',
   auth_name_placeholder: 'Your name',
