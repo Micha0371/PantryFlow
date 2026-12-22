@@ -28,6 +28,10 @@ test('direct API rejects duplicate creates and renames, permits self edits and d
     assert.equal((await a.client.from('pantry_items').update({ name: 'milk' }).eq('id', fridge.id)).error?.code, '23505');
     ok(await a.client.from('pantry_items').update({ name: ' Milk ', status: 'low' }).eq('id', milk.id));
     ok(await insert(b, 'milk'));
+    // KAN-324 (TEST-21): the unique index uses lower(), whose handling of umlauts depends on the collation.
+    ok(await insert(a, '\u00c4pfel'));
+    assert.equal((await insert(a, '\u00e4pfel')).error?.code, '23505');
+    ok(await insert(a, 'Apfel'));
   });
 });
 
@@ -186,6 +190,10 @@ test('direct API normalizes edge whitespace, rejects bad names and shares manual
     assert.equal((await a.client.from(table).update({ name: 'milk' }).eq('id', x.id)).error?.code, '23505');
     ok(await a.client.from(table).update({ name: ' Milk ' }).eq('id', milk.id));
     ok(await insertShopping(b, 'milk'));
+    // KAN-324 (TEST-21): an open item differing only in the case of an umlaut is a duplicate; a distinct name is not.
+    ok(await insertShopping(a, '\u00c4pfel'));
+    assert.equal((await insertShopping(a, '\u00e4pfel')).error?.code, '23505');
+    ok(await insertShopping(a, 'Apfel'));
   });
 });
 
