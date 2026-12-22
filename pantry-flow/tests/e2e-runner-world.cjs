@@ -21,11 +21,20 @@ let signalled = false;
 
 const ok = (stdout = '') => ({ status: 0, stdout, stderr: '', error: undefined });
 
+// A failed install answers with installOutput when the test sets it (KAN-123); every other injected failure says so.
+const failureStderr = key => (config.installOutput && key.includes('install') ? config.installOutput : 'injected failure');
+// KAN-123: installedHash makes the test app look installed with that base.apk SHA-256; without it, pm path lists nothing.
+function installedQuery(rest) {
+  if (rest.startsWith('shell pm path ')) return ok(config.installedHash ? 'package:/data/app/~~x/com.pantryflow.test-1/base.apk\n' : '');
+  if (rest.startsWith('shell sha256sum ')) return ok(`${config.installedHash}  ${rest.split(' ').pop()}\n`);
+  return null;
+}
+
 function adb(args, options) {
   const entry = { tool: 'adb', args, timeout: options.timeout };
   record(entry);
   const key = args.join(' ');
-  if ((config.failOn || []).some(part => key.includes(part))) return { status: 1, stdout: '', stderr: config.installOutput && key.includes('install') ? config.installOutput : 'injected failure' };
+  if ((config.failOn || []).some(part => key.includes(part))) return { status: 1, stdout: '', stderr: failureStderr(key) };
   if (args[0] === 'devices') return ok(`List of devices attached\n${(config.devices || ['emulator-5554\tdevice']).join('\n')}\n\n`);
   const rest = (args[0] === '-s' ? args.slice(2) : args).join(' ');
   if (rest === 'shell getprop ro.kernel.qemu') return ok(`${config.qemu ?? '1'}\n`);
@@ -33,9 +42,8 @@ function adb(args, options) {
   if (rest.startsWith(`shell settings put secure ${STYLUS} `)) { stylus = rest.split(' ').pop(); return ok(); }
   if (rest === `shell settings delete secure ${STYLUS}`) { stylus = null; return ok(); }
   if (rest.startsWith('shell pm clear ')) return ok(config.pmClear ?? 'Success\n');
-  // KAN-123: installedHash makes the test app look installed with that base.apk SHA-256; without it, pm path lists nothing.
-  if (rest.startsWith('shell pm path ')) return ok(config.installedHash ? 'package:/data/app/~~x/com.pantryflow.test-1/base.apk\n' : '');
-  if (rest.startsWith('shell sha256sum ')) return ok(`${config.installedHash}  ${rest.split(' ').pop()}\n`);
+  const installed = installedQuery(rest);
+  if (installed) return installed;
   if (rest === 'shell wm size') return ok(`${config.wmSize ?? 'Physical size: 1080x2400'}\n`);
   if (rest === 'logcat -d -v threadtime') return ok('--------- beginning of main\n12-19 05:00:00.000  100  100 I ActivityManager: started\n');
   return ok(); // input, install, logcat -c, font_scale
