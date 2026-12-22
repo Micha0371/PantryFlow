@@ -79,11 +79,11 @@ readContract({ fixture, row, loadError: 'err_load_items' });
 
 // KAN-323 (TEST-20): the quality report of 2026-12-20 (QA-04) removed created_by from the insert (M12) and the household
 // filter from the delete (M03) and every test still passed. These pin the request shape of add, update and delete.
-test('add sends the validated fields with household_id, status in_stock and the signed-in user as created_by', async () => {
+test('add sends the validated fields with household_id, status in_stock (over any status in the input) and the signed-in user as created_by', async () => {
   const f = fixture();
   await act(async () => f.reads[0].resolve([]));
   f.mutation({ data: row(), error: null });
-  await act(async () => f.first.addItem({ name: '  Milk ', category: 'dairy', location: 'fridge' }));
+  await act(async () => f.first.addItem({ name: '  Milk ', category: 'dairy', location: 'fridge', status: 'out' }));
   assert.deepEqual(f.requests, [{ table: 'pantry_items', method: 'insert', filters: [],
     payload: { name: 'Milk', category: 'dairy', location: 'fridge', household_id: 'h', status: 'in_stock', created_by: 'u' } }]);
   f.dispose();
