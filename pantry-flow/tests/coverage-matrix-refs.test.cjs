@@ -41,6 +41,7 @@ const toolingAllowlist = new Map(Object.entries({
   "deletion-race-tools.test.cjs": "tests the race test helpers",
   "dense-statements.test.cjs": "a source-style lint of the deletion and recovery files",
   "e2e-emulator-state.test.cjs": "tests the e2e emulator state helper",
+  "e2e-install.test.cjs": "tests the e2e runner's install decision for a device run (KAN-123)",
   "e2e-ledger-sink.test.cjs": "tests the e2e ledger sink",
   "e2e-logcat.test.cjs": "tests the e2e logcat check",
   "e2e-runner-preflight.test.cjs": "tests the e2e runner preflight",

@@ -7,6 +7,7 @@ const { logcatProblem } = require('./e2e-logcat.cjs');
 const { scrubText, scrubTree } = require('./e2e-scrub.cjs');
 const { createEmulatorState, runWithEmulatorState, registerSignalRestore } = require('./e2e-emulator-state.cjs');
 const { startEdge, setAdmission, repauseAdmission, sinkPort, sinkBindHost } = require('./run-edge-local.cjs');
+const { TEST_PACKAGE, sha256File, installDecision, installFailure } = require('./e2e-install.cjs');
 const root = path.resolve(__dirname, '..');
 const out = path.join(root, '.verification/maestro');
 fs.mkdirSync(out, { recursive: true });
@@ -34,6 +35,19 @@ if (!/^\.verification\/pantryflow-test[\w-]*\.apk$/.test(apk.replaceAll('\\', '/
 // Each Maestro start reinstalls its driver by default; on a physical phone every reinstall
 // can raise an install prompt (Xiaomi cancels it when unattended), so keep one install there.
 const testOptions = process.env.PANTRY_TEST_TARGET === 'device' ? ['--no-reinstall-driver'] : [];
+// KAN-123: a device run skips the install when the same build is already on the phone (see e2e-install.cjs).
+// The install's output is captured (and echoed) so a refused install can name its cause and remedy.
+const installApp = () => {
+  const decision = installDecision({ target: process.env.PANTRY_TEST_TARGET, localHash: () => sha256File(path.join(root, apk)),
+    query: args => preflightAdb(adbArgs(args), { cwd: root, timeout: 15000 }), pkg: TEST_PACKAGE });
+  if (!decision.install) { console.log(`App install skipped: ${decision.reason}.`); return; }
+  console.log(`Installing ${apk}: ${decision.reason}.`);
+  const result = spawnSync(adb, adbArgs(['install', '-r', apk]), { cwd: root, encoding: 'utf8' });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(installFailure(result.status, `${result.stdout || ''}${result.stderr || ''}`));
+};
 const run = (exe, args, options = {}) => {
   // Every adb call of the runner goes through here, so the pinned serial (KAN-305) applies to all of them.
   const result = spawnSync(exe, exe === adb ? adbArgs(args) : args, { cwd: root, stdio: 'inherit', ...options });
@@ -121,7 +135,7 @@ async function runAll(flows) {
     // Build before invocation using e2e:prepare + e2e:build, then fresh fixtures here.
     // prepare writes the env file (baked into the APK build); each flow then gets its own seed.
     fixture('prepare');
-    run(adb, ['install', '-r', apk]);
+    installApp();
     run(adb, ['logcat', '-c']);
     const maestroEnv = extra => ({ ...process.env, MAESTRO_CLI_NO_ANALYTICS: '1', MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true', ...extra });
     const maestroFlow = (file, report, extra) => run(maestro, [...maestroDevice(), 'test', ...testOptions, '--format', 'junit',

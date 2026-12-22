@@ -55,11 +55,13 @@ async function ended(pid) {
 
 // Runs the real runner once in its own temp root; returns the child's result, the ordered timeline, the helper pids and the sink ledger.
 // `proxy` and `sink` pick the helper behaviour ('real' sink = the real scripts/e2e-ledger-sink.cjs); `edge` configures the edge stub.
-function runRunner({ args = ['--flow', 'slice-1-1'], world: config = {}, env = {}, proxy = 'ready', sink = 'ready', edge = {} }) {
+// `apk` (a string) writes the local test APK with that content, for the install decision (KAN-123).
+function runRunner({ args = ['--flow', 'slice-1-1'], world: config = {}, env = {}, proxy = 'ready', sink = 'ready', edge = {}, apk }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-e2e-runner-'));
   try {
     fs.mkdirSync(path.join(root, 'scripts'));
-    for (const file of ['run-e2e.cjs', 'e2e-flows.cjs', 'e2e-logcat.cjs', 'e2e-scrub.cjs', 'e2e-lock.cjs', 'e2e-emulator-state.cjs']) fs.copyFileSync(path.join(scripts, file), path.join(root, 'scripts', file));
+    if (apk !== undefined) { fs.mkdirSync(path.join(root, '.verification'), { recursive: true }); fs.writeFileSync(path.join(root, '.verification/pantryflow-test.apk'), apk); }
+    for (const file of ['run-e2e.cjs', 'e2e-flows.cjs', 'e2e-logcat.cjs', 'e2e-scrub.cjs', 'e2e-lock.cjs', 'e2e-emulator-state.cjs', 'e2e-install.cjs']) fs.copyFileSync(path.join(scripts, file), path.join(root, 'scripts', file));
     fs.writeFileSync(path.join(root, 'scripts/e2e-proxy.cjs'), HELPER_STUB('proxy', 'PF_PROXY_PID_FILE', 'PF_PROXY_MODE'));
     if (sink === 'real') fs.copyFileSync(path.join(scripts, 'e2e-ledger-sink.cjs'), path.join(root, 'scripts/e2e-ledger-sink.cjs'));
     else fs.writeFileSync(path.join(root, 'scripts/e2e-ledger-sink.cjs'), HELPER_STUB('sink', 'PF_SINK_PID_FILE', 'PF_SINK_MODE'));
@@ -150,9 +152,31 @@ test('CI and an explicit device target run no preflight adb call and keep the pr
   for (const [env, maestroPrefix] of [[{ CI: 'true' }, ['test']], [{ PANTRY_TEST_TARGET: 'device', ANDROID_SERIAL: 'R58M123' }, ['--device', 'R58M123', 'test', '--no-reinstall-driver']]]) {
     const { result, timeline, adbCalls } = runRunner({ world: { stylus: '1' }, env });
     assert.equal(result.status, 0, result.stderr);
-    assert.deepEqual(adbCalls, ['install -r .verification/pantryflow-test.apk', 'logcat -c', 'logcat -d -v threadtime']);
+    // A device run first asks which build is installed (KAN-123); with none installed it installs as before.
+    const install = env.PANTRY_TEST_TARGET === 'device' ? ['shell pm path com.pantryflow.test'] : [];
+    assert.deepEqual(adbCalls, [...install, 'install -r .verification/pantryflow-test.apk', 'logcat -c', 'logcat -d -v threadtime']);
     assert.deepEqual(timeline.find(entry => entry.tool === 'maestro').args.slice(0, maestroPrefix.length), maestroPrefix);
   }
+});
+
+// KAN-123 (TEST-05): the real runner skips the install on a device that already has the same build, and installs another build.
+test('a device run skips the install when the installed base.apk has the local APK\'s SHA-256, and installs a different build', () => {
+  const crypto = require('node:crypto');
+  const env = { PANTRY_TEST_TARGET: 'device', ANDROID_SERIAL: 'R58M123' };
+  const same = crypto.createHash('sha256').update('build-a').digest('hex');
+  for (const [installedHash, installs] of [[same, false], [crypto.createHash('sha256').update('build-b').digest('hex'), true]]) {
+    const { result, adbCalls } = runRunner({ apk: 'build-a', world: { installedHash }, env });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(adbCalls.slice(0, 2), ['shell pm path com.pantryflow.test', 'shell sha256sum /data/app/~~x/com.pantryflow.test-1/base.apk']);
+    assert.equal(adbCalls.includes('install -r .verification/pantryflow-test.apk'), installs);
+    assert.match(result.stdout, installs ? /Installing \.verification\/pantryflow-test\.apk: the installed build differs/ : /App install skipped: the same build/);
+  }
+});
+
+test('a refused install names INSTALL_FAILED_USER_RESTRICTED and the remedy, and the run fails', () => {
+  const { result } = runRunner({ world: { failOn: ['install -r'], installOutput: 'Failure [INSTALL_FAILED_USER_RESTRICTED: Install canceled by user]' }, env: { PANTRY_TEST_TARGET: 'device', ANDROID_SERIAL: 'R58M123' } });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /adb install exited 1: INSTALL_FAILED_USER_RESTRICTED.*approve the install prompt/);
 });
 
 test('SIGINT and SIGTERM mid-run: the stylus value is back exactly once before the process exits, and the lock, font and scrub cleanup still run', () => {
