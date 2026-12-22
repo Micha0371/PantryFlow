@@ -66,6 +66,36 @@ and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions
 against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
 untyped, so SonarCloud can still report findings the local check misses.
 
+## Lint suppressions
+
+`test:sonar` also runs `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps` as errors (KAN-143).
+The `exhaustive-deps` findings that existed then are counted per file in `pantry-flow/eslint-suppressions.json`,
+which ESLint reads by default. No other rule is suppressed there.
+
+- A file with more findings than its count, or with a finding and no entry, fails the lint (all of that file's
+  findings are then listed).
+- A count higher than the findings fails too (exit 2, "suppressions left"). After fixing a finding, run
+  `npx eslint . --prune-suppressions` in `pantry-flow` and update the table below.
+- The lint does not notice an entry for a deleted or renamed file (the prune command removes it), or one finding
+  replaced by another in the same file. `tests/lint-hooks.test.cjs` checks that every listed file exists and that
+  the table matches the JSON.
+- Do not regenerate the file to get a new finding through.
+
+The six `eslint-disable ... react-hooks/exhaustive-deps` comments in app code have no effect: `noInlineConfig` is
+on for Sonar parity (KAN-284). The suppressions file is the record.
+
+| File | Count | Why the dependency list is as it is | Who may change it |
+| --- | --- | --- | --- |
+| `app/(tabs)/shopping.tsx` | 1 | `submit` omits `setAddError`, which is stable (`useFormError` wraps it in `useCallback` with no dependencies). | KAN-279 |
+| `app/auth/reset.tsx` | 3 | One effect runs after every render by design (its `lastOp` and `leaving` guards stop repeats); the link exchange is meant to run once per link (`attempted` ref); the cancel-error effect reacts to `cancelError` only and omits the stable `setError`. | tier H, no ticket |
+| `components/NewPasswordField.tsx` | 1 | Announcements follow the typed `value` only; the omitted status, count and message are computed from it (the message also from the language, which must not trigger an announcement). | a tier M change |
+| `components/ReauthDoneNotice.tsx` | 1 | Announces once on mount; a language change must not run it again, so `t` is omitted. | a tier M change |
+| `hooks/household-list.ts` | 5 | Two cleanups bump the `generation` counter ref and need its latest value, not a copy. Three callbacks depend on `user?.id` instead of the `user` object (one also omits `scope`, which is built from the listed ids), so a new object for the same user does not reload the list. Two of them also omit `isCurrent`, which is recreated each render but reads only refs. | KAN-282 if it moves its write guards into this hook, otherwise tier H (data layer) |
+| `hooks/useHousehold.ts` | 1 | The cleanup bumps the `generation` counter ref and needs its latest value. | tier H (data layer) |
+| `hooks/useItemMutation.ts` | 1 | The cleanup bumps the `focus` counter ref and needs its latest value. | tier H (data layer) |
+| `hooks/useShoppingPrompt.ts` | 1 | The cleanup bumps the `token` counter ref and needs its latest value. | tier H (data layer) |
+| `lib/auth.tsx` | 3 | A cleanup bumps the `generation` counter ref; the mount-once subscription effect omits two callbacks that never change; `deletionVersion` is listed on purpose, so a change in the deletion service gives consumers a new context value. | tier H, no ticket |
+
 ## Coverage reports
 
 Coverage is a report for reading. It is not a gate: there is no threshold, and a
