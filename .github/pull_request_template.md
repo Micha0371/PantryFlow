@@ -2,7 +2,7 @@
 Fill in every section below; docs/process/risk-tiers.md lists them as mandatory. Text inside these
 comments does not count. Where a section has nothing to report, write "None" and the reason.
 The `pr-description` check reports a missing or empty section. After editing this text, rerun the
-failed job; no push is needed.
+failed job in the GitHub UI; no push is needed.
 -->
 
 ## Why and what changes

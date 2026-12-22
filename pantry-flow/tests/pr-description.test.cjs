@@ -74,6 +74,18 @@ test('an unterminated comment hides the rest', () => {
     [...['Reviews', 'Residual risks'].map(missing), B1_MISSING]);
 });
 
+test('a comment marker after other text hides nothing unless its paragraph closes it', () => {
+  for (const content of ['The template uses <!-- comments.', String.raw`Escaped \<!-- marker.`])
+    assert.deepEqual(checkDescription(body({ sections: { Validation: content } })), [], content);
+  const spanning = body({ sections: { Validation: 'Text <!-- a\n## Reviews\nb --> end.', Reviews: null } });
+  assert.deepEqual(checkDescription(spanning), [missing('Reviews')]);
+});
+
+test('bare list markers, checkboxes and rules are not content', () => {
+  for (const content of ['-', '- [ ]', '- [x]', '***', '___', '---'])
+    assert.deepEqual(checkDescription(body({ sections: { Reviews: content } })), [empty('Reviews')], content);
+});
+
 test('headings match at levels 2 to 4, in any case, by prefix up to a word boundary', () => {
   const complete = body();
   for (const heading of ['### Validation', '#### VALIDATION and results', '## Validation: local gate'])
@@ -100,7 +112,8 @@ test('CRLF line endings are read like LF', () => {
 });
 
 test('accepted forms of the B1 line', () => {
-  for (const b1 of [B1, `- ${B1}`, `\`${B1}\``, `**B1:** ready 2026-12-22T05:58:09Z; open PRs at opening: #12, owner exception`,
+  for (const b1 of [B1, `- ${B1}`, `\`${B1}\``, '**B1**: ready 2026-12-22T05:58Z; open PRs at opening: none',
+    `**B1:** ready 2026-12-22T05:58:09Z; open PRs at opening: #12, owner exception`,
     'B1: ready 2026-12-20T12:13Z (re-review finished); open PRs at opening: none.'])
     assert.deepEqual(checkDescription(body({ b1 })), [], b1);
 });

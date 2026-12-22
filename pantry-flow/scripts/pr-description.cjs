@@ -29,8 +29,9 @@ function codeSpanEnd(line, from) {
 }
 
 // Removes HTML comments from one line. A `<!--` inside an inline code span is text, as GitHub renders it.
-// Plain index searches, so no input can make this backtrack.
-function stripLine(line, inComment) {
+// So is one after other text that nothing closes in its paragraph (`closesLater`); at the start of a line it hides
+// the rest. Plain index searches, so no input can make this backtrack.
+function stripLine(line, inComment, closesLater) {
   let text = '';
   let at = 0;
   let open = inComment;
@@ -40,7 +41,7 @@ function stripLine(line, inComment) {
       if (close < 0) break;
       at = close + 3;
       open = false;
-    } else if (line.startsWith('<!--', at)) {
+    } else if (line.startsWith('<!--', at) && (text.trim() === '' || line.includes('-->', at + 2) || closesLater)) {
       // `<!-->` is a whole comment, so the closing search may reuse the opening dashes.
       at += 2;
       open = true;
@@ -51,6 +52,16 @@ function stripLine(line, inComment) {
     }
   }
   return { text, inComment: open };
+}
+
+// For each line: does a later line of the same paragraph contain `-->`?
+function commentClosesBelow(rawLines) {
+  const closes = new Array(rawLines.length).fill(false);
+  for (let i = rawLines.length - 2; i >= 0; i -= 1) {
+    const next = rawLines[i + 1];
+    closes[i] = next.trim() !== '' && (next.includes('-->') || closes[i + 1]);
+  }
+  return closes;
 }
 
 function openingFence(line) {
@@ -69,7 +80,9 @@ function visibleLines(body) {
   const lines = [];
   let fence = null;
   let inComment = false;
-  for (const raw of body.replaceAll('\r\n', '\n').split('\n')) {
+  const rawLines = body.replaceAll('\r\n', '\n').split('\n');
+  const closing = commentClosesBelow(rawLines);
+  for (const [index, raw] of rawLines.entries()) {
     if (fence) {
       if (closesFence(raw, fence)) fence = null;
       else lines.push({ text: raw, fenced: true });
@@ -77,7 +90,7 @@ function visibleLines(body) {
     }
     fence = inComment ? null : openingFence(raw);
     if (fence) continue;
-    const stripped = stripLine(raw, inComment);
+    const stripped = stripLine(raw, inComment, closing[index]);
     inComment = stripped.inComment;
     lines.push({ text: stripped.text, fenced: false });
   }
@@ -87,7 +100,8 @@ function visibleLines(body) {
 // What follows `B1:` on a line that starts with it (after a list dash, bold or backticks), else null.
 function admission(line) {
   const start = line.trimStart().replace(/^[-*+][ \t]+/, '').replace(/^[*_`]+/, '');
-  return start.startsWith('B1:') ? start.slice(3) : null;
+  const match = /^B1[*_`]{0,3}:/.exec(start);
+  return match ? start.slice(match[0].length) : null;
 }
 
 function isRealTime(minutes, seconds) {
@@ -117,11 +131,13 @@ function isNamed(title, section) {
 }
 
 // The footer tools append to a description (a rule, an attribution, a session link) would otherwise fill the last section.
-const FOOTER = [/^-{3,}$/, /^(?:🤖 |_)?Generated (?:with|by) \[Claude Code\]\(/u, /^https:\/\/claude\.ai\/code\/\S+$/];
+const FOOTER = [ /^(?:🤖 |_)?Generated (?:with|by) \[Claude Code\]\(/u, /^https:\/\/claude\.ai\/code\/\S+$/];
 
 function isContent(line) {
   const text = line.text.trim();
   if (text === '' || line.fenced) return text !== '';
+  // Letters or digits in any script: a bare list marker, checkbox or rule says nothing.
+  if (!/[\p{L}\p{N}]/u.test(text.replace(/^[-*+][ \t]+\[[ xX]\]/, ''))) return false;
   return admission(text) === null && !FOOTER.some(pattern => pattern.test(text));
 }
 
