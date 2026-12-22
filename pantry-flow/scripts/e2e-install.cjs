@@ -32,7 +32,7 @@ function installDecision({ target, localHash, query, pkg = TEST_PACKAGE }) {
     if (installed === local) return { install: false, reason: `the same build (SHA-256 ${local.slice(0, 12)}...) is already installed` };
     return { install: true, reason: 'the installed build differs from the local APK' };
   } catch (error) {
-    return { install: true, reason: `could not compare the installed build (${error.message})` };
+    return { install: true, reason: `not installed, or the installed build could not be checked (${error.message})` };
   }
 }
 

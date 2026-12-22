@@ -50,7 +50,7 @@ test('a failed command installs: pm path, sha256sum, or reading the local APK', 
   for (const fail of ['pm', 'sha256sum']) {
     const decision = decide(phone({ fail }));
     assert.equal(decision.install, true, fail);
-    assert.match(decision.reason, /could not compare/, fail);
+    assert.match(decision.reason, /could not be checked/, fail);
   }
   const unreadable = decide(phone(), { localHash: () => { throw new Error('ENOENT'); } });
   assert.equal(unreadable.install, true);
