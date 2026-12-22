@@ -105,7 +105,7 @@ test('the coverage job runs only on main, schedule and manual runs and uploads a
   assert.match(job, pin, 'the coverage job uses actions/upload-artifact pinned by a full SHA');
   assert.equal(job.match(pin)?.[1], jobBlock(workflow, 'fast').match(pin)?.[1], 'same upload-artifact pin as the fast job');
   assert.ok(
-    workflow.startsWith("name: PantryFlow behavioral regression\non:\n  pull_request:\n  push:\n    branches: [main]\n  workflow_dispatch:\n  schedule:\n    - cron: '23 4 * * 1'\npermissions:\n  contents: read\nconcurrency:\n"),
+    workflow.startsWith("name: PantryFlow behavioral regression\non:\n  pull_request:\n  push:\n    branches: [main]\n  workflow_dispatch:\n    inputs:\n      alert_drill:\n        description: 'KAN-108 drill: fail on purpose so scheduled-alert opens or updates its issue'\n        type: boolean\n        default: false\n  schedule:\n    - cron: '23 4 * * 1'\npermissions:\n  contents: read\nconcurrency:\n"),
     'triggers and top-level permissions are unchanged',
   );
 });
