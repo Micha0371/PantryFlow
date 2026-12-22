@@ -16,6 +16,9 @@ required check has no bypass, administrators included: rerun the failed jobs onc
 fix it on the branch. Only the owner changes the protection, and records the change in the Jira ticket or pull request that motivates it.
 These checks are never weakened to pass: no `NOSONAR` or `# noqa`-style
 markers, rule exclusions, `sonar-project` or quality-gate changes (Slice 2, KAN-27).
+The `pr-description` check (the PR description has its mandatory fields, see
+[risk tiers](../process/risk-tiers.md)) is not a required check, but `github.py merge` refuses any
+red check. To fix it, edit the description, then rerun the failed job in the GitHub UI.
 Android runs on its own for pull requests and pushes to `main` whose changes reach the app, and on
 dispatch and weekly; docs-only and unit-test-only changes skip it (see "When the Android job runs").
 

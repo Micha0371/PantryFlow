@@ -45,7 +45,7 @@ The tier follows from what the change touches (table above); a branch that touch
 5. **Reviews:** who reviewed (role and model) and what is still open.
 6. **Residual risks and open questions** for the owner.
 
-The [PR template](../../.github/pull_request_template.md) covers fields 2 and 3. Fields 1 and 4 to 6 are the author's to add; recent PRs (#187, #188) put the checks not run and the reviews inside their Validation or Verification sections.
+The [PR template](../../.github/pull_request_template.md) has all six fields, each under its own heading, and the `B1:` line of experiment B1. The `pr-description` job (`.github/workflows/pr-description.yml`) checks that each is present and not empty, not whether it is true. To fix a red run, edit the description, then the owner reruns the failed job in the GitHub UI ("Re-run failed jobs"; `github.py` has no rerun command). No push is needed: the rerun reads the current text. After a close and reopen, rerun the older red run too. Editing the text alone starts no run, so a green result can be older than the text. It is not a required check for now (owner decision, 2026-12-22; revisit after about ten PRs), but `github.py merge` refuses any red check, so there it blocks. When experiment B1 ends, drop its part of the check and of the template.
 
 ## Independent review versus self-review
 
@@ -75,7 +75,7 @@ Owner decision, 2026-12-19. After any merge into `main`, every other open PR is 
 
 ## No PR until ready (experiment B1)
 
-Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets of the merge-order rule above while it runs (the rule's last bullet, on what it covers, still applies). It runs for the next 30 PRs merged into `main` after this section merges, then the owner decides whether it stays. It changes no workflow, branch protection, required check or tool, and relaxes none of the "Rules that never relax". Reason: from 2026-11-23 to 2026-12-20, 110 of 459 PR heads were branch updates or local merges of `main` after another PR merged, about 15 % of the runner-minutes in that period, with a median of about 16 minutes of waiting each. The design, the baseline and the success criteria are in the owner's private records.
+Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets of the merge-order rule above while it runs (the rule's last bullet, on what it covers, still applies). It runs for the next 30 PRs merged into `main` after this section merges, then the owner decides whether it stays. It changes no workflow, branch protection, required check or tool (the `pr-description` check of its line came later, 2026-12-22), and relaxes none of the "Rules that never relax". Reason: from 2026-11-23 to 2026-12-20, 110 of 459 PR heads were branch updates or local merges of `main` after another PR merged, about 15 % of the runner-minutes in that period, with a median of about 16 minutes of waiting each. The design, the baseline and the success criteria are in the owner's private records.
 
 - **Work on a pushed branch, without a PR.** A push to any branch other than `main` starts no workflow here (every `push` trigger is limited to `main`). Pushes still follow the gate rule under "Rules that never relax". A draft PR is an open PR: it runs the full CI, so it is not used for early feedback; the local gate is.
 - **Open the PR only when the branch is ready to merge:** the local gate is green, the reviews its tier requires are done, and the description is final except the CI and Android run links, which are added after the first run.
@@ -83,7 +83,7 @@ Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets
 - **A CI failure on the open PR is fixed on that PR,** which keeps the slot unless the owner closes it.
 - **If two PRs open at once** (both sessions saw none open), the session whose PR was created later (`created` in `github.py list`) tells the owner, who closes it in the GitHub UI (the tool cannot close PRs); it reopens after the other has merged.
 - **Exceptions come only from the owner:** another order, or a second open PR (for example a hotfix). The PR description records it.
-- **Record admission in the PR description:** one line, `B1: ready <UTC time the last required review finished>; open PRs at opening: none` (or the PR number and the owner's exception).
+- **Record admission in the PR description:** one line, `B1: ready <UTC time the last required review finished>; open PRs at opening: none` (or the PR number and the owner's exception). The `pr-description` job checks its form ("Mandatory PR description fields").
 
 ## PR queue
 
@@ -120,6 +120,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-19 (workflow rules after the repo slimming, KAN-304; owner decisions):** the close-bundle rule was added under "Package close" (with a pointer in "Rules that never relax"), the "Merge order across parallel sessions" section was added, and the estimate-first rule now asks for proposals scaled by a fixed factor of 0.3.
 - **2026-12-19 (KAN-309):** the review-subagents bullet was added under "Tiers"; it names the four definitions in `.claude/agents/` and changes no round, tier or model rule.
 - **2026-12-20 (owner decision):** the "No PR until ready (experiment B1)" section was added; self-admission, one open PR at a time, for 30 merged PRs.
+- **2026-12-22 (owner decision):** the PR template got all six mandatory fields and the `B1:` line, and the `pr-description` job checks that they are filled in; it is not a required check.
 - **2026-12-22 (owner decisions; same rules for local and cloud sessions):** the "PR queue" section and the standing close go under "Package close" were added; "Rules that never relax" now says when pushing and opening a PR need a go, and names force-pushes. `CLAUDE.md` was added so that Claude Code always loads `AGENTS.md`.
 
 ## Open questions
