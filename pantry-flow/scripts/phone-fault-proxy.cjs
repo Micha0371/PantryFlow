@@ -6,6 +6,7 @@
 //   /__test/hang-writes     data writes get no answer and never reach the stack (not committed)
 //   /__test/swallow-writes  data writes reach the stack, the app gets no answer (committed, answer lost)
 //   /__test/swallow-function  function calls (/functions/v1/) reach the stack, the app gets no answer
+//   /__test/swallow-function?function=delete-account/request   only that route (other function calls are answered)
 //   /__test/restore         everything answered again; held requests are dropped
 //   /__test/state           the switches, the held count, each swallowed write's and function call's stack status
 // Auth (/auth/v1/) is always forwarded, so sign-in and token refresh keep working. Only /auth/v1/,
@@ -56,7 +57,7 @@ function control(req, res) {
   if (name === 'hang-reads') modes.hangReads = new URLSearchParams(query).get('table') || true;
   else if (name === 'hang-writes') { modes.hangWrites = true; modes.swallowWrites = false; }
   else if (name === 'swallow-writes') { modes.swallowWrites = true; modes.hangWrites = false; }
-  else if (name === 'swallow-function') modes.swallowFunction = true;
+  else if (name === 'swallow-function') modes.swallowFunction = new URLSearchParams(query).get('function') || true;
   else if (name === 'restore') {
     Object.keys(modes).forEach(key => { modes[key] = false; });
     for (const res of held) res.destroy();
@@ -95,7 +96,9 @@ const server = http.createServer(async (req, res) => {
   if (data && write && modes.hangWrites) return hold(req, res);
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
-  const swallow = (data && write && modes.swallowWrites) || (req.url.startsWith('/functions/v1/') && modes.swallowFunction);
+  const fn = req.url.startsWith('/functions/v1/');
+  const swallow = (data && write && modes.swallowWrites)
+    || (fn && (modes.swallowFunction === true || modes.swallowFunction === functionOf(req.url)));
   if (swallow) hold(req, res);
   forward(req, res, Buffer.concat(chunks), swallow);
 });
