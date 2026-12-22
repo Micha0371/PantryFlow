@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      alert_drill:
+        description: 'KAN-108 drill: fail on purpose so scheduled-alert opens or updates its issue'
+        type: boolean
+        default: false
   schedule:
     - cron: '23 4 * * 1'
 permissions:
@@ -383,3 +388,68 @@ jobs:
           name: android-startup-failure
           path: pantry-flow/db-start.sanitized.log
           retention-days: 7
+  # KAN-108: proves the scheduled-alert path without a real failure. Only a dispatch with
+  # alert_drill fails here; every other event skips it.
+  alert-drill:
+    if: github.event_name == 'workflow_dispatch' && inputs.alert_drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Fail on purpose (alert drill)
+        working-directory: .
+        run: |
+          echo "::error::KAN-108 alert drill: this job fails on purpose"
+          exit 1
+  # KAN-108: a failed weekly run (or an alert drill) opens one issue labelled ci-scheduled-failure,
+  # or comments on the open one, so GitHub notifies the owner. The only job with a write permission:
+  # it checks out nothing, runs no repository code and uses no third-party action (gh is on the runner).
+  # It needs every other job, so a failure anywhere reaches it (guarded by tests/scheduled-alert.test.cjs).
+  # A job that hits its timeout can report 'cancelled' rather than 'failure', so both count; a run
+  # cancelled by hand does not alert (!cancelled()).
+  scheduled-alert:
+    needs: [windows-tooling, fast, isolated, coverage, database, changes, release-manifest, android, alert-drill]
+    if: >-
+      !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.alert_drill))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open or update the scheduled-failure issue
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          failed="$(jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")' <<<"$NEEDS")"
+          failed="${failed:-unknown}"
+          if [ "$EVENT" = "schedule" ]; then
+            title="Scheduled CI run failed"
+            drill=""
+          else
+            title="Alert drill: scheduled CI run failed"
+            drill="This is a KAN-108 drill; close it after checking."
+          fi
+          body="$(printf '%s\n' \
+            "- Event: $EVENT" \
+            "- Ref: $REF" \
+            "- Commit: $SHA" \
+            "- Failed jobs: $failed" \
+            "- Run: $RUN_URL" \
+            "" \
+            "Disposition rule: rerun the failed jobs once; green = flaky (comment, label flaky, close), red = real failure (Jira ticket, keep open until fixed). See docs/testing/README.md.")"
+          if [ -n "$drill" ]; then body="$body"$'\n\n'"$drill"; fi
+          gh label create ci-scheduled-failure --color B60205 --description "A scheduled CI run failed (KAN-108)" --force \
+            || echo "::warning::could not create or update the ci-scheduled-failure label"
+          number="$(gh issue list --state open --label ci-scheduled-failure --limit 1 --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$(printf '## %s\n\n%s' "$title" "$body")"
+          else
+            gh issue create --title "$title" --label ci-scheduled-failure --body "$body"
+          fi
