@@ -83,7 +83,7 @@ test('a comment marker after other text hides nothing unless its paragraph close
   assert.deepEqual(checkDescription(heading), [], 'a heading ends the paragraph');
 });
 
-test('an unclosed comment after a list or quote marker hides the rest', () => {
+test('an unclosed comment after a list or quote marker is not content', () => {
   for (const marker of ['- ', '1. ', '> ']) {
     const hidden = body({ sections: { 'Residual risks and open questions': `${marker}<!-- guidance` }, b1: '' });
     assert.deepEqual(checkDescription(hidden), [empty('Residual risks'), B1_MISSING], marker);

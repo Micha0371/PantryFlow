@@ -10,7 +10,7 @@ const SECTIONS = ['Why and what changes', 'Behavior and coverage', 'Validation',
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
 // List and quote markers: a comment after them still starts the line.
-const MARKERS_ONLY = /^[\s>*+-]*(?:\d{1,9}[.)])?\s*$/;
+const MARKERS_ONLY = /^[\s>*+-]*(?:\d{1,9}[.)])?$/;
 const UTC_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d)(:\d\d)?Z(?![A-Za-z0-9])/;
 const OPEN_PRS = '; open PRs at opening:';
 
@@ -32,7 +32,7 @@ function codeSpanEnd(line, from) {
 
 // Removes HTML comments from one line. A `<!--` inside an inline code span is text, as GitHub renders it.
 // So is one after other text that nothing closes in its paragraph (`closesLater`); at the start of a line it hides
-// the rest. Plain index searches, so no input can make this backtrack.
+// the rest, also in a list or quote (stricter than GitHub, never a false pass). Plain index searches, so no input can make this backtrack.
 function stripLine(line, inComment, closesLater) {
   let text = '';
   let at = 0;
@@ -43,7 +43,7 @@ function stripLine(line, inComment, closesLater) {
       if (close < 0) break;
       at = close + 3;
       open = false;
-    } else if (line.startsWith('<!--', at) && (MARKERS_ONLY.test(text) || line.includes('-->', at + 2) || closesLater)) {
+    } else if (line.startsWith('<!--', at) && (MARKERS_ONLY.test(text.trimEnd()) || line.includes('-->', at + 2) || closesLater)) {
       // `<!-->` is a whole comment, so the closing search may reuse the opening dashes.
       at += 2;
       open = true;
@@ -61,7 +61,7 @@ function commentClosesBelow(rawLines) {
   const closes = new Array(rawLines.length).fill(false);
   for (let i = rawLines.length - 2; i >= 0; i -= 1) {
     const next = rawLines[i + 1];
-    const ends = next.trim() === '' || HEADING.test(next) || FENCE.test(next);
+    const ends = next.trim() === '' || HEADING.test(next) || openingFence(next) !== null;
     closes[i] = !ends && (next.includes('-->') || closes[i + 1]);
   }
   return closes;
