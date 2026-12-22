@@ -22,3 +22,4 @@ jobs:
           python-version: '3.13'
       - run: python tools/pin_tool.py verify
       - run: python tools/confluence/run_tests.py
+      - run: python tools/sonarcloud/run_tests.py

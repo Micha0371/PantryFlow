@@ -11,7 +11,7 @@ This file and [docs/process/risk-tiers.md](docs/process/risk-tiers.md) on `origi
 
 ## Development tools
 
-`tools/jira`, `tools/github` and `tools/confluence` are **vendored copies** of the shared
+`tools/jira`, `tools/github`, `tools/confluence` and `tools/sonarcloud` are **vendored copies** of the shared
 tooling in the private repository MWSoftworks (`tooling/`, KAN-227), pinned by
 `tools/TOOLING-PIN.json` (tag and SHA-256 per file). Do not edit them here: change them in
 MWSoftworks, tag a release, and bump the copy and the pin in a reviewed PR. CI runs
@@ -48,6 +48,11 @@ authorization of the named pages and actions (or a clearly scoped batch); creati
 the CLI grants no remote writes. Deletion goes to the trash only, and its version
 check is preflight-only. Page moves and space, user or permission administration are
 unsupported.
+
+SonarCloud results (quality gate, open issues, waiting for the analysed commit of a pull
+request) come from the read-only CLI documented in
+[tools/sonarcloud/README.md](tools/sonarcloud/README.md). It reads the public SonarCloud
+API and uses no credential.
 
 Use the CLI's preview before an authorized Jira mutation, then `--apply` to perform
 it. A development task does not itself authorize unrelated issue creation,

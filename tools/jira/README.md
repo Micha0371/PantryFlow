@@ -93,6 +93,7 @@ have a 25-second timeout and 2 MB response limit. No automatic write retries occ
 ```text
 python tools/jira/jira.py list --status "Backlog" --limit 20
 python tools/jira/jira.py list --summary "ASSESS-02"
+python tools/jira/jira.py list --status "Backlog,In Progress,To Do,Deferred" --compact --limit 50
 python tools/jira/jira.py validate-project-key DPT
 python tools/jira/jira.py get KAN-1
 python tools/jira/jira.py get KAN-1 --text
@@ -127,6 +128,24 @@ Status and transition names are Jira's actual workflow names, which may be
 localized. Use `get`/`transitions` to discover them. `list` uses enhanced JQL search
 and always includes the selected project; arbitrary JQL is not accepted. Page
 through results with `--page` using the previous output's `nextPage` token.
+
+`list` options added by KAN-326:
+
+- `--page 1` means the first page (no token is sent). Any other page number, and
+  any value with whitespace or non-printable characters, is refused before the
+  request with a fixed message that names the `nextPage` token; Jira's enhanced
+  search has no page numbers.
+- `--status` takes one status name, or up to 10 names separated by commas
+  (internal names, as before: `Backlog`, `In Progress`, `To Do`, `Deferred`). Several
+  names become one `status IN (...)` clause, so the result is one merged list with
+  one `nextPage` token, ordered by last update. A status name containing a comma
+  cannot be selected this way.
+- `--compact` prints only `key`, `status`, `summary` and `labels` per issue
+  (`nextPage`, `isLast` and `filteredOut` stay).
+
+Live check 2026-12-22: `list --status "Backlog,In Progress,To Do,Deferred" --compact
+--limit 50` returned 50 issues with `isLast: false`; `list --page 2` was refused
+before any request.
 
 `list --summary TEXT` returns the issues whose summary contains TEXT; it combines
 with `--status`, `--limit` and `--page`. TEXT is trimmed and must be 1-255 printable

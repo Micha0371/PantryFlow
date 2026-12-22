@@ -303,7 +303,7 @@ class IntegrationTests(unittest.TestCase):
         result = github.execute(args("checks", sha="a" * 40), api, REPO)
         self.assertEqual(result["verdict"], "passed")
         self.assertEqual(result["checkRuns"][0], {"name": "build", "status": "completed",
-                                                  "conclusion": "success", "app": "github-actions",
+                                                  "conclusion": "success", "app": "github-actions", "appId": None, "started": None,
                                                   "url": "https://github.com/run/build"})
         self.assertEqual([call[1] for call in http.calls[1:]],
                          [github.API + "/repos/" + REPO + "/commits/" + "a" * 40 + "/check-runs?per_page=100",
@@ -338,7 +338,7 @@ class IntegrationTests(unittest.TestCase):
                               ["junk"])
         self.assertEqual(result["counts"]["total"], 2)
         self.assertEqual(result["checkRuns"][1], {"name": None, "status": "completed", "conclusion": "success",
-                                                  "app": None, "url": None})
+                                                  "app": None, "appId": None, "started": None, "url": None})
         for responses in ([(200, {}, {"check_runs": "x"})],
                           [(200, {}, {"check_runs": []}), (200, {}, {"statuses": None})]):
             api, _ = client(responses)

@@ -65,12 +65,14 @@ python tools/github/github.py runs [--workflow FILE] [--branch NAME] [--status S
 python tools/github/github.py create --kind pr|issue --input tools/github/create.local.json [--apply]
 python tools/github/github.py update NUMBER [--kind pr|issue] --input tools/github/change.local.json [--apply]
 python tools/github/github.py comment NUMBER [--kind pr|issue] --input tools/github/comment.local.json [--apply]
-python tools/github/github.py checks SHA
+python tools/github/github.py checks SHA [--wait] [--timeout-minutes 1-120]
+python tools/github/github.py protection [BRANCH]
 python tools/github/github.py jobs RUN_ID
 python tools/github/github.py logs JOB_ID --out DIR
 python tools/github/github.py artifact RUN_ID --name NAME --out DIR [--extract]
 python tools/github/github.py update-branch NUMBER --expected-sha SHA [--apply]
-python tools/github/github.py merge NUMBER --sha SHA [--timeout-minutes 1-120] [--apply]
+python tools/github/github.py merge NUMBER --sha SHA [--timeout-minutes 1-120] [--ignore-check NAME --reason TEXT] [--apply]
+python tools/github/github.py dispatch WORKFLOW --ref BRANCH [--input NAME=VALUE ...] [--apply]
 ```
 
 Every command except `configure` also accepts `--repo OWNER/NAME` (see Multiple
@@ -91,8 +93,8 @@ Create/update/comment/update-branch/merge **preview by default**. Inspect the JS
 preview and use `--apply` only when the user's task authorizes that mutation.
 Creating this integration does not authorize posting comments, opening pull
 requests, updating branches, merging or changing labels; each mutation needs the
-user's authorization. This tool has no close or reopen command; closing is done in
-the GitHub UI. GitHub
+user's authorization. Issues can be closed with `update --kind issue` (KAN-327);
+there is no reopen, and pull requests are not closed by this tool. GitHub
 permissions and token scopes still apply; `check` does not prove write permission.
 GitHub changes can trigger notifications, Actions workflows and branch protection.
 
@@ -121,6 +123,12 @@ optional. Both branches must already exist in this repository; forks and
 Update input supports `title` and plain-text `body`; issues additionally support
 `labels`. Pull request labels are changed in the GitHub UI in v1. The preview
 re-reads the input; issue/PR identity and kind are checked before any mutation.
+
+Closing an issue (KAN-327): the update input holds `"state": "closed"` and
+`"stateReason": "completed"` or `"not_planned"`, both together (with other fields if
+wanted). The preview shows `currentState`; `--apply` sends `state` and
+`state_reason` and returns `state` and `stateReason`. A response that does not
+show the issue closed is `write_outcome_unknown`. `--kind pr` refuses these fields.
 
 Comment input (`tools/github/comment.local.json`, ignored) holds only a plain-text
 `body` of 1–30000 characters:
@@ -255,6 +263,40 @@ statuses and returns `verdict`, `counts`, `checkRuns` and `statuses`.
 - The tool refuses to judge when more than 5 pages of check runs exist, when a
   `total_count` is larger than what was read, or when more than 100 statuses exist.
 
+**`checks SHA --wait [--timeout-minutes N]`** (KAN-325) polls every 60 seconds
+until no check run or status is pending and two consecutive reads are identical,
+then prints the same result with `"waited": true` (exit 0, whatever the verdict).
+Progress lines on stderr name the pending checks. Without any check yet it keeps
+waiting. The last read happens at the deadline. On timeout (default 30 minutes) it
+exits with code **3** and prints
+`{"code": "wait_timeout", "pending": [...]}`; other failures exit 1. Up to 5
+consecutive network failures are retried. A check that GitHub has not created yet
+(a late app such as SonarCloud) cannot be waited for: use
+`tools/sonarcloud/sonarcloud.py wait` for SonarCloud.
+
+**`protection [BRANCH]`** (KAN-325; default: the repository's default branch) reads
+branch protection: `requiredChecks` (`context`, `appId`; `null` or `-1` = any
+source), `strict` (branch must be up to date), `enforceAdmins`, `requiredReviews`,
+`conversationResolution`, `linearHistory`, `forcePushes`, `deletions`. It needs the
+token's administration read (`source: "protection"`, `adminRead: true`). On 403 or
+404 it falls back to the branch endpoint, which pull rights can read
+(`source: "branch"`, `adminRead: false`): `protected`, `requiredChecks`,
+`enforcement` and `enforceAdmins` (from the enforcement level) are known, the other
+fields are `null`. Rulesets are not read. A malformed required-check entry fails
+the command instead of being dropped.
+
+**`get NUMBER --kind pr`** (KAN-325) also returns `mergeable` and `mergeableState` as
+GitHub reports them to the token (an anonymous read can say `unstable` where the
+owner sees `blocked`), and `requiredChecks` of the base branch with each check's
+`state` on the head: `passed`, `failed`, `pending` or `missing`, plus `matches`
+(runs and statuses with that name). A check run matches by name and, when the
+protection names an app, by app id; when several runs match (a second workflow run
+on the same commit), per app the run that started last decides, runs with the same
+start time count together, worst first, and a run without a start time always
+counts (the same rule as the merge verdict). Commit statuses carry no app id: they match
+by context only when the protection names no app (`appId` `null` or `-1`).
+`requiredChecksSource` says whether `protection` or the `branch` fallback was read.
+
 **`update-branch NUMBER --expected-sha SHA`** needs an open, non-draft PR whose base
 is the default branch and whose head is exactly `--expected-sha`; otherwise it
 refuses. If the branch is not behind, it returns `upToDate` and writes nothing,
@@ -265,7 +307,15 @@ to merge the base into the branch, pinned to that head (`expected_head_sha`).
 it is a read-only preview: `headAccepted`, `behindBy`, `verdict` and `next`, which
 is `refuse` when the head is not accepted. Otherwise a behind branch always gives
 `update-branch`, whatever the verdict; if not behind, `failed` gives `refuse`,
-`pending` gives `wait-for-checks` and `passed` gives `merge`. A preview `merge`
+`pending` gives `wait-for-checks` and `passed` gives `merge`. The merge verdict
+counts only current runs: per check name and app, the runs that started last (a
+re-run supersedes an older run, so a cancelled run followed by a passed re-run no
+longer refuses the merge); a run without a start time always counts. This assumes
+job names are unique per app in the repository: if two workflows (or a push and a
+pull_request run) report a job of the same name on one commit, the newer result
+hides the older one, as in GitHub's own required-check view. The failure message and
+progress lines name only current runs. The `checks`
+command still reports every run in its own `verdict`. A preview `merge`
 reflects one read; `--apply` still requires two consecutive identical passed
 reads. With `--apply` it loops, in this order:
 
@@ -292,6 +342,19 @@ reads. With `--apply` it loops, in this order:
    apart. Any pending read, or a new head, resets this.
 7. Merge with `merge_method: merge` and `sha` pinned to the accepted head.
 
+**`--ignore-check NAME --reason TEXT`** (KAN-327; repeatable `--ignore-check`, one
+`--reason`, both or neither): a failure of a named check is tolerated, for example a
+drill job that fails on purpose. Before any write (and before reading the pull
+request) the tool reads the default branch's protection (`protection`, with its
+branch fallback) and the rulesets that apply to it (`rules/branches`), and refuses
+when a name matches a required check of either (ignoring case); when either cannot
+be read it refuses too. A pending ignored check is still waited for, and other failures
+still refuse. A failing combined status is overridden only when every failed status
+is an ignored one. The exception is shown in progress lines (`ignoring failed
+checks`, with the reason) and in the result and preview as `ignoredChecks`
+(`requested`, `tolerated`, `reason`). GitHub still enforces its own required checks
+when the merge is sent, except for an account on a ruleset's bypass list.
+
 `--timeout-minutes` (1-120, default 60) bounds the whole loop; on expiry nothing is
 merged. Five consecutive transient read failures (network, TLS, timeout) end the
 loop; a successful read resets the count. Constants: poll 60 s, head poll 10 s,
@@ -307,6 +370,29 @@ A definite HTTP 4xx on a write is not unknown: GitHub rejected it (405 not
 mergeable, required checks missing or branch protection; 409 conflict; 422 rejected
 values) and returns a plain error without a code. Re-read and decide. A 429 or
 exhausted rate limit returns `code: rate_limited`.
+
+## Workflow dispatch (KAN-327)
+
+**`dispatch WORKFLOW --ref BRANCH [--input NAME=VALUE ...]`** previews by default:
+it reads `.github/workflows/WORKFLOW` at `--ref` and shows `workflow`, `ref`, every
+declared input with its `value`, `source` (`given` or `default`) and `type`, and
+`mentionsMacos` (the file names macOS anywhere outside comments: macOS minutes are
+billed at a multiple, so ask before dispatching such a workflow; `false` is only a
+hint, since a called reusable workflow or a runner taken from an expression is not
+followed). It refuses an
+input the workflow does not declare (naming the declared ones), a missing required
+input, a boolean other than `true`/`false`, a number that is not numeric and a
+choice outside its options, and a workflow without a `workflow_dispatch` trigger.
+The inputs are read by a small reader for the common YAML forms (`on:` as a scalar,
+a list or a block; `inputs` as a block mapping; `options` as a block or flow list);
+anything else (flow mappings, anchors, block scalars, multi-line plain values,
+unquoted `null`/`~`, tabs) is refused with a fixed message rather than guessed. The
+preview reads the file once; `--apply` reads it again, so a push to `--ref` between
+preview and apply shows only in the apply result. `--apply` (owner go per dispatch) posts
+`ref`, the given inputs (GitHub fills the defaults) and `return_run_details: true`,
+and returns `runId` and `url` when GitHub reports them (`null` otherwise; find the
+run with `runs --workflow`). Input names and values are validated before any
+request; values are never echoed in errors. Re-running failed jobs is not offered.
 
 ## Failures and concurrency
 
@@ -362,6 +448,26 @@ merged PR #186 (12 check runs including SonarCloud and CodeQL, verdict `passed`)
 and a `merge 186` preview, which returned `alreadyMerged` with GET requests only.
 `update-branch`, `merge --apply` and the other writes remain fixture-tested until
 an owner-authorized operational use.
+
+Live read-only acceptance on 2026-12-22 (KAN-327, previews only, no write): `dispatch
+pantryflow-tests.yml --ref ci/kan108-scheduled-alert --input alert_drill=true` showed
+`alert_drill` `true` (`given`, `boolean`); the same with `alert_dril=true` was refused
+naming `alert_drill`; `dispatch pantryflow-tests.yml --ref main` showed no inputs;
+`merge 329 --sha e8b921b... --ignore-check android --reason test` was refused
+(required check); `--ignore-check alert-drill` previewed with `ignoredChecks` and
+verdict `failed`: the merge verdict then still counted the older cancelled `android`
+run on that head. That refusal blocked the real merge of #329 (the owner merged it
+in the GitHub UI), so the merge verdict now counts only current runs; the live
+`checks` output of that head, judged offline with the new rule, gives `passed`.
+
+Live read-only acceptance on 2026-12-22 (KAN-325, PantryFlow PR #329, head
+`e8b921b`): `protection` read the full protection of `main` (`adminRead: true`;
+required checks fast, database, SonarCloud Code Analysis, android, changes; strict,
+enforce admins and conversation resolution on); `get 329` returned `mergeable: true`,
+`mergeableState: "blocked"` and `android` `pending` with 2 matches (an older
+cancelled run and a newer one in progress; the first version took the worst state
+and said `failed`, which led to the newest-run rule); `checks e8b921b... --wait
+--timeout-minutes 3` exited 3 after 3 minutes with `"pending": ["android"]`.
 
 References: [Windows credentials](https://learn.microsoft.com/windows/win32/api/wincred/nf-wincred-credreadw),
 [GitHub REST API](https://docs.github.com/en/rest),
