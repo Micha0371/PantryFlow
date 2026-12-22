@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-TOOLS = ("jira", "github", "confluence")
+TOOLS = ("jira", "github", "confluence", "sonarcloud")
 PIN_NAME = "TOOLING-PIN.json"
 
 

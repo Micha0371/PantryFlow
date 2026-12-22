@@ -1,5 +1,6 @@
 """Local GitHub CLI. Credentials never cross the process boundary."""
 import argparse
+import base64
 import contextlib
 import ctypes
 from ctypes import wintypes
@@ -28,6 +29,7 @@ HEAD_WAIT_SECONDS = 180
 MAX_UPDATES = 3
 MAX_REPOS = 10
 MAX_READ_FAILURES = 5
+WAIT_TIMEOUT_EXIT = 3
 CHECK_PAGES = 5
 COMMENT_PAGES = 10
 LOG_CAP = 25_000_000
@@ -69,6 +71,14 @@ class HttpStatusFailure(Failure):
     def __init__(self, message, status):
         super().__init__(message)
         self.status = status
+
+
+class WaitTimeout(Failure):
+    """A --wait ran out of time; carries the names still pending (GitHub data, printed through redaction)."""
+
+    def __init__(self, message, pending):
+        super().__init__(message)
+        self.pending = pending
 
 
 class RepoNotAllowed(Failure):
@@ -625,6 +635,8 @@ def commit_checks(gh, sha):
     check_runs = [{"name": text_or_none(r.get("name")), "status": text_or_none(r.get("status")),
                    "conclusion": text_or_none(r.get("conclusion")),
                    "app": text_or_none(r["app"].get("slug")) if isinstance(r.get("app"), dict) else None,
+                   "appId": int_or_none(r["app"].get("id")) if isinstance(r.get("app"), dict) else None,
+                   "started": text_or_none(r.get("started_at")),
                    "url": text_or_none(r.get("html_url"))} for r in runs]
     statuses = [{"context": text_or_none(s.get("context")), "state": text_or_none(s.get("state")),
                  "url": text_or_none(s.get("target_url"))} for s in result["statuses"] if isinstance(s, dict)]
@@ -640,7 +652,74 @@ def commit_checks(gh, sha):
     counts = {"total": len(outcomes), **{name: outcomes.count(name) for name in ("pending", "failed", "passed")}}
     # The combined state is a second signal; a failing combined state is never overridden.
     verdict = "failed" if counts["failed"] or result.get("state") in ("failure", "error") else "pending" if counts["pending"] or not outcomes else "passed"
-    return {"sha": sha, "verdict": verdict, "counts": counts, "checkRuns": check_runs, "statuses": statuses}
+    return {"sha": sha, "verdict": verdict, "counts": counts, "combinedState": text_or_none(result.get("state")),
+            "checkRuns": check_runs, "statuses": statuses}
+
+
+def run_outcome(run):
+    if run["status"] != "completed":
+        return "pending"
+    return "passed" if run["conclusion"] in ("success", "skipped", "neutral") else "failed"
+
+
+def status_outcome(status):
+    return "failed" if status["state"] in ("failure", "error") else "passed" if status["state"] == "success" else "pending"
+
+
+def current_runs(runs):
+    """The check runs that still count on a commit.
+
+    A re-run supersedes an older run: per check name and app, only the runs that started last count
+    (several with that start time all count, so the worst wins). A run without a start time always
+    counts, so a queued re-run is never hidden behind an older result.
+    """
+    newest = {}
+    for run in runs:
+        if run["started"]:
+            key = (run["name"], run["appId"])
+            newest[key] = max(newest.get(key, ""), run["started"])
+    return [r for r in runs if not r["started"] or r["started"] == newest[(r["name"], r["appId"])]]
+
+
+def pending_names(checks):
+    names = [r["name"] for r in checks["checkRuns"] if run_outcome(r) == "pending"]
+    return names + [s["context"] for s in checks["statuses"] if status_outcome(s) == "pending"]
+
+
+def wait_checks(gh, sha, minutes):
+    """Poll until no check is pending and two consecutive reads agree; WaitTimeout after `minutes`.
+
+    A check that has not been created yet (a late app such as SonarCloud) cannot be waited for here;
+    the stability read only narrows that window.
+    """
+    deadline = time.monotonic() + minutes * 60
+    previous, last, failures = None, None, 0
+    while True:
+        try:
+            checks = commit_checks(gh, sha)
+            failures = 0
+        except TransientFailure:
+            failures += 1
+            if failures >= MAX_READ_FAILURES:
+                raise
+            checks = None
+        if checks is not None:
+            last = checks
+            if checks["counts"]["total"] and not checks["counts"]["pending"]:
+                key = stability_key(checks)
+                if key == previous:
+                    return {**checks, "waited": True}
+                previous = key
+                gh.progress("checks completed; confirming they stay stable", sha=sha[:7])
+            else:
+                previous = None
+                gh.progress("waiting for checks", sha=sha[:7], pending=pending_names(checks))
+        # The last read happens at the deadline, so even a 1-minute wait gets its confirming read.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise WaitTimeout("Timed out waiting for checks on " + sha[:7] + " after " + str(minutes)
+                              + " minutes", pending_names(last) if last else None)
+        time.sleep(min(POLL_SECONDS, remaining))
 
 
 def stability_key(checks):
@@ -723,11 +802,141 @@ def list_items(args, gh):
             "nextPage": following, "isLast": following is None}
 
 
-def read_pull(gh, number):
+def pull_item(gh, number):
     item, _ = gh.call("GET", "/repos/" + gh.repo + "/pulls/" + number)
     if not isinstance(item, dict) or str(item.get("number")) != number:
         raise Failure("GitHub pull request identity did not match request")
-    return pull_view(item, gh.repo)
+    return item
+
+
+def read_pull(gh, number):
+    return pull_view(pull_item(gh, number), gh.repo)
+
+
+PROTECTION_SHAPE = "Unexpected GitHub protection response"
+
+
+def enabled_flag(value):
+    return value["enabled"] if isinstance(value, dict) and isinstance(value.get("enabled"), bool) else None
+
+
+def required_checks_of(section):
+    """Required status checks of a protection section; a malformed entry fails closed, never dropped."""
+    if section is None:
+        return []
+    if not isinstance(section, dict):
+        raise Failure(PROTECTION_SHAPE)
+    checks, contexts = section.get("checks"), section.get("contexts")
+    if isinstance(checks, list) and checks:
+        if any(not isinstance(c, dict) or not isinstance(c.get("context"), str) for c in checks):
+            raise Failure(PROTECTION_SHAPE)
+        return [{"context": c["context"], "appId": int_or_none(c.get("app_id"))} for c in checks]
+    if contexts is None:
+        return []
+    if not isinstance(contexts, list) or any(not isinstance(c, str) for c in contexts):
+        raise Failure(PROTECTION_SHAPE)
+    return [{"context": c, "appId": None} for c in contexts]
+
+
+def reviews_view(value):
+    if value is None:
+        return {"required": False}
+    if not isinstance(value, dict):
+        raise Failure(PROTECTION_SHAPE)
+    flag = lambda name: value[name] if isinstance(value.get(name), bool) else None  # noqa: E731
+    return {"required": True, "approvals": int_or_none(value.get("required_approving_review_count")),
+            "dismissStale": flag("dismiss_stale_reviews"), "codeOwners": flag("require_code_owner_reviews"),
+            "lastPushApproval": flag("require_last_push_approval")}
+
+
+def branch_protection_fallback(gh, branch):
+    """Read with pull rights: the branch endpoint shows protection and required checks, not the details."""
+    result, _ = gh.call("GET", "/repos/" + gh.repo + "/branches/" + parse.quote(branch, safe="/"))
+    if not isinstance(result, dict) or result.get("name") != branch or not isinstance(result.get("protected"), bool):
+        raise Failure("Unexpected GitHub branch response")
+    view = {"branch": branch, "protected": result["protected"], "source": "branch", "adminRead": False,
+            "requiredChecks": [], "enforcement": None, "strict": None, "enforceAdmins": None,
+            "requiredReviews": None, "conversationResolution": None, "linearHistory": None,
+            "forcePushes": None, "deletions": None}
+    if not result["protected"]:
+        return view
+    protection = result.get("protection")
+    if not isinstance(protection, dict):
+        raise Failure(PROTECTION_SHAPE)
+    section = protection.get("required_status_checks")
+    level = section.get("enforcement_level") if isinstance(section, dict) else None
+    if section is not None and level not in ("off", "non_admins", "everyone"):
+        raise Failure(PROTECTION_SHAPE)
+    view["enforcement"] = level
+    view["requiredChecks"] = [] if level == "off" else required_checks_of(section)
+    # "everyone" includes administrators; "non_admins" exempts them.
+    view["enforceAdmins"] = {"everyone": True, "non_admins": False}.get(level)
+    return view
+
+
+def read_protection(gh, branch):
+    """Branch protection; falls back to the branch endpoint when the token lacks administration read."""
+    try:
+        result, _ = gh.call("GET", "/repos/" + gh.repo + "/branches/" + parse.quote(branch, safe="/") + "/protection")
+    except HttpStatusFailure as exc:
+        # 403: no administration read. 404: not protected, unknown branch, or hidden without admin rights.
+        if exc.status not in (403, 404):
+            raise
+        return branch_protection_fallback(gh, branch)
+    if not isinstance(result, dict):
+        raise Failure(PROTECTION_SHAPE)
+    section = result.get("required_status_checks")
+    strict = section.get("strict") if isinstance(section, dict) else None
+    return {"branch": branch, "protected": True, "source": "protection", "adminRead": True,
+            "requiredChecks": required_checks_of(section), "enforcement": None,
+            "strict": strict if isinstance(strict, bool) else None,
+            "enforceAdmins": enabled_flag(result.get("enforce_admins")),
+            "requiredReviews": reviews_view(result.get("required_pull_request_reviews")),
+            "conversationResolution": enabled_flag(result.get("required_conversation_resolution")),
+            "linearHistory": enabled_flag(result.get("required_linear_history")),
+            "forcePushes": enabled_flag(result.get("allow_force_pushes")),
+            "deletions": enabled_flag(result.get("allow_deletions"))}
+
+
+def required_state(required, checks):
+    """(state, matches) of one required check on a commit.
+
+    Several runs of one name (a second workflow run on the same commit) are judged by current_runs:
+    per app the run that started last decides, a run without a start time always counts, and the
+    worst counted outcome wins. Commit statuses carry no app id, so they match by context only when the
+    protection names no app (GitHub's status list already holds the newest status per context).
+    """
+    app = required["appId"]
+    runs = [r for r in checks["checkRuns"]
+            if r["name"] == required["context"] and (app in (None, -1) or r["appId"] == app)]
+    outcomes = [run_outcome(r) for r in current_runs(runs)]
+    statuses = [s for s in checks["statuses"]
+                if s["context"] == required["context"] and app in (None, -1)]
+    outcomes += [status_outcome(s) for s in statuses]
+    for state in ("failed", "pending", "passed"):
+        if state in outcomes:
+            return state, len(runs) + len(statuses)
+    return "missing", 0
+
+
+def required_view(required, checks):
+    state, matches = required_state(required, checks)
+    return {**required, "state": state, "matches": matches}
+
+
+def pull_merge_state(gh, item):
+    """mergeable, mergeable_state (as GitHub reports them to this token) and required checks on the head."""
+    view = pull_view(item, gh.repo)
+    head, base = view["head"]["sha"], view["base"]["ref"]
+    if not is_hex_sha(head) or not isinstance(base, str) or not base:
+        raise Failure("Unexpected GitHub pull request response")
+    protection = read_protection(gh, base)
+    checks = commit_checks(gh, head)
+    mergeable = item.get("mergeable")
+    return {**view, "mergeable": mergeable if isinstance(mergeable, bool) else None,
+            "mergeableState": text_or_none(item.get("mergeable_state")),
+            "requiredChecksSource": protection["source"],
+            "requiredChecks": [required_view(r, checks) for r in protection["requiredChecks"]]}
 
 
 def require_open_default_pull(pull, info):
@@ -821,10 +1030,105 @@ def merge_head(args, gh, info, accepted):
     return None, pull
 
 
+def check_name(value):
+    # Never echoed in errors: names come from the caller.
+    if not isinstance(value, str) or not 1 <= len(value) <= 200 or not value.isprintable() or value != value.strip():
+        raise Failure("--ignore-check takes a check name of 1-200 printable characters")
+    return value
+
+
+def reason_text(value):
+    if not isinstance(value, str) or not 1 <= len(value.strip()) <= 500 or not value.isprintable():
+        raise Failure("--reason takes 1-500 printable characters on one line")
+    return value.strip()
+
+
+def ignore_options(args):
+    """(names, reason) from --ignore-check/--reason; both or neither, checked before any request."""
+    names, reason = list(dict.fromkeys(getattr(args, "ignore_check", None) or [])), getattr(args, "reason", None)
+    if bool(names) != (reason is not None):
+        raise Failure("--ignore-check and --reason must be given together")
+    return names, reason
+
+
+def ruleset_checks(gh, branch):
+    """Required status check names from the rulesets that apply to branch (read access suffices).
+
+    Any error or unexpected shape fails the caller: an unread ruleset must not let a check be ignored.
+    """
+    rules, _ = gh.call("GET", "/repos/" + gh.repo + "/rules/branches/" + parse.quote(branch, safe="/")
+                       + "?per_page=100")
+    if not isinstance(rules, list) or len(rules) >= 100:
+        raise Failure("Unexpected GitHub rules response")
+    names = []
+    for rule in rules:
+        if not isinstance(rule, dict):
+            raise Failure("Unexpected GitHub rules response")
+        if rule.get("type") != "required_status_checks":
+            continue
+        parameters = rule.get("parameters")
+        checks = parameters.get("required_status_checks") if isinstance(parameters, dict) else None
+        if not isinstance(checks, list) or any(not isinstance(c, dict) or not isinstance(c.get("context"), str)
+                                               for c in checks):
+            raise Failure("Unexpected GitHub rules response")
+        names.extend(c["context"] for c in checks)
+    return names
+
+
+def refuse_required(gh, info, names):
+    """A required check of the default branch (protection or ruleset) is never ignored.
+
+    Fails closed when either source is unreadable.
+    """
+    branch = info.get("default_branch") if isinstance(info, dict) else None
+    if not isinstance(branch, str) or not branch:
+        raise Failure("Unexpected GitHub repository response")
+    required = {r["context"].casefold() for r in read_protection(gh, branch)["requiredChecks"]}
+    required |= {name.casefold() for name in ruleset_checks(gh, branch)}
+    if any(name.casefold() in required for name in names):
+        raise Failure("--ignore-check names a required check of " + branch + "; required checks are never "
+                      "ignored and nothing was merged")
+
+
+def effective_checks(checks, names):
+    """(verdict, tolerated): the merge verdict, with failures of the named checks tolerated.
+
+    Only current_runs count, so a run superseded by a newer run of the same check and app no longer
+    fails the merge. A pending ignored check is still waited for. A failing combined status is
+    overridden only when every failed status is an ignored one.
+    """
+    ignored = set(names or ())
+    tolerated, outcomes = [], []
+    for item, name, outcome in ([(r, r["name"], run_outcome(r)) for r in current_runs(checks["checkRuns"])]
+                                + [(s, s["context"], status_outcome(s)) for s in checks["statuses"]]):
+        if outcome == "failed" and name in ignored:
+            tolerated.append(name)
+            outcome = "passed"
+        outcomes.append(outcome)
+    failed_statuses = [s["context"] for s in checks["statuses"] if status_outcome(s) == "failed"]
+    combined_failed = checks.get("combinedState") in ("failure", "error") and not (
+        failed_statuses and all(name in ignored for name in failed_statuses))
+    if "failed" in outcomes or combined_failed:
+        verdict = "failed"
+    elif "pending" in outcomes or not outcomes:
+        verdict = "pending"
+    else:
+        verdict = "passed"
+    return verdict, sorted(set(tolerated))
+
+
+def ignore_report(names, reason, tolerated):
+    return {"requested": names, "tolerated": tolerated, "reason": reason} if names else None
+
+
 def failing_checks(checks):
-    names = [r["name"] for r in checks["checkRuns"]
-             if r["status"] == "completed" and r["conclusion"] not in ("success", "skipped", "neutral")]
-    return names + [s["context"] for s in checks["statuses"] if s["state"] in ("failure", "error")]
+    names = [r["name"] for r in current_runs(checks["checkRuns"]) if run_outcome(r) == "failed"]
+    return names + [s["context"] for s in checks["statuses"] if status_outcome(s) == "failed"]
+
+
+def current_pending(checks):
+    return len([r for r in current_runs(checks["checkRuns"]) if run_outcome(r) == "pending"]) + len(
+        [s for s in checks["statuses"] if status_outcome(s) == "pending"])
 
 
 class MergeRun:
@@ -833,6 +1137,8 @@ class MergeRun:
     def __init__(self, args, gh, info):
         self.args, self.gh, self.info = args, gh, info
         self.accepted = args.sha
+        self.ignore, self.reason = ignore_options(args)
+        self.tolerated = []
         self.updates = 0
         self.stable = None
         self.failures = 0
@@ -907,14 +1213,18 @@ class MergeRun:
 
     def judge(self, checks):
         short = self.accepted[:7]
-        if checks["verdict"] == "failed":
-            self.gh.progress("checks failed", head=short, failing=failing_checks(checks))
-            raise Failure("Checks failed on " + short + " (" + str(checks["counts"]["failed"])
+        verdict, self.tolerated = effective_checks(checks, self.ignore)
+        if self.tolerated:
+            self.gh.progress("ignoring failed checks", head=short, ignored=self.tolerated, reason=self.reason)
+        if verdict == "failed":
+            failing = [name for name in failing_checks(checks) if name not in self.tolerated]
+            self.gh.progress("checks failed", head=short, failing=failing)
+            raise Failure("Checks failed on " + short + " (" + str(len(failing) or 1)
                           + " failing); nothing was merged")
-        if checks["verdict"] == "pending":
+        if verdict == "pending":
             # Stable means two consecutive identical passed reads.
             self.stable = None
-            self.gh.progress("waiting for checks", head=short, pending=checks["counts"]["pending"])
+            self.gh.progress("waiting for checks", head=short, pending=current_pending(checks))
         else:
             key = stability_key(checks)
             if key == self.stable:
@@ -930,8 +1240,10 @@ class MergeRun:
                                  {"sha": self.accepted, "merge_method": "merge"})
         if not isinstance(result, dict) or result.get("merged") is not True or not is_hex_sha(result.get("sha")):
             raise WriteOutcomeUnknown()
-        return {"merged": int(self.args.number), "sha": result["sha"], "head": self.accepted,
+        done = {"merged": int(self.args.number), "sha": result["sha"], "head": self.accepted,
                 "updates": self.updates}
+        report = ignore_report(self.ignore, self.reason, self.tolerated)
+        return {**done, "ignoredChecks": report} if report else done
 
 
 def merge_preview(args, gh, info):
@@ -944,13 +1256,19 @@ def merge_preview(args, gh, info):
     if not preview["headAccepted"]:
         return {**preview, "behindBy": None, "verdict": None, "next": "refuse"}
     behind = behind_by(gh, base_ref, head)
-    verdict = commit_checks(gh, head)["verdict"]
+    names, reason = ignore_options(args)
+    verdict, tolerated = effective_checks(commit_checks(gh, head), names)
     step = "update-branch" if behind else {"failed": "refuse", "pending": "wait-for-checks",
                                            "passed": "merge"}[verdict]
-    return {**preview, "behindBy": behind, "verdict": verdict, "next": step}
+    result = {**preview, "behindBy": behind, "verdict": verdict, "next": step}
+    report = ignore_report(names, reason, tolerated)
+    return {**result, "ignoredChecks": report} if report else result
 
 
 def merge_pull(args, gh, info):
+    names, _ = ignore_options(args)
+    if names:
+        refuse_required(gh, info, names)
     if not args.apply:
         return merge_preview(args, gh, info)
     return MergeRun(args, gh, info).run()
@@ -958,7 +1276,7 @@ def merge_pull(args, gh, info):
 
 def get_item(args, gh):
     if args.kind == "pr":
-        return read_pull(gh, args.number)
+        return pull_merge_state(gh, pull_item(gh, args.number))
     item, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number)
     if not isinstance(item, dict) or str(item.get("number")) != args.number:
         raise Failure("GitHub issue identity did not match request")
@@ -1059,11 +1377,14 @@ def create_item(args, gh):
             "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
 
 
+STATE_REASONS = ("completed", "not_planned")
+
+
 def update_fields(kind, filename):
     value = read_input(filename)
     if not isinstance(value, dict) or not value:
         raise Failure("Update input must be a non-empty JSON object")
-    allowed = {"title", "body"} | ({"labels"} if kind == "issue" else set())
+    allowed = {"title", "body"} | ({"labels", "state", "stateReason"} if kind == "issue" else set())
     if set(value) - allowed:
         raise Failure("Unsupported input fields; see tools/github/README.md")
     result = {}
@@ -1073,33 +1394,47 @@ def update_fields(kind, filename):
         result["body"] = body_field(value["body"])
     if "labels" in value:
         result["labels"] = labels_field(value["labels"])
+    if "state" in value or "stateReason" in value:
+        # Closing only: reopening is not offered.
+        if value.get("state") != "closed" or value.get("stateReason") not in STATE_REASONS:
+            raise Failure("Closing an issue needs state \"closed\" and stateReason \"completed\" or \"not_planned\"")
+        result["state"], result["state_reason"] = "closed", value["stateReason"]
     return result
 
 
-def update_item(args, gh, fields):
+def update_item(args, gh, fields, current=None):
     route = "/repos/" + gh.repo + ("/pulls/" if args.kind == "pr" else "/issues/") + args.number
     if not args.apply:
-        return {"preview": True, "operation": "update", "kind": args.kind,
-                "number": args.number, "fields": fields}
+        preview = {"preview": True, "operation": "update", "kind": args.kind,
+                   "number": args.number, "fields": fields}
+        if "state" in fields:
+            preview["currentState"] = text_or_none((current or {}).get("state"))
+        return preview
     result, _ = gh.call("PATCH", route, fields)
     if not isinstance(result, dict) or str(result.get("number")) != args.number:
         raise WriteOutcomeUnknown()
-    return {"updated": int(args.number), "kind": args.kind,
+    if "state" in fields and result.get("state") != "closed":
+        raise WriteOutcomeUnknown()
+    done = {"updated": int(args.number), "kind": args.kind,
             "url": result.get("html_url") if isinstance(result.get("html_url"), str) else None}
+    if "state" in fields:
+        done.update(state="closed", stateReason=text_or_none(result.get("state_reason")))
+    return done
 
 
 def verify_kind(args, gh):
-    """A mutation must address the object kind the caller named, not the other kind."""
+    """A mutation must address the object kind the caller named, not the other kind. Returns the item."""
     if args.kind == "pr":
         item, _ = gh.call("GET", "/repos/" + gh.repo + "/pulls/" + args.number)
         if not isinstance(item, dict) or str(item.get("number")) != args.number:
             raise Failure("GitHub pull request identity did not match request")
-        return
+        return item
     item, _ = gh.call("GET", "/repos/" + gh.repo + "/issues/" + args.number)
     if not isinstance(item, dict) or str(item.get("number")) != args.number:
         raise Failure("GitHub issue identity did not match request")
     if "pull_request" in item:
         raise Failure("That number is a pull request; use --kind pr")
+    return item
 
 
 def run_filters(args):
@@ -1353,6 +1688,232 @@ def save_artifact(args, gh):
             "redirectHost": saved["redirectHost"], "extracted": extracted}
 
 
+WORKFLOW_CAP = 1_000_000
+MAX_INPUTS = 25
+INPUT_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,99}", flags=re.ASCII)
+INPUT_TYPES = ("string", "boolean", "choice", "number", "environment")
+UNREADABLE = "The workflow's workflow_dispatch inputs use a form this tool cannot read; inspect the file"
+
+
+def dispatch_inputs(values):
+    """--input k=v pairs: valid keys, no repeats, values 1-1000 printable characters. Values are never echoed."""
+    result = {}
+    for item in values or []:
+        key, sep, value = item.partition("=")
+        if not sep or not INPUT_KEY.fullmatch(key) or len(value) > 1000 or not value.isprintable():
+            raise Failure("--input takes NAME=VALUE (name: letters, digits, '_' or '-'; value: printable, "
+                          "at most 1000 characters)")
+        if key in result:
+            raise Failure("--input names the same input twice")
+        result[key] = value
+    if len(result) > MAX_INPUTS:
+        raise Failure("At most " + str(MAX_INPUTS) + " inputs")
+    return result
+
+
+def strip_comment(line):
+    """The line without a YAML comment (a # at the start or after whitespace, outside quotes).
+
+    A quote opens only where a value starts (after ':', '-', '[', ',' or at the line start), so an
+    apostrophe inside a plain value does not hide a comment.
+    """
+    quote = None
+    for index, char in enumerate(line):
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in "'\"" and line[:index].rstrip()[-1:] in ("", ":", "-", "[", ","):
+            quote = char
+        elif char == "#" and (index == 0 or line[index - 1] in " \t"):
+            return line[:index].rstrip()
+    return line.rstrip()
+
+
+def yaml_scalar(text):
+    text = text.strip()
+    if len(text) >= 2 and text[0] == text[-1] == "'":
+        return text[1:-1].replace("''", "'")
+    if len(text) >= 2 and text[0] == text[-1] == '"':
+        if "\\" in text:
+            raise Failure(UNREADABLE)
+        return text[1:-1]
+    if text[:1] in ("'", '"', "{", "[", "&", "*", "!", "|", ">") or text in ("null", "Null", "NULL", "~"):
+        raise Failure(UNREADABLE)
+    return text
+
+
+def yaml_lines(content):
+    """(indent, text) of every non-blank, non-comment line; tabs in indentation are refused."""
+    lines = []
+    for raw in content.splitlines():
+        text = strip_comment(raw)
+        if not text.strip():
+            continue
+        body = text.lstrip(" ")
+        if body.startswith("\t"):
+            raise Failure(UNREADABLE)
+        lines.append((len(text) - len(body), body))
+    return lines
+
+
+def is_item(text):
+    return text == "-" or text.startswith("- ")
+
+
+def block(lines, start, indent):
+    """Lines after `start` indented deeper than `indent`, plus list items at `indent` (YAML allows both)."""
+    end = start + 1
+    while end < len(lines) and (lines[end][0] > indent or (lines[end][0] == indent and is_item(lines[end][1]))):
+        end += 1
+    return lines[start + 1:end]
+
+
+def key_value(text):
+    match = re.fullmatch(r"""(?:'([^']+)'|"([^"]+)"|([A-Za-z0-9_-]+))\s*:(?:\s+(.*))?""", text)
+    if not match:
+        return None, None
+    return match.group(1) or match.group(2) or match.group(3), (match.group(4) or "").strip()
+
+
+def children(lines):
+    """Mapping entries at the first line's indent: [(key, value, sub-lines)]."""
+    if not lines:
+        return []
+    indent, entries = lines[0][0], []
+    for index, (level, text) in enumerate(lines):
+        if level < indent:
+            raise Failure(UNREADABLE)
+        if level > indent or (entries and is_item(text)):
+            continue
+        key, value = key_value(text)
+        if key is None:
+            raise Failure(UNREADABLE)
+        entries.append((key, value, block(lines, index, indent)))
+    return entries
+
+
+def input_spec(value, sub):
+    if value not in ("", "{}"):
+        raise Failure(UNREADABLE)
+    spec = {"type": "string", "required": False, "default": None, "options": None}
+    for key, text, deeper in children(sub):
+        # A scalar continued on deeper lines (a multi-line plain value) is not read: refuse.
+        if key in ("type", "required", "default") and deeper:
+            raise Failure(UNREADABLE)
+        if key == "type":
+            spec["type"] = yaml_scalar(text)
+        elif key == "required":
+            if text not in ("true", "false"):
+                raise Failure(UNREADABLE)
+            spec["required"] = text == "true"
+        elif key == "default":
+            spec["default"] = yaml_scalar(text) if text else None
+        elif key == "options":
+            if text.startswith("[") and text.endswith("]"):
+                spec["options"] = [yaml_scalar(o) for o in text[1:-1].split(",") if o.strip()]
+            elif not text:
+                items = [t for _, t in deeper]
+                if any(not is_item(t) or t == "-" for t in items):
+                    raise Failure(UNREADABLE)
+                spec["options"] = [yaml_scalar(t[2:]) for t in items]
+            else:
+                raise Failure(UNREADABLE)
+    if spec["type"] not in INPUT_TYPES:
+        raise Failure(UNREADABLE)
+    return spec
+
+
+def workflow_dispatch_spec(content):
+    """Inputs declared under on.workflow_dispatch, or None when the workflow has no such trigger."""
+    lines = yaml_lines(content)
+    for index, (indent, text) in enumerate(lines):
+        key, value = key_value(text) if indent == 0 else (None, None)
+        if key != "on":
+            continue
+        if value:
+            names = [yaml_scalar(n) for n in value.strip("[]").split(",")] if value.startswith("[") \
+                else [yaml_scalar(value)]
+            return {} if "workflow_dispatch" in names else None
+        for trigger, trigger_value, sub in children(block(lines, index, 0)):
+            if trigger != "workflow_dispatch":
+                continue
+            if trigger_value not in ("", "{}", "null", "~") or (trigger_value and sub):
+                raise Failure(UNREADABLE)
+            inputs = {}
+            for section, section_value, deeper in children(sub):
+                if section != "inputs":
+                    continue
+                if section_value not in ("", "{}"):
+                    raise Failure(UNREADABLE)
+                for name, spec_value, spec_lines in children(deeper):
+                    inputs[name] = input_spec(spec_value, spec_lines)
+            return inputs
+        return None
+    return None
+
+
+def resolve_inputs(spec, given):
+    """Every declared input with its value and source; refuses unknown, missing and mistyped values."""
+    unknown = sorted(set(given) - set(spec))
+    if unknown:
+        raise Failure("Unknown workflow input; the workflow at that ref defines: "
+                      + (", ".join(sorted(spec)) if spec else "no inputs"))
+    resolved = {}
+    for name, item in spec.items():
+        value, source = (given[name], "given") if name in given else (item["default"], "default")
+        if value is None and item["required"]:
+            raise Failure("Required workflow input has no value: " + name)
+        if value is not None:
+            if item["type"] == "boolean" and value not in ("true", "false"):
+                raise Failure("Workflow input " + name + " takes true or false")
+            if item["type"] == "number" and not re.fullmatch(r"-?[0-9]+(\.[0-9]+)?", value, flags=re.ASCII):
+                raise Failure("Workflow input " + name + " takes a number")
+            if item["type"] == "choice" and value not in (item["options"] or []):
+                raise Failure("Workflow input " + name + " takes one of its options")
+        resolved[name] = {"value": value, "source": source, "type": item["type"]}
+    return resolved
+
+
+def workflow_at(gh, workflow, ref):
+    route = ("/repos/" + gh.repo + "/contents/.github/workflows/" + workflow + "?ref="
+             + parse.quote(ref, safe=""))
+    result, _ = gh.call("GET", route)
+    if not isinstance(result, dict) or result.get("type") != "file" or result.get("encoding") != "base64" \
+            or not isinstance(result.get("content"), str):
+        raise Failure("Unexpected GitHub workflow file response")
+    size = int_or_none(result.get("size"))
+    if size is None or size > WORKFLOW_CAP:
+        raise Failure("Workflow file exceeds the size limit")
+    try:
+        return base64.b64decode(result["content"], validate=False).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        raise Failure("Workflow file is not readable UTF-8") from None
+
+
+def dispatch_workflow(args, gh):
+    """Preview (default) or perform a workflow_dispatch of WORKFLOW on --ref with the inputs resolved
+    from that ref's copy of the workflow file."""
+    workflow, ref = workflow_file(args.workflow), branch_name(args.ref, "--ref")
+    given = dispatch_inputs(args.input)
+    content = workflow_at(gh, workflow, ref)
+    spec = workflow_dispatch_spec(content)
+    if spec is None:
+        raise Failure("The workflow at that ref has no workflow_dispatch trigger")
+    resolved = resolve_inputs(spec, given)
+    macos = re.search(r"macos", "\n".join(strip_comment(line) for line in content.splitlines()),
+                      flags=re.IGNORECASE) is not None
+    summary = {"workflow": workflow, "ref": ref, "inputs": resolved, "mentionsMacos": macos}
+    if not args.apply:
+        return {"preview": True, "operation": "dispatch", **summary}
+    result, _ = gh.call("POST", "/repos/" + gh.repo + "/actions/workflows/" + workflow + "/dispatches",
+                        {"ref": ref, "inputs": given, "return_run_details": True})
+    if not isinstance(result, dict):
+        raise WriteOutcomeUnknown()
+    run_id = int_or_none(result.get("workflow_run_id"))
+    return {"dispatched": True, **summary, "runId": run_id,
+            "url": text_or_none(result.get("html_url")) or text_or_none(result.get("run_url"))}
+
+
 # Commands that read one item with no local payload after the kind check.
 READ_COMMANDS = {"get": get_item, "comments": list_comments}
 
@@ -1376,7 +1937,17 @@ def execute(args, gh, repo, repos=None):
         # A malformed SHA must fail before any network read.
         sha = commit_sha(args.sha)
         identity(gh)
+        if getattr(args, "wait", False):
+            return wait_checks(gh, sha, args.timeout_minutes)
         return commit_checks(gh, sha)
+    if args.command == "protection":
+        if args.branch is not None:
+            branch_name(args.branch, "branch")
+        info = identity(gh)
+        branch = args.branch or info.get("default_branch")
+        if not isinstance(branch, str) or not branch:
+            raise Failure("Unexpected GitHub repository response")
+        return read_protection(gh, branch)
     if args.command == "jobs":
         action_id(args.run_id)
         identity(gh)
@@ -1394,8 +1965,16 @@ def execute(args, gh, repo, repos=None):
         prepare_out(args.out)
         identity(gh)
         return save_artifact(args, gh)
+    if args.command == "dispatch":
+        # Bad names, refs and inputs must fail before any network read.
+        workflow_file(args.workflow)
+        branch_name(args.ref, "--ref")
+        dispatch_inputs(args.input)
+        identity(gh)
+        return dispatch_workflow(args, gh)
     if args.command == "merge":
         commit_sha(args.sha)
+        ignore_options(args)
     info = identity(gh)
     if args.command == "list":
         return list_items(args, gh)
@@ -1412,12 +1991,11 @@ def execute(args, gh, repo, repos=None):
         payload = comment_input(args.input)
     elif args.command == "update":
         payload = update_fields(args.kind, args.input)
-    if args.command in ("comment", "update"):
-        verify_kind(args, gh)
+    current = verify_kind(args, gh) if args.command in ("comment", "update") else None
     if args.command == "comment":
         return add_comment(args, gh, payload)
     if args.command == "update":
-        return update_item(args, gh, payload)
+        return update_item(args, gh, payload, current)
     return READ_COMMANDS[args.command](args, gh)
 
 
@@ -1456,6 +2034,10 @@ def parser():
     runs.add_argument("--page", type=int, choices=range(1, 1001))
     checks = sub.add_parser("checks")
     checks.add_argument("sha", type=commit_sha)
+    checks.add_argument("--wait", action="store_true", help="Block until no check is pending")
+    checks.add_argument("--timeout-minutes", type=int, choices=range(1, 121), default=30)
+    protection = sub.add_parser("protection")
+    protection.add_argument("branch", nargs="?", help="Branch (default: the repository's default branch)")
     jobs = sub.add_parser("jobs")
     jobs.add_argument("run_id", type=action_id)
     logs = sub.add_parser("logs")
@@ -1474,7 +2056,15 @@ def parser():
     merging.add_argument("number", type=item_number)
     merging.add_argument("--sha", required=True, type=commit_sha)
     merging.add_argument("--timeout-minutes", type=int, choices=range(1, 121), default=60)
+    merging.add_argument("--ignore-check", action="append", type=check_name,
+                         help="A non-required check whose failure may be tolerated (repeatable; needs --reason)")
+    merging.add_argument("--reason", type=reason_text, help="Why the named checks may fail")
     merging.add_argument("--apply", action="store_true", help="Perform the previewed mutation")
+    dispatching = sub.add_parser("dispatch")
+    dispatching.add_argument("workflow", type=workflow_file)
+    dispatching.add_argument("--ref", required=True)
+    dispatching.add_argument("--input", action="append", help="NAME=VALUE (repeatable)")
+    dispatching.add_argument("--apply", action="store_true", help="Perform the previewed dispatch")
     for name, command in sub.choices.items():
         if name != "configure":
             command.add_argument("--repo", type=repo_slug, help="Allowlisted repository; default is the configured repo")
@@ -1521,6 +2111,9 @@ def main():
         result = {"error": str(exc), "code": "repo_not_allowed"}
     except RateLimited as exc:
         result = {"error": str(exc), "code": "rate_limited", "retryAfterSeconds": exc.retry_after}
+    except WaitTimeout as exc:
+        print(gh.safe({"error": str(exc), "code": "wait_timeout", "pending": exc.pending}), file=sys.stderr)
+        return WAIT_TIMEOUT_EXIT
     except WriteOutcomeUnknown as exc:
         result = {"error": str(exc), "code": "write_outcome_unknown"}
     except Failure as exc:

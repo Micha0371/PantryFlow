@@ -610,10 +610,46 @@ def summary_filter(value):
     return text
 
 
+PAGE_MESSAGE = ("--page takes the nextPage token printed by the previous list call (or 1 for the "
+                "first page); page numbers are not supported")
+MAX_STATUSES = 10
+
+
+def page_token(value):
+    """None for the first page; the token otherwise. Refused before any request, never echoed."""
+    if value is None or value == "1":
+        return None
+    if not isinstance(value, str) or not value or not value.isprintable() or value.isdigit() \
+            or any(c.isspace() for c in value) or len(value) > 2000:
+        raise Failure(PAGE_MESSAGE)
+    return value
+
+
+def status_clause(value):
+    """One status, or a comma-separated list merged into one IN clause (one result, one page token)."""
+    names = []
+    for part in value.split(","):
+        name = part.strip()
+        if not name or not name.isprintable() or len(name) > 255:
+            raise Failure("--status takes 1-" + str(MAX_STATUSES) + " comma-separated status names")
+        if name not in names:
+            names.append(name)
+    if len(names) > MAX_STATUSES:
+        raise Failure("--status takes 1-" + str(MAX_STATUSES) + " comma-separated status names")
+    if len(names) == 1 and "," not in value:
+        return " AND status = " + jql_string(value)
+    return " AND status IN (" + ", ".join(jql_string(name) for name in names) + ")"
+
+
+def compact_view(issue):
+    return {"key": issue["key"], "status": issue["status"], "summary": issue["summary"], "labels": issue["labels"]}
+
+
 def list_issues(args, jira, project):
+    token = page_token(getattr(args, "page", None))
     query = "project = " + jql_string(project)
     if args.status:
-        query += " AND status = " + jql_string(args.status)
+        query += status_clause(args.status)
     summary = getattr(args, "summary", None)
     if summary is not None:
         summary = summary_filter(summary)
@@ -623,8 +659,8 @@ def list_issues(args, jira, project):
     query += " ORDER BY updated DESC"
     body = {"jql": query, "maxResults": args.limit,
             "fields": ["summary", "status", "issuetype", "labels", "updated", "parent", "priority"]}
-    if args.page:
-        body["nextPageToken"] = args.page
+    if token:
+        body["nextPageToken"] = token
     result = jira.call("POST", "/search/jql", body)
     for item in result.get("issues", []):
         issue_key(item.get("key", ""), project)
@@ -634,6 +670,8 @@ def list_issues(args, jira, project):
         needle = summary.casefold()
         view["issues"] = [i for i in issues if isinstance(i["summary"], str) and needle in i["summary"].casefold()]
         view["filteredOut"] = len(issues) - len(view["issues"])
+    if getattr(args, "compact", False):
+        view["issues"] = [compact_view(i) for i in view["issues"]]
     return view
 
 
@@ -1461,11 +1499,12 @@ def parser():
                      help="A further allowlisted project (repeatable)")
     cfg.add_argument("--auth-mode", choices=["auto", "classic", "scoped"], default="auto")
     listing = sub.add_parser("list", parents=[scoped])
-    listing.add_argument("--status")
+    listing.add_argument("--status", help="A status name, or several separated by commas (one merged list)")
     listing.add_argument("--limit", type=int, choices=range(1, 51), default=20)
     listing.add_argument("--page")
     listing.add_argument("--summary", type=summary_filter,
                          help="Issues whose summary contains this text (Jira phrase search, then a literal check)")
+    listing.add_argument("--compact", action="store_true", help="Print key, status, summary and labels only")
     for name in ["get", "edit-metadata", "create", "update", "transitions", "transition", "comment", "comments"]:
         command = sub.add_parser(name, parents=[scoped])
         if name != "create":
