@@ -4,4 +4,3 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/kan-279-restored-name` | KAN-279 | 2026-12-22T17:57Z | tier M, sonnet task and final review |
