@@ -6,6 +6,7 @@ This file and [docs/process/risk-tiers.md](docs/process/risk-tiers.md) on `origi
 
 - **Read the current rules.** A checkout can be old. At the start of a session run `git fetch origin main`, then `git show FETCH_HEAD:AGENTS.md` and `git show FETCH_HEAD:docs/process/risk-tiers.md` when the checkout is behind.
 - **Read the PR queue** before opening a PR and when your branch is ready: "PR queue" in risk-tiers.md.
+- **Cloud sessions** cannot run the Windows CLIs below. They use the GitHub access and the Atlassian connector of their platform instead, only for what these CLIs and the PR queue also do, and never read or print a credential. The same go rules apply: a merge is pinned to the reviewed head, and a write is previewed first, as risk-tiers.md requires. On the owner's PC the CLIs stay the only way.
 - **One source.** Personal files, session memory and handoffs may add detail for one machine; they do not loosen these rules. If one contradicts them, follow the stricter rule and tell the owner. A new standing rule from the owner goes into risk-tiers.md with its date.
 
 ## Development tools
@@ -34,7 +35,7 @@ The CLI serves only the configured allowlist of the owner's own repositories,
 selected per command with `--repo OWNER/NAME` and never inferred; never add an
 employer (SSI-IT) repository. Its token is the Windows Generic Credential
 `GitHub - https://api.github.com/Micha0371`, retrieved internally with the same
-secret-handling rules. Merge a pull request only with the owner's explicit go naming it, through `github.py merge` pinned to the reviewed head. Never read the GitHub credential or call the authenticated GitHub API outside `tools/github`.
+secret-handling rules. Merge a pull request only with the owner's explicit go naming it, through `github.py merge` pinned to the reviewed head. Never read the GitHub credential or call the authenticated GitHub API outside `tools/github` (cloud sessions: see "Same rules for every session").
 
 Confluence uses the local CLI documented in [tools/confluence/README.md](tools/confluence/README.md).
 Read that document before using Confluence. It uses the **same** Jira credentials
