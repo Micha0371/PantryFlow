@@ -243,6 +243,28 @@ test('swallow-function delivers the call upstream and leaves the client unanswer
   } finally { p.stop(); }
 });
 
+const requestCall = '/functions/v1/delete-account/request';
+
+// KAN-271 (TEST-10): the app calls delete-account/ticket before delete-account/request, so the phone
+// checks P4a, P4b and P6 need the request alone swallowed while the ticket is answered.
+test('swallow-function?function= swallows only the named route; other function calls are answered', async () => {
+  const p = await start();
+  try {
+    assert.equal((await p.send('GET', '/__test/swallow-function?function=delete-account/request')).status, 200);
+    assert.equal((await p.send('POST', ticketCall)).status, 201, 'the ticket is answered');
+    assert.equal((await p.send('POST', '/functions/v1/delete-account/request-other')).status, 201, 'a route that only starts with the name is answered');
+    assert.equal((await p.send('POST', `${ticketCall}?function=delete-account/request`)).status, 201, 'a query on another route does not match');
+    assert.equal(await p.hold('POST', `${requestCall}?x=1`, { swallowed: true }), 'no answer', 'the named route gets no answer');
+    assert.deepEqual(p.seen, [`POST ${ticketCall}`, 'POST /functions/v1/delete-account/request-other',
+      `POST ${ticketCall}?function=delete-account/request`, `POST ${requestCall}?x=1`], 'every call reached the stack');
+    const s = await p.state();
+    assert.equal(s.swallowFunction, 'delete-account/request');
+    assert.deepEqual(s.swallowedFunctions, [{ method: 'POST', function: 'delete-account/request', status: 201 }], 'only the named route is recorded');
+    assert.equal(s.held, 1);
+    assert.equal((await p.send('GET', pantryRead)).status, 200, 'data reads are still answered');
+  } finally { p.stop(); }
+});
+
 test('restore answers function calls again', async () => {
   const p = await start();
   try {
