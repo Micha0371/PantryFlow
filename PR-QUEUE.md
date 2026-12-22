@@ -4,4 +4,3 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/project-thread-r79472` | KAN-329 (repeat password on registration) | 2026-12-22 13:46 | tier H |
