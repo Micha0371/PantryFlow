@@ -67,6 +67,7 @@
     "babel-preset-expo": "~58.0.24",
     "c8": "12.0.0",
     "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-sonarjs": "4.2.3",
     "globals": "17.15.0",
     "jest": "~30.5.2",

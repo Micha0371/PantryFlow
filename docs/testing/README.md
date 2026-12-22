@@ -4,12 +4,21 @@
 
 `main` is the integration branch. The historical branch
 `pantryflow/slice-1.1-validated` remains at `e6dbcf8`. Pull requests into `main`
-require the GitHub Actions `fast` and `database` checks plus the genuine
+require the GitHub Actions `fast`, `database`, `changes` and `android` checks plus the genuine
 `SonarCloud Code Analysis` check against an up-to-date
 branch, with conversations resolved. Direct pushes, force pushes and branch
 deletion are blocked by branch protection, including for administrators.
+`changes` and `android` are required since 2026-12-22 (KAN-108). A job that its condition skips
+counts as passed, so a docs-only pull request stays mergeable without an Android run, while an
+app-code pull request cannot merge until Android passes on its newest head. `changes` is required
+because a failed `changes` job would skip `android`, which would then count as passed. A red
+required check has no bypass, administrators included: rerun the failed jobs once; if it stays red,
+fix it on the branch. Only the owner changes the protection, and records the change in the Jira ticket or pull request that motivates it.
 These checks are never weakened to pass: no `NOSONAR` or `# noqa`-style
 markers, rule exclusions, `sonar-project` or quality-gate changes (Slice 2, KAN-27).
+The `pr-description` check (the PR description has its mandatory fields, see
+[risk tiers](../process/risk-tiers.md)) is not a required check, but `github.py merge` refuses any
+red check. To fix it, edit the description, then rerun the failed job in the GitHub UI.
 Android runs on its own for pull requests and pushes to `main` whose changes reach the app, and on
 dispatch and weekly; docs-only and unit-test-only changes skip it (see "When the Android job runs").
 
@@ -56,6 +65,36 @@ offline. The rule list and its source (SonarCloud API, retrieved 2026-12-13) are
 and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions` outside the tsconfig),
 against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
 untyped, so SonarCloud can still report findings the local check misses.
+
+## Lint suppressions
+
+`test:sonar` also runs `react-hooks/rules-of-hooks` and `react-hooks/exhaustive-deps` as errors (KAN-143).
+The `exhaustive-deps` findings that existed then are counted per file in `pantry-flow/eslint-suppressions.json`,
+which ESLint reads by default. No other rule is suppressed there.
+
+- A file with more findings than its count, or with a finding and no entry, fails the lint (all of that file's
+  findings are then listed).
+- A count higher than the findings fails too (exit 2, "suppressions left"). After fixing a finding, run
+  `npx eslint . --prune-suppressions` in `pantry-flow` and update the table below.
+- The lint does not notice an entry for a deleted or renamed file (the prune command removes it), or one finding
+  replaced by another in the same file. `tests/lint-hooks.test.cjs` checks that every listed file exists and that
+  the table matches the JSON.
+- Do not regenerate the file to get a new finding through.
+
+The six `eslint-disable ... react-hooks/exhaustive-deps` comments in app code have no effect: `noInlineConfig` is
+on for Sonar parity (KAN-284). The suppressions file is the record.
+
+| File | Count | Why the dependency list is as it is | Who may change it |
+| --- | --- | --- | --- |
+| `app/(tabs)/shopping.tsx` | 1 | `submit` omits `setAddError`, which is stable (`useFormError` wraps it in `useCallback` with no dependencies). | KAN-279 |
+| `app/auth/reset.tsx` | 3 | One effect runs after every render by design (its `lastOp` and `leaving` guards stop repeats); the link exchange is meant to run once per link (`attempted` ref); the cancel-error effect reacts to `cancelError` only and omits the stable `setError`. | tier H, no ticket |
+| `components/NewPasswordField.tsx` | 1 | Announcements follow the typed `value` only; the omitted status, count and message are computed from it (the message also from the language, which must not trigger an announcement). | a tier M change |
+| `components/ReauthDoneNotice.tsx` | 1 | Announces once on mount; a language change must not run it again, so `t` is omitted. | a tier M change |
+| `hooks/household-list.ts` | 5 | Two cleanups bump the `generation` counter ref and need its latest value, not a copy. Three callbacks depend on `user?.id` instead of the `user` object (one also omits `scope`, which is built from the listed ids), so a new object for the same user does not reload the list. Two of them also omit `isCurrent`, which is recreated each render but reads only refs. | KAN-282 if it moves its write guards into this hook, otherwise tier H (data layer) |
+| `hooks/useHousehold.ts` | 1 | The cleanup bumps the `generation` counter ref and needs its latest value. | tier H (data layer) |
+| `hooks/useItemMutation.ts` | 1 | The cleanup bumps the `focus` counter ref and needs its latest value. | tier H (data layer) |
+| `hooks/useShoppingPrompt.ts` | 1 | The cleanup bumps the `token` counter ref and needs its latest value. | tier H (data layer) |
+| `lib/auth.tsx` | 3 | A cleanup bumps the `generation` counter ref; the mount-once subscription effect omits two callbacks that never change; `deletionVersion` is listed on purpose, so a change in the deletion service gives consumers a new context value. | tier H, no ticket |
 
 ## Coverage reports
 
@@ -203,7 +242,7 @@ Use the [portable usability suite](../../pantry-flow/scripts/usability/README.md
 
 ## CI and release gate
 
-`.github/workflows/pantryflow-tests.yml` runs fast and disposable-database jobs on PRs. The Android job builds an Android test APK and runs Maestro on an accelerated emulator; when it runs is described below. CI has read-only repository permissions and needs no Supabase/GitHub secrets. Android diagnostics are retained for seven days. With the workflow integrated on `main`, scheduled and manual dispatch runs are active. Manual dispatch can select a follow-up branch for full Android validation before its PR is merged.
+`.github/workflows/pantryflow-tests.yml` runs fast and disposable-database jobs on PRs. The Android job builds an Android test APK and runs Maestro on an accelerated emulator; when it runs is described below. CI has read-only repository permissions, except the `scheduled-alert` job (issues only, see "When a scheduled run fails"), and needs no Supabase/GitHub secrets. Android diagnostics are retained for seven days. With the workflow integrated on `main`, scheduled and manual dispatch runs are active. Manual dispatch can select a follow-up branch for full Android validation before its PR is merged.
 
 Only superseded PR runs are automatically cancelled. New pushes to `main` do not
 cancel an active scheduled/manual full run. Startup output is captured separately
@@ -213,7 +252,7 @@ are not uploaded. A redaction failure cannot upload the raw startup file.
 Bash pipe failure propagation keeps a failed Supabase startup red. Artifact access still follows
 GitHub's authentication and repository permissions.
 
-A harness change is accepted only after fast, database and Android jobs pass for its commit, under the rerun rule below. Do not label an unexecuted flow a passing regression. Baseline historical counts (32 local, 13 hosted, 22 device groups) remain historical evidence rather than current automation counts. SDK upgrade, actual email delivery and historical hosted-account cleanup stay separate tasks.
+A harness change is accepted only after fast, database and Android jobs pass on its newest head. Do not label an unexecuted flow a passing regression. Baseline historical counts (32 local, 13 hosted, 22 device groups) remain historical evidence rather than current automation counts. SDK upgrade, actual email delivery and historical hosted-account cleanup stay separate tasks.
 
 ### When the Android job runs
 
@@ -228,7 +267,7 @@ A harness change is accepted only after fast, database and Android jobs pass for
 node scripts/android-relevance.cjs --since <G> --head <H> --base origin/main
 ```
 
-It prints `Android run needed again: no`, or `yes` with the files. The automatic run on a pull request starts anyway on every push; under this rule, a PR may be merged on G's green run without waiting for H's.
+It prints `Android run needed again: no`, or `yes` with the files. The automatic run on a pull request starts anyway on every push. Since `android` is a required check (2026-12-22), the run on the newest head must pass before the merge, whatever this prints; the rule still tells whether a red run on H can come from the branch's own changes.
 
 ### When database and isolated run
 
@@ -237,6 +276,13 @@ It prints `Android run needed again: no`, or `yes` with the files. The automatic
 - **`fast` always runs.** It is short and some node tests read docs.
 
 `pantry-flow/scripts/test-relevance.cjs` decides, and `pantry-flow/tests/test-relevance.test.cjs` guards the classifier, the workflow wiring and the rule that the database job reads no docs.
+
+### When a scheduled run fails
+
+- **Alert:** the `scheduled-alert` job (KAN-108) needs every other job. When one failed or was cancelled (a timeout can report cancelled) in the weekly scheduled run, it opens an issue "Scheduled CI run failed" labelled `ci-scheduled-failure`, or comments on the open one, and GitHub notifies the owner. Only a scheduled run (or a drill) alerts: a failed dispatch or push to `main` shows red in Actions and nothing else. A run cancelled by hand does not alert. It is the workflow's only job with a write permission (`issues: write`); it checks out nothing and uses no third-party action. `pantry-flow/tests/scheduled-alert.test.cjs` guards the wiring: a new job missing from its `needs` fails the test.
+- **Check at session start:** `python tools/github/github.py list --kind issue --label ci-scheduled-failure`. If an issue is open, apply the flaky rule to the run linked in it before other work.
+- **Flaky rule:** rerun the failed jobs once. Green: comment "flaky" with both run links, add the label `flaky` and close the issue. Red, or the same job flaky twice within four weeks: a Jira ticket (owner go), and the issue stays open until a fix is merged and a dispatch or scheduled run is green.
+- **Drill:** dispatch the workflow with `alert_drill` ticked (choose the branch under "Use workflow from"; the box exists only where the input does). The `alert-drill` job fails on purpose and the issue is titled "Alert drill: …"; close it straight after checking. The alert job reuses any open `ci-scheduled-failure` issue, so run a drill only when none is open; an "Alert drill" comment on a real issue is the drill's and does not close it. Run drills on `main` or a throwaway branch, never on the head of an open pull request: the red `alert-drill` check stays on that commit and `github.py merge` then refuses. Verified 2026-12-22: run 50988446494 opened issue #330; a dispatch without the box (run 50980358434) stayed green and opened nothing.
 
 ## Historical execution record — PF-TEST-001, 2026-11-08
 
@@ -261,4 +307,4 @@ Local fixture accounts and e2e-env.json were removed. The local test stack and e
 
 ## Physical-device SDK smoke test
 
-Keep the same disposable local stack. After database/API tests finish, set `PANTRY_TEST_TARGET=device` and run `npm run e2e:prepare`; then set `PANTRY_TEST_ARCHITECTURES=arm64-v8a` and run `npm run e2e:build`. Use the ARM64 output `.verification/pantryflow-test-arm64-v8a.apk` with package `com.pantryflow.test`. Use `adb -s <device> reverse tcp:54329 tcp:54329` so the APK reaches only local Supabase through `http://127.0.0.1:54329`. Run the whole journey with `ANDROID_SERIAL=<device>`, `PANTRY_TEST_TARGET=device` and `PANTRY_TEST_APK=.verification/pantryflow-test-arm64-v8a.apk` set, then `npm run test:e2e`; the runner starts the proxy itself. For a single flow add `-- --flow <name>`; the runner starts its own proxy, so do not start one yourself. USB ADB is the most reliable transport for a full run; the same `adb reverse` rule works over the cable. Wi-Fi ADB works but drops when the phone sleeps, can stall Maestro's driver mid-run, and its port changes after a reconnect; keep the phone charging with Developer options "Stay awake" on, and set the ADB reverse rule again after a reconnect, because it does not survive one. Since a USB I/O error on 2026-11-13, USB ADB has not detected the owner's test phone, so the phone runs from KAN-34 on use Wi-Fi ADB; a plan that names USB falls back to Wi-Fi ADB, and each evidence section names the transport it used (KAN-84). An antivirus app on the phone may flag the sideloaded test APK. Record the warning before acting on it (DIST-01, KAN-116): a screenshot of the full warning, the antivirus app and its version, the detection name, the date and time, and the flagged package with its version and the SHA-256 of the installed APK. Keep the record in ignored `.verification` and name it in the run's evidence section. Don't treat the warning as a false positive, and don't turn off the antivirus app or its protection. Keeping the APK installed for the run is acceptable only for a test build from your own checkout, after the warning is recorded. A warning on an artifact meant for testers stops its distribution until DIST-01 has a disposition. Xiaomi/HyperOS phones also need "USB debugging (Security settings)" for Maestro input. With `PANTRY_TEST_TARGET=device` the runner passes `--no-reinstall-driver`, so Maestro's driver app is installed once instead of before every flow, each of which can raise an install prompt on the phone. If that one install is still refused with `INSTALL_FAILED_USER_RESTRICTED`, approve the prompt while watching the phone, or install Maestro's two driver APKs (`dev.mobile.maestro` and `dev.mobile.maestro.test`, packaged in its `maestro-client.jar`) once with `adb -s <device> install -r -t`. Because the driver is no longer refreshed, uninstall both driver packages after changing the Maestro version. The `PANTRY_TEST_APK` path must be a `.verification/pantryflow-test*.apk` build. If a build fails with "Unable to resolve ./node_modules/expo-router/entry", delete `.verification/e2e-app/node_modules` (a junction; remove it with `rmdir`, not a recursive delete) so the build recreates it with an upper-case drive letter. Do not expose the stack on the LAN or put admin credentials in the APK. Run `npm run e2e:cleanup` afterward and remove the ADB reverse rule. The emulator defaults remain unchanged. SDK upgrade smoke execution is tracked in [PF-SDK-001](../sdk-upgrade/PF-SDK-001.md).
+Keep the same disposable local stack. After database/API tests finish, set `PANTRY_TEST_TARGET=device` and run `npm run e2e:prepare`; then set `PANTRY_TEST_ARCHITECTURES=arm64-v8a` and run `npm run e2e:build`. Use the ARM64 output `.verification/pantryflow-test-arm64-v8a.apk` with package `com.pantryflow.test`. Use `adb -s <device> reverse tcp:54329 tcp:54329` so the APK reaches only local Supabase through `http://127.0.0.1:54329`. Run the whole journey with `ANDROID_SERIAL=<device>`, `PANTRY_TEST_TARGET=device` and `PANTRY_TEST_APK=.verification/pantryflow-test-arm64-v8a.apk` set, then `npm run test:e2e`; the runner starts the proxy itself. For a single flow add `-- --flow <name>`; the runner starts its own proxy, so do not start one yourself. USB ADB is the most reliable transport for a full run; the same `adb reverse` rule works over the cable. Wi-Fi ADB works but drops when the phone sleeps, can stall Maestro's driver mid-run, and its port changes after a reconnect; keep the phone charging with Developer options "Stay awake" on, and set the ADB reverse rule again after a reconnect, because it does not survive one. Since a USB I/O error on 2026-11-13, USB ADB has not detected the owner's test phone, so the phone runs from KAN-34 on use Wi-Fi ADB; a plan that names USB falls back to Wi-Fi ADB, and each evidence section names the transport it used (KAN-84). An antivirus app on the phone may flag the sideloaded test APK. Record the warning before acting on it (DIST-01, KAN-116): a screenshot of the full warning, the antivirus app and its version, the detection name, the date and time, and the flagged package with its version and the SHA-256 of the installed APK. Keep the record in ignored `.verification` and name it in the run's evidence section. Don't treat the warning as a false positive, and don't turn off the antivirus app or its protection. Keeping the APK installed for the run is acceptable only for a test build from your own checkout, after the warning is recorded. A warning on an artifact meant for testers stops its distribution until DIST-01 has a disposition. Xiaomi/HyperOS phones also need "USB debugging (Security settings)" for Maestro input. With `PANTRY_TEST_TARGET=device` the runner passes `--no-reinstall-driver`, so Maestro's driver app is installed once instead of before every flow, each of which can raise an install prompt on the phone. If that one install is still refused with `INSTALL_FAILED_USER_RESTRICTED`, approve the prompt while watching the phone, or install Maestro's two driver APKs (`dev.mobile.maestro` and `dev.mobile.maestro.test`, packaged in its `maestro-client.jar`) once with `adb -s <device> install -r -t`. Because the driver is no longer refreshed, uninstall both driver packages after changing the Maestro version. The same target also skips installing the test app when the installed `com.pantryflow.test` base.apk has the same SHA-256 as the local APK (KAN-123, `scripts/e2e-install.cjs`; never by version, since test builds share one); the runner logs whether it skipped or installed, and any other build, a missing package or a failed check installs as before. A refused install of the test app ends the run with `INSTALL_FAILED_USER_RESTRICTED` and the remedy. The `PANTRY_TEST_APK` path must be a `.verification/pantryflow-test*.apk` build. If a build fails with "Unable to resolve ./node_modules/expo-router/entry", delete `.verification/e2e-app/node_modules` (a junction; remove it with `rmdir`, not a recursive delete) so the build recreates it with an upper-case drive letter. Do not expose the stack on the LAN or put admin credentials in the APK. Run `npm run e2e:cleanup` afterward and remove the ADB reverse rule. The emulator defaults remain unchanged. SDK upgrade smoke execution is tracked in [PF-SDK-001](../sdk-upgrade/PF-SDK-001.md).

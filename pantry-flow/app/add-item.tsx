@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Button } from '@/components/Button';
 import { FormFooter } from '@/components/FormFooter';
 import { useKeyboardOverlap } from '@/hooks/useKeyboardOverlap';
+import { useRestoredName } from '@/hooks/useRestoredName';
 import { Input } from '@/components/Input';
 import { OptionChips } from '@/components/OptionChips';
 import { AuthGate } from '@/components/AuthGate';
@@ -23,7 +24,6 @@ import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { announce } from '@/lib/accessibility';
 import { orderByUsage } from '@/lib/chip-order';
-import { restoredNameSelected, typeOverRestoredName } from '@/lib/restored-name';
 import {
   CATEGORIES,
   DEFAULT_CATEGORY,
@@ -62,13 +62,7 @@ function AddItemModalContent() {
   // only when it still holds exactly the submitted text.
   const nameRef = useRef('');
   const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
-  // UX-55 (usability 2026-12-05): a failed name put back into the empty field is selected, so the next
-  // keystroke replaces it instead of gluing on ("BreadJam"). The selection is controlled only until the next
-  // keystroke or cursor move. Android applies it one update after the text, so the restored name also stays
-  // pending until the field reports it selected, a tap, a submit or an edit that drops it: keystrokes from that
-  // gap (CI "RiceSalt") replace it too.
-  const [restoredSelection, setRestoredSelection] = useState<{ start: number; end: number } | undefined>(undefined);
-  const restoredName = useRef<string | null>(null);
+  const { selection: restoredSelection, restore: selectRestored, typeOver, inputProps: restoredInputProps } = useRestoredName();
   const [savedName, setSavedName] = useState<string | null>(null);
   const [savedAny, setSavedAny] = useState(false);
   // Category and location are compared with their values at the last successful save
@@ -88,19 +82,16 @@ function AddItemModalContent() {
   const onSaveRef = useRef<(held?: { text: string; category: string; location: string }) => Promise<void>>(async () => {});
 
   const onNameChange = (typed: string) => {
-    const { text, pending } = typeOverRestoredName(restoredName.current, typed);
-    restoredName.current = pending;
+    const text = typeOver(typed);
     nameRef.current = text;
-    setRestoredSelection(undefined);
     setName(text);
     setError(null);
   };
 
   const restoreName = (submitted: string) => {
     nameRef.current = submitted;
-    restoredName.current = submitted;
-    setRestoredSelection({ start: 0, end: submitted.length });
     setName(submitted);
+    selectRestored(submitted);
   };
 
   const onSave = async (held?: { text: string; category: string; location: string }) => {
@@ -189,11 +180,7 @@ function AddItemModalContent() {
             ref={nameInput}
             value={name}
             selection={restoredSelection}
-            onSelectionChange={({ nativeEvent: { selection } }) => {
-              setRestoredSelection(undefined);
-              if (restoredNameSelected(restoredName.current, selection)) restoredName.current = null;
-            }}
-            onPressIn={() => { restoredName.current = null; }}
+            {...restoredInputProps}
             onChangeText={onNameChange}
             autoFocus
             returnKeyType="next"

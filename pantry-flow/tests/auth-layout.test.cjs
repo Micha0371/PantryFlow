@@ -102,7 +102,7 @@ for (const file of ['app/(auth)/login.tsx', 'app/(auth)/register.tsx', 'app/(aut
 async function registered() {
   const r = mount('app/(auth)/register.tsx', 'ios', 0);
   const inputs = r.root.findAllByType('Input');
-  act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); });
+  act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('a@example.com'); inputs[2].props.onChangeText('milk and eggs on tuesday'); inputs[3].props.onChangeText('milk and eggs on tuesday'); });
   await act(async () => r.root.findByType('Button').props.onPress());
   return r;
 }

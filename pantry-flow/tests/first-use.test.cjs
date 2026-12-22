@@ -18,6 +18,8 @@ const APPROVED = {
   auth_login_title: ['Sign in', 'Anmelden'],
   auth_login_hint: ['Enter your email and password to sign in.', 'Gib deine E-Mail und dein Passwort ein, um dich anzumelden.'],
   auth_register_hint: ['Fill in all fields to create your account.', 'Füll alle Felder aus, um dein Konto zu erstellen.'],
+  auth_password_repeat: ['Repeat password', 'Passwort wiederholen'],
+  auth_password_mismatch: ["The passwords don't match.", 'Die Passwörter stimmen nicht überein.'],
   auth_resend_prompt: ['Registered but not confirmed yet?', 'Registriert, aber noch nicht bestätigt?'],
   auth_name_hint: ["Saved with your account. Other users don't see it.", 'Wird mit deinem Konto gespeichert. Andere Nutzer sehen ihn nicht.'],
   empty_pantry_title: ['Your pantry is empty', 'Dein Vorrat ist leer'],
@@ -123,6 +125,8 @@ test('registration: the hint follows the disabled state of Create Account and is
     typeInto(r, 'register-email', 'a@b.co');
     assert.equal(byId(r, 'register-hint').length, 1, 'a missing password keeps it disabled');
     typeInto(r, 'register-password', 'x');
+    assert.equal(submit().props.disabled, true, 'a missing repeat keeps it disabled');
+    typeInto(r, 'register-repeat', 'x');
     assert.equal(submit().props.disabled, false);
     assert.equal(submit().props.accessibilityHint, undefined);
     assert.equal(byId(r, 'register-hint').length, 0);
