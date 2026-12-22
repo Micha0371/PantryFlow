@@ -52,7 +52,7 @@ The [PR template](../../.github/pull_request_template.md) covers fields 2 and 3.
 - **Self-review** is the implementer checking their own work: tests, a re-read of the diff. It is evidence, not review.
 - **Independent review** is done by someone other than the implementer: a reviewer subagent started with a fresh context and no stake in the change, on the model its tier requires, or a Codex review or assessment. Findings are fixed or answered in the PR before it is handed to the owner.
 - **Quality assessments (owner decision, 2026-12-12):** a quality assessment of the project runs in a fresh context with no work history (a Codex assessment or a fresh read-only opus session), never in a session that did the work it grades.
-- **Not enforced by GitHub:** branch protection requires the `fast`, `database` and `SonarCloud Code Analysis` checks but no approving review (Codex QA-09, 2026-11-18; confirmed by Codex Q26-08, 2026-12-05). The owner's merge go, given per PR, is the gate.
+- **Not enforced by GitHub:** branch protection requires the `fast`, `database`, `changes`, `android` and `SonarCloud Code Analysis` checks (`changes` and `android` since 2026-12-22, KAN-108) but no approving review (Codex QA-09, 2026-11-18; confirmed by Codex Q26-08, 2026-12-05). The owner's merge go, given per PR, is the gate.
 
 ## Package close
 
