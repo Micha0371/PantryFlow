@@ -1,4 +1,14 @@
-# PantryFlow development tools
+# PantryFlow agent instructions
+
+## Same rules for every session
+
+This file and [docs/process/risk-tiers.md](docs/process/risk-tiers.md) on `origin/main` are the shared rules for every agent session, on the owner's PC or in the cloud. `CLAUDE.md` only imports this file, so that Claude Code also loads it where a personal `CLAUDE.local.md` exists.
+
+- **Read the current rules.** A checkout can be old. At the start of a session run `git fetch origin main`, then `git show FETCH_HEAD:AGENTS.md` and `git show FETCH_HEAD:docs/process/risk-tiers.md` when the checkout is behind.
+- **Read the PR queue** before opening a PR and when your branch is ready: "PR queue" in risk-tiers.md.
+- **One source.** Personal files, session memory and handoffs may add detail for one machine; they do not loosen these rules. If one contradicts them, follow the stricter rule and tell the owner. A new standing rule from the owner goes into risk-tiers.md with its date.
+
+## Development tools
 
 `tools/jira`, `tools/github` and `tools/confluence` are **vendored copies** of the shared
 tooling in the private repository MWSoftworks (`tooling/`, KAN-227), pinned by
