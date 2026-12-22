@@ -77,12 +77,21 @@ test('an unterminated comment hides the rest', () => {
 test('a comment marker after other text hides nothing unless its paragraph closes it', () => {
   for (const content of ['The template uses <!-- comments.', String.raw`Escaped \<!-- marker.`])
     assert.deepEqual(checkDescription(body({ sections: { Validation: content } })), [], content);
-  const spanning = body({ sections: { Validation: 'Text <!-- a\n## Reviews\nb --> end.', Reviews: null } });
-  assert.deepEqual(checkDescription(spanning), [missing('Reviews')]);
+  const spanning = `Text <!-- a\n${B1}\nb --> end.`;
+  assert.deepEqual(checkDescription(body({ sections: { Validation: spanning }, b1: '' })), [B1_MISSING]);
+  const heading = body({ sections: { Validation: 'Text <!-- a\n## Reviews\nb --> end.', Reviews: null } });
+  assert.deepEqual(checkDescription(heading), [], 'a heading ends the paragraph');
+});
+
+test('an unclosed comment after a list or quote marker hides the rest', () => {
+  for (const marker of ['- ', '1. ', '> ']) {
+    const hidden = body({ sections: { 'Residual risks and open questions': `${marker}<!-- guidance` }, b1: '' });
+    assert.deepEqual(checkDescription(hidden), [empty('Residual risks'), B1_MISSING], marker);
+  }
 });
 
 test('bare list markers, checkboxes and rules are not content', () => {
-  for (const content of ['-', '- [ ]', '- [x]', '***', '___', '---'])
+  for (const content of ['-', '1.', '- [ ]', '- [x]', '1. [ ]', '***', '___', '---'])
     assert.deepEqual(checkDescription(body({ sections: { Reviews: content } })), [empty('Reviews')], content);
 });
 

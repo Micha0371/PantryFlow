@@ -9,6 +9,8 @@ const SECTIONS = ['Why and what changes', 'Behavior and coverage', 'Validation',
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
+// List and quote markers: a comment after them still starts the line.
+const MARKERS_ONLY = /^[\s>*+-]*(?:\d{1,9}[.)])?\s*$/;
 const UTC_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d)(:\d\d)?Z(?![A-Za-z0-9])/;
 const OPEN_PRS = '; open PRs at opening:';
 
@@ -41,7 +43,7 @@ function stripLine(line, inComment, closesLater) {
       if (close < 0) break;
       at = close + 3;
       open = false;
-    } else if (line.startsWith('<!--', at) && (text.trim() === '' || line.includes('-->', at + 2) || closesLater)) {
+    } else if (line.startsWith('<!--', at) && (MARKERS_ONLY.test(text) || line.includes('-->', at + 2) || closesLater)) {
       // `<!-->` is a whole comment, so the closing search may reuse the opening dashes.
       at += 2;
       open = true;
@@ -59,7 +61,8 @@ function commentClosesBelow(rawLines) {
   const closes = new Array(rawLines.length).fill(false);
   for (let i = rawLines.length - 2; i >= 0; i -= 1) {
     const next = rawLines[i + 1];
-    closes[i] = next.trim() !== '' && (next.includes('-->') || closes[i + 1]);
+    const ends = next.trim() === '' || HEADING.test(next) || FENCE.test(next);
+    closes[i] = !ends && (next.includes('-->') || closes[i + 1]);
   }
   return closes;
 }
@@ -130,14 +133,14 @@ function isNamed(title, section) {
   return title.startsWith(name) && !/^\w/.test(title.slice(name.length));
 }
 
-// The footer tools append to a description (a rule, an attribution, a session link) would otherwise fill the last section.
-const FOOTER = [ /^(?:🤖 |_)?Generated (?:with|by) \[Claude Code\]\(/u, /^https:\/\/claude\.ai\/code\/\S+$/];
+// The footer tools append to a description (an attribution, a session link) would otherwise fill the last section.
+const FOOTER = [/^(?:🤖 |_)?Generated (?:with|by) \[Claude Code\]\(/u, /^https:\/\/claude\.ai\/code\/\S+$/];
 
 function isContent(line) {
   const text = line.text.trim();
   if (text === '' || line.fenced) return text !== '';
   // Letters or digits in any script: a bare list marker, checkbox or rule says nothing.
-  if (!/[\p{L}\p{N}]/u.test(text.replace(/^[-*+][ \t]+\[[ xX]\]/, ''))) return false;
+  if (!/[\p{L}\p{N}]/u.test(text.replace(/^(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?/, ''))) return false;
   return admission(text) === null && !FOOTER.some(pattern => pattern.test(text));
 }
 
