@@ -4,3 +4,4 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| chore/tooling-v1.6.0 | KAN-325, KAN-326, KAN-327, KAN-328 | 2026-12-22 11:30 | tooling bump to tooling-v1.6.0; owner go for the PR 2026-12-22 |
