@@ -16,8 +16,13 @@ function fixture() {
   const reads = [];
   const refreshes = [];
   const apiCalls = [];
-  const supabase = { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, from() { return { insert() { apiCalls.push('insert'); return this; }, update() { apiCalls.push('update'); return this; },
-    delete() { apiCalls.push('delete'); return this; }, eq() { return this; }, select() { return this; },
+  // KAN-323 (TEST-20): every write records its table, payload and eq() filters, so a test can pin the request shape.
+  const requests = [];
+  const supabase = { auth: { getSession: async () => ({ data: { session: null }, error: null }) }, from(table) {
+    const request = { table, method: null, payload: undefined, filters: [] };
+    const write = (method, payload) => { apiCalls.push(method); Object.assign(request, { method, payload }); requests.push(request); };
+    return { insert(payload) { write('insert', payload); return this; }, update(payload) { write('update', payload); return this; },
+    delete() { write('delete'); return this; }, eq(column, value) { request.filters.push([column, value]); return this; }, select() { return this; },
     single() { return Promise.resolve(mutationResult); },
     then(yes, no) { return Promise.resolve(mutationResult).then(yes, no); } }; } };
   const listeners = new Set();
@@ -43,7 +48,7 @@ function fixture() {
     act(() => { void first.updateItem('1', { ...row(), status: 'low' }).catch(() => {}); });
     return () => pending.resolve({ data: { ...row(), status: 'low' }, error: null });
   };
-  return { reads, renders, apiCalls, refreshes, appState, pendWrite, get first() { return first; }, get second() { return second; },
+  return { reads, renders, apiCalls, requests, refreshes, appState, pendWrite, get first() { return first; }, get second() { return second; },
     mutation(value) { mutationResult = value; },
     change(nextUser, nextHousehold, nextScope = scope) { user = nextUser; household = nextHousehold; scope = nextScope; act(() => renderer.update(tree())); },
     dispose() { act(() => renderer.unmount()); } };
@@ -71,6 +76,33 @@ test('both consumers observe add, edit and delete; old reads cannot undo a write
 });
 
 readContract({ fixture, row, loadError: 'err_load_items' });
+
+// KAN-323 (TEST-20): the quality report of 2026-12-20 (QA-04) removed created_by from the insert (M12) and the household
+// filter from the delete (M03) and every test still passed. These pin the request shape of add, update and delete.
+test('add sends the validated fields with household_id, status in_stock and the signed-in user as created_by', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([]));
+  f.mutation({ data: row(), error: null });
+  await act(async () => f.first.addItem({ name: '  Milk ', category: 'dairy', location: 'fridge' }));
+  assert.deepEqual(f.requests, [{ table: 'pantry_items', method: 'insert', filters: [],
+    payload: { name: 'Milk', category: 'dairy', location: 'fridge', household_id: 'h', status: 'in_stock', created_by: 'u' } }]);
+  f.dispose();
+});
+
+test('update and delete each filter by id and household_id', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row()]));
+  f.mutation({ data: { ...row(), status: 'low' }, error: null });
+  await act(async () => f.first.updateItem('1', { ...row(), status: 'low' }));
+  f.mutation({ data: [{ id: '1' }], error: null });
+  await act(async () => f.first.deleteItem('1'));
+  assert.deepEqual(f.requests, [
+    { table: 'pantry_items', method: 'update', filters: [['id', '1'], ['household_id', 'h']],
+      payload: { name: 'Milk', category: 'dairy', location: 'fridge', status: 'low' } },
+    { table: 'pantry_items', method: 'delete', filters: [['id', '1'], ['household_id', 'h']], payload: undefined },
+  ]);
+  f.dispose();
+});
 
 // act() flushes the reload effect, but every render it produced is recorded: the one between the
 // household change and the effect's setItems([]) still holds the old state and relies on the filter.
