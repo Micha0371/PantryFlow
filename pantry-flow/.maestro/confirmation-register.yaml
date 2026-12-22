@@ -20,6 +20,20 @@ name: Confirmation-required native registration
     id: register-password
 - inputText: PF-local-test-only-9281!
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: register-repeat
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: register-repeat
+- inputText: PF-local-test-only-9281!
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: register-submit
+    direction: DOWN
+    timeout: 10000
 - tapOn:
     id: register-submit
 - assertVisible: Check your email
