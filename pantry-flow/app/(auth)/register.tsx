@@ -166,7 +166,7 @@ export default function RegisterScreen() {
             error={error}
             announceKey={failures}
           />
-          <View style={styles.repeat}>
+          <View style={!password || error ? styles.repeatAfterPolicy : null}>
             <Input
               ref={repeatRef}
               label={t('auth_password_repeat')}
@@ -238,8 +238,8 @@ const styles = StyleSheet.create({
     color: colors.text,
     marginBottom: spacing.xl,
   },
-  // The password's policy line above has no bottom margin of its own.
-  repeat: { marginTop: spacing.md },
+  // NewPasswordField ends in its status line, which brings this margin, or (empty or refused) in the policy line, which has none.
+  repeatAfterPolicy: { marginTop: spacing.md },
   // The "Check your email" view matches confirm-email.tsx: the gap spaces the stack.
   confirmContainer: {
     paddingHorizontal: formLayout.paddingHorizontal,

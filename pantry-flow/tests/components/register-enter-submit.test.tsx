@@ -147,6 +147,18 @@ test('KAN-329: the password policy is explained before the mismatch, and only on
   expect(mockSignUp).not.toHaveBeenCalled();
 });
 
+test('KAN-329: a malformed email is explained before the mismatch, and only one message shows', async () => {
+  await render(<RegisterScreen />);
+  await fill(PASSWORD, `${PASSWORD}x`);
+  await submit();
+  expect(screen.getByText(MISMATCH)).toBeTruthy();
+  await fireEvent.changeText(screen.getByTestId('register-email'), 'name.example.test');
+  await submit();
+  expect(screen.queryByText(MISMATCH)).toBeNull();
+  expect(screen.getByText('Enter a valid email address, like name@example.com.')).toBeTruthy();
+  expect(mockSignUp).not.toHaveBeenCalled();
+});
+
 test('KAN-329: the button stays disabled until the repeat is filled', async () => {
   await render(<RegisterScreen />);
   await fill(PASSWORD, '');
