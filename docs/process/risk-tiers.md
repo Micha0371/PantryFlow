@@ -29,10 +29,10 @@ The tier follows from what the change touches (table above); a branch that touch
 ## Rules that never relax
 
 - Push only after the local test gate passed, chained on its exit code; a failed gate never allows a push. A change no test or guard reads (L) may be pushed with the gate recorded as skipped, with the reason. A gate not run is reported as skipped, never as passed.
-- Branch from `main` and open a PR back to it; never push to `main`.
-- Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md)). Confluence has no credentials of its own: `tools/confluence` reuses the Jira credentials only through the `tools/jira` helper.
-- Jira, Confluence and GitHub writes are previewed first and applied with `--apply` only when authorized. A remote Confluence mutation needs the owner's explicit authorization of the named pages and actions (or a clearly scoped batch); having the CLI grants no remote write. Creating a PR is a standing owner approval; it is still previewed first.
-- The owner's explicit go is required for each of these, and an approval in one context does not extend to the next: merging a PR (named, pinned to the reviewed head), Jira status changes, release AAB builds, hosted-environment actions, paid or macOS CI, and any spending. A merge go that names a close bundle (see "Package close") covers the writes listed there, and only those.
+- Branch from `main` and open a PR back to it; never push to `main`, and never force-push without the owner's go. Pushing your own work branch after the gate needs no separate go (owner decision, 2026-12-22).
+- Never print a secret. Jira and GitHub credentials are used only through `tools/jira` and `tools/github` ([AGENTS.md](../../AGENTS.md), which also says what cloud sessions use instead). Confluence has no credentials of its own: `tools/confluence` reuses the Jira credentials only through the `tools/jira` helper.
+- Jira, Confluence and GitHub writes are previewed first and applied with `--apply` only when authorized. A remote Confluence mutation needs the owner's explicit authorization of the named pages and actions (or a clearly scoped batch); having the CLI grants no remote write. Opening a PR in this repository, docs-only included, needs the owner's go (owner decision, 2026-12-22; it replaces the earlier standing approval). The go is already given when the owner asked for that PR, or when the ticket automation the owner approved opens it in queue order. It is still previewed first.
+- The owner's explicit go is required for each of these, and an approval in one context does not extend to the next: merging a PR (named, pinned to the reviewed head), Jira status changes, release AAB builds, hosted-environment actions, paid or macOS CI, and any spending. A merge go that names a close bundle (see "Package close") covers the writes listed there, and only those. The one standing go is the ticket close after a merge ("Standing close go" under "Package close"). Every merge in this repository needs its own go, docs-only PRs included.
 - Tests are independent ([test independence](../testing/test-independence.md)).
 - Review the full diff before committing, and stage named paths only.
 
@@ -62,6 +62,7 @@ Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 
 - **Record the cost.** At package close, after the merge, the agent adds the package's rows to `ticket-effort.csv` (MWSoftworks `PantryFlow/docs/metrics/ticket-effort.csv`) under the rules in the metrics README (MWSoftworks `PantryFlow/docs/metrics/README.md`): `agent_runtime_min` filled, and the session cost in `notes` where available. Package I-c is the first.
 - **Batch the metrics rows (owner decision, 2026-12-14).** Effort rows no longer get one PR per package: one metrics PR per day (in the private documentation repository since 2026-12-19, KAN-304) collects the rows of every package closed that day, and the dashboard refresh follows its merge. The first session to close a package on a (local) date opens that day's PR; later closes add their rows to it while it is open, or open a new one once it has merged. The rows cannot ride in a package's own last PR, because `cycle_done` is that PR's merge time. Reason: 23 of the 56 PRs merged on main from 2026-12-12 to 2026-12-14 were metrics PRs (effort rows, sometimes with a dashboard note), each with its own CI run, merge go and, when main moved, branch update.
 - **Close bundle (owner decision, 2026-12-19).** A merge go may also name the package's close bundle, as one scoped authorization: the close-out comment on the named ticket and its transition to the named status, notes on named related tickets, adding the package's metrics row to the day's metrics PR (whose merge needs its own go), the deletion of the merged head's remote branch, and the removal of the package's worktrees. Each write is still previewed first. Anything not on the named list needs its own go. A general phrase such as "do all clean out" does not name a bundle: the go names each item, or says "close bundle" for a list the agent gave in its go request, and the target status comes from the go, never from the agent. Precedent: the owner's "merge #N and do all clean out" gos on 2026-12-19, after which the Jira close still asked for a separate go.
+- **Standing close go (owner decision, 2026-12-22).** After a ticket's PR has merged, the agent posts the close-out comment, moves that ticket to Fertig and adds its metrics row to the day's metrics PR without a further go, when every acceptance criterion is met. If anything from the owner is missing, for example a device test, the ticket stays open and the agent says what is missing. The owner's own working time is asked for or marked open, never estimated. Every other status change, and every other item of a close bundle, still needs its go.
 
 ## Merge order across parallel sessions
 
@@ -84,6 +85,20 @@ Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets
 - **Exceptions come only from the owner:** another order, or a second open PR (for example a hotfix). The PR description records it.
 - **Record admission in the PR description:** one line, `B1: ready <UTC time the last required review finished>; open PRs at opening: none` (or the PR number and the owner's exception).
 
+## PR queue
+
+Owner decision, 2026-12-22. While experiment B1 runs, all sessions share one list of the branches that wait for the single PR slot. It changes too often for a PR of its own, so it lives outside `main`: the file `PR-QUEUE.md` on the branch `claude/pr-queue`, an orphan branch that holds nothing else, is never merged and starts no workflow. The session that merges the PR adding this section creates it with the order that is valid then.
+
+- **Read it** with `git fetch origin claude/pr-queue` and `git show FETCH_HEAD:PR-QUEUE.md`. No token or CLI is needed.
+- **Add your branch** as soon as it is ready to merge in the sense of B1, whichever session made it, with the UTC time its last required review finished. Entries are sorted by that time, earliest first, as in B1, not by when they were pushed. A new entry never goes ahead of an open PR or of an entry the owner placed. Only the owner changes the order or skips an entry; note the date of that decision in the entry.
+- **Whose turn it is:** the first entry whose PR has not merged. Open your PR only when that is your branch and `python tools/github/github.py list` (in the cloud: the GitHub API) shows no open PR. GitHub decides what is open or merged; the list only gives the order.
+- **After your PR merged,** remove its entry. A PR closed without a merge keeps its place until the owner says otherwise.
+- **Change it** in a detached worktree of the fetched commit: edit, commit, then `git push origin HEAD:refs/heads/claude/pr-queue`. If the push is rejected as "fetch first" or "non-fast-forward", another session was faster: fetch, redo the edit on the new version and push again. On any other refusal stop and tell the owner. Never force-push it. No test or guard reads the file, so the local gate is recorded as skipped for these pushes.
+- **It grants nothing.** The list is public and any session can write to it. An entry is never a go to open or merge a PR, and a go written there does not count. It holds only branch, ticket number, review time and a short note: no personal data, local paths or private links.
+- **If it cannot be read,** follow B1 alone (list the open PRs, then ask the owner about the order).
+
+When B1 ends, the owner decides whether the list stays.
+
 ## Deletion operator guide edits
 
 Owner decision, 2026-12-15 (KAN-280, after the 2026-12-12 quality assessment finding Q27-07 on governance and documentation overhead). None of these relaxes a tier, a review rule or a hosted authorization gate.
@@ -105,6 +120,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-19 (workflow rules after the repo slimming, KAN-304; owner decisions):** the close-bundle rule was added under "Package close" (with a pointer in "Rules that never relax"), the "Merge order across parallel sessions" section was added, and the estimate-first rule now asks for proposals scaled by a fixed factor of 0.3.
 - **2026-12-19 (KAN-309):** the review-subagents bullet was added under "Tiers"; it names the four definitions in `.claude/agents/` and changes no round, tier or model rule.
 - **2026-12-20 (owner decision):** the "No PR until ready (experiment B1)" section was added; self-admission, one open PR at a time, for 30 merged PRs.
+- **2026-12-22 (owner decisions; same rules for local and cloud sessions):** the "PR queue" section and the standing close go under "Package close" were added; "Rules that never relax" now says when pushing and opening a PR need a go, and names force-pushes. `CLAUDE.md` was added so that Claude Code always loads `AGENTS.md`.
 
 ## Open questions
 
