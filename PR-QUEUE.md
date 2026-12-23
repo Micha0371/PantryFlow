@@ -4,4 +4,3 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/kan-330-recovery-cohesion` | KAN-330 | 2026-12-23T05:57Z | tier L doc, sonnet review, haiku fix re-review |
