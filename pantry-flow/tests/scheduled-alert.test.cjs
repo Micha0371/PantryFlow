@@ -98,3 +98,36 @@ test('the scheduled-alert script has no expression: dynamic values come from env
   for (const line of ['GH_TOKEN: ${{ github.token }}', 'GH_REPO: ${{ github.repository }}'])
     assert.ok(block.includes(`          ${line}\n`), `env sets ${line} (gh has no git repository to infer the repo from)`);
 });
+
+// KAN-337: a scheduled run waiting for a runner shared the push group, and a newer push run replaced and cancelled it
+// before any job started, so scheduled-alert never ran. The schedule needs its own group.
+const GROUP_LINE = "  group: pantryflow-tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-schedule' || '' }}";
+const CANCEL_LINE = "  cancel-in-progress: ${{ github.event_name == 'pull_request' }}";
+
+// Evaluates the group line for one event. Limited to this exact shape on purpose: any other form fails the match,
+// so a rewritten group has to be pinned again here.
+const groupFor = (workflow, eventName) => {
+  const line = workflow.split('\n').find(row => row.startsWith('  group: '));
+  assert.ok(line, 'the workflow has a concurrency group');
+  const match = /^ {2}group: pantryflow-tests-\$\{\{ github\.workflow \}\}-\$\{\{ github\.ref \}\}(?:\$\{\{ github\.event_name == 'schedule' && '(-schedule)' \|\| '' \}\})?$/.exec(line);
+  assert.ok(match, `unexpected group expression: ${line}`);
+  return `pantryflow-tests-WORKFLOW-REF${eventName === 'schedule' ? (match[1] ?? '') : ''}`;
+};
+
+test('the concurrency group and cancel-in-progress lines are exact', () => {
+  const lines = workflowText().split('\n');
+  assert.equal(lines.filter(line => line.startsWith('  group: ')).length, 1);
+  assert.ok(lines.includes(GROUP_LINE), 'concurrency group');
+  assert.ok(lines.includes(CANCEL_LINE), 'cancel-in-progress cancels only superseded pull request runs');
+});
+
+test('the scheduled run has a different concurrency group than a push run', () => {
+  const workflow = workflowText();
+  assert.notEqual(groupFor(workflow, 'schedule'), groupFor(workflow, 'push'));
+  assert.equal(groupFor(workflow, 'push'), groupFor(workflow, 'workflow_dispatch'));
+});
+
+test('the group check bites: without the -schedule suffix both events share one group', () => {
+  const stripped = workflowText().replace("${{ github.event_name == 'schedule' && '-schedule' || '' }}", '');
+  assert.equal(groupFor(stripped, 'schedule'), groupFor(stripped, 'push'));
+});

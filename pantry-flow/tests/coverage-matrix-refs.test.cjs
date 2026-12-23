@@ -33,6 +33,7 @@ const toolingAllowlist = new Map(Object.entries({
   "beta-checklist-status.test.cjs": "checks a release document header against its own table",
   "check-hosted-deletion.test.cjs": "drives the hosted deletion check script against a fake fetch",
   "check-ledger-replay.test.cjs": "tests the ledger replay check script",
+  "check-scheduled-run.test.cjs": "tests the check script for the weekly scheduled CI run, against a fake fetch",
   "coverage-matrix-refs.test.cjs": "this guard checks the matrix itself, not app behavior",
   "coverage-report.test.cjs": "tests the coverage report tooling",
   "deletion-edge-local.test.cjs": "tests the local Edge runner env file and log redaction, not Edge behavior",
