@@ -76,7 +76,7 @@ const logFile = process.env.PANTRY_PROXY_LOG;
 let logFailed = false;
 const KEPT_PARAMS = new Set(['offset', 'limit', 'select', 'grant_type']);
 function loggedPath(url) {
-  const parsed = new URL(url, 'http://proxy.local');
+  const parsed = new URL(url, 'https://parse.invalid');
   const query = [...parsed.searchParams.keys()].map(key => (KEPT_PARAMS.has(key) ? `${key}=${parsed.searchParams.get(key)}` : `${key}=~`));
   return query.length ? `${parsed.pathname}?${query.join('&')}` : parsed.pathname;
 }
