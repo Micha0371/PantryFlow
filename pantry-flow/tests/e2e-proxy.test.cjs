@@ -242,3 +242,14 @@ test('the request log records one line per forwarded request without query value
     }
   } finally { stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('a request log that cannot be written leaves the proxy answering (review finding)', async () => {
+  const fs = require('node:fs');
+  // A directory as the log path makes every append fail.
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'proxy-badlog-'));
+  const { call, stop } = await start({ logFile: dir });
+  try {
+    assert.equal(await call('GET', pantry), 200);
+    assert.equal(await call('GET', shopping), 200, 'the proxy still answers after a failed log write');
+  } finally { stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});

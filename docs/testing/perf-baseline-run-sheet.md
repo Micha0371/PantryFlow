@@ -68,18 +68,20 @@ The first seeds a set. The second removes both reserved accounts and all their r
 ## Agent steps
 
 **Setup:**
-- Free RAM before the Gradle build: close the emulator, and stop Docker once `e2e:prepare` has written `.verification/e2e-env.json`.
-- Build with `PANTRY_TEST_TARGET=device` and `PANTRY_TEST_ARCHITECTURES=arm64-v8a`, then start the stack again.
+- With the local stack running, run `PANTRY_TEST_TARGET=device npm run e2e:prepare`. The variable is read here, not by the build: it writes `EXPO_PUBLIC_SUPABASE_URL` into `.verification/e2e-env.json` as `http://127.0.0.1:54329` (device) instead of `http://10.0.2.2:54329` (emulator). Check that the file names 127.0.0.1 before building, because `adb reverse` does not serve 10.0.2.2.
+- Free RAM before the Gradle build: close the emulator, and stop Docker once `e2e:prepare` has written the file.
+- Build with `PANTRY_TEST_ARCHITECTURES=arm64-v8a npm run e2e:build` (without it the build makes an x86_64 APK). Then start the stack again.
 - Record the APK SHA-256 and mtime.
 - Start the proxy: `PANTRY_PROXY_LOG=<scratch>/requests-<set>.jsonl node scripts/e2e-proxy.cjs`.
   - Its log has one JSON line per forwarded request: start, ms, method, path, status, requestBytes and responseBytes.
   - It keeps only the values of `offset`, `limit`, `select` and `grant_type`, and logs no headers or bodies.
   - Bytes are counted as they cross the proxy, so a compressed answer counts at its compressed size.
+  - Requests answered by an injected fault (`/__test/fail-*`) are not logged; this run injects none.
 - Run `adb -s <serial> reverse tcp:54329 tcp:54329`.
 - Record the phone-to-PC clock offset: `adb shell date +%s%N` against the PC time.
 - Record:
   - the device model and Android version (`getprop ro.product.model`, `ro.build.version.release`);
-  - the font scale;
+  - the font scale (`settings get system font_scale`), the value M11 restores;
   - the transport;
   - Wi-Fi or USB;
   - the battery level.
@@ -100,7 +102,7 @@ Run counts follow KAN-111's call for repeated comparable runs.
 
 | ID | Metric | Sets | Method | Runs |
 | --- | --- | --- | --- | --- |
-| M1 | Cold start | p20, p150-s201 | `am force-stop com.pantryflow.test`, then `am start -W -n <activity>`, with the activity from `cmd package resolve-activity --brief com.pantryflow.test`; record TotalTime and WaitTime | 5 each |
+| M1 | Cold start (Alice signed in, so it includes restoring the stored session) | p20, p150-s201 | `am force-stop com.pantryflow.test`, then `am start -W -n <activity>`, with the activity from `cmd package resolve-activity --brief com.pantryflow.test`; record TotalTime and WaitTime | 5 each |
 | M2 | Time to usable pantry screen: session restored, household read, rows shown and tappable | p20, p150-s201 | `screenrecord` started before the intent; frame-step from the intent to the first frame with rows and no spinner. Then tap a row at once and note when Edit opens. The proxy log gives the auth, household and pantry request times | 5 each |
 | M3 | Inventory load and refresh: requests, pages, bytes, duration | all four | proxy log for the cold load and for one pull-to-refresh, on Pantry and on Shopping | 3 each |
 | M4 | Search responsiveness (UX-02) | p150-s201 | `dumpsys gfxinfo com.pantryflow.test reset`, type `Pantry 1` with `input text`, clear it, then `dumpsys gfxinfo` (frame count, janky frames, the 50th, 90th and 99th percentiles); screen recording for the time until the list settles | 3 |
@@ -110,7 +112,7 @@ Run counts follow KAN-111's call for repeated comparable runs.
 | M8 | Shopping completion and bulk writes (static review target 3) | p20 | one item checked as a single write; then the 20-item restock ("add all"), the 20-item completion, mark In Stock for 20, and reopen 20 ("Put all back on the list"); proxy: the write sequence and the time from the first request to the last answer; recording: visible progress. Re-seed `p20` between repetitions | 3 |
 | M9 | Network requests per common workflow | p20 and p150-s201 | from the proxy log: sign-in, open Pantry, open Shopping, change status, complete an item, bulk restock | 1, then checked once more |
 | M10 | Memory over navigation, refresh, account switch and background/foreground | p150-h1000 | `dumpsys meminfo com.pantryflow.test` (TOTAL PSS, Native Heap, Java Heap, Graphics) at start, then after each of 5 cycles (Pantry, Shopping, Settings, refresh, Home and back); then sign out, sign in as Bob, then Alice again, with readings | 1 series |
-| M11 | Large-font layout | p150-s201 | font scale 1.45 through `settings put system font_scale`; screenshots of Pantry, Shopping and Add Item; afterwards restore the owner's value (0.9) and read it back | 1 |
+| M11 | Large-font layout | p150-s201 | font scale 1.45 through `settings put system font_scale`; screenshots of Pantry, Shopping and Add Item; afterwards restore the value recorded at setup and read it back | 1 |
 
 For each measurement, record the time, the set, the run number, the raw value, and any deviation (a dropped transport, a stray touch, a system dialog).
 

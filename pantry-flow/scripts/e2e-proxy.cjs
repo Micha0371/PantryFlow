@@ -73,6 +73,7 @@ function lacksPkce(req, body) {
 // never write it. One JSON line per forwarded request: start time, duration, method, path, status and bytes.
 // The query keeps its parameter names but only the values of KEPT_PARAMS; no headers, bodies or tokens are logged.
 const logFile = process.env.PANTRY_PROXY_LOG;
+let logFailed = false;
 const KEPT_PARAMS = new Set(['offset', 'limit', 'select', 'grant_type']);
 function loggedPath(url) {
   const parsed = new URL(url, 'http://proxy.local');
@@ -83,7 +84,11 @@ function logRequest(req, arrived, status, requestBytes, responseBytes) {
   if (!logFile) return;
   const line = { start: new Date(arrived.wall).toISOString(), ms: Number(process.hrtime.bigint() - arrived.hr) / 1e6,
     method: req.method, path: loggedPath(req.url), status, requestBytes, responseBytes };
-  fs.appendFileSync(logFile, `${JSON.stringify(line)}\n`);
+  // A log that cannot be written must not take the proxy down mid-run: report it once and carry on.
+  try { fs.appendFileSync(logFile, `${JSON.stringify(line)}\n`); } catch (error) {
+    if (!logFailed) console.error(`Request log not written: ${error.message}`);
+    logFailed = true;
+  }
 }
 
 function forward(req, res, body, delayed, arrived) {
