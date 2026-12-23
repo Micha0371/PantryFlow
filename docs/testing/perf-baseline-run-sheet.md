@@ -76,7 +76,7 @@ The first seeds a set. The second removes both reserved accounts and all their r
   - Its log has one JSON line per forwarded request: start, ms, method, path, status, requestBytes and responseBytes.
   - It keeps only the values of `offset`, `limit`, `select` and `grant_type`, and logs no headers or bodies.
   - Bytes are counted as they cross the proxy, so a compressed answer counts at its compressed size.
-  - Requests answered by an injected fault (`/__test/fail-*`) are not logged; this run injects none.
+  - Pantry and shopping reads answered by an injected read fault (switched on through `/__test/fail-*`) are not logged; this run injects none.
 - Run `adb -s <serial> reverse tcp:54329 tcp:54329`.
 - Record the phone-to-PC clock offset: `adb shell date +%s%N` against the PC time.
 - Record:
