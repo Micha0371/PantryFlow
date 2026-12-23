@@ -14,7 +14,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: pantryflow-tests-${{ github.workflow }}-${{ github.ref }}
+  # KAN-337: a pending scheduled run that shares the push group is replaced by a newer push run and cancelled
+  # before any job starts, so scheduled-alert never runs. The schedule gets its own group.
+  group: pantryflow-tests-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-schedule' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 defaults:
   run:
