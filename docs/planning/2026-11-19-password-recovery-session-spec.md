@@ -339,6 +339,29 @@ stateDiagram-v2
 - **Sign-out from Settings and the delete-account screen (KAN-197, KAN-117 F3):** with a credential marker stored, sign-out is refused and nothing is sent. A session already gone ends "signed out" with no request. Otherwise the app sends a raw global logout. A 204, or an answer that this session is gone (`session_not_found`, `refresh_token_not_found`, `bad_jwt` on an unexpired token), ends "signed out". Any other answer removes the session on this device only, and the sign-in screen says "You are signed out on this device only. We could not sign out your other devices." (`signout_local_only`; German: "Nur auf diesem Gerät abgemeldet. Deine anderen Geräte konnten wir nicht abmelden."). That covers no answer within 20 s, a network error, 5xx, 403 `bad_jwt` on an expired token, and any other 403, for example for a deleted account (accepted: only a 204 proves a global logout). The local logout request is waited for 2 s at most (`LOCAL_FALLBACK_WAIT_MS`), on the proven path as well as here, because the request proves nothing; the 2 s never bounds a session read. A removal the store does not confirm shows the sign-out error. **Residual (owner-accepted):** auth-js retries a failing token refresh for about 25 s and then answers from the cached failure for 60 s. A sign-out whose session read starts that refresh ends in "Could not sign out. Please try again." (`err_signout`) after 20 s. A tap in the next 5 s fails at once. A tap in the following minute signs out on this device. Later taps repeat the cycle. More than 90 s before expiry, an offline sign-out reaches the fallback at once. A connection that hangs never fails the refresh: every tap ends in the error until it answers or the app restarts. Opened offline with an expired token, the app shows the restore error and Settings is not reachable.
 - **Wrong-purpose links** (signup confirmation, email change) arriving at `auth/reset`: there is no recovery mark, so the link is classified as NotRecovery and follows the existing confirmation behavior, including its active-session rejection. Recovery UI never appears.
 
+### 3.5 Module cohesion (KAN-330, 2026-12-23)
+
+**Decision (recommendation; the owner confirms it in the PR): no change.** `pantry-flow/lib/password-recovery.ts` stays one module. Assessed: 558 lines, unchanged since `fc6b1cf` (2026-12-18); line numbers refer to that commit. Size was not a criterion.
+
+| Responsibility (lines) | Own in-memory state | Ties to the rest of the file |
+|---|---|---|
+| Reset request and cooldown (18-62) | `requestActive` | No calls either way |
+| Link exchange (64-140) | `exchanges`, coalesced per code | Calls `reauthPass` and `endForeignSession` |
+| FinalSignOut (155-304) | `active`, one run, wakeable backoff | Shares `sleep` and `expiresSoon`; started by the update, the restart rules, the Retry button in `app/auth/reset.tsx` (`resumeFinalSignOut`) and `lib/password-change.ts` |
+| Bounded update and answer mapping (306-393) | the send window of `lib/auth-timeout.ts` | Starts FinalSignOut; `boundedUpdate` uses `sleep` and also serves the change path |
+| Reauth cleanup (399-514) | `reauthActive` | Shares `sleep`, `expiresSoon` and the backoff schedule |
+| Restart rules and local sign-out (516-558) | none | `resolveCredentialOp` drives both resume entries |
+
+Reasons:
+
+- **One protocol.** Exchange, update, FinalSignOut, reauth cleanup and restart rules move one persisted marker through its phases (3.2, 3.3). Their hand-overs rest on who holds the auth lock: `exchange`, `reauthPass` and `startFinalSignOut` assume the caller holds it, `resume*` take it themselves, and the lock is not reentrant. `startFinalSignOut` and `reauthSignInStep` are already exported with that precondition; a split would add exported lock preconditions on the `exchange` / `reauthPass` side.
+- **What is not shared.** The marker and the lock already live in `lib/auth-lifecycle.ts`, and each in-memory variable above has one user group. Shared state therefore does not rule a split out; the call edges and lock preconditions are why it gains little.
+- **Candidates.** FinalSignOut into its own module would need `sleep` (also used by `boundedUpdate` and the reauth cleanup) and `expiresSoon` shared or duplicated, and a changed import in `password-change.ts` or a re-export. The reset request is the one clean seam (no marker, no shared in-memory state), but it is about 45 lines and tied to the exchange by the PKCE verifier and the cooldown rule (3.3 NeutralSent).
+- **Cost.** Either move is tier H (auth, opus final review). Test harnesses load this file with their own stubs, so a new sibling needs wiring in them and its own `FILES` entry in `tests/dense-statements.test.cjs`; the floor of this file (348 statements) moves only if the remaining count falls below it. No behaviour, test seam or defect found here calls for that.
+- **Coverage.** The behaviour is pinned by `tests/password-recovery*.test.cjs`, `tests/credential-restart.test.cjs`, `tests/sign-out-local.test.cjs`, `tests/password-change*.test.cjs` and `tests/integration/password-recovery.integration.ts`.
+
+Reassess when a tier H change to this file adds a new responsibility, or a further user of the reset-request or FinalSignOut code; the reset request is then the first candidate. This agrees with the KAN-279 comment of 2026-12-19, except that it said the parts share the marker, the auth lock and the FinalSignOut loop state: the loop state is one module-level singleton that only the FinalSignOut code touches, though several callers in other modules start or resume it.
+
 ## 4. Password update and session contract
 
 ### 4.1 Session effects
