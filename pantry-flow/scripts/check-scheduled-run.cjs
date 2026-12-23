@@ -54,13 +54,17 @@ async function main({ fetch: fetchFn = globalThis.fetch, now = Date.now(), log =
     log(message);
     return code;
   } catch (error) {
-    log(`Could not check: ${error && error.message ? error.message : error}`);
+    log(`Could not check: ${error?.message || error}`);
     return 2;
   }
 }
 
 if (require.main === module) {
-  main().then(code => { process.exitCode = code; });
+  // main() catches its own errors; the rejection handler keeps any other failure from passing.
+  main().then(code => { process.exitCode = code; }, error => {
+    console.error(`Could not check: ${error?.message || error}`);
+    process.exitCode = 2;
+  });
 }
 
 module.exports = { evaluate, main, MAX_AGE_MS };
