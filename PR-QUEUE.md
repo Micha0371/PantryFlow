@@ -4,3 +4,4 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| ci/kan337-schedule-heartbeat | KAN-337 | 2026-12-23T04:10Z | CI-04 schedule heartbeat; no open PR |
