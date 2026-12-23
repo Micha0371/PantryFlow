@@ -6,7 +6,7 @@ const { fork } = require('node:child_process');
 
 // Drives the real test proxy against a stub upstream on free ports, so a running
 // local stack on 54321/54329 is never touched.
-async function start({ upstreamUp = true, fixtureScript, withPort = true, spawnLog } = {}) {
+async function start({ upstreamUp = true, fixtureScript, withPort = true, spawnLog, logFile } = {}) {
   const seen = [];
   const upstream = http.createServer((req, res) => {
     seen.push(`${req.method} ${req.url}`);
@@ -23,6 +23,8 @@ async function start({ upstreamUp = true, fixtureScript, withPort = true, spawnL
     ...(fixtureScript ? { PANTRY_PROXY_FIXTURE_SCRIPT: fixtureScript } : {}) };
   if (withPort) env.PANTRY_PROXY_PORT = '0'; else delete env.PANTRY_PROXY_PORT;
   if (spawnLog) env.PROXY_TEST_SPAWN_LOG = spawnLog;
+  // The request log is written only when a test asks for it, never from an inherited shell variable.
+  if (logFile) env.PANTRY_PROXY_LOG = logFile; else delete env.PANTRY_PROXY_LOG;
   const proxy = fork(path.join(__dirname, '../scripts/e2e-proxy.cjs'), [], {
     execArgv: withPort ? [] : ['-r', path.join(__dirname, 'fixtures/free-port-preload.cjs')],
     env,
@@ -214,4 +216,40 @@ test('the proxy source runs exactly one fixed fixture command', () => {
   const source = require('node:fs').readFileSync(path.join(__dirname, '../scripts/e2e-proxy.cjs'), 'utf8');
   assert.equal([...source.matchAll(/spawn\(/g)].length, 1);
   assert.equal([...source.matchAll(/'outside-write'/g)].length, 2, 'the fixed command appears only in its two argument lists');
+});
+
+// KAN-332: the request log for device performance runs keeps timing, sizes and the request shape, never secrets.
+test('the request log records one line per forwarded request without query values, headers or bodies', async () => {
+  const fs = require('node:fs');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'proxy-log-'));
+  const logFile = path.join(dir, 'requests.jsonl');
+  const { send, stop } = await start({ logFile });
+  try {
+    await send('GET', '/rest/v1/pantry_items?select=*&household_id=eq.hh-secret-id&offset=200&limit=200');
+    await send('POST', '/auth/v1/token?grant_type=password', '{"password":"pw-secret-value"}', { Authorization: 'Bearer tok-secret-value' });
+    await send('GET', '/__test/restore');
+    const text = fs.readFileSync(logFile, 'utf8');
+    for (const secret of ['hh-secret-id', 'pw-secret-value', 'tok-secret-value']) assert.ok(!text.includes(secret), `the log must not contain ${secret}`);
+    const lines = text.trim().split('\n').map(line => JSON.parse(line));
+    assert.equal(lines.length, 2, 'control requests are not logged');
+    assert.equal(lines[0].path, '/rest/v1/pantry_items?select=*&household_id=~&offset=200&limit=200');
+    assert.equal(lines[1].path, '/auth/v1/token?grant_type=password');
+    assert.deepEqual(lines.map(line => [line.method, line.status, line.responseBytes]), [['GET', 200, 2], ['POST', 200, 2]]);
+    assert.equal(lines[1].requestBytes, Buffer.byteLength('{"password":"pw-secret-value"}'));
+    for (const line of lines) {
+      assert.ok(Number.isFinite(line.ms) && line.ms >= 0, 'duration in milliseconds');
+      assert.ok(!Number.isNaN(Date.parse(line.start)), 'start is an ISO time');
+    }
+  } finally { stop(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('a request log that cannot be written leaves the proxy answering (review finding)', async () => {
+  const fs = require('node:fs');
+  // A directory as the log path makes every append fail.
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'proxy-badlog-'));
+  const { call, stop } = await start({ logFile: dir });
+  try {
+    assert.equal(await call('GET', pantry), 200);
+    assert.equal(await call('GET', shopping), 200, 'the proxy still answers after a failed log write');
+  } finally { stop(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
