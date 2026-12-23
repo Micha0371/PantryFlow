@@ -1,5 +1,6 @@
 // Local test-only transport: real Auth/PostgREST with controllable pantry faults.
 // No production imports, hosted URLs, tokens, or database bypass.
+const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -68,21 +69,42 @@ function lacksPkce(req, body) {
   return payload.code_challenge_method !== 's256';
 }
 
-function forward(req, res, body, delayed) {
+// Request log for device performance runs (KAN-332, KAN-111): off unless PANTRY_PROXY_LOG names a file, so e2e runs
+// never write it. One JSON line per forwarded request: start time, duration, method, path, status and bytes.
+// The query keeps its parameter names but only the values of KEPT_PARAMS; no headers, bodies or tokens are logged.
+const logFile = process.env.PANTRY_PROXY_LOG;
+const KEPT_PARAMS = new Set(['offset', 'limit', 'select', 'grant_type']);
+function loggedPath(url) {
+  const parsed = new URL(url, 'http://proxy.local');
+  const query = [...parsed.searchParams.keys()].map(key => (KEPT_PARAMS.has(key) ? `${key}=${parsed.searchParams.get(key)}` : `${key}=~`));
+  return query.length ? `${parsed.pathname}?${query.join('&')}` : parsed.pathname;
+}
+function logRequest(req, arrived, status, requestBytes, responseBytes) {
+  if (!logFile) return;
+  const line = { start: new Date(arrived.wall).toISOString(), ms: Number(process.hrtime.bigint() - arrived.hr) / 1e6,
+    method: req.method, path: loggedPath(req.url), status, requestBytes, responseBytes };
+  fs.appendFileSync(logFile, `${JSON.stringify(line)}\n`);
+}
+
+function forward(req, res, body, delayed, arrived) {
   const upstream = http.request({ hostname: '127.0.0.1', port: upstreamPort, path: req.url, method: req.method,
     headers: { ...req.headers, host: `127.0.0.1:${upstreamPort}` } }, response => {
     res.writeHead(response.statusCode, response.headers);
+    let responseBytes = 0;
+    response.on('data', chunk => { responseBytes += chunk.length; });
     response.pipe(res);
     response.on('end', () => {
       if (delayed) pendingWrites--;
+      logRequest(req, arrived, response.statusCode, body.length, responseBytes);
     });
   });
-  upstream.on('error', () => { res.writeHead(502); res.end('Local Supabase unavailable'); });
+  upstream.on('error', () => { res.writeHead(502); res.end('Local Supabase unavailable'); logRequest(req, arrived, 502, body.length, 0); });
   upstream.end(body);
 }
 
 const server = http.createServer(async (req, res) => {
   if (req.url.startsWith('/__test/')) return control(req, res);
+  const arrived = { wall: Date.now(), hr: process.hrtime.bigint() };
   const fault = readFault(req);
   if (fault) return json(res, 503, { message: fault });
   const chunks = [];
@@ -92,7 +114,7 @@ const server = http.createServer(async (req, res) => {
   const delayed = delayWrites && req.url.startsWith('/rest/v1/pantry_items') && req.method === 'PATCH';
   // 12 s: long enough to leave the screen mid-save, well under the 20 s data timeout (KAN-127).
   if (delayed) { writeStarted = true; pendingWrites++; await sleep(12000); }
-  forward(req, res, body, delayed);
+  forward(req, res, body, delayed, arrived);
 });
 server.listen(listenPort, '127.0.0.1', () => process.send?.({ ready: true, port: server.address().port }));
 process.on('SIGTERM', () => server.close(() => process.exit()));
