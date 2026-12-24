@@ -53,6 +53,7 @@ test('root layout mounts ShoppingProvider inside the household scope and around 
     '@/hooks/household-scope': { HouseholdProvider: host('HouseholdProvider') },
     '@/lib/auth': { AuthProvider: host('AuthProvider') },
     '@/components/LanguageSync': { LanguageSync: host('LanguageSync') },
+    '@/components/ScreenErrorBoundary': { ScreenErrorBoundary: host('ScreenErrorBoundary') },
     '@sentry/react-native': {}, 'react-native': { Linking: {} },
     '@/lib/crash-reporting': { initCrashReporting: () => false }, '@/lib/crash-verification': { registerCrashVerification: () => false },
     '@/lib/theme': { colors: {} },
@@ -62,7 +63,9 @@ test('root layout mounts ShoppingProvider inside the household scope and around 
     act(() => { renderer = create(React.createElement(Layout)); });
     const stack = renderer.root.findByType('Stack');
     const chain = ancestorsOf(stack);
-    assert.deepEqual(chain.slice(0, 4), ['ShoppingProvider', 'PantryProvider', 'HouseholdProvider', 'AuthProvider']);
+    // KAN-341: one error boundary around the stack, below the providers, and one above everything.
+    assert.deepEqual(chain.slice(0, 5), ['ScreenErrorBoundary', 'ShoppingProvider', 'PantryProvider', 'HouseholdProvider', 'AuthProvider']);
+    assert.equal(chain.at(-1), 'ScreenErrorBoundary');
     const modal = renderer.root.findAllByType('StackScreen').find(s => s.props.name === 'shopping-item/[id]');
     assert.ok(modal, 'shopping edit modal is registered');
     assert.equal(modal.props.options.presentation, 'modal');

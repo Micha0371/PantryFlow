@@ -312,6 +312,9 @@ export const en = {
   deletion_done_title: 'Your account was deleted',
   deletion_done_body: 'Your account, household and lists were deleted, and this device was signed out.',
   deletion_done_continue: 'Go to sign in',
+  // KAN-341: the error screen. ScreenErrorBoundary reads these directly, without I18nProvider.
+  error_screen_title: 'Something went wrong',
+  error_screen_message: 'This screen could not be shown.',
 };
 
 export type TranslationKey = keyof typeof en;

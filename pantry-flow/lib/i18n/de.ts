@@ -316,4 +316,7 @@ export const de: Record<TranslationKey, string> = {
   deletion_done_title: 'Dein Konto wurde gelöscht',
   deletion_done_body: 'Dein Konto, dein Haushalt und deine Listen wurden gelöscht, und dieses Gerät wurde abgemeldet.',
   deletion_done_continue: 'Zur Anmeldung',
+  // KAN-341: the error screen. ScreenErrorBoundary reads these directly, without I18nProvider.
+  error_screen_title: 'Etwas ist schiefgelaufen',
+  error_screen_message: 'Diese Ansicht konnte nicht angezeigt werden.',
 };

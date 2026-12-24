@@ -165,6 +165,7 @@ const TITLE_COUNTS = {
   'app/shopping-item/[id].tsx': 1,
   'components/EmptyState.tsx': 1,
   'components/FilterSheet.tsx': 1,
+  'components/ScreenErrorBoundary.tsx': 1,
 };
 
 function hasHeaderRole(opening, sf) {
