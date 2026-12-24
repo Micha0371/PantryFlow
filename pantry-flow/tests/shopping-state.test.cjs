@@ -683,3 +683,181 @@ test('the re-read after an unclear put all back is refreshing and keeps the rows
   assert.equal(f.first.items.length, 2);
   f.dispose();
 });
+
+// ---- KAN-340: the re-read owed after an unknown outcome survives the writes that supersede it ----
+const lost = () => Promise.reject(new TypeError('Network request failed'));
+const shown = list => list.map(i => [i.id, i.name, i.is_checked]).sort((a, b) => a[0].localeCompare(b[0]));
+// Answers every re-read the provider started, oldest first, with what the server holds.
+const answerReads = async (f, server, from = 1) => {
+  for (let i = from; i < f.reads.length; i++) await act(async () => f.reads[i].resolve(server));
+};
+const listed = async rows => { const f = fixture(); await act(async () => f.reads[0].resolve(rows)); return f; };
+const unclearWrite = async (f, op, write) => {
+  f.impl[op] = lost;
+  await act(async () => { await assert.rejects(write(), e => e.code === real.WRITE_UNCONFIRMED); });
+};
+
+const owedCases = [
+  { name: 'complete', op: 'check', write: f => f.first.completeItem('1'),
+    server: [row('1', 'Milk', true), row('2', 'Eggs', true)] },
+  { name: 'add', op: 'insert', write: f => f.first.addItem({ name: 'Bread' }),
+    server: [row('3', 'Bread'), row('1', 'Milk'), row('2', 'Eggs', true)] },
+  { name: 'rename', op: 'rename', write: f => f.first.renameItem('1', 'Oat milk'),
+    server: [row('1', 'Oat milk'), row('2', 'Eggs', true)] },
+  { name: 'delete', op: 'delete', write: f => f.first.deleteItem('1'),
+    server: [row('2', 'Eggs', true)] },
+];
+for (const { name, op, write, server } of owedCases) {
+  test(`an unclear ${name} followed by a completion before the re-read answers still ends in the server state (KAN-340)`, async () => {
+    const f = await listed([row('1', 'Milk'), row('2', 'Eggs')]);
+    await unclearWrite(f, op, () => write(f));
+    f.impl.check = async () => row('2', 'Eggs', true);
+    await act(async () => { await f.first.completeItem('2'); });
+    await answerReads(f, server);
+    assert.deepEqual(shown(f.first.items), shown(server));
+    assert.equal(f.first.refreshError, null);
+    f.dispose();
+  });
+}
+
+test('an unclear rename followed by a clear-completed before the re-read answers ends in the server state (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), doneRow('2', 'Eggs')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  f.impl.clearCompleted = async () => ['2'];
+  await act(async () => { await f.first.clearCompleted(); });
+  await answerReads(f, [row('1', 'Oat milk')]);
+  assert.deepEqual(shown(f.first.items), shown([row('1', 'Oat milk')]));
+  f.dispose();
+});
+
+test('an unclear rename followed by a put-all-back before the re-read answers ends in the server state (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), doneRow('2', 'Eggs')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  f.impl.check = async () => row('2', 'Eggs');
+  await act(async () => { await f.first.reopenCompleted(); });
+  const server = [row('1', 'Oat milk'), row('2', 'Eggs')];
+  await answerReads(f, server);
+  assert.deepEqual(shown(f.first.items), shown(server));
+  f.dispose();
+});
+
+for (const { name, op, run, server } of [
+  { name: 'clear-completed', op: 'clearCompleted', run: f => f.first.clearCompleted(), server: [row('1', 'Oat milk')] },
+  { name: 'put-all-back', op: 'check', run: f => f.first.reopenCompleted(), server: [row('1', 'Oat milk'), row('2', 'Eggs')] },
+]) {
+  test(`an unclear ${name} followed by a rename before the re-read answers ends in the server state (KAN-340)`, async () => {
+    const f = await listed([row('1', 'Milk'), doneRow('2', 'Eggs')]);
+    await unclearWrite(f, op, () => run(f));
+    f.impl.rename = async () => row('1', 'Oat milk');
+    await act(async () => { await f.first.renameItem('1', 'Oat milk'); });
+    await answerReads(f, server);
+    assert.deepEqual(shown(f.first.items), shown(server));
+    f.dispose();
+  });
+}
+
+test('a re-read answering while the superseding write is still pending is repeated after it, also when that write is refused (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), row('2', 'Eggs')]);
+  await unclearWrite(f, 'check', () => f.first.completeItem('1'));
+  const pending = deferred();
+  f.impl.rename = () => pending.promise;
+  let renaming;
+  act(() => { renaming = f.first.renameItem('2', 'Tea'); });
+  const server = [row('1', 'Milk', true), row('2', 'Eggs')];
+  await act(async () => f.reads[1].resolve(server));
+  await act(async () => {
+    pending.reject(Object.assign(new Error('refused'), { code: 'XX000' }));
+    await assert.rejects(renaming, /refused/);
+  });
+  assert.equal(f.reads.length, 3);
+  await answerReads(f, server, 2);
+  assert.deepEqual(shown(f.first.items), shown(server));
+  f.dispose();
+});
+
+test('an owed re-read that fails shows refreshError and is not repeated by a later write (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), row('2', 'Eggs')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  f.impl.check = async (_c, _h, _id, checked) => row('2', 'Eggs', checked);
+  await act(async () => { await f.first.completeItem('2'); });
+  assert.equal(f.reads.length, 3);
+  await act(async () => f.reads[1].reject(new Error('offline')));
+  assert.equal(f.first.refreshError, null, 'a superseded read reports nothing');
+  await act(async () => f.reads[2].reject(new Error('offline')));
+  assert.equal(f.first.refreshError, 'err_load_shopping');
+  assert.equal(f.first.refreshing, false);
+  await act(async () => { await f.first.reopenItem('2'); });
+  assert.equal(f.reads.length, 3);
+  f.dispose();
+});
+
+test('two unclear writes in a row are settled by exactly one re-read after the last (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), row('2', 'Eggs')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  await unclearWrite(f, 'check', () => f.first.completeItem('2'));
+  assert.equal(f.reads.length, 3, 'one re-read per unclear write, none added on top');
+  const server = [row('1', 'Oat milk'), row('2', 'Eggs', true)];
+  await answerReads(f, server);
+  assert.deepEqual(shown(f.first.items), shown(server));
+  f.impl.check = async (_c, _h, _id, checked) => row('2', 'Eggs', checked);
+  await act(async () => { await f.first.reopenItem('2'); });
+  assert.equal(f.reads.length, 3, 'nothing is owed any more');
+  f.dispose();
+});
+
+test('a superseded re-read cannot undo the confirmed write while a re-read is owed (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), row('2', 'Eggs')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  f.impl.check = async () => row('2', 'Eggs', true);
+  await act(async () => { await f.first.completeItem('2'); });
+  await act(async () => f.reads[1].resolve([row('1', 'Milk'), row('2', 'Eggs')]));
+  assert.equal(f.first.getItem('2').is_checked, true);
+  f.dispose();
+});
+
+test('a full read that lands settles the owed re-read (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  let full;
+  act(() => { full = f.first.fetchItems(); });
+  await act(async () => { f.reads[2].resolve([row('1', 'Oat milk')]); await full; });
+  f.impl.check = async () => row('1', 'Oat milk', true);
+  await act(async () => { await f.first.completeItem('1'); });
+  assert.equal(f.reads.length, 3);
+  f.dispose();
+});
+
+test('an owed re-read does not carry over to the next household (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), row('2', 'Eggs')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  const pending = deferred();
+  f.impl.check = () => pending.promise;
+  let completing;
+  act(() => { completing = f.first.completeItem('2'); });
+  f.change({ id: 'u' }, 'h2');
+  assert.equal(f.reads.length, 3, "the new household's own load");
+  await act(async () => { pending.resolve(row('2', 'Eggs', true)); await completing; });
+  assert.equal(f.reads.length, 3, 'the old write re-reads nothing');
+  await act(async () => f.reads[2].resolve([row('x', 'Tea', false, 'h2')]));
+  f.impl.check = async () => row('x', 'Tea', true, 'h2');
+  await act(async () => { await f.first.completeItem('x'); });
+  assert.equal(f.reads.length, 3);
+  f.dispose();
+});
+
+test('a missing-record failure while a re-read is owed fails as refreshError, not as a silent stale list (KAN-340)', async () => {
+  const f = await listed([row('1', 'Milk'), row('2', 'Eggs'), row('3', 'Rice')]);
+  await unclearWrite(f, 'rename', () => f.first.renameItem('1', 'Oat milk'));
+  f.impl.check = async () => { throw Object.assign(new Error('gone'), { code: 'PF_SHOPPING_MISSING' }); };
+  await act(async () => { await assert.rejects(f.first.completeItem('2'), e => e.code === 'PF_SHOPPING_MISSING'); });
+  assert.equal(f.reads.length, 3);
+  await act(async () => f.reads[2].reject(new Error('offline')));
+  assert.equal(f.first.refreshError, 'err_load_shopping');
+  assert.equal(f.first.error, null, 'no full-screen load error');
+  f.impl.check = async (_c, _h, _id, checked) => row('3', 'Rice', checked);
+  await act(async () => { await f.first.completeItem('3'); });
+  // The rename is still unconfirmed on screen, so the list must keep saying it may be stale.
+  assert.equal(f.first.refreshError, 'err_load_shopping');
+  assert.equal(f.first.error, null);
+  f.dispose();
+});

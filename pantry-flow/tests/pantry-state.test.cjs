@@ -447,3 +447,46 @@ test('a missing result that arrives after a household change neither re-reads no
   assert.equal(f.first.error, null);
   f.dispose();
 });
+
+// ---- KAN-340: the re-read owed after an unknown outcome survives the writes that supersede it ----
+const owedRow = (id, name, status = 'in_stock') => ({ ...row(id), name, status });
+const owedShown = list => list.map(i => [i.id, i.name, i.status]).sort((a, b) => a[0].localeCompare(b[0]));
+const lost = { data: null, error: { message: 'TypeError: Network request failed', code: '' } };
+const owedCases = [
+  { name: 'edit', write: f => f.first.updateItem('1', owedRow('1', 'Oat milk')),
+    server: [owedRow('1', 'Oat milk'), owedRow('2', 'Eggs', 'low')] },
+  { name: 'delete', write: f => f.first.deleteItem('1'), server: [owedRow('2', 'Eggs', 'low')] },
+  { name: 'add', write: f => f.first.addItem(owedRow('3', 'Bread')),
+    server: [owedRow('3', 'Bread'), owedRow('1', 'Milk'), owedRow('2', 'Eggs', 'low')] },
+];
+for (const { name, write, server } of owedCases) {
+  test(`an unclear pantry ${name} followed by another edit before the re-read answers ends in the server state (KAN-340)`, async () => {
+    const f = fixture();
+    await act(async () => f.reads[0].resolve([owedRow('1', 'Milk'), owedRow('2', 'Eggs')]));
+    f.mutation(lost);
+    await act(async () => { await assert.rejects(write(f), e => e.code === data.WRITE_UNCONFIRMED); });
+    f.mutation({ data: owedRow('2', 'Eggs', 'low'), error: null });
+    await act(async () => { await f.first.updateItem('2', owedRow('2', 'Eggs', 'low')); });
+    for (let i = 1; i < f.reads.length; i++) await act(async () => f.reads[i].resolve(server));
+    assert.deepEqual(owedShown(f.first.items), owedShown(server));
+    assert.equal(f.first.refreshError, null);
+    f.dispose();
+  });
+}
+
+// Guard: an unclear status write was already covered by the unconfirmed mark (A1) before KAN-340.
+test('an unclear status write followed by another edit ends in the server state and clears the mark (KAN-340)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([owedRow('1', 'Milk'), owedRow('2', 'Eggs')]));
+  f.mutation(lost);
+  await act(async () => { await assert.rejects(f.first.setItemStatus('1', 'low')); });
+  assert.equal(f.first.isUnconfirmed('1'), true);
+  f.mutation({ data: owedRow('2', 'Eggs', 'low'), error: null });
+  await act(async () => { await f.first.updateItem('2', owedRow('2', 'Eggs', 'low')); });
+  assert.equal(f.reads.length, 3, 'one re-read per write, not two');
+  const server = [owedRow('1', 'Milk', 'low'), owedRow('2', 'Eggs', 'low')];
+  for (let i = 1; i < f.reads.length; i++) await act(async () => f.reads[i].resolve(server));
+  assert.deepEqual(owedShown(f.first.items), owedShown(server));
+  assert.equal(f.first.isUnconfirmed('1'), false);
+  f.dispose();
+});
