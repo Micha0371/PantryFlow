@@ -42,7 +42,7 @@ function render({ items: initial = [mk('1', 'Milk', 'in_stock')], addItem, shopp
   const expoRouter = { useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }), useScrollToTop: () => {}, useFocusEffect: cb => React.useEffect(() => { const c = cb(); cleanups.push(c); return c; }, [cb]) };
   const mutation = load('hooks/useItemMutation.ts', { 'expo-router': expoRouter });
   const shoppingStub = { useShoppingItems: () => ({ loading: shoppingLoading, error: shoppingError, refreshError: store.shoppingRefreshError, items: store.shopping, scopeCheck: () => () => store.scopeLive !== false,
-    addItem: async input => { log.adds.push(input); return (addItem ?? (async () => ({})))(input); },
+    addItem: async (input, options) => { log.adds.push(input); return (addItem ?? (async () => ({})))(input, options); },
     reopenItem: async id => { log.reopens.push(id); return (reopenItem ?? (async () => ({})))(id); },
     deleteItem: async id => { log.deletes.push(id); return (deleteItem ?? (async () => { store.shopping = store.shopping.filter(e => e.id !== id); store.force(); }))(id); } }) };
   const prompt = load('hooks/useShoppingPrompt.ts', { 'react-native': native, '@/hooks/useShoppingItems': shoppingStub,
@@ -932,5 +932,18 @@ test('an expiry while Undo is in flight does not drop the row, so a failed Undo 
     await h.flush();
     assert.equal(h.log.adds.length, 2);
     assert.equal(undoRows(h).length, 0);
+  } finally { h.unmount(); }
+});
+
+test('Undo of a long-named entry asks to restore it, so the name is not refused (KAN-338)', async () => {
+  const name = 'n'.repeat(200);
+  const options = [];
+  const h = render(removable({ shopping: [openEntry('s1', name, { pantry_item_id: '1' })], addItem: async (input, option) => { options.push([input.name, option]); } }));
+  try {
+    pressCart(h);
+    await h.flush();
+    pressUndo(h);
+    await h.flush();
+    assert.deepEqual(options, [[name, { storedName: name }]]);
   } finally { h.unmount(); }
 });

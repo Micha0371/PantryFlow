@@ -16,7 +16,8 @@ const OPTIONS: StatusKey[] = ['in_stock', 'low', 'out'];
 interface Props {
   anchor: Frame | null;
   itemName: string;
-  current: StatusKey;
+  // The stored value; an unknown one (KAN-338) marks no option.
+  current: string;
   onSelect: (next: StatusKey) => void;
   onDismiss: () => void;
   returnFocusTo?: React.RefObject<ViewRef | null>;
@@ -46,7 +47,7 @@ export function StatusSelector({ anchor, itemName, current, onSelect, onDismiss,
     };
   }, [open]);
 
-  // Once placed, move accessibility focus to the current option.
+  // Once placed, move accessibility focus to the current option, or to the first one when none is checked.
   const placed = open && size != null;
   useEffect(() => {
     if (placed) focusNode(currentRef);
@@ -58,6 +59,7 @@ export function StatusSelector({ anchor, itemName, current, onSelect, onDismiss,
   }, []);
 
   if (!anchor) return null;
+  const focused = OPTIONS.find(status => status === current) ?? OPTIONS[0];
   const pos = size ? placeMenu(anchor, size, screen, insets, MARGIN) : null;
   // The menu is invisible until measured and placed; keep it out of the accessibility tree meanwhile.
   const hiddenProps = pos ? {} : { importantForAccessibility: 'no-hide-descendants' as const, accessibilityElementsHidden: true };
@@ -83,7 +85,7 @@ export function StatusSelector({ anchor, itemName, current, onSelect, onDismiss,
           return (
             <Pressable
               key={status}
-              ref={checked ? currentRef : undefined}
+              ref={status === focused ? currentRef : undefined}
               onPress={() => (checked ? onDismiss() : onSelect(status))}
               accessibilityRole="radio"
               accessibilityState={{ checked }}

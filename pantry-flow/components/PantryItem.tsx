@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import { StatusBadge } from './StatusBadge';
 import { useTranslation } from '@/lib/i18n';
-import { categoryKey, locationKey } from '@/lib/constants';
+import { categoryKey, locationKey, statusKey } from '@/lib/constants';
 import type { Frame } from '@/lib/status-menu';
 import type { ViewRef } from './StatusSelector';
 import type { PantryItem as PantryItemData } from '@/hooks/usePantryItems';
@@ -51,7 +51,7 @@ export function PantryItem({
         onPress={openStatus}
         disabled={statusDisabled}
         accessibilityRole="button"
-        accessibilityLabel={`${item.name}, ${t(`status_${item.status}`)}`}
+        accessibilityLabel={`${item.name}, ${t(`status_${statusKey(item.status)}`)}`}
         accessibilityHint={t('status_change_hint')}
         accessibilityState={{ disabled: !!statusDisabled, busy: !!statusBusy, expanded: !!statusExpanded }}
         style={({ pressed }) => [styles.status, stacked && styles.statusStacked, pressed && styles.pressed]}

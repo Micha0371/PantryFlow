@@ -150,7 +150,8 @@ function EditShoppingItemContent() {
 
           <Input
             label={t('item_name')}
-            maxLength={SHOPPING_NAME_MAX}
+            // Android cuts a value longer than maxLength, so a longer stored name raises it (KAN-338).
+            maxLength={Array.from(item.name).length > SHOPPING_NAME_MAX ? item.name.length : SHOPPING_NAME_MAX}
             editable={!busy}
             value={name}
             onChangeText={setName}

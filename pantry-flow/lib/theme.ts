@@ -17,17 +17,21 @@ export const colors = {
     in_stock: '#5B8C6A',
     low: '#C48B2A',
     out: '#B0544C',
+    // A status from a newer app version (KAN-338): neutral grey.
+    unknown: '#7F8A83',
   },
   // Status words (4.5:1); status keeps the dot and the outlined badge border.
   statusText: {
     in_stock: '#416B4E',
     low: '#7D5310',
     out: '#963D36',
+    unknown: '#465B4D',
   },
   statusBg: {
     in_stock: '#E3EEE5',
     low: '#F6E7CC',
     out: '#F1D9D6',
+    unknown: '#E6E4DC',
   },
 } as const;
 

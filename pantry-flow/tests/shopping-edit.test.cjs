@@ -455,3 +455,22 @@ test('tapping Other on an entry without a category keeps the form clean', () => 
     assert.equal(log.back, 1);
   } finally { act(() => renderer.unmount()); }
 });
+
+test('a longer stored name raises the field limit and is saved unchanged with a new note (KAN-338)', async () => {
+  const name = 'n'.repeat(200);
+  const calls = [];
+  const long = { ...existing, name };
+  const { renderer, log, by, field } = render({ state: { getItem: () => long, items: [long], updateDetails: async (id, d) => { calls.push(d); } } });
+  try {
+    assert.equal(field().props.maxLength, 200);
+    act(() => by('shopping-edit-note').props.onChangeText('two'));
+    await act(async () => by('shopping-edit-save').props.onPress());
+    assert.deepEqual(calls, [{ name, category: null, note: 'two' }]);
+    assert.equal(log.back, 1);
+  } finally { act(() => renderer.unmount()); }
+});
+
+test('a name within the limit keeps the field limit (KAN-338)', () => {
+  const { renderer, field } = render();
+  try { assert.equal(field().props.maxLength, 120); } finally { act(() => renderer.unmount()); }
+});

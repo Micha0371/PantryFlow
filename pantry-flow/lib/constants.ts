@@ -1,3 +1,5 @@
+import type { StatusKey } from './theme';
+
 // Language-agnostic internal keys. Display is derived via t(`cat_${key}`) / t(`loc_${key}`).
 export const CATEGORIES = [
   'dairy',
@@ -38,3 +40,6 @@ export const categoryKey = (value: string): string =>
   (CATEGORIES as readonly string[]).includes(value) ? value : 'other';
 export const locationKey = (value: string): string =>
   (LOCATIONS as readonly string[]).includes(value) ? value : 'other';
+// A status has no "other": an unknown one displays as Unknown (KAN-338).
+export const statusKey = (value: string): StatusKey | 'unknown' =>
+  (STATUSES as readonly string[]).includes(value) ? value as StatusKey : 'unknown';
