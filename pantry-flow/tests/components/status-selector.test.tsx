@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { StatusSelector } from '../../components/StatusSelector';
 
@@ -38,6 +38,16 @@ test('marks only the current status as checked', async () => {
     const p = screen.getByTestId(`status-option-${s}`).props;
     expect(p['aria-checked'] ?? p.accessibilityState?.checked).toBeFalsy();
   }
+});
+
+test('an unknown current status marks no option, and picking one selects it (KAN-338)', async () => {
+  const { onSelect } = await setup({ current: 'expired' });
+  for (const s of ['in_stock', 'low', 'out']) {
+    const p = screen.getByTestId(`status-option-${s}`).props;
+    expect(p['aria-checked'] ?? p.accessibilityState?.checked).toBeFalsy();
+  }
+  await fireEvent.press(screen.getByTestId('status-option-in_stock'));
+  expect(onSelect).toHaveBeenCalledWith('in_stock');
 });
 
 test('each option has at least 48 dp height', async () => {
@@ -103,4 +113,14 @@ test('option labels size the menu to their text instead of a zero flex basis', a
   expect(label.flexBasis).toBeUndefined();
   expect(label.flexGrow).toBe(1);
   expect(label.flexShrink).toBe(1);
+});
+
+test.each([['expired', 'in_stock'], ['out', 'out']])('once placed, screen reader focus moves into the menu (current %s: %s) (KAN-338)', async (current, focused) => {
+  const rn = jest.requireActual('react-native');
+  const find = jest.spyOn(rn, 'findNodeHandle').mockImplementation((node: any) => node?.props?.testID ?? null);
+  const focus = jest.spyOn(AccessibilityInfo, 'setAccessibilityFocus').mockImplementation(() => {});
+  await setup({ current });
+  expect(focus).toHaveBeenLastCalledWith(`status-option-${focused}`);
+  find.mockRestore();
+  focus.mockRestore();
 });

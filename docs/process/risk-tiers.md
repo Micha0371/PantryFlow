@@ -64,6 +64,15 @@ Owner decision, 2026-12-12, after the 2026-12-12 quality assessment graded 12.7 
 - **Close bundle (owner decision, 2026-12-19).** A merge go may also name the package's close bundle, as one scoped authorization: the close-out comment on the named ticket and its transition to the named status, notes on named related tickets, adding the package's metrics row to the day's metrics PR (whose merge needs its own go), the deletion of the merged head's remote branch, and the removal of the package's worktrees. Each write is still previewed first. Anything not on the named list needs its own go. A general phrase such as "do all clean out" does not name a bundle: the go names each item, or says "close bundle" for a list the agent gave in its go request, and the target status comes from the go, never from the agent. Precedent: the owner's "merge #N and do all clean out" gos on 2026-12-19, after which the Jira close still asked for a separate go.
 - **Standing close go (owner decision, 2026-12-22).** After a ticket's PR has merged, the agent posts the close-out comment, moves that ticket to Fertig and adds its metrics row to the day's metrics PR without a further go, when every acceptance criterion is met. If anything from the owner is missing, for example a device test, the ticket stays open and the agent says what is missing. The owner's own working time is asked for or marked open, never estimated. Every other status change, and every other item of a close bundle, still needs its go.
 
+## Migrations that widen a value (KAN-338, 2026-12-24)
+
+Owner decision, 2026-12-24. An installed build reads the hosted database as it is now. A migration that adds a status value or lengthens a name can therefore break a build that was released before it.
+
+- **Order.** Such a migration goes to the hosted database only once the oldest build that is still allowed to run tolerates the change. "Allowed to run" means every build the owner has not yet declared obsolete, at minimum what each Play track (internal, closed) currently serves.
+- **Check.** Play shows the tolerant build as fully rolled out in every track, and the owner confirms it is installed on the test devices.
+- **Older builds.** There is no forced minimum version yet. Until there is one, the owner decides when older builds stop counting, and that decision is recorded in the migration's plan.
+- **What tolerates.** Builds that contain KAN-338 read an unknown item status and a longer pantry or shopping name. Builds up to 0.1.5 reject them, and only this rule protects them. Any other widened value needs its own check against the build's read code.
+
 ## Merge order across parallel sessions
 
 Owner decision, 2026-12-19. After any merge into `main`, every other open PR is behind. When `github.py merge` later merges one of them, it first updates that branch (at most 3 times per merge run), and each update reruns that PR's whole CI (about 40 minutes with Android). Precedent: #304 reran its full CI after the docs PR #305 merged during its wait.
@@ -122,6 +131,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-20 (owner decision):** the "No PR until ready (experiment B1)" section was added; self-admission, one open PR at a time, for 30 merged PRs.
 - **2026-12-22 (owner decision):** the PR template got all six mandatory fields and the `B1:` line, and the `pr-description` job checks that they are filled in; it is not a required check.
 - **2026-12-22 (owner decisions; same rules for local and cloud sessions):** the "PR queue" section and the standing close go under "Package close" were added; "Rules that never relax" now says when pushing and opening a PR need a go, and names force-pushes. `CLAUDE.md` was added so that Claude Code always loads `AGENTS.md`.
+- **2026-12-24 (KAN-338; owner decision):** the "Migrations that widen a value" section was added.
 
 ## Open questions
 

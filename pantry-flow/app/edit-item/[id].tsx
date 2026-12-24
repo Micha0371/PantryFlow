@@ -27,7 +27,7 @@ import { orderByUsage } from '@/lib/chip-order';
 import { usePantryItems } from '@/hooks/usePantryItems';
 import { useTranslation } from '@/lib/i18n';
 import { CATEGORIES, LOCATIONS, STATUSES, categoryKey, locationKey } from '@/lib/constants';
-import { colors, formLayout, radii, spacing, typography, StatusKey } from '@/lib/theme';
+import { colors, formLayout, radii, spacing, typography } from '@/lib/theme';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
 import { useFormError } from '@/hooks/useFormError';
 import { useDiscardGuard } from '@/hooks/useDiscardGuard';
@@ -57,7 +57,8 @@ function EditItemModalContent() {
   const [name, setName] = useState('');
   const [category, setCategory] = useState<string>('other');
   const [location, setLocation] = useState<string>('pantry');
-  const [status, setStatus] = useState<StatusKey>('in_stock');
+  // The stored value may be unknown to this build (KAN-338): then no pill is selected and a save keeps it.
+  const [status, setStatus] = useState<string>('in_stock');
   const [hydrated, setHydrated] = useState(false);
   const { busy, run } = useItemMutation();
   const stillSaving = useStillSaving(busy && !prompting);
@@ -116,7 +117,8 @@ function EditItemModalContent() {
       setError(t('err_required_name'));
       return;
     }
-    if (Array.from(trimmed).length > ITEM_NAME_MAX) {
+    // A longer stored name may stay as it is (KAN-338); a changed one must fit.
+    if (Array.from(trimmed).length > ITEM_NAME_MAX && trimmed !== item.name.trim()) {
       setError(t('err_item_name_length')); return;
     }
     setError(null);
@@ -172,7 +174,8 @@ function EditItemModalContent() {
           <Input
             label={t('item_name')}
             placeholder={t('item_name_placeholder')}
-            maxLength={ITEM_NAME_MAX}
+            // Android cuts a value longer than maxLength, so a longer stored name raises it (KAN-338).
+            maxLength={Array.from(item.name).length > ITEM_NAME_MAX ? item.name.length : ITEM_NAME_MAX}
             editable={!busy}
             value={name}
             onChangeText={setName}

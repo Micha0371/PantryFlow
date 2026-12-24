@@ -30,7 +30,7 @@ import { useShoppingItems } from '@/hooks/useShoppingItems';
 import { bulkActionPlans, cartIsActive, cartRemoval, planCartToggle, restockFailure, restockOutcome, type CartRemoval } from '@/lib/pantry-shopping';
 import { isUnconfirmedWrite, shoppingErrorKey, type ShoppingItem as ShoppingItemData } from '@/lib/shopping-data';
 import { filterPantryItems } from '@/lib/pantry-search';
-import { CATEGORIES, categoryKey } from '@/lib/constants';
+import { CATEGORIES, categoryKey, statusKey } from '@/lib/constants';
 import { PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, itemSaveErrorKey } from '@/lib/pantry-data';
 import type { PantryItem as PantryItemData } from '@/hooks/usePantryItems';
 import type { Frame } from '@/lib/status-menu';
@@ -184,7 +184,7 @@ export default function PantryScreen() {
       if (result.kind === 'changed' && prompt.wouldOffer(result.item, result.previous)) {
         void prompt.offer({ saved: result.item, previous: result.previous, current });
       } else {
-        announce(`${result.item.name}, ${t(`status_${result.item.status}`)}`);
+        announce(`${result.item.name}, ${t(`status_${statusKey(result.item.status)}`)}`);
       }
     }, () => {}, (e) => {
       const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined;
@@ -292,7 +292,7 @@ export default function PantryScreen() {
     const { snapshot } = current;
     let failure: unknown;
     try {
-      await addItem({ name: snapshot.name, pantryItemId: snapshot.pantryItemId, category: snapshot.category, note: snapshot.note });
+      await addItem({ name: snapshot.name, pantryItemId: snapshot.pantryItemId, category: snapshot.category, note: snapshot.note }, { storedName: snapshot.name });
     } catch (e) {
       failure = e ?? new Error('unknown');
     } finally {

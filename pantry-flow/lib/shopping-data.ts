@@ -38,9 +38,11 @@ function coded(message: string, code: string) {
   return Object.assign(new Error(message), { code });
 }
 
-export function validateShoppingName(name: string): string {
+// `storedName` is the name the entry already has (or had, when a removed entry is re-created): unchanged, it may
+// be longer than the limit, as a newer app version may have written it (KAN-338).
+export function validateShoppingName(name: string, storedName?: string): string {
   const trimmed = name.trim();
-  if (!trimmed || Array.from(trimmed).length > SHOPPING_NAME_MAX) {
+  if (!trimmed || (Array.from(trimmed).length > SHOPPING_NAME_MAX && trimmed !== storedName)) {
     throw coded('Invalid shopping item name', 'PF_INVALID_SHOPPING');
   }
   return trimmed;
@@ -92,7 +94,10 @@ export function parseShoppingItem(value: unknown): ShoppingItem {
   if (typeof row.is_checked !== 'boolean' || row.is_checked !== (row.completed_at !== null)) {
     throw new Error('Invalid shopping item state');
   }
-  if (validateShoppingName(row.name as string) !== row.name) {
+  // A name longer than SHOPPING_NAME_MAX is read as stored: a newer app version may allow it (KAN-338).
+  // Blank and untrimmed names are still refused; a new or changed name keeps the limit.
+  const name = row.name as string;
+  if (!name || name.trim() !== name) {
     throw new Error('Invalid shopping item name');
   }
   return parsed as unknown as ShoppingItem;
@@ -130,9 +135,9 @@ export async function fetchAllShoppingItems(client: SupabaseClient, householdId:
 }
 
 export async function insertShoppingItem(
-  client: SupabaseClient, householdId: string, userId: string, input: NewShoppingItemInput,
+  client: SupabaseClient, householdId: string, userId: string, input: NewShoppingItemInput, storedName?: string,
 ): Promise<ShoppingItem> {
-  const name = validateShoppingName(input.name);
+  const name = validateShoppingName(input.name, storedName);
   const details: { category?: string | null; note?: string | null } = {};
   if (input.category !== undefined) details.category = input.category;
   if (input.note !== undefined) details.note = validateShoppingNote(input.note);
@@ -160,10 +165,10 @@ export async function renameShoppingItem(client: SupabaseClient, householdId: st
 
 // One update for name, category and note together, so a partial save cannot happen.
 export async function updateShoppingDetails(
-  client: SupabaseClient, householdId: string, id: string, details: ShoppingDetails,
+  client: SupabaseClient, householdId: string, id: string, details: ShoppingDetails, storedName?: string,
 ) {
   return updateShoppingItem(client, householdId, id, {
-    name: validateShoppingName(details.name), category: details.category, note: validateShoppingNote(details.note),
+    name: validateShoppingName(details.name, storedName), category: details.category, note: validateShoppingNote(details.note),
   });
 }
 

@@ -6,7 +6,6 @@ import { hasOpenShoppingEntry, isUnconfirmedWrite, shoppingErrorKey } from '@/li
 import { offersShoppingAdd } from '@/lib/pantry-shopping';
 import { useTranslation } from '@/lib/i18n';
 import type { PantryItem } from '@/lib/pantry-data';
-import type { StatusKey } from '@/lib/theme';
 
 // Resolves true on the affirmative button, false on the other button or dismissal.
 export function ask(title: string, message: string, addLabel: string, skipLabel: string): Promise<boolean> {
@@ -69,13 +68,13 @@ export function useShoppingPrompt() {
   // The synchronous decision shared by offer() and the caller's announcement: a change to low or out
   // in the current household that is not already open on the list (KAN-138). While the list is loading
   // or failed, ask as before.
-  const wouldOffer = (saved: PantryItem, previous: StatusKey): boolean => {
+  const wouldOffer = (saved: PantryItem, previous: string): boolean => {
     if (!offersShoppingAdd(previous, saved.status) || saved.household_id !== householdRef.current) return false;
     const list = listRef.current;
     return list.loading || Boolean(list.error) || !hasOpenShoppingEntry(list.items, { name: saved.name, pantryItemId: saved.id });
   };
 
-  const offer = async (args: { saved: PantryItem; previous: StatusKey; current: () => boolean }): Promise<void> => {
+  const offer = async (args: { saved: PantryItem; previous: string; current: () => boolean }): Promise<void> => {
     const { saved, previous, current } = args;
     if (!current() || !wouldOffer(saved, previous)) return;
     const mine = ++token.current;

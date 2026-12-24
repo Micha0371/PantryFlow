@@ -1,18 +1,20 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography, StatusKey } from '@/lib/theme';
+import { colors, radii, spacing, typography } from '@/lib/theme';
 import { useTranslation } from '@/lib/i18n';
+import { statusKey } from '@/lib/constants';
 
-export function StatusBadge({ status, outlined = false }: { status: StatusKey; outlined?: boolean }) {
+export function StatusBadge({ status, outlined = false }: { status: string; outlined?: boolean }) {
   const { t } = useTranslation();
-  const fg = colors.status[status];
-  const textColor = colors.statusText[status];
-  const bg = colors.statusBg[status];
+  const key = statusKey(status);
+  const fg = colors.status[key];
+  const textColor = colors.statusText[key];
+  const bg = colors.statusBg[key];
 
   return (
     <View style={[styles.badge, { backgroundColor: bg }, outlined && { borderWidth: 1, borderColor: fg }]}>
       <View style={[styles.dot, { backgroundColor: fg }]} />
-      <Text style={[styles.text, { color: textColor }]}>{t(`status_${status}`)}</Text>
+      <Text style={[styles.text, { color: textColor }]}>{t(`status_${key}`)}</Text>
     </View>
   );
 }

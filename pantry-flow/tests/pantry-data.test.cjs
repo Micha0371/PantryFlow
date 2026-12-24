@@ -15,7 +15,7 @@ test('validation rejects API-bypass values and permits bounded Unicode names', (
   assert.equal(Object.hasOwn(validateItem(row()), 'created_by'), false);
   assert.doesNotThrow(() => validateItem({ ...row(), name: '\u{1F34E}'.repeat(120) }));
   assert.doesNotThrow(() => parseItem({ ...row(), created_by: null }));
-  assert.throws(() => parseItem({ ...row(), status: 'invalid' }));
+  assert.doesNotThrow(() => parseItem({ ...row(), status: 'invalid' })); // KAN-338: kept, shown as unknown
   assert.throws(() => parseItem({ ...row(), household_id: null }));
 });
 

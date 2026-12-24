@@ -12,7 +12,8 @@ export interface PantryItem {
   id: string;
   household_id: string;
   name: string;
-  status: StatusKey;
+  // The stored value. A newer app version may have written one that is not a StatusKey (KAN-338): see statusKey.
+  status: string;
   category: string;
   location: string;
   created_by: string | null;
@@ -21,7 +22,7 @@ export interface PantryItem {
 }
 
 export interface NewItemInput { name: string; category: string; location: string }
-export interface UpdateItemInput extends NewItemInput { status: StatusKey }
+export interface UpdateItemInput extends NewItemInput { status: string }
 
 export const ITEM_NAME_MAX = 120;
 export { PAGE_SIZE };
@@ -59,20 +60,21 @@ export const PANTRY_STATUS_CONFLICT = 'PF_PANTRY_STATUS_CONFLICT';
 export const PANTRY_STATUS_UNKNOWN = 'PF_PANTRY_STATUS_UNKNOWN';
 
 export type StatusWriteResult =
-  | { kind: 'changed'; item: PantryItem; previous: StatusKey }
+  | { kind: 'changed'; item: PantryItem; previous: string }
   | { kind: 'already'; item: PantryItem };
 
 // Status-only compare-and-set: the write matches only while the row still holds
 // the status the caller saw, so it never overwrites a concurrent rename. A miss
-// is re-read once and retried against the database status (design 5.11).
+// is re-read once and retried against the database status (design 5.11). A status this build does not know,
+// set elsewhere since the caller looked, is not retried against: that is a conflict (KAN-338).
 export async function writeItemStatus(
-  client: SupabaseClient, householdId: string, id: string, previous: StatusKey, next: StatusKey,
+  client: SupabaseClient, householdId: string, id: string, previous: string, next: StatusKey,
 ): Promise<StatusWriteResult> {
-  const valid = (value: string) => (STATUSES as readonly string[]).includes(value);
-  if (!valid(next) || !valid(previous)) throw new Error('Invalid pantry item');
+  // `previous` is the stored value and may be unknown to this build (KAN-338); only the new one must be known.
+  if (!(STATUSES as readonly string[]).includes(next)) throw new Error('Invalid pantry item');
   const uncertain = (cause: unknown) => Object.assign(
     new Error('Pantry status change outcome is unknown', { cause }), { code: PANTRY_STATUS_UNKNOWN });
-  const attempt = async (prev: StatusKey): Promise<PantryItem | null> => {
+  const attempt = async (prev: string): Promise<PantryItem | null> => {
     let result;
     try {
       result = await client.from('pantry_items')
@@ -105,11 +107,12 @@ export async function writeItemStatus(
   if (changed) return { kind: 'changed', item: changed, previous };
   const current = await read();
   if (current.status === next) return { kind: 'already', item: current };
+  const conflict = (row: PantryItem) => Object.assign(
+    new Error('Pantry status changed elsewhere'), { code: PANTRY_STATUS_CONFLICT, current: row });
+  if (current.status !== previous && !(STATUSES as readonly string[]).includes(current.status)) throw conflict(current);
   const retried = await attempt(current.status);
   if (retried) return { kind: 'changed', item: retried, previous: current.status };
-  throw Object.assign(new Error('Pantry status changed elsewhere'), {
-    code: PANTRY_STATUS_CONFLICT, current: await read(),
-  });
+  throw conflict(await read());
 }
 
 export function itemSaveErrorKey(error: unknown) {
@@ -121,15 +124,16 @@ export function itemSaveErrorKey(error: unknown) {
 
 // A value the user picks must be a known one. A value equal to the stored one passes
 // unchanged, so an item written by a newer app version can be renamed without
-// losing its category or location (KAN-158).
+// losing its category, location (KAN-158) or status, and keeps a longer name (KAN-338).
 export function validateItem(
-  input: NewItemInput | UpdateItemInput, stored?: { category: string; location: string },
+  input: NewItemInput | UpdateItemInput,
+  stored?: { category: string; location: string; name?: string; status?: string },
 ) {
   const name = input.name.trim();
-  if (!name || Array.from(name).length > ITEM_NAME_MAX ||
+  if (!name || (Array.from(name).length > ITEM_NAME_MAX && name !== stored?.name?.trim()) ||
       !((CATEGORIES as readonly string[]).includes(input.category) || input.category === stored?.category) ||
       !((LOCATIONS as readonly string[]).includes(input.location) || input.location === stored?.location) ||
-      ('status' in input && !(STATUSES as readonly string[]).includes(input.status))) {
+      ('status' in input && !((STATUSES as readonly string[]).includes(input.status) || input.status === stored?.status))) {
     throw new Error('Invalid pantry item');
   }
   return {
@@ -147,8 +151,9 @@ export function parseItem(value: unknown): PantryItem {
   if (row.created_by !== null && typeof row.created_by !== 'string') {
     throw new Error('Invalid item creator');
   }
-  // A read tolerates a category or location this build does not know (KAN-158).
-  validateItem(row as unknown as UpdateItemInput, row as unknown as PantryItem);
+  // A read tolerates what a newer app version may store: an unknown category or location (KAN-158),
+  // an unknown status or a longer name (KAN-338). Only a blank name is refused.
+  if (!(row.name as string).trim()) throw new Error('Invalid pantry item');
   return row as unknown as PantryItem;
 }
 

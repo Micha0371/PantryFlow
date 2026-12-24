@@ -1,10 +1,11 @@
 import { isMissingPantryItem, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
 import { hasOpenShoppingEntry, normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
-import type { StatusKey } from './theme';
+import { STATUSES } from './constants';
 
-// A pantry save offers a shopping add only when the status changed to low or out.
-export function offersShoppingAdd(previous: StatusKey, next: StatusKey): boolean {
-  return next !== previous && (next === 'low' || next === 'out');
+// A pantry save offers a shopping add only when the status changed to low or out. No offer after a status
+// this build does not know (KAN-338).
+export function offersShoppingAdd(previous: string, next: string): boolean {
+  return (STATUSES as readonly string[]).includes(previous) && next !== previous && (next === 'low' || next === 'out');
 }
 
 // KAN-203: true if server timestamp `a` is strictly later than `b`, to the microsecond. PostgREST sends 0 to 6
@@ -85,13 +86,14 @@ export function cartRemoval(entry: ShoppingItem): CartRemoval {
   return { itemId: entry.id, name: entry.name, pantryItemId: entry.pantry_item_id, category: entry.category, note: entry.note };
 }
 
-// What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item. An item whose
+// What "add all Low and Out items" would do (KAN-146), in pantry order: planSingleRestock per item. An item with
+// an unknown status is left alone (KAN-338). An item whose
 // completed entry waits for In Stock is in no bucket (KAN-203); the cart (planSingleRestock) is an explicit request.
 export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): RestockPlan {
   const plan: RestockPlan = { add: [], reactivate: [], skip: [] };
   const claims: RestockClaims = { claimed: new Set(), chosen: new Set() };
   for (const item of pantry) {
-    if (item.status === 'in_stock') continue;
+    if (item.status !== 'low' && item.status !== 'out') continue;
     const one = planSingleRestock(item, shopping, claims);
     if (one.kind === 'add') plan.add.push(item);
     else if (one.kind === 'reactivate') { if (!waitsForInStock(item, one.entry)) plan.reactivate.push(one.entry); }
@@ -132,13 +134,13 @@ export function summaryLines(groups: ReadonlyArray<readonly [label: string, name
 
 // The pantry items to mark In Stock for the completed, linked shopping entries (KAN-150): the linked items that are
 // Low or Out, each once, in pantry order. Unlinked entries, open entries, items already In Stock and links to
-// items that are no longer in the loaded pantry list add nothing.
+// items that are no longer in the loaded pantry list add nothing, and neither does an unknown status (KAN-338).
 export function planMarkInStock(pantry: PantryItem[], shopping: ShoppingItem[]): { mark: PantryItem[] } {
   const bought = new Set<string>();
   for (const entry of splitShoppingItems(shopping).completed) {
     if (entry.pantry_item_id) bought.add(entry.pantry_item_id);
   }
-  return { mark: pantry.filter(item => item.status !== 'in_stock' && bought.has(item.id)) };
+  return { mark: pantry.filter(item => (item.status === 'low' || item.status === 'out') && bought.has(item.id)) };
 }
 
 export type MarkOutcome = 'done' | 'already' | 'missing' | 'failed';

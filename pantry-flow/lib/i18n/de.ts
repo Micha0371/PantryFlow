@@ -53,6 +53,7 @@ export const de: Record<TranslationKey, string> = {
   status_in_stock: 'Vorrätig',
   status_low: 'Knapp',
   status_out: 'Leer',
+  status_unknown: 'Unbekannt',
   status_group_label: 'Status',
   status_change_hint: 'Status ändern',
   status_not_changed_title: 'Status nicht geändert',

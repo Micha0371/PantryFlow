@@ -77,12 +77,14 @@ function useShoppingState() {
     }
   };
 
-  const addItem = async (input: NewShoppingItemInput) => {
-    const name = validateShoppingName(input.name);
+  // `storedName` re-creates a removed entry (Undo) under the name it had, which may exceed the limit (KAN-338).
+  // Only that exact name passes; any other name is still held to the limit.
+  const addItem = async (input: NewShoppingItemInput, { storedName }: { storedName?: string } = {}) => {
+    const name = validateShoppingName(input.name, storedName);
     assertUniqueOpenName(visibleItems, name);
     let reread = beginMutation();
     try {
-      const item = await insertShoppingItem(supabase, householdId!, user!.id, { ...input, name });
+      const item = await insertShoppingItem(supabase, householdId!, user!.id, { ...input, name }, storedName);
       // A refresh may already hold this row; replace it instead of adding a copy.
       applyResult(prev => [item, ...prev.filter(it => it.id !== item.id)]);
       return item;
@@ -100,11 +102,11 @@ function useShoppingState() {
     return changeItem(id, () => renameShoppingItem(supabase, householdId!, id, validated));
   };
   const updateDetails = async (id: string, details: ShoppingDetails) => {
-    const name = validateShoppingName(details.name);
-    validateShoppingNote(details.note);
     const existing = visibleItems.find(it => it.id === id);
+    const name = validateShoppingName(details.name, existing?.name);
+    validateShoppingNote(details.note);
     if (existing && !existing.is_checked) assertUniqueOpenName(visibleItems, name, id);
-    return changeItem(id, () => updateShoppingDetails(supabase, householdId!, id, { ...details, name }));
+    return changeItem(id, () => updateShoppingDetails(supabase, householdId!, id, { ...details, name }, existing?.name));
   };
   const completeItem = (id: string) =>
     changeItem(id, () => setShoppingItemChecked(supabase, householdId!, id, true));
