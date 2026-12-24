@@ -195,12 +195,11 @@ test('a prompt opened in another household stops counting as current after switc
     assert.equal(h.hook().prompting, true);
     h.scope.householdId = 'h';
     h.rerender();
+    // Only prompting tells the fault apart: valid() already refuses an Add for
+    // another household, which the test above covers.
     assert.equal(h.hook().prompting, false);
-    // valid() already refuses the add for another household, so only the
-    // prompting check above tells the fault apart; this one guards the outcome.
-    await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
+    await act(async () => { h.press('shopping_prompt_skip'); });
     await p;
-    assert.equal(h.log.adds.length, 0);
   } finally { act(() => h.renderer.unmount()); }
 });
 
