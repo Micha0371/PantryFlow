@@ -12,7 +12,7 @@ export type { ShoppingItem, NewShoppingItemInput } from '@/lib/shopping-data';
 
 function useShoppingState() {
   const { user, householdId, scope, isCurrent, loadedScope, generation, pendingItems, setItems, setLoading, setError,
-    visibleItems, view } = useHouseholdList<ShoppingItem>(fetchAllShoppingItems, 'err_load_shopping');
+    visibleItems, settleOwedReread, view } = useHouseholdList<ShoppingItem>(fetchAllShoppingItems, 'err_load_shopping');
   const { rereadAfterWrite } = view;
 
   // Invalidate pending reads before each mutation, so an older snapshot cannot
@@ -36,6 +36,8 @@ function useShoppingState() {
     const unconfirmedRead = unknownOutcome.current;
     unknownOutcome.current = false;
     if (unloaded && isCurrent(scope)) void rereadAfterWrite(unconfirmedRead);
+    // KAN-340: this write may have superseded the re-read an earlier unknown outcome still owes.
+    settleOwedReread();
   };
   // A missing record is gone for this household, so drop it at once. A later
   // write may discard the re-read; the row must not depend on it to disappear.

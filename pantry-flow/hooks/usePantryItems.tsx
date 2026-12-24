@@ -11,7 +11,7 @@ export type { PantryItem, NewItemInput, UpdateItemInput, StatusWriteResult } fro
 
 function usePantryState() {
   const { user, householdId, scope, isCurrent, loadedScope, loadCount, generation, pendingItems, setItems, setLoading, setError,
-    visibleItems, view } = useHouseholdList<PantryItem>(fetchAllItems, 'err_load_items');
+    visibleItems, settleOwedReread, view } = useHouseholdList<PantryItem>(fetchAllItems, 'err_load_items');
   const { rereadAfterWrite } = view;
 
   // Items whose last status write may or may not have committed. The ref feeds
@@ -51,6 +51,8 @@ function usePantryState() {
     const unconfirmedRead = unknownOutcome.current || unconfirmedRef.current.size > 0;
     unknownOutcome.current = false;
     if ((unloaded || unconfirmedRef.current.size > 0) && isCurrent(scope)) void rereadAfterWrite(unconfirmedRead);
+    // KAN-340: this write may have superseded the re-read an earlier unknown outcome still owes.
+    settleOwedReread();
   };
   // A missing record is gone for this household, so drop it at once. A later
   // write may discard the re-read; the row must not depend on it to disappear (CR-01).
