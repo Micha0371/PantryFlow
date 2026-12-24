@@ -4,3 +4,4 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| `claude/kan-334-list-logic-tests` | KAN-334 | 2026-12-24T05:52Z | tests only |
