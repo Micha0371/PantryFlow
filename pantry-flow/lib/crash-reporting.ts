@@ -41,9 +41,44 @@ export function crashReportingOptions(env: CrashEnv) {
   };
 }
 
+let initialized = false;
+const reported = new Set<string>();
+
 export function initCrashReporting(sdk: { init: (options: never) => unknown }, env: CrashEnv): boolean {
   const options = crashReportingOptions(env);
   if (!options) return false;
   sdk.init(options as never);
+  initialized = true;
   return true;
+}
+
+// The same error again (Try again, then the same failure): name, message and the frames where it was thrown. Frames further
+// down are React's own and can differ between the first render and a retry.
+function reportKey(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const frames = (error.stack ?? '').split('\n').filter(line => line.trimStart().startsWith('at ')).slice(0, 3);
+  return [error.name, error.message, ...frames].join('\n');
+}
+
+// KAN-341: a render error caught by the error screen. It is reported like a crash (level fatal, unhandled), so the alert rule for new
+// high-priority issues (KAN-336) fires for it. It passes beforeSend like every event; scrubEvent keeps only its allowlisted contexts,
+// so the component stack does not leave the phone today. Once per error and session, and never without a DSN.
+export function reportRenderError(
+  sdk: { captureException: (error: unknown, hint: never) => unknown },
+  error: unknown,
+  componentStack: string | null | undefined,
+): void {
+  if (!initialized) return;
+  // Reporting runs while the error screen is coming up: it must never throw.
+  try {
+    const key = reportKey(error);
+    if (reported.has(key)) return;
+    reported.add(key);
+    sdk.captureException(error, {
+      captureContext: { level: 'fatal', contexts: { react: { componentStack: componentStack ?? '' } } },
+      mechanism: { type: 'react.errorboundary', handled: false },
+    } as never);
+  } catch {
+    // Nothing to do: the screen is what the user needs.
+  }
 }

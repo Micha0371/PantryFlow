@@ -187,6 +187,71 @@ test('initCrashReporting calls the SDK only when a DSN is configured', () => {
   assert.equal(calls.length, 1);
 });
 
+// KAN-341: a render error caught by the error screen. Each test loads its own module, so "initialized" and "already reported" start empty.
+const freshReporting = () => load('lib/crash-reporting.ts', { './crash-scrub': scrub });
+const captures = () => { const calls = []; return { calls, captureException: (...args) => calls.push(args) }; };
+
+test('render errors: nothing is sent without a DSN (KAN-341)', () => {
+  const fresh = freshReporting();
+  const sdk = captures();
+  fresh.reportRenderError(sdk, new Error('before init'), '\n    at Screen');
+  assert.equal(fresh.initCrashReporting({ init() {} }, {}), false);
+  fresh.reportRenderError(sdk, new Error('no dsn'), '\n    at Screen');
+  assert.equal(sdk.calls.length, 0);
+});
+
+test('render errors: reported once per error as fatal and unhandled; a broken SDK does not throw (KAN-341)', () => {
+  const fresh = freshReporting();
+  fresh.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: DSN });
+  const sdk = captures();
+  const error = new Error('render failed');
+  fresh.reportRenderError(sdk, error, '\n    at Screen');
+  // The same failure after Try again: the same throw site, other frames below it.
+  const again = new Error('render failed');
+  again.stack = `${error.stack}\n    at anotherRenderPath (app:///index.bundle:1:1)`;
+  fresh.reportRenderError(sdk, again, '\n    at Screen');
+  assert.equal(sdk.calls.length, 1);
+  assert.equal(sdk.calls[0][0], error);
+  assert.deepEqual(sdk.calls[0][1], {
+    captureContext: { level: 'fatal', contexts: { react: { componentStack: '\n    at Screen' } } },
+    mechanism: { type: 'react.errorboundary', handled: false },
+  });
+  fresh.reportRenderError(sdk, new Error('another failure'), undefined);
+  fresh.reportRenderError(sdk, 'a thrown string', null);
+  fresh.reportRenderError(sdk, 'a thrown string', null);
+  assert.equal(sdk.calls.length, 3);
+  assert.doesNotThrow(() => fresh.reportRenderError({ captureException() { throw new Error('sdk broke'); } }, new Error('third'), ''));
+});
+
+// The real Sentry pipeline with a stand-in transport: the level and mechanism in the hint must reach the event, after beforeSend.
+test('render errors: the sent event is fatal and unhandled and passes the scrubbing, which drops the component stack (KAN-341)', async () => {
+  const core = require('@sentry/core');
+  const fresh = freshReporting();
+  const sent = [];
+  const client = new core.ServerRuntimeClient({
+    dsn: DSN, integrations: [], beforeSend: scrub.scrubEvent,
+    stackParser: core.createStackParser(),
+    transport: () => ({ send: async envelope => { sent.push(...envelope[1].filter(([head]) => head.type === 'event').map(([, body]) => body)); return {}; }, flush: async () => true }),
+  });
+  core.setCurrentClient(client);
+  client.init();
+  try {
+    fresh.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: DSN });
+    fresh.reportRenderError(core, new Error('failed for pf.test.alice@example.com'), '\n    at Row (pf.test.alice@example.com)');
+    await client.flush(2000);
+    assert.equal(sent.length, 1);
+    const [event] = sent;
+    assert.equal(event.level, 'fatal');
+    assert.deepEqual(event.exception.values[0].mechanism, { type: 'react.errorboundary', handled: false });
+    assert.equal(event.exception.values[0].value, 'failed for [email]');
+    assert.equal(event.contexts?.react, undefined);
+    assert.doesNotMatch(JSON.stringify(event), /alice|at Row/);
+  } finally {
+    await client.close(2000);
+    core.setCurrentClient(undefined);
+  }
+});
+
 test('the verification trigger exists only with the build flag, and fires only for its own links', async () => {
   const listeners = [];
   const linking = { addEventListener: (type, cb) => { listeners.push(cb); return { remove() {} }; }, getInitialURL: async () => null };
