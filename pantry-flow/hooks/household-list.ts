@@ -27,6 +27,10 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const generation = useRef(0);
+  // KAN-340: after an unknown write outcome a re-read is owed until one lands or shows its failure
+  // without being superseded. `newestRead` is the generation the latest read started under.
+  const owedReread = useRef(false);
+  const newestRead = useRef(0);
   // Reads in flight (any kind) and the last accepted read, for the refresh rules.
   const readsRunning = useRef(0);
   const lastRead = useRef<{ scope: string; at: number } | null>(null);
@@ -56,14 +60,16 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     }
     setLoading(true); setError(null);
     readsRunning.current++;
+    newestRead.current = request;
     try {
       const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
+        owedReread.current = false;
         setItems(result); setLoadedScope(scope); loadedScopeRef.current = scope; setLoadCount(count => count + 1);
         setRefreshError(null); lastRead.current = { scope, at: Date.now() };
       }
     } catch {
-      if (isCurrent(scope) && request === generation.current) setError(loadError);
+      if (isCurrent(scope) && request === generation.current) { owedReread.current = false; setError(loadError); }
     } finally {
       readsRunning.current--;
       if (isCurrent(scope) && request === generation.current) setLoading(false);
@@ -76,16 +82,18 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     if (!householdId || !user) return;
     const request = ++generation.current;
     readsRunning.current++; refreshReads.current++;
+    newestRead.current = request;
     setRefreshing(true);
     try {
       const result = await load(supabase, householdId);
       if (isCurrent(scope) && request === generation.current) {
+        owedReread.current = false;
         setItems(result); setLoadCount(count => count + 1);
         // A read that failed earlier left a full-screen error; a good read supersedes it.
         setError(null); setRefreshError(null); lastRead.current = { scope, at: Date.now() };
       }
     } catch {
-      if (isCurrent(scope) && request === generation.current) setRefreshError(loadError);
+      if (isCurrent(scope) && request === generation.current) { owedReread.current = false; setRefreshError(loadError); }
     } finally {
       readsRunning.current--; refreshReads.current--;
       // This read may have superseded a full read, which then never clears `loading`; as the newest
@@ -106,18 +114,26 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
     await readRefreshing();
   }, [householdId, user?.id, loadedScope, scope, readRefreshing, refreshError]);
 
-  // The forced re-read after a write. One whose outcome could not be confirmed (KAN-132) keeps the
-  // rows of a loaded list and shows as refreshing, a failure showing as `refreshError`; any other
-  // (a record gone, a list that never loaded) does the full read. It supersedes any read in flight
-  // and ignores the refresh guards.
-  const rereadAfterWrite = useCallback(
-    (unconfirmed: boolean) => unconfirmed && loadedScopeRef.current === scope ? readRefreshing() : fetchItems(),
-    [scope, readRefreshing, fetchItems]);
+  // The forced re-read after a write. One whose outcome could not be confirmed (KAN-132), or one
+  // forced while such a re-read is still owed (KAN-340), keeps the rows of a loaded list and shows
+  // as refreshing, a failure showing as `refreshError`; any other (a record gone with nothing owed,
+  // a list that never loaded) does the full read. It supersedes any read in flight and ignores the
+  // refresh guards.
+  const rereadAfterWrite = useCallback((unconfirmed: boolean) => {
+    if (unconfirmed) owedReread.current = true;
+    return (unconfirmed || owedReread.current) && loadedScopeRef.current === scope ? readRefreshing() : fetchItems();
+  }, [scope, readRefreshing, fetchItems]);
+  // KAN-340: called when a write ends. A write that superseded the owed re-read starts it again;
+  // nothing happens while the newest read is still the one that can pay the debt.
+  const settleOwedReread = () => {
+    if (owedReread.current && isCurrent(scope) && newestRead.current !== generation.current) void rereadAfterWrite(true);
+  };
 
   useEffect(() => {
     setItems([]); setRefreshError(null);
     void fetchItems();
-    return () => { generation.current++; };
+    // KAN-340: the debt belongs to the scope; the next scope loads everything anyway.
+    return () => { generation.current++; owedReread.current = false; };
   }, [fetchItems]);
 
   const retry = householdError || !householdId ? refreshHousehold : fetchItems;
@@ -147,7 +163,7 @@ export function useHouseholdList<T extends { id: string; household_id: string }>
   const visibleItems = householdId ? items.filter(it => it.household_id === householdId) : [];
   return {
     user, householdId, scope, isCurrent, loadedScope, loadCount, generation, pendingItems,
-    setItems, setLoading, setError, visibleItems,
+    setItems, setLoading, setError, visibleItems, settleOwedReread,
     // The read-side part of each provider's context value.
     view: {
       householdId, items: visibleItems,
