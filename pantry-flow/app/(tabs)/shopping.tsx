@@ -419,6 +419,11 @@ function HouseholdShoppingScreen() {
     ], { cancelable: true }); // KAN-204: Back is Cancel
   }, [runMark, t]);
 
+  // Only from two loaded lists: nothing is planned from a stale or failed state, which includes a failed re-read.
+  // Planned only when a list or that state changes, not on every render (KAN-339).
+  const stale = Boolean(loading || pantryLoading || pantryError || refreshError || pantryRefreshError);
+  const { showRestock, itemsToMark } = useMemo(() => bulkActionPlans(pantryItems, items, stale), [pantryItems, items, stale]);
+
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
 
@@ -447,10 +452,6 @@ function HouseholdShoppingScreen() {
     { key: 'open', title: t('shopping_section_open'), data: open },
     { key: 'completed', title: t('shopping_section_completed'), data: completed },
   ].filter(section => section.data.length > 0);
-
-  // Only from two loaded lists: nothing is planned from a stale or failed state, which includes a failed re-read.
-  const stale = Boolean(loading || pantryLoading || pantryError || refreshError || pantryRefreshError);
-  const { showRestock, itemsToMark } = bulkActionPlans(pantryItems, items, stale);
 
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); pantryRead.current('pull'); }} />;
 

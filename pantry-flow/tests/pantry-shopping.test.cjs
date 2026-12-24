@@ -316,3 +316,123 @@ test('cartRemoval keeps what an Undo needs to re-create the entry (KAN-213 D-3a)
   assert.deepEqual(cartRemoval(entry('s1', 'Milk', { pantry_item_id: 'p1', category: 'dairy', note: '2 l' })),
     { itemId: 's1', name: 'Milk', pantryItemId: 'p1', category: 'dairy', note: '2 l' });
 });
+
+// ---- KAN-339: the indexed planner gives the same results as the planner it replaced ----
+const { normalizedName, splitShoppingItems, hasOpenShoppingEntry } = load('lib/shopping-data.ts');
+const { waitsForInStock } = load('lib/pantry-shopping.ts');
+
+// Oracle: planSingleRestock, planRestock and planMarkInStock as on main 93e7b27, copied with the types removed.
+function oldPlanSingleRestock(item, shopping, claims) {
+  const { claimed, chosen } = claims ?? { claimed: new Set(), chosen: new Set() };
+  const name = normalizedName(item.name);
+  if (claimed.has(name) || hasOpenShoppingEntry(shopping, { name: item.name, pantryItemId: item.id })) return { kind: 'skip' };
+  const free = c => !chosen.has(c.id) && (normalizedName(c.name) === name || !claimed.has(normalizedName(c.name)));
+  const completed = splitShoppingItems(shopping).completed;
+  const entry = completed.find(c => free(c) && c.pantry_item_id === item.id)
+    ?? completed.find(c => free(c) && normalizedName(c.name) === name);
+  claimed.add(name);
+  if (!entry) return { kind: 'add' };
+  chosen.add(entry.id);
+  claimed.add(normalizedName(entry.name));
+  return { kind: 'reactivate', entry };
+}
+function oldPlanRestock(pantry, shopping) {
+  const plan = { add: [], reactivate: [], skip: [] };
+  const claims = { claimed: new Set(), chosen: new Set() };
+  for (const item of pantry) {
+    if (item.status === 'in_stock') continue;
+    const one = oldPlanSingleRestock(item, shopping, claims);
+    if (one.kind === 'add') plan.add.push(item);
+    else if (one.kind === 'reactivate') { if (!waitsForInStock(item, one.entry)) plan.reactivate.push(one.entry); }
+    else plan.skip.push(item);
+  }
+  return plan;
+}
+function oldPlanMarkInStock(pantry, shopping) {
+  const bought = new Set();
+  for (const entry of splitShoppingItems(shopping).completed) {
+    if (entry.pantry_item_id) bought.add(entry.pantry_item_id);
+  }
+  return { mark: pantry.filter(item => item.status !== 'in_stock' && bought.has(item.id)) };
+}
+
+// mulberry32: a small seeded generator, so every run plans the same lists.
+function randomFrom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Few names, so case and space variants, renamed linked entries, open duplicates and several completed entries per
+// name meet often. The stamps give ties and ticks before and after the pantry change (KAN-203).
+function generatedLists(seed) {
+  const random = randomFrom(seed);
+  const pick = list => list[Math.floor(random() * list.length)];
+  const count = max => Math.floor(random() * (max + 1));
+  const names = ['Milk', 'Oat milk', 'Eggs', 'Rice', 'Bread', 'Salt', 'Butter'].slice(0, 2 + count(5));
+  const variant = name => pick([name, name, name.toUpperCase(), name.toLowerCase(), `  ${name} `, `${name}  `]);
+  const stamps = ['2026-01-02T00:00:00+00:00', '2026-01-03T00:00:00+00:00', '2026-01-03T00:00:00.000001+00:00', '2026-01-04T00:00:00+00:00'];
+  const items = Array.from({ length: count(12) }, (_, i) => pantry(`p${i}`, variant(pick(names)),
+    pick(['low', 'low', 'out', 'out', 'in_stock']), { updated_at: pick(stamps) }));
+  const completedShare = pick([0.5, 0.8, 0.95]);
+  const shopping = Array.from({ length: count(30) }, (_, i) => {
+    const linkKind = random();
+    const link = linkKind < 0.4 || (linkKind < 0.9 && items.length === 0) ? null : linkKind < 0.9 ? pick(items) : { id: 'gone' };
+    // A linked entry keeps the item's name or, as after a rename, has another one.
+    const name = link?.name && random() < 0.6 ? variant(link.name.trim()) : variant(pick(names));
+    const over = { pantry_item_id: link?.id ?? null };
+    const id = `s${Math.floor(random() * 1000)}-${i}`;
+    return random() < completedShare ? completed(id, name, { ...over, completed_at: pick(stamps) }) : entry(id, name, over);
+  });
+  // Claims as a caller of planSingleRestock may hand them in: names and entries already used, independently.
+  const claims = () => ({
+    claimed: new Set(names.filter((_, i) => (seed + i) % 5 === 0).map(normalizedName)),
+    chosen: new Set(shopping.filter((_, i) => (seed + i) % 3 === 0).map(e => e.id)),
+  });
+  return { items, shopping, claims };
+}
+
+const planIds = plan => ({ add: ids(plan.add), reactivate: ids(plan.reactivate), skip: ids(plan.skip) });
+const singleIds = one => [one.kind, one.entry?.id ?? null];
+const CASES = 600;
+
+test('planRestock and bulkActionPlans match the unindexed planner on generated lists (KAN-339)', () => {
+  const seen = { add: 0, reactivate: 0, skip: 0, mark: 0, waiting: 0 };
+  for (let seed = 1; seed <= CASES; seed++) {
+    const { items, shopping } = generatedLists(seed);
+    const expected = planIds(oldPlanRestock(items, shopping));
+    const mark = ids(oldPlanMarkInStock(items, shopping).mark);
+    assert.deepEqual(planIds(planRestock(items, shopping)), expected, `planRestock, seed ${seed}`);
+    const bulk = bulkActionPlans(items, shopping, false);
+    assert.deepEqual(
+      { restock: planIds(bulk.restockPlan), show: bulk.showRestock, mark: ids(bulk.itemsToMark) },
+      { restock: expected, show: expected.add.length + expected.reactivate.length > 0, mark }, `bulkActionPlans, seed ${seed}`);
+    for (const key of ['add', 'reactivate', 'skip']) seen[key] += expected[key].length;
+    seen.mark += mark.length;
+    const planned = expected.add.length + expected.reactivate.length + expected.skip.length;
+    seen.waiting += items.filter(item => item.status !== 'in_stock').length - planned;
+  }
+  // The generator must reach every outcome, or the comparison proves little.
+  for (const [key, n] of Object.entries(seen)) assert.ok(n > 100, `${key}: ${n}`);
+});
+
+test('planSingleRestock matches the unindexed rule with no claims, a run\'s claims and given claims (KAN-339)', () => {
+  for (let seed = 1; seed <= CASES; seed++) {
+    const { items, shopping, claims } = generatedLists(seed);
+    const runs = [
+      [{ claimed: new Set(), chosen: new Set() }, { claimed: new Set(), chosen: new Set() }],
+      [claims(), claims()],
+    ];
+    for (const item of items) {
+      assert.deepEqual(singleIds(planSingleRestock(item, shopping)), singleIds(oldPlanSingleRestock(item, shopping)), `single ${item.id}, seed ${seed}`);
+      for (const [now, before] of runs) {
+        assert.deepEqual(singleIds(planSingleRestock(item, shopping, now)), singleIds(oldPlanSingleRestock(item, shopping, before)), `claims ${item.id}, seed ${seed}`);
+        assert.deepEqual(now, before, `claims after ${item.id}, seed ${seed}`);
+      }
+    }
+  }
+});
