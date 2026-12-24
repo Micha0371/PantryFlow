@@ -1,5 +1,5 @@
 import { isMissingPantryItem, isSessionWaitTimeout, isUncodedFailure, isUnconfirmedWrite, PANTRY_STATUS_CONFLICT, PANTRY_STATUS_UNKNOWN, type PantryItem, type StatusWriteResult } from './pantry-data';
-import { hasOpenShoppingEntry, normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
+import { normalizedName, shoppingErrorKey, splitShoppingItems, type ShoppingItem } from './shopping-data';
 import type { StatusKey } from './theme';
 
 // A pantry save offers a shopping add only when the status changed to low or out.
@@ -39,27 +39,65 @@ export type SingleRestock = { kind: 'add' } | { kind: 'reactivate'; entry: Shopp
 // Names and completed entries already used by earlier items of one run, so two items never take the same entry.
 export interface RestockClaims { claimed: Set<string>; chosen: Set<string> }
 
+// What planSingleRestock looks up in the shopping list, built in one pass so a whole run sorts the completed entries
+// and normalizes each name only once (KAN-339). Each completed group keeps splitShoppingItems' order.
+interface CompletedEntry { entry: ShoppingItem; name: string }
+interface RestockIndex {
+  openLinks: Set<string>; openNames: Set<string>;
+  byLink: Map<string, CompletedEntry[]>; byName: Map<string, CompletedEntry[]>;
+}
+
+function addTo(groups: Map<string, CompletedEntry[]>, key: string, value: CompletedEntry): void {
+  const group = groups.get(key);
+  if (group) group.push(value);
+  else groups.set(key, [value]);
+}
+
+function restockIndex(shopping: ShoppingItem[]): RestockIndex {
+  const index: RestockIndex = { openLinks: new Set(), openNames: new Set(), byLink: new Map(), byName: new Map() };
+  const { open, completed } = splitShoppingItems(shopping);
+  for (const entry of open) {
+    if (entry.pantry_item_id) index.openLinks.add(entry.pantry_item_id);
+    index.openNames.add(normalizedName(entry.name));
+  }
+  for (const entry of completed) {
+    const found = { entry, name: normalizedName(entry.name) };
+    if (entry.pantry_item_id) addTo(index.byLink, entry.pantry_item_id, found);
+    addTo(index.byName, found.name, found);
+  }
+  return index;
+}
+
+// The entries one item can match, by link or by name: a lookup without a run's index sorts only these, not the
+// whole history (the pantry list asks once per row).
+function matchingEntries(item: PantryItem, shopping: ShoppingItem[]): ShoppingItem[] {
+  const name = normalizedName(item.name);
+  return shopping.filter(e => e.pantry_item_id === item.id || normalizedName(e.name) === name);
+}
+
 // The rule for one pantry item, whatever its status (KAN-146, KAN-151). An open entry with the same link or
 // normalized name means skip. Otherwise a completed entry (same link preferred, else same name) is put back, at
 // most one per name because the open-name index refuses a second; else a new entry is added. `claims` carries a
-// whole run (planRestock); a single tap needs none.
+// whole run (planRestock); a single tap needs none. `index` is planRestock's, built from the same `shopping`;
+// without it, one is built for this item's matching entries only.
 export function planSingleRestock(
   item: PantryItem,
   shopping: ShoppingItem[],
   claims?: RestockClaims,
+  index: RestockIndex = restockIndex(matchingEntries(item, shopping)),
 ): SingleRestock {
   const { claimed, chosen } = claims ?? { claimed: new Set<string>(), chosen: new Set<string>() };
   const name = normalizedName(item.name);
-  if (claimed.has(name) || hasOpenShoppingEntry(shopping, { name: item.name, pantryItemId: item.id })) return { kind: 'skip' };
-  const free = (c: ShoppingItem) => !chosen.has(c.id) && (normalizedName(c.name) === name || !claimed.has(normalizedName(c.name)));
-  const completed = splitShoppingItems(shopping).completed;
-  const entry = completed.find(c => free(c) && c.pantry_item_id === item.id)
-    ?? completed.find(c => free(c) && normalizedName(c.name) === name);
+  if (claimed.has(name) || index.openLinks.has(item.id) || index.openNames.has(name)) return { kind: 'skip' };
+  // A linked entry may carry an old name that an earlier item of the run has claimed.
+  const found = index.byLink.get(item.id)?.find(c => !chosen.has(c.entry.id) && (c.name === name || !claimed.has(c.name)))
+    // Same name as the item, which is not claimed, so only `chosen` can rule an entry out.
+    ?? index.byName.get(name)?.find(c => !chosen.has(c.entry.id));
   claimed.add(name);
-  if (!entry) return { kind: 'add' };
-  chosen.add(entry.id);
-  claimed.add(normalizedName(entry.name));
-  return { kind: 'reactivate', entry };
+  if (!found) return { kind: 'add' };
+  chosen.add(found.entry.id);
+  claimed.add(found.name);
+  return { kind: 'reactivate', entry: found.entry };
 }
 
 export type CartToggle = { kind: 'remove'; entry: ShoppingItem } | SingleRestock;
@@ -90,9 +128,10 @@ export function cartRemoval(entry: ShoppingItem): CartRemoval {
 export function planRestock(pantry: PantryItem[], shopping: ShoppingItem[]): RestockPlan {
   const plan: RestockPlan = { add: [], reactivate: [], skip: [] };
   const claims: RestockClaims = { claimed: new Set(), chosen: new Set() };
+  const index = restockIndex(shopping);
   for (const item of pantry) {
     if (item.status === 'in_stock') continue;
-    const one = planSingleRestock(item, shopping, claims);
+    const one = planSingleRestock(item, shopping, claims, index);
     if (one.kind === 'add') plan.add.push(item);
     else if (one.kind === 'reactivate') { if (!waitsForInStock(item, one.entry)) plan.reactivate.push(one.entry); }
     else plan.skip.push(item);
@@ -135,8 +174,9 @@ export function summaryLines(groups: ReadonlyArray<readonly [label: string, name
 // items that are no longer in the loaded pantry list add nothing.
 export function planMarkInStock(pantry: PantryItem[], shopping: ShoppingItem[]): { mark: PantryItem[] } {
   const bought = new Set<string>();
-  for (const entry of splitShoppingItems(shopping).completed) {
-    if (entry.pantry_item_id) bought.add(entry.pantry_item_id);
+  // Only membership counts, so the completed entries are read unsorted (KAN-339).
+  for (const entry of shopping) {
+    if (entry.is_checked && entry.pantry_item_id) bought.add(entry.pantry_item_id);
   }
   return { mark: pantry.filter(item => item.status !== 'in_stock' && bought.has(item.id)) };
 }
