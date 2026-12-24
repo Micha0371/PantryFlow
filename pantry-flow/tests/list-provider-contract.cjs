@@ -437,7 +437,10 @@ exports.writeContract = ({ fixture, row, loadError, write, sent, edited }) => {
     const f = fixture();
     await act(async () => f.reads[0].reject(new Error('offline')));
     assert.equal(f.first.error, loadError);
-    await settled(f, 'add', '3', 'refused');
+    const refused = await pending(f, 'add', '3');
+    assert.equal(f.first.error, loadError, 'the load error and its retry stay visible while the write runs');
+    assert.equal(f.first.loading, false);
+    assert.equal((await refused.settle('refused')).error.code, '42501');
     assert.equal(f.reads.length, 2);
     await act(async () => f.reads[1].reject(new Error('offline')));
     assert.equal(f.first.error, loadError, 'a failed write leaves the load error and its retry');
@@ -469,7 +472,9 @@ exports.writeContract = ({ fixture, row, loadError, write, sent, edited }) => {
       f.change({ id: 'u' }, 'h2');
       assert.equal(f.reads.length, 2, "the new household's own load");
       // Settled before that load answers: the old write must not discard it.
-      await editing.settle(answer);
+      const { error } = await editing.settle(answer);
+      if (answer === 'ok') assert.equal(error, undefined);
+      else assert.equal(error.code === UNCONFIRMED, answer === 'unclear', 'the write got its own answer');
       assert.equal(f.reads.length, 2);
       await act(async () => f.reads[1].resolve([row('x', 'h2')]));
       assert.deepEqual(ids(f.first.items), ['x']);
@@ -569,6 +574,24 @@ exports.writeContract = ({ fixture, row, loadError, write, sent, edited }) => {
     await act(async () => f.reads[2].resolve([row('x', 'h2')]));
     await settled(f, 'edit', 'x', 'ok');
     assert.equal(f.reads.length, 3);
+    f.dispose();
+  });
+
+  // Review of KAN-282: an old write settling while a write of the new household is still pending must not start
+  // the old household's re-read, which would discard the new household's first load.
+  test('write contract: an owed re-read does not carry over while the new household is writing (KAN-340)', async () => {
+    const f = await listed([row('1', 'h'), row('2', 'h')]);
+    await settled(f, 'edit', '1', 'unclear');
+    const oldWrite = await pending(f, 'edit', '2');
+    f.change({ id: 'u' }, 'h2');
+    const newWrite = await pending(f, 'add', '3');
+    const reads = f.reads.length;
+    await oldWrite.settle('ok');
+    assert.equal(f.reads.length, reads, 'the old write re-reads nothing');
+    assert.equal((await newWrite.settle('ok')).error, undefined);
+    await answerReads(f, [row('x', 'h2'), row('3', 'h2')], reads - 1);
+    assert.deepEqual(ids(f.first.items), ['3', 'x']);
+    assert.equal(f.first.loading, false);
     f.dispose();
   });
 

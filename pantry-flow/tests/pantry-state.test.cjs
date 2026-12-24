@@ -80,7 +80,8 @@ test('both consumers observe add, edit and delete; old reads cannot undo a write
 readContract({ fixture, row, loadError: 'err_load_items' });
 
 // KAN-282: the adapter for the shared write contract. Each answer is looked up by the request's item id
-// (or 'add' for an insert) when the request is made.
+// (or 'add' for an insert) when the request is made. A missing remove answers PGRST116; the empty-result path
+// (PANTRY_MISSING) reaches the same dropIfMissing and has its own tests below.
 const contractAnswers = new WeakMap();
 const contractResults = {
   ok: (op, id) => ({ data: op === 'remove' ? [{ id }] : { ...row(id), name: `${op === 'add' ? 'Item' : 'Edited'} ${id}` }, error: null }),
