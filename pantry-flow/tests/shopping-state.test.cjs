@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { load, deferred } = require('./helpers.cjs');
-const { readContract } = require('./list-provider-contract.cjs');
+const { readContract, writeContract } = require('./list-provider-contract.cjs');
 const real = load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') });
 const row = (id = '1', name = 'Milk', checked = false, household_id = 'h') => ({ id, household_id, pantry_item_id: null,
   name, is_checked: checked, completed_at: checked ? '2026-01-02' : null, created_by: 'u',
@@ -78,6 +78,27 @@ test('both consumers observe add, rename, complete, reopen and delete; old reads
 });
 
 readContract({ fixture, row: (id, household) => row(id, 'Milk', false, household), loadError: 'err_load_shopping' });
+
+// KAN-282: the adapter for the shared write contract. The provider calls the data function synchronously,
+// so each write's answer is bound when it starts.
+const contractErrors = {
+  missing: () => Object.assign(new Error('gone'), { code: 'PF_SHOPPING_MISSING' }),
+  unclear: () => new Error('TypeError: Network request failed'),
+  refused: () => Object.assign(new Error('denied'), { code: '42501' }),
+};
+const contractWrite = (f, op, id, answer, who = 'first') => {
+  f.impl[{ add: 'insert', edit: 'rename', remove: 'delete' }[op]] = async () => {
+    const result = await answer;
+    if (result !== 'ok') throw contractErrors[result]();
+    return op === 'remove' ? undefined : row(id, `${op === 'add' ? 'Item' : 'Edited'} ${id}`);
+  };
+  const consumer = f[who];
+  if (op === 'add') return consumer.addItem({ name: `Item ${id}` });
+  if (op === 'edit') return consumer.renameItem(id, `Edited ${id}`);
+  return consumer.deleteItem(id);
+};
+writeContract({ fixture, row: (id, household) => row(id, 'Milk', false, household), loadError: 'err_load_shopping',
+  write: contractWrite, sent: f => f.calls.length, edited: item => item.name.startsWith('Edited') });
 
 test('a household error retries the shared lookup, not the list read', async () => {
   const f = fixture();
