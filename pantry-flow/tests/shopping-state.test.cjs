@@ -142,6 +142,16 @@ test('client duplicate checks apply to open items only', async () => {
   f.dispose();
 });
 
+test('editing an open entry into another open name is refused before anything is sent (KAN-334)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([row('1', 'Milk'), row('3', 'Bread')]));
+  // A lost connection: only the check on the device can still answer "duplicate".
+  f.impl.details = async () => { throw new TypeError('Network request failed'); };
+  await act(async () => { await assert.rejects(f.first.updateDetails('3', { name: ' MILK ', category: null, note: null }), e => e.code === '23505'); });
+  assert.deepEqual(f.calls, []);
+  f.dispose();
+});
+
 test('failed or malformed writes leave state intact and allow retry', async () => {
   const f = fixture();
   await act(async () => f.reads[0].resolve([row('1', 'Milk', true)]));
@@ -642,5 +652,34 @@ test('an ordinary successful shopping write does not show refreshing', async () 
   await act(async () => { await f.first.renameItem('1', 'Oat'); });
   assert.equal(f.reads.length, 1);
   assert.equal(f.first.refreshing, false);
+  f.dispose();
+});
+
+test('put all back drops an entry deleted elsewhere at once, before the re-read answers (KAN-334)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  const missing = Object.assign(new Error('gone'), { code: 'PF_SHOPPING_MISSING' });
+  f.impl.check = async (_c, _h, id, checked) => {
+    if (id === '3') throw missing;
+    return row(id, 'Eggs', checked);
+  };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e === missing); });
+  assert.equal(f.reads.length, 2, 'the re-read is still unanswered');
+  assert.deepEqual(f.first.items.map(i => i.id), ['2']);
+  f.dispose();
+});
+
+test('the re-read after an unclear put all back is refreshing and keeps the rows when it fails (KAN-334)', async () => {
+  const f = fixture();
+  await act(async () => f.reads[0].resolve([doneRow('2', 'Eggs'), doneRow('3', 'Rice')]));
+  f.impl.check = async () => { throw new TypeError('Network request failed'); };
+  await act(async () => { await assert.rejects(f.first.reopenCompleted(), e => e.code === real.WRITE_UNCONFIRMED); });
+  assert.equal(f.reads.length, 2);
+  assert.equal(f.first.refreshing, true);
+  assert.equal(f.first.loading, false);
+  await act(async () => f.reads[1].reject(new Error('offline')));
+  assert.equal(f.first.refreshError, 'err_load_shopping');
+  assert.equal(f.first.error, null, 'no full-screen load error');
+  assert.equal(f.first.items.length, 2);
   f.dispose();
 });

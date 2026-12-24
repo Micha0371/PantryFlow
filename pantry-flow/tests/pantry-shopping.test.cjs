@@ -61,6 +61,13 @@ test('planRestock reactivates at most one completed entry per name and never reu
   assert.deepEqual(ids(two.reactivate), ['c1', 'c2']);
 });
 
+test('planRestock never reopens one entry twice after a rename, and still adds the renamed item (KAN-334)', () => {
+  // Entry "Milk" is linked to p2, which was renamed to "Oat milk" since; p1 is a new "Milk".
+  const plan = planRestock([changed('p1', 'Milk'), changed('p2', 'Oat milk')], [completed('c', 'Milk', { pantry_item_id: 'p2' })]);
+  assert.deepEqual(ids(plan.reactivate), ['c']);
+  assert.deepEqual(ids(plan.add), ['p2']);
+});
+
 test('planRestock leaves out a completed entry whose pantry item has not changed since the tick', () => {
   const plan = planRestock([pantry('p1', 'Milk')], [completed('c', 'Milk', { pantry_item_id: 'p1' })]);
   assert.deepEqual([plan.add.length, plan.reactivate.length, plan.skip.length], [0, 0, 0]);

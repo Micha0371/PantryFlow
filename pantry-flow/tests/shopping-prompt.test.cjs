@@ -185,6 +185,25 @@ test('a household change while the prompt is open makes a later Add do nothing',
   } finally { act(() => h.renderer.unmount()); }
 });
 
+test('a prompt opened in another household stops counting as current after switching back (KAN-334)', async () => {
+  const h = setup();
+  try {
+    h.scope.householdId = 'other';
+    h.rerender();
+    const p = offer(h, { saved: item('low', { household_id: 'other' }), previous: 'in_stock', current: yes });
+    await h.flush();
+    assert.equal(h.hook().prompting, true);
+    h.scope.householdId = 'h';
+    h.rerender();
+    assert.equal(h.hook().prompting, false);
+    // valid() already refuses the add for another household, so only the
+    // prompting check above tells the fault apart; this one guards the outcome.
+    await act(async () => { h.press('shopping_prompt_add'); await h.flush(); });
+    await p;
+    assert.equal(h.log.adds.length, 0);
+  } finally { act(() => h.renderer.unmount()); }
+});
+
 test('a late answer to an obsolete offer does not clear a newer prompt', async () => {
   const h = setup();
   try {

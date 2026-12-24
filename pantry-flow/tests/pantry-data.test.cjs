@@ -73,3 +73,16 @@ test('a smaller server cap or failed page is an error, never a partial inventory
     range() { return Promise.resolve({ error: new Error('offline') }); } });
   await assert.rejects(fetchAllItems(withSession(client), 'h'), /offline/);
 });
+
+// The stand-in sorts by whatever order() calls the query makes, as the server does.
+test('the pantry list is read newest first, with ties broken by id (KAN-334)', async () => {
+  const rows = [['b', '2026-01-02'], ['c', '2026-01-01'], ['a', '2026-01-03'], ['d', '2026-01-02']]
+    .map(([id, created_at]) => ({ ...row(id), created_at }));
+  const client = { from() { const orders = []; return { select() { return this; }, eq() { return this; },
+    order(column, { ascending }) { orders.push([column, ascending ? 1 : -1]); return this; },
+    range(from, to) {
+      const sorted = [...rows].sort((x, y) => orders.reduce((result, [column, sign]) => result || sign * x[column].localeCompare(y[column]), 0));
+      return Promise.resolve({ data: sorted.slice(from, to + 1), count: sorted.length, error: null });
+    } }; } };
+  assert.deepEqual((await fetchAllItems(withSession(client), 'h')).map(it => it.id), ['a', 'd', 'b', 'c']);
+});
