@@ -224,6 +224,17 @@ exports.readContract = ({ fixture, row, loadError }) => {
     f.dispose();
   });
 
+  test('while the household is being looked up the list reports loading, not an empty list (KAN-334)', async () => {
+    const f = fixture();
+    await loaded(f);
+    f.change({ id: 'u' }, null, { loading: true, error: null });
+    assert.equal(f.first.loading, true);
+    assert.equal(f.second.loading, true);
+    f.change({ id: 'u' }, null, { loading: false, error: 'err_no_household' });
+    assert.equal(f.first.loading, false);
+    f.dispose();
+  });
+
   test('a refresh that started under another household is dropped', async () => {
     const f = fixture();
     await loaded(f);
