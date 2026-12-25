@@ -1316,7 +1316,7 @@ No P rows: the password-policy rows P08 to P17 belong to the reset screen and `N
 | --- | --- | --- | --- |
 | AUTH-SCREEN-01 | Sign-up: after a failure the button is usable and not busy; without a name (or with spaces only) it stays disabled and nothing is sent; an email message from the server is gone when the next attempt fails for another reason | `tests/components/register-enter-submit.test.tsx` (KAN-344) | Component level; no Maestro step |
 | AUTH-SCREEN-02 | Forgot password: a successful retry shows no old failure; the countdown starts at 60 s however long the screen was open; a failed request is announced, also when the retry fails | `tests/components/forgot-password.test.tsx` (KAN-344) | Component level; the announcement is the call, TalkBack is not checked |
-| AUTH-SCREEN-03 | Reset screen: a cleanup finished in phase `complete` leads to the pantry; a session that comes and goes during a ReauthRequired exchange does not exchange the link a second time | `tests/components/reset-screen.test.tsx` (KAN-344) | Component level with a mocked provider and library |
+| AUTH-SCREEN-03 | Reset screen: a cleanup finished in phase `complete` leads to the pantry; in ReauthRequired, a recovery session that goes away after the exchange answered, while the marker is still being re-read, does not exchange the link a second time, and the first answer stays on screen | `tests/components/reset-screen.test.tsx` (KAN-344) | Component level with a mocked provider and library |
 
 ## KAN-56 coverage — hosted recovery on the phone (package H3)
 

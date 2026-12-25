@@ -557,27 +557,36 @@ describe('FinalSignOut and the reauth cleanup', () => {
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
   });
 
-  // ReauthRequired: while the link's exchange runs, its recovery session can appear and be ended again (R20). The same link must not
-  // be exchanged again then: the server refuses a used code, and that answer would replace the real one.
-  test('KAN-344: a session that comes and goes during the exchange does not use the link a second time', async () => {
+  // ReauthRequired: the library has answered, the screen still re-reads the marker, and only now does the recovery session go away.
+  // The same link must not be exchanged again then: the code verifier is used up, and that answer would replace the real one.
+  test('KAN-344: a session that goes away while the screen re-reads the marker does not use the link a second time', async () => {
     const first = pending();
     const second = pending();
-    mockExchange.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const answers = [first.promise, second.promise];
+    // As in the library (lib/password-recovery.ts): a call made while one is in flight gets the same promise, a later one is new.
+    let inFlight: Promise<unknown> | null = null;
+    mockExchange.mockImplementation(() => {
+      if (inFlight) return inFlight;
+      const request = answers.shift()!;
+      inFlight = request;
+      void request.finally(() => { inFlight = null; });
+      return request;
+    });
+    const reread = pending();
+    mockRefresh.mockReturnValueOnce(reread.promise);
     const waiting = { ...base, credentialOp: marker('reauth_required') };
     mockAuth.mockReturnValue(waiting);
     const view = await render(<ResetPassword />);
     mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('reauth_required') });
     await view.rerender(<ResetPassword />);
+    await act(async () => { first.resolve('unknown'); });
     mockAuth.mockReturnValue(waiting);
     await view.rerender(<ResetPassword />);
-    // What the server would answer to a second use of the code, ahead of the first exchange.
-    await act(async () => { second.resolve('invalid'); });
-    expect(screen.queryByTestId('reset-problem')).toBeNull();
-    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    await act(async () => { reread.resolve(undefined); });
+    // What the library answers to a second use of the link: the code verifier is gone.
+    await act(async () => { second.resolve('missing_verifier'); });
+    expect(screen.getByTestId('reset-problem').props.children).toBe(en.reset_exchange_unknown);
     expect(mockExchange).toHaveBeenCalledTimes(1);
-    await act(async () => { first.resolve('reauth_required'); });
-    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
-    expect(screen.queryByTestId('reset-problem')).toBeNull();
   });
 
   test('D-H1-4: shows the finishing text and a Retry that wakes the logout, then re-reads the marker', async () => {
