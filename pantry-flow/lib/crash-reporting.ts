@@ -1,6 +1,7 @@
 // KAN-104: Sentry crash and error reporting (owner decisions 2026-11-29: Sentry with EU event storage,
-// project "pantryflow", crashes and unhandled errors only). The SDK is passed in, so this module stays
-// testable without the native module.
+// project "pantryflow", crashes and unhandled errors only). KAN-345 (owner decision 2026-12-25) adds one
+// handled case: a failed read or write of the saved language, sent as a warning. The SDK is passed in,
+// so this module stays testable without the native module.
 import { scrubBreadcrumb, scrubEvent } from './crash-scrub';
 
 export type CrashEnv = {
