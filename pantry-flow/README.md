@@ -182,7 +182,8 @@ Smoke test on a device against a disposable account:
 - `app/` and `components/`: forms, navigation, presentation, translated feedback.
 - `lib/auth.tsx`: session lifecycle and authentication outcomes.
 - `lib/password-recovery.ts` and `lib/password-change.ts`: email reset and in-app
-  password change; an unclear outcome signs out everywhere instead of being reported as success.
+  password change; an unclear outcome is never reported as success and starts a sign-out
+  everywhere that must be proven.
 - `lib/auth-timeout.ts`: 15-second auth-form and 20-second data-request timeouts,
   plus bounded waits for sessions and sign-out without aborting token refresh.
 - `hooks/useHousehold.ts`: household lookup/retry, invoked by the shared provider.
