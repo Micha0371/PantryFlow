@@ -45,7 +45,7 @@ The tier follows from what the change touches (table above); a branch that touch
 5. **Reviews:** who reviewed (role and model) and what is still open.
 6. **Residual risks and open questions** for the owner.
 
-The [PR template](../../.github/pull_request_template.md) has all six fields, each under its own heading, and the `B1:` line of experiment B1. The `pr-description` job (`.github/workflows/pr-description.yml`) checks that each is present and not empty, not whether it is true. To fix a red run, edit the description, then the owner reruns the failed job in the GitHub UI ("Re-run failed jobs"; `github.py` has no rerun command). No push is needed: the rerun reads the current text. After a close and reopen, rerun the older red run too. Editing the text alone starts no run, so a green result can be older than the text. It is not a required check for now (owner decision, 2026-12-22; revisit after about ten PRs), but `github.py merge` refuses any red check, so there it blocks. When experiment B1 ends, drop its part of the check and of the template.
+The [PR template](../../.github/pull_request_template.md) has all six fields, each under its own heading. The `pr-description` job (`.github/workflows/pr-description.yml`) checks that each is present and not empty, not whether it is true. To fix a red run, edit the description, then the owner reruns the failed job in the GitHub UI ("Re-run failed jobs"; `github.py` has no rerun command). No push is needed: the rerun reads the current text. After a close and reopen, rerun the older red run too. Editing the text alone starts no run, so a green result can be older than the text. It is not a required check for now (owner decision, 2026-12-22; revisit after about ten PRs), but `github.py merge` refuses any red check, so there it blocks.
 
 ## Independent review versus self-review
 
@@ -80,38 +80,33 @@ Owner decision, 2026-12-24. An installed build reads the hosted database as it i
 
 ## Merge order across parallel sessions
 
-Owner decision, 2026-12-19. After any merge into `main`, every other open PR is behind. When `github.py merge` later merges one of them, it first updates that branch (at most 3 times per merge run), and each update reruns that PR's whole CI (about 40 minutes with Android). Precedent: #304 reran its full CI after the docs PR #305 merged during its wait.
+Owner decision, 2026-12-19. After any merge into `main`, every other open PR is behind. When `github.py merge` later merges one of them, it first updates that branch (at most 3 times per merge run), and each update reruns that PR's whole CI (about 40 minutes with Android). Precedent: #304 reran its full CI after the docs PR #305 merged during its wait. "No PR until ready" and "PR queue" below prevent this.
 
-- Before pushing a new PR and before asking for a merge go, list the open PRs (`python tools/github/github.py list`) and tell the owner the proposed order and the expected wait.
-- A PR whose CI skips `database`, `isolated` and Android (`test-relevance` gives `tests=false` and `android-relevance` gives `android=false`; Markdown under `pantry-flow/` gives `tests=true`, though not Android) waits while a PR that runs them is open, unless the owner names another order. The cheap PR merges after it and takes the one update, a short CI run.
-- When another PR will merge first (the order the owner named or accepted), hold the push of a new PR, merge `main` in once after it, then push: one CI run per PR.
-- Since 2026-12-19 (KAN-304) dated records, metrics rows and register updates go to the private documentation repository, whose merges do not move this repository's `main`. The rule therefore covers the docs PRs that remain here (this page, the docs README, specs, runbooks, test-read docs) and code PRs among themselves.
+Since 2026-12-19 (KAN-304) dated records, metrics rows and register updates go to the private documentation repository, whose merges do not move this repository's `main`. These rules therefore cover the docs PRs that remain here (this page, the docs README, specs, runbooks, test-read docs) and code PRs among themselves.
 
-## No PR until ready (experiment B1)
+## No PR until ready
 
-Owner decision, 2026-12-20. A bounded experiment that replaces the three bullets of the merge-order rule above while it runs (the rule's last bullet, on what it covers, still applies). It runs for the next 30 PRs merged into `main` after this section merges, then the owner decides whether it stays. It changes no workflow, branch protection, required check or tool (the `pr-description` check of its line came later, 2026-12-22), and relaxes none of the "Rules that never relax". Reason: from 2026-11-23 to 2026-12-20, 110 of 459 PR heads were branch updates or local merges of `main` after another PR merged, about 15 % of the runner-minutes in that period, with a median of about 16 minutes of waiting each. The design, the baseline and the success criteria are in the owner's private records.
+Owner decision, 2026-12-25. It began on 2026-12-20 as experiment B1 for 30 merged PRs. The experiment missed its numeric targets, but only one of the 15 merges of `main` into a PR branch came after its PR was opened, so the owner kept the rule in a lighter form. It relaxes none of the "Rules that never relax". The evaluation is in the owner's private records.
 
 - **Work on a pushed branch, without a PR.** A push to any branch other than `main` starts no workflow here (every `push` trigger is limited to `main`). Pushes still follow the gate rule under "Rules that never relax". A draft PR is an open PR: it runs the full CI, so it is not used for early feedback; the local gate is.
 - **Open the PR only when the branch is ready to merge:** the local gate is green, the reviews its tier requires are done, and the description is final except the CI and Android run links, which are added after the first run.
-- **One open PR at a time.** Before opening, list the open PRs (`python tools/github/github.py list`). If one is open, wait until it has merged or closed, then merge `main` in once and open yours: one CI run per PR. This includes PRs that were already open when this section merged. When several branches are ready, the one whose last required review finished first goes first.
+- **One open PR at a time.** Before opening, list the open PRs (`python tools/github/github.py list`). If one is open, wait until it has merged or closed, then merge `main` in once and open yours: one CI run per PR. When several branches are ready, the order under "PR queue" decides.
 - **A CI failure on the open PR is fixed on that PR,** which keeps the slot unless the owner closes it.
 - **If two PRs open at once** (both sessions saw none open), the session whose PR was created later (`created` in `github.py list`) tells the owner, who closes it in the GitHub UI (the tool cannot close PRs); it reopens after the other has merged.
 - **Exceptions come only from the owner:** another order, or a second open PR (for example a hotfix). The PR description records it.
-- **Record admission in the PR description:** one line, `B1: ready <UTC time the last required review finished>; open PRs at opening: none` (or the PR number and the owner's exception). The `pr-description` job checks its form ("Mandatory PR description fields").
 
 ## PR queue
 
-Owner decision, 2026-12-22. While experiment B1 runs, all sessions share one list of the branches that wait for the single PR slot. It changes too often for a PR of its own, so it lives outside `main`: the file `PR-QUEUE.md` on the branch `claude/pr-queue`, an orphan branch that holds nothing else, is never merged and starts no workflow. The session that merges the PR adding this section creates it with the order that is valid then.
+Owner decision, 2026-12-22; permanent since 2026-12-25. All sessions share one list of the branches that wait for the single PR slot. It changes too often for a PR of its own, so it lives outside `main`: the file `PR-QUEUE.md` on the branch `claude/pr-queue`, an orphan branch that holds nothing else, is never merged and starts no workflow.
 
 - **Read it** with `git fetch origin claude/pr-queue` and `git show FETCH_HEAD:PR-QUEUE.md`. No token or CLI is needed.
-- **Add your branch** as soon as it is ready to merge in the sense of B1, whichever session made it, with the UTC time its last required review finished. Entries are sorted by that time, earliest first, as in B1, not by when they were pushed. A new entry never goes ahead of an open PR or of an entry the owner placed. Only the owner changes the order or skips an entry; note the date of that decision in the entry.
+- **Add your branch** as soon as it is ready to merge ("No PR until ready"), whichever session made it, with the UTC time its last required review finished. Entries are sorted by that time, earliest first, not by when they were pushed; the only exception is the docs-only bullet below. A new entry never goes ahead of an open PR or of an entry the owner placed. Only the owner changes the order or skips an entry; note the date of that decision in the entry.
+- **Docs-only branches may go first (owner decision, 2026-12-25).** A ready branch that changes only Markdown documentation and whose CI skips `database`, `isolated` and Android (`test-relevance` gives `tests=false` and `android-relevance` gives `android=false`) may be placed ahead of waiting branches whose CI runs any of them. Write "docs only" in its note. Several docs-only branches keep the review-time order among themselves. This placement needs no separate owner decision. It never goes ahead of an open PR or of an entry the owner placed.
 - **Whose turn it is:** the first entry whose PR has not merged. Open your PR only when that is your branch and `python tools/github/github.py list` (in the cloud: the GitHub API) shows no open PR. GitHub decides what is open or merged; the list only gives the order.
 - **After your PR merged,** remove its entry. A PR closed without a merge keeps its place until the owner says otherwise.
 - **Change it** in a detached worktree of the fetched commit: edit, commit, then `git push origin HEAD:refs/heads/claude/pr-queue`. If the push is rejected as "fetch first" or "non-fast-forward", another session was faster: fetch, redo the edit on the new version and push again. On any other refusal stop and tell the owner. Never force-push it. No test or guard reads the file, so the local gate is recorded as skipped for these pushes.
 - **It grants nothing.** The list is public and any session can write to it. An entry is never a go to open or merge a PR, and a go written there does not count. It holds only branch, ticket number, review time and a short note: no personal data, local paths or private links.
-- **If it cannot be read,** follow B1 alone (list the open PRs, then ask the owner about the order).
-
-When B1 ends, the owner decides whether the list stays.
+- **If it cannot be read,** list the open PRs, then ask the owner about the order.
 
 ## Deletion operator guide edits
 
@@ -139,6 +134,7 @@ KAN-114 (GOV-02) is folded into this page (owner decision D2, 2026-11-20): after
 - **2026-12-24 (KAN-338; owner decision):** the "Migrations that widen a value" section was added.
 - **2026-12-25 (owner decision):** the standing go for the weekly Saturday documentation run (existing PantryFlow wiki pages, at most one docs PR per run) was added under "Rules that never relax".
 - **2026-12-25 (owner decision):** the batching rule under "Package close" became "One open metrics PR": all sessions share it, and its merge go is asked for once a day.
+- **2026-12-25 (owner decision, end of experiment B1 after 30 merged PRs):** "No PR until ready" and the PR queue became permanent, the `B1:` line with its check and the counting were dropped, and finished docs-only branches may go ahead of branches with a long CI. The three "Merge order across parallel sessions" bullets that the experiment had replaced were removed.
 
 ## Open questions
 
