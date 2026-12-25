@@ -4,5 +4,4 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/project-thread-x9amxo` | none | 2026-12-25T10:37Z | docs, tier L: one open metrics PR for all sessions |
 | `claude/kan-345-floating-promises` | KAN-345 | 2026-12-25T10:40Z | tier H, plan approved |
