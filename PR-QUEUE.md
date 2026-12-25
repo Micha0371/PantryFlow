@@ -4,4 +4,3 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/kan-345-floating-promises` | KAN-345 | 2026-12-25T10:40Z | tier H, plan approved |
