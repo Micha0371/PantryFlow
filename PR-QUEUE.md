@@ -4,3 +4,4 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| `claude/project-thread-x9amxo` | none (end of B1) | 2026-12-25T13:40Z | tier L, rules and PR description check |
