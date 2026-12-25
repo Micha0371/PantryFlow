@@ -4,12 +4,13 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 // Package H1 / KAN-55: the Forgot-password screen. The request itself is covered by tests/password-recovery.test.cjs.
 const mockRequest = jest.fn();
 const mockAnnounce = jest.fn();
+const mockAnnounceError = jest.fn();
 const mockParams = jest.fn<Record<string, string>, []>(() => ({}));
 const mockCooldown = jest.fn<Promise<number | null>, []>();
 jest.mock('@/lib/password-recovery', () => ({
   RESET_RESEND_COOLDOWN_MS: 60000, requestPasswordReset: (email: string) => mockRequest(email), resetCooldownUntil: () => mockCooldown(),
 }));
-jest.mock('@/lib/accessibility', () => ({ announce: (m: string) => mockAnnounce(m), announceError: jest.fn() }));
+jest.mock('@/lib/accessibility', () => ({ announce: (m: string) => mockAnnounce(m), announceError: (m: string) => mockAnnounceError(m) }));
 jest.mock('@/lib/i18n', () => {
   const { en } = jest.requireActual('@/lib/i18n/en');
   return { useTranslation: () => ({ t: (key: string) => en[key] ?? key }) };
@@ -29,7 +30,7 @@ const press = async (el: ReturnType<typeof submit>) => { await act(async () => {
 const disabled = () => screen.getByTestId('forgot-submit').props.accessibilityState.disabled;
 
 beforeEach(() => {
-  jest.useFakeTimers(); mockRequest.mockReset(); mockAnnounce.mockReset(); mockParams.mockReturnValue({});
+  jest.useFakeTimers(); mockRequest.mockReset(); mockAnnounce.mockReset(); mockAnnounceError.mockReset(); mockParams.mockReturnValue({});
   mockCooldown.mockReset(); mockCooldown.mockResolvedValue(null);
 });
 afterEach(() => { jest.useRealTimers(); });
@@ -206,4 +207,36 @@ test('KAN-300: Enter with a malformed address shows the same error as the button
   await enter();
   expect(mockRequest).not.toHaveBeenCalled();
   expect(screen.getByText(en.err_email_invalid)).toBeTruthy();
+});
+
+test('KAN-344: a successful retry after a failure shows the sent text only, not the old failure', async () => {
+  mockRequest.mockResolvedValueOnce('failed').mockResolvedValueOnce('sent');
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  expect(screen.getByTestId('forgot-failed')).toBeTruthy();
+  await press(submit());
+  expect(screen.getByTestId('forgot-sent')).toBeTruthy();
+  expect(screen.queryByTestId('forgot-failed')).toBeNull();
+});
+
+test('KAN-344: the countdown starts at 60 s, however long the screen was open before the request', async () => {
+  mockRequest.mockResolvedValue('sent');
+  await render(<ForgotPassword />);
+  await act(async () => { jest.advanceTimersByTime(30000); });
+  await typeEmail();
+  await press(submit());
+  expect(screen.getByTestId('forgot-wait').props.children).toBe('You can request another link in 60\u00A0s.');
+});
+
+test('KAN-344: a failed request is announced to a screen reader, again when a retry fails too', async () => {
+  mockRequest.mockResolvedValue('failed');
+  await render(<ForgotPassword />);
+  await typeEmail();
+  await press(submit());
+  expect(mockAnnounceError).toHaveBeenCalledTimes(1);
+  expect(mockAnnounceError).toHaveBeenLastCalledWith(en.reset_request_failed);
+  await press(submit());
+  expect(mockAnnounceError).toHaveBeenCalledTimes(2);
+  expect(mockAnnounceError).toHaveBeenLastCalledWith(en.reset_request_failed);
 });
