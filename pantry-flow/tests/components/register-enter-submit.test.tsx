@@ -1,6 +1,7 @@
 import React from 'react';
 import { TextInput } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AuthApiError } from '@supabase/supabase-js';
 
 // KAN-300: Enter on the last field registers like the button; earlier fields only move focus.
 // KAN-329: the last field repeats the password, and a mismatch is refused before anything is sent.
@@ -165,4 +166,43 @@ test('KAN-329: the button stays disabled until the repeat is filled', async () =
   expect(screen.getByTestId('register-submit').props.accessibilityState.disabled).toBe(true);
   await enter('register-repeat');
   expect(mockSignUp).not.toHaveBeenCalled();
+});
+
+// KAN-344: what the form shows after a refused or failed sign-up, and without a name.
+const INVALID_EMAIL = 'Enter a valid email address, like name@example.com.';
+const buttonState = () => screen.getByTestId('register-submit').props.accessibilityState;
+
+test('KAN-344: after a failed sign-up the button is no longer busy and can be pressed again', async () => {
+  mockSignUp.mockRejectedValueOnce(new Error('refused'));
+  await render(<RegisterScreen />);
+  await fill();
+  await submit();
+  expect(screen.getByRole('alert')).toBeTruthy();
+  expect(buttonState()).toEqual({ disabled: false, busy: false });
+  expect(screen.getByText('Create Account')).toBeTruthy();
+  await submit();
+  expect(mockSignUp).toHaveBeenCalledTimes(2);
+});
+
+test.each([['no name', ''], ['a name of spaces only', '   ']])('KAN-344: with %s the button stays disabled and sends nothing', async (_case, name) => {
+  await render(<RegisterScreen />);
+  await fill();
+  await fireEvent.changeText(screen.getByTestId('register-name'), name);
+  expect(buttonState().disabled).toBe(true);
+  await submit();
+  await enter('register-repeat');
+  expect(mockSignUp).not.toHaveBeenCalled();
+});
+
+test('KAN-344: an email message from the server is gone when the next attempt fails for another reason', async () => {
+  mockSignUp
+    .mockRejectedValueOnce(new AuthApiError('refused', 400, 'validation_failed'))
+    .mockRejectedValueOnce(new Error('refused'));
+  await render(<RegisterScreen />);
+  await fill();
+  await submit();
+  expect(screen.getByText(INVALID_EMAIL)).toBeTruthy();
+  await submit();
+  expect(mockSignUp).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText(INVALID_EMAIL)).toBeNull();
 });
