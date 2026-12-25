@@ -4,4 +4,3 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| test/kan282-write-contract | KAN-282 | 2026-12-24T18:35Z | test-only write contract; android=false |
