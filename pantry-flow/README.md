@@ -1,13 +1,14 @@
 # Pantry Flow
 
 Mobile household inventory with Expo, React Native, TypeScript, and Supabase.
-The app includes email/password auth, pantry CRUD with search and direct stock
+The app includes email/password auth, an in-app password change, pantry CRUD with search and direct stock
 status changes, a shopping list, and English and German with language selection.
 Pantry rows can add items to shopping regardless of stock status. Shopping also
 supports adding all Low/Out pantry items, reopening completed entries, clearing
 completed entries, and marking purchased linked pantry items In Stock. Restocking
 reuses a matching completed entry where possible and skips items already listed.
-Settings includes account details, language selection with save/retry feedback,
+Settings includes account details, Change password (it asks for the current
+password), language selection with save/retry feedback,
 privacy and account-deletion request links, support email, and the app version.
 Password recovery is implemented, including native reset routing, password update
 and interruption recovery. Hosted/device qualification on Android passed with
@@ -78,10 +79,11 @@ migration needs its own drift check, review and owner authorization, as describe
 
 Migrations `00007_account_deletion.sql` and `00008_original_table_grants.sql`,
 the `delete-account` Edge function and the in-app deletion screens (KAN-58)
-implement account deletion. Deletion is seeded paused. The
+implement account deletion. The migration seeds deletion paused; on hosted the owner
+lifted the pause on 2026-12-15. The
 [hosted record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-07-hosted-00007-00008.md) dates the
 hosted application of 00007 and 00008 (2026-12-08); the operator guide records the
-paused deployment and the checks before the owner may lift the pause. Neither is
+paused deployment, the activation and its checks. Neither is
 an instruction to deploy or activate. See the
 [implementation gates](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/planning/2026-12-05-package-i-b-plan.md).
 
@@ -179,6 +181,8 @@ Smoke test on a device against a disposable account:
 
 - `app/` and `components/`: forms, navigation, presentation, translated feedback.
 - `lib/auth.tsx`: session lifecycle and authentication outcomes.
+- `lib/password-recovery.ts` and `lib/password-change.ts`: email reset and in-app
+  password change; an unclear outcome signs out everywhere instead of being reported as success.
 - `lib/auth-timeout.ts`: 15-second auth-form and 20-second data-request timeouts,
   plus bounded waits for sessions and sign-out without aborting token refresh.
 - `hooks/useHousehold.ts`: household lookup/retry, invoked by the shared provider.
@@ -196,6 +200,8 @@ Smoke test on a device against a disposable account:
   persistence, pending choices, and synchronization with the UI locale.
 - `lib/crash-reporting.ts` and `lib/crash-scrub.ts`: optional Sentry initialization
   and event/breadcrumb scrubbing; reporting is disabled when no DSN is configured.
+- `components/ScreenErrorBoundary.tsx`: error screen with a retry when a part of the
+  app fails to render; the error is reported when crash reporting is on.
 - `lib/legal-links.ts`: English/German privacy and account-deletion request URLs.
 - `hooks/useItemMutation.ts`: mutual exclusion and abandoned-screen protection.
 - `supabase/migrations/`: authoritative database permissions and integrity rules.
@@ -208,9 +214,10 @@ realtime or offline synchronization.
 Both lists support pull-to-refresh and refresh on screen focus or app foreground;
 focus/foreground refresh skips reads completed within the last 30 seconds. A
 failed refresh retains existing rows and shows a retryable error. A write with
-an unknown outcome is reconciled by re-reading rather than reported as success.
-Unknown category/location values from newer clients display as Other without
-rewriting the stored value.
+an unknown outcome is reconciled by re-reading rather than reported as success; a
+later write does not cancel that re-read.
+Unknown category/location values from newer clients display as Other, and an unknown
+status displays as Unknown, without rewriting the stored value.
 Pending edits/deletes also lock the affected item across screens; leaving a modal
 does not allow a second screen to race another change against that same item.
 
