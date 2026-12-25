@@ -4,4 +4,3 @@ Order for the single PR slot (experiment B1). Rules: "PR queue" in `docs/process
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/project-thread-bkutup` | none (weekly docs run) | 2026-12-25T06:13Z | tier L, docs only; adds the docs-run rule to risk-tiers.md |
