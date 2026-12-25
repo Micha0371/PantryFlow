@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
 const { load, deferred } = require('./helpers.cjs');
-const { readContract } = require('./list-provider-contract.cjs');
+const { readContract, writeContract } = require('./list-provider-contract.cjs');
 const constants = load('lib/constants.ts');
 const data = load('lib/pantry-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './constants': constants, './pagination': load('lib/pagination.ts') });
 const row = (id = '1', household_id = 'h') => ({ id, household_id, name: 'Milk', status: 'in_stock',
@@ -23,8 +23,10 @@ function fixture() {
     const write = (method, payload) => { apiCalls.push(method); Object.assign(request, { method, payload }); requests.push(request); };
     return { insert(payload) { write('insert', payload); return this; }, update(payload) { write('update', payload); return this; },
     delete() { write('delete'); return this; }, eq(column, value) { request.filters.push([column, value]); return this; }, select() { return this; },
-    single() { return Promise.resolve(mutationResult); },
-    then(yes, no) { return Promise.resolve(mutationResult).then(yes, no); } }; } };
+    // KAN-282: a function answers per request, so writes in flight together can get different answers.
+    single() { return Promise.resolve(answer(request)); },
+    then(yes, no) { return Promise.resolve(answer(request)).then(yes, no); } }; } };
+  const answer = request => typeof mutationResult === 'function' ? mutationResult(request) : mutationResult;
   const listeners = new Set();
   const appState = { listeners, emit: state => { for (const listener of [...listeners]) listener(state); } };
   const reactNative = { AppState: { addEventListener(_type, listener) {
@@ -76,6 +78,37 @@ test('both consumers observe add, edit and delete; old reads cannot undo a write
 });
 
 readContract({ fixture, row, loadError: 'err_load_items' });
+
+// KAN-282: the adapter for the shared write contract. Each answer is looked up by the request's item id
+// (or 'add' for an insert) when the request is made. A missing remove answers PGRST116; the empty-result path
+// (PANTRY_MISSING) reaches the same dropIfMissing and has its own tests below.
+const contractAnswers = new WeakMap();
+const contractResults = {
+  ok: (op, id) => ({ data: op === 'remove' ? [{ id }] : { ...row(id), name: `${op === 'add' ? 'Item' : 'Edited'} ${id}` }, error: null }),
+  missing: () => ({ data: null, error: { message: 'gone', code: 'PGRST116' } }),
+  unclear: () => ({ data: null, error: { message: 'TypeError: Network request failed', code: '' } }),
+  refused: () => ({ data: null, error: { message: 'denied', code: '42501' } }),
+};
+const contractWrite = (f, op, id, answer, who = 'first') => {
+  if (!contractAnswers.has(f)) {
+    const answers = new Map();
+    contractAnswers.set(f, answers);
+    f.mutation(request => {
+      const key = request.method === 'insert' ? 'add' : request.filters.find(([column]) => column === 'id')?.[1];
+      const planned = answers.get(key);
+      // A coded answer, so a routing slip fails as a refusal instead of passing as an unclear write.
+      if (!planned) return { data: null, error: { message: `no planned answer for ${key}`, code: 'TEST_MISROUTED' } };
+      return Promise.resolve(planned.answer).then(result => contractResults[result](planned.op, planned.id));
+    });
+  }
+  contractAnswers.get(f).set(op === 'add' ? 'add' : id, { op, id, answer });
+  const consumer = f[who];
+  if (op === 'add') return consumer.addItem({ ...row(id), name: `Item ${id}` });
+  if (op === 'edit') return consumer.updateItem(id, { ...row(id), name: `Edited ${id}` });
+  return consumer.deleteItem(id);
+};
+writeContract({ fixture, row, loadError: 'err_load_items', write: contractWrite, sent: f => f.apiCalls.length,
+  edited: item => item.name.startsWith('Edited') });
 
 // KAN-323 (TEST-20): the quality report of 2026-12-20 (QA-04) removed created_by from the insert (M12) and the household
 // filter from the delete (M03) and every test still passed. These pin the request shape of add, update and delete.
