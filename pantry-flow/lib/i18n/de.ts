@@ -10,7 +10,7 @@ export const de: Record<TranslationKey, string> = {
   settings_language: 'Sprache',
   settings_privacy: 'Datenschutz',
   settings_privacy_policy: 'Datenschutzerklärung',
-  settings_delete_account: 'Konto löschen',
+  settings_delete_account: 'Kontolöschung (Website)',
   settings_opens_browser: 'Öffnet sich im Browser',
   settings_account: 'Konto',
   settings_signed_in_as: 'Angemeldet als',

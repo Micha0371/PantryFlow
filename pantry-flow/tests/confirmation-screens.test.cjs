@@ -83,7 +83,7 @@ test('invalid/expired callback provides translated recovery without exposing raw
 test('resend UI blocks double submits, recovers from rate limits, and shows privacy-preserving success/cooldown', async () => {
   let request = deferred(), calls = 0;
   const Screen = load('app/(auth)/confirm-email.tsx', { ...shared,
-    'expo-router': { useRouter: () => ({ replace() {} }) },
+    'expo-router': { useRouter: () => ({ replace() {} }), useLocalSearchParams: () => ({}) },
     '@/lib/email-confirmation': { resendConfirmation: () => { calls++; return request.promise; } },
   }).default;
   let view;
@@ -135,5 +135,34 @@ test('callback shows progress while confirming and a pantry link when already si
     assert.equal(button.props.label, 'nav_pantry');
     act(() => button.props.onPress());
     assert.deepEqual(routes, ['/(tabs)']);
+  } finally { if (view) act(() => view.unmount()); }
+});
+
+// KAN-97 F2: the address passed from registration prefills the field and is what Resend sends; it stays editable,
+// an array param uses its first value, and no param (the expired-link route) leaves the field empty.
+test('confirm-email prefills the address passed by registration and sends what the field holds', async () => {
+  const sent = [];
+  const render = params => load('app/(auth)/confirm-email.tsx', { ...shared,
+    'expo-router': { useRouter: () => ({ replace() {} }), useLocalSearchParams: () => params },
+    '@/lib/email-confirmation': { resendConfirmation: async address => { sent.push(address); } },
+  }).default;
+  let view;
+  const field = () => view.root.findByType('Input');
+  try {
+    act(() => { view = create(React.createElement(render({ email: 'a@example.com' }))); });
+    assert.equal(field().props.value, 'a@example.com');
+    const resend = () => view.root.findAllByType('Button').find(b => b.props.testID === 'confirmation-resend');
+    assert.equal(resend().props.disabled, false);
+    act(() => field().props.onChangeText('b@example.com'));
+    await act(async () => resend().props.onPress());
+    assert.deepEqual(sent, ['b@example.com']);
+  } finally { if (view) act(() => view.unmount()); }
+  try {
+    act(() => { view = create(React.createElement(render({ email: ['c@example.com', 'd@example.com'] }))); });
+    assert.equal(field().props.value, 'c@example.com');
+  } finally { if (view) act(() => view.unmount()); }
+  try {
+    act(() => { view = create(React.createElement(render({}))); });
+    assert.equal(field().props.value, '');
   } finally { if (view) act(() => view.unmount()); }
 });
