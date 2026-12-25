@@ -44,11 +44,3 @@ Tests are independent (`docs/testing/test-independence.md`): no shared mutable s
 ## Residual risks and open questions
 
 <!-- Residual risks and open questions for the owner. -->
-
-<!--
-The line below applies while experiment B1 runs (docs/process/risk-tiers.md, "No PR until ready").
-Replace the text in parentheses with a UTC time such as YYYY-MM-DDTHH:MMZ, and "none" with the PR number
-and the owner's exception if another PR was open.
--->
-
-B1: ready (UTC time the last required review finished); open PRs at opening: none
