@@ -2,6 +2,7 @@
 const sonarjs = require('eslint-plugin-sonarjs');
 const reactHooks = require('eslint-plugin-react-hooks');
 const tsParser = require('@typescript-eslint/parser');
+const tsPlugin = require('@typescript-eslint/eslint-plugin');
 const globals = require('globals');
 const { MAIN_RULES, TEST_RULES } = require('./scripts/sonar-rules.cjs');
 
@@ -10,6 +11,7 @@ const sourceGlobals = { ...globals.node, ...globals.browser, ...globals.jest };
 const EXT = '{js,cjs,mjs,ts,tsx,cts,mts}';
 const TEST_FILES = [`tests/**/*.${EXT}`, `**/*.test.${EXT}`];
 const HOOK_FILES = [`**/*.${EXT}`];
+const APP_CODE = ['app', 'components', 'hooks', 'lib'].map(dir => `${dir}/**/*.{ts,tsx}`);
 
 module.exports = [
   { ignores: ['node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**', 'coverage/**'] },
@@ -31,5 +33,14 @@ module.exports = [
     files: HOOK_FILES,
     plugins: { 'react-hooks': reactHooks },
     rules: { 'react-hooks/rules-of-hooks': 'error', 'react-hooks/exhaustive-deps': 'error' },
+  },
+  // KAN-345: no unhandled promises in app code. The rule needs type information, so these files are linted typed
+  // (tsconfig.json); tests and scripts stay untyped.
+  {
+    files: APP_CODE,
+    ignores: TEST_FILES,
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: __dirname } },
+    plugins: { '@typescript-eslint': tsPlugin },
+    rules: { '@typescript-eslint/no-floating-promises': 'error' },
   },
 ];

@@ -223,8 +223,8 @@ test('render errors: reported once per error as fatal and unhandled; a broken SD
   assert.doesNotThrow(() => fresh.reportRenderError({ captureException() { throw new Error('sdk broke'); } }, new Error('third'), ''));
 });
 
-// The real Sentry pipeline with a stand-in transport: the level and mechanism in the hint must reach the event, after beforeSend.
-test('render errors: the sent event is fatal and unhandled and passes the scrubbing, which drops the component stack (KAN-341)', async () => {
+// The real Sentry pipeline with a stand-in transport and the app's beforeSend; returns the events as sent.
+async function sentThroughPipeline(report) {
   const core = require('@sentry/core');
   const fresh = freshReporting();
   const sent = [];
@@ -237,19 +237,70 @@ test('render errors: the sent event is fatal and unhandled and passes the scrubb
   client.init();
   try {
     fresh.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: DSN });
-    fresh.reportRenderError(core, new Error('failed for pf.test.alice@example.com'), '\n    at Row (pf.test.alice@example.com)');
+    report(fresh, core);
     await client.flush(2000);
-    assert.equal(sent.length, 1);
-    const [event] = sent;
-    assert.equal(event.level, 'fatal');
-    assert.deepEqual(event.exception.values[0].mechanism, { type: 'react.errorboundary', handled: false });
-    assert.equal(event.exception.values[0].value, 'failed for [email]');
-    assert.equal(event.contexts?.react, undefined);
-    assert.doesNotMatch(JSON.stringify(event), /alice|at Row/);
+    return sent;
   } finally {
     await client.close(2000);
     core.setCurrentClient(undefined);
   }
+}
+
+// The real Sentry pipeline with a stand-in transport: the level and mechanism in the hint must reach the event, after beforeSend.
+test('render errors: the sent event is fatal and unhandled and passes the scrubbing, which drops the component stack (KAN-341)', async () => {
+  const sent = await sentThroughPipeline((fresh, core) =>
+    fresh.reportRenderError(core, new Error('failed for pf.test.alice@example.com'), '\n    at Row (pf.test.alice@example.com)'));
+  assert.equal(sent.length, 1);
+  const [event] = sent;
+  assert.equal(event.level, 'fatal');
+  assert.deepEqual(event.exception.values[0].mechanism, { type: 'react.errorboundary', handled: false });
+  assert.equal(event.exception.values[0].value, 'failed for [email]');
+  assert.equal(event.contexts?.react, undefined);
+  assert.doesNotMatch(JSON.stringify(event), /alice|at Row/);
+});
+
+// KAN-345: failures the app handles itself (the stored language could not be read or written).
+test('handled errors: nothing is sent without a DSN (KAN-345)', () => {
+  const fresh = freshReporting();
+  const sdk = captures();
+  fresh.reportHandledError(sdk, 'language-read', new Error('before init'));
+  assert.equal(fresh.initCrashReporting({ init() {} }, {}), false);
+  fresh.reportHandledError(sdk, 'language-read', new Error('no dsn'));
+  assert.equal(sdk.calls.length, 0);
+});
+
+test('handled errors: once per call site and error name, as a handled warning; a broken SDK does not throw (KAN-345)', () => {
+  const fresh = freshReporting();
+  fresh.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: DSN });
+  const sdk = captures();
+  const error = new Error('storage failed');
+  fresh.reportHandledError(sdk, 'language-read', error);
+  fresh.reportHandledError(sdk, 'language-read', new Error('another message, same site and name'));
+  assert.equal(sdk.calls.length, 1);
+  assert.equal(sdk.calls[0][0], error);
+  assert.deepEqual(sdk.calls[0][1], {
+    captureContext: { level: 'warning', tags: { handled_site: 'language-read' } },
+    mechanism: { type: 'generic', handled: true },
+  });
+  fresh.reportHandledError(sdk, 'language-write', error);
+  fresh.reportHandledError(sdk, 'language-read', new TypeError('storage failed'));
+  fresh.reportHandledError(sdk, 'language-read', 'a thrown string');
+  fresh.reportHandledError(sdk, 'language-read', 'a thrown string');
+  assert.equal(sdk.calls.length, 4);
+  const broken = { captureException() { throw new Error('sdk broke'); } };
+  assert.doesNotThrow(() => fresh.reportHandledError(broken, 'language-write', new RangeError('third')));
+});
+
+test('handled errors: the sent event is a handled warning and passes the scrubbing (KAN-345)', async () => {
+  const sent = await sentThroughPipeline((fresh, core) =>
+    fresh.reportHandledError(core, 'language-write', new Error('failed for pf.test.alice@example.com')));
+  assert.equal(sent.length, 1);
+  const [event] = sent;
+  assert.equal(event.level, 'warning');
+  assert.deepEqual(event.exception.values[0].mechanism, { type: 'generic', handled: true });
+  assert.equal(event.tags.handled_site, 'language-write');
+  assert.equal(event.exception.values[0].value, 'failed for [email]');
+  assert.doesNotMatch(JSON.stringify(event), /alice/);
 });
 
 test('the verification trigger exists only with the build flag, and fires only for its own links', async () => {

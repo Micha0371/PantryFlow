@@ -24,9 +24,11 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 
 // Native timers need explicit foreground/background lifecycle management.
 if (Platform.OS !== 'web') {
+  // KAN-345: fire and forget on purpose. The library logs a failed refresh itself and tries again on its next tick.
+  const ignoreRejection = () => {};
   const refreshForState = (state: string | null | undefined) => {
-    if (state === 'active') supabase.auth.startAutoRefresh();
-    else supabase.auth.stopAutoRefresh();
+    if (state === 'active') void supabase.auth.startAutoRefresh().catch(ignoreRejection);
+    else void supabase.auth.stopAutoRefresh().catch(ignoreRejection);
   };
   refreshForState(AppState.currentState);
   AppState.addEventListener('change', refreshForState);

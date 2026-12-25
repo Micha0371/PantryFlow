@@ -34,6 +34,8 @@ exports.load = (file, stubs = {}) => {
     '@/lib/fab-geometry': () => exports.load('lib/fab-geometry.ts'),
     // The privacy link on the auth screens (KAN-193) is an inert host element here; tests/components and tests/legal-links.test.cjs cover it.
     '@/components/PrivacyLink': () => ({ PrivacyLink: 'PrivacyLink' }),
+    // The native Sentry SDK cannot load under Node; tests/crash-reporting.test.cjs and tests/i18n.test.cjs observe their own stand-ins.
+    '@sentry/react-native': () => ({ captureException: noop }),
     // Screen-reader announcements are inert unless a test stubs them to observe.
     '@/lib/accessibility': () => ({ announce: () => {}, announceError: () => {} }),
     // Pure data modules the shopping item screen shares with the pantry screens.

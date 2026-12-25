@@ -37,6 +37,13 @@ test('every pinned rule exists in the plugin', () => {
   assert.deepEqual(MAIN_RULES.filter(name => TEST_RULES.includes(name)), []);
 });
 
+// KAN-345: typed, so only app code. The configuration is read rather than probed: a typed lint needs a file on disk.
+test('unhandled promises fail the lint in app code, not in tests or scripts', async () => {
+  const floating = async filePath => (await eslint.calculateConfigForFile(path.join(root, filePath))).rules['@typescript-eslint/no-floating-promises']?.[0];
+  for (const file of ['app/x.tsx', 'components/x.tsx', 'hooks/x.ts', 'lib/x.ts', 'lib/i18n/x.tsx']) assert.equal(await floating(file), 2, file);
+  for (const file of ['tests/x.test.cjs', 'tests/components/x.test.tsx', 'scripts/x.ts']) assert.equal(await floating(file), undefined, file);
+});
+
 test('test:fast starts with the Sonar check', () => {
   const { scripts } = require('../package.json');
   assert.ok(scripts['test:fast'].startsWith('npm run test:sonar &&'), scripts['test:fast']);

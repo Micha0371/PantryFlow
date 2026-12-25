@@ -61,10 +61,16 @@ PowerShell blocks `npm.ps1`.
 `test:fast` starts with `test:sonar`, which runs the subset of SonarCloud's JavaScript/TypeScript
 reliability (BUG) rules that eslint-plugin-sonarjs ships, split by Sonar scope (main code or test code),
 offline. The rule list and its source (SonarCloud API, retrieved 2026-12-13) are in
-`scripts/sonar-rules.cjs`. Any finding fails the gate. The check runs untyped: a typed probe took about 25 s
+`scripts/sonar-rules.cjs`. Any finding fails the gate. The check runs untyped (app code: see below): a typed probe took about 25 s
 and was not clean (missing `NodeJS` types in `.d.cts` files, `supabase/functions` outside the tsconfig),
 against about 9 s untyped. Type-dependent rules (such as `no-alphabetical-sort` on TypeScript) do not fire
 untyped, so SonarCloud can still report findings the local check misses.
+
+App code (`app/`, `components/`, `hooks/`, `lib/`) is the exception since KAN-345: it is linted typed, from
+`tsconfig.json`, for `@typescript-eslint/no-floating-promises`. A promise there must be awaited, returned, given
+a rejection handler or marked `void`. Tests and scripts stay untyped. A lint probe for a file that does not
+exist on disk must switch the typed lint off (`tests/lint-hooks.test.cjs`). Type-dependent Sonar rules on the
+list also see the types of these files.
 
 ## Lint suppressions
 
