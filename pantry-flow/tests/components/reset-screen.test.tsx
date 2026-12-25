@@ -546,6 +546,40 @@ describe('RecoveryPending', () => {
 });
 
 describe('FinalSignOut and the reauth cleanup', () => {
+  test('KAN-344: a cleanup finished in phase complete leads to the pantry, not to sign-in', async () => {
+    const session = { user: { id: 'u1' } };
+    mockAuth.mockReturnValue({ ...base, session, credentialOp: marker('complete') });
+    const view = await render(<ResetPassword />);
+    expect(screen.getByTestId('reset-finishing')).toBeTruthy();
+    mockAuth.mockReturnValue({ ...base, session });
+    await view.rerender(<ResetPassword />);
+    expect(mockReplace).toHaveBeenCalledTimes(1);
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+  });
+
+  // ReauthRequired: while the link's exchange runs, its recovery session can appear and be ended again (R20). The same link must not
+  // be exchanged again then: the server refuses a used code, and that answer would replace the real one.
+  test('KAN-344: a session that comes and goes during the exchange does not use the link a second time', async () => {
+    const first = pending();
+    const second = pending();
+    mockExchange.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const waiting = { ...base, credentialOp: marker('reauth_required') };
+    mockAuth.mockReturnValue(waiting);
+    const view = await render(<ResetPassword />);
+    mockAuth.mockReturnValue({ ...recovery, credentialOp: marker('reauth_required') });
+    await view.rerender(<ResetPassword />);
+    mockAuth.mockReturnValue(waiting);
+    await view.rerender(<ResetPassword />);
+    // What the server would answer to a second use of the code, ahead of the first exchange.
+    await act(async () => { second.resolve('invalid'); });
+    expect(screen.queryByTestId('reset-problem')).toBeNull();
+    expect(screen.getByTestId('reset-progress')).toBeTruthy();
+    expect(mockExchange).toHaveBeenCalledTimes(1);
+    await act(async () => { first.resolve('reauth_required'); });
+    expect(screen.getByTestId('redirect').props.children).toBe('/(auth)/login');
+    expect(screen.queryByTestId('reset-problem')).toBeNull();
+  });
+
   test('D-H1-4: shows the finishing text and a Retry that wakes the logout, then re-reads the marker', async () => {
     mockAuth.mockReturnValue({ ...base, credentialOp: marker('signout_pending', { reason: 'changed' }) });
     await render(<ResetPassword />);

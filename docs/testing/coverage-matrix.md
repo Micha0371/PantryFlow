@@ -1310,6 +1310,14 @@ No P rows: the password-policy rows P08 to P17 belong to the reset screen and `N
 | TalkBack | Names and announcements of the new screens and controls | Not done: phone pass | Not done until H2 or the phone pass |
 | OD-A5 to OD-A9 | Decision rows (legacy-password hint, compromised-password check, CAPTCHA, token lifetime window, sign-up reveals accounts) | Documented: the overview's decision table carries the dated owner lines (2026-12-03). Not done: hosted settings read-back in H2 | Hosted read-back not done until H2 |
 
+## KAN-344 coverage — sign-up and password-reset screen states (TEST-23)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| AUTH-SCREEN-01 | Sign-up: after a failure the button is usable and not busy; without a name (or with spaces only) it stays disabled and nothing is sent; an email message from the server is gone when the next attempt fails for another reason | `tests/components/register-enter-submit.test.tsx` (KAN-344) | Component level; no Maestro step |
+| AUTH-SCREEN-02 | Forgot password: a successful retry shows no old failure; the countdown starts at 60 s however long the screen was open; a failed request is announced, also when the retry fails | `tests/components/forgot-password.test.tsx` (KAN-344) | Component level; the announcement is the call, TalkBack is not checked |
+| AUTH-SCREEN-03 | Reset screen: a cleanup finished in phase `complete` leads to the pantry; a session that comes and goes during a ReauthRequired exchange does not exchange the link a second time | `tests/components/reset-screen.test.tsx` (KAN-344) | Component level with a mocked provider and library |
+
 ## KAN-56 coverage — hosted recovery on the phone (package H3)
 
 Manual device evidence, not suite tests: Play build 0.1.4 (6) from `dffbce3` on the owner's phone against hosted Auth 2.199.0, 2026-12-16 and 2026-12-18 ([record](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-16-kan-56-hosted-recovery.md), [run sheet](https://github.com/Micha0371/PantryFlow/blob/6a3fd08d0b907418722d8aa6f496acac9e276769/docs/testing/2026-12-16-kan-56-phone-checklist.md)). Server evidence from the hosted Auth log and read-only SQL. App changes after `dffbce3` (KAN-277, KAN-207, KAN-300, KAN-217) are not covered.
