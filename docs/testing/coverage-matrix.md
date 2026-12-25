@@ -983,6 +983,14 @@ An error boundary around the screens and one around the whole app (`app/_layout.
 | --- | --- | --- | --- |
 | OPS-05 | A render error in a screen or a provider shows an error screen (German or English by the phone language, a title, one sentence, Try again; heading role, labelled button, announced; no error details). Try again renders once more, and a lasting error brings the screen back without a loop. A failing screen leaves the providers mounted. With a DSN the error is reported once per session as `fatal` and unhandled, through `beforeSend` | `tests/components/screen-error-boundary.test.tsx` (texts, no technical text, no providers, accessibility props, retry, repeat, report once), `tests/components/root-error-boundary.test.tsx` (the real root layout and navigator: screen error, provider error), `tests/crash-reporting.test.cjs` (no DSN, once per error, the sent event's level, mechanism and scrubbing), `tests/navigation.test.cjs` (placement) | The language saved in the app is not used, only the phone's. The component stack is dropped by the scrubbing. No run on a device or emulator, no live Sentry event and no alert (KAN-336 rule) is shown by these tests |
 
+## KAN-345 coverage — unhandled promises in app code (CI-05)
+
+A failed read or write of the saved language and a rejected start or stop of the token refresh are handled. The lint rule `@typescript-eslint/no-floating-promises` keeps new unhandled promises out of app code.
+
+| ID | Behaviour | Evidence | Limits |
+| --- | --- | --- | --- |
+| CI-05 | A failed language read keeps the default language; a failed write keeps the chosen language for the run; no message to the user. With a DSN each is reported once per session and error name as a handled `warning`, through `beforeSend`. The token refresh starts and stops on the same app-state changes, and a rejection is ignored. A floating promise in `app/`, `components/`, `hooks/` or `lib/` fails `test:sonar` | `tests/i18n.test.cjs` (read and write failure, one report, nothing unhandled), `tests/crash-reporting.test.cjs` (no DSN, once, level, mechanism, scrubbing), `tests/lifecycle.test.cjs` (start and stop, rejections), `tests/sonar-check.test.cjs` (where the rule applies) | No device check: a storage failure cannot be provoked there without a debug build. The rule accepts `void`, and does not cover promises passed where a callback returns nothing |
+
 ## B5 coverage — in-app links to the privacy policy and account deletion (Google Play)
 
 Owner decision 2026-11-30: the release candidate links the privacy policy and the account-deletion page from Settings. Google Play requires an in-app privacy link and an in-app deletion path for apps with accounts; a link to the deletion web page counts (B5 readiness record (MWSoftworks `PantryFlow/docs/release-readiness/2026-11-30-b5-website-legal-readiness.md`)).

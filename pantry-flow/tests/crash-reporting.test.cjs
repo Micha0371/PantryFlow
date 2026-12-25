@@ -252,6 +252,66 @@ test('render errors: the sent event is fatal and unhandled and passes the scrubb
   }
 });
 
+// KAN-345: failures the app handles itself (the stored language could not be read or written).
+test('handled errors: nothing is sent without a DSN (KAN-345)', () => {
+  const fresh = freshReporting();
+  const sdk = captures();
+  fresh.reportHandledError(sdk, 'language-read', new Error('before init'));
+  assert.equal(fresh.initCrashReporting({ init() {} }, {}), false);
+  fresh.reportHandledError(sdk, 'language-read', new Error('no dsn'));
+  assert.equal(sdk.calls.length, 0);
+});
+
+test('handled errors: once per call site and error name, as a handled warning; a broken SDK does not throw (KAN-345)', () => {
+  const fresh = freshReporting();
+  fresh.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: DSN });
+  const sdk = captures();
+  const error = new Error('storage failed');
+  fresh.reportHandledError(sdk, 'language-read', error);
+  fresh.reportHandledError(sdk, 'language-read', new Error('another message, same site and name'));
+  assert.equal(sdk.calls.length, 1);
+  assert.equal(sdk.calls[0][0], error);
+  assert.deepEqual(sdk.calls[0][1], {
+    captureContext: { level: 'warning', tags: { handled_site: 'language-read' } },
+    mechanism: { type: 'generic', handled: true },
+  });
+  fresh.reportHandledError(sdk, 'language-write', error);
+  fresh.reportHandledError(sdk, 'language-read', new TypeError('storage failed'));
+  fresh.reportHandledError(sdk, 'language-read', 'a thrown string');
+  fresh.reportHandledError(sdk, 'language-read', 'a thrown string');
+  assert.equal(sdk.calls.length, 4);
+  const broken = { captureException() { throw new Error('sdk broke'); } };
+  assert.doesNotThrow(() => fresh.reportHandledError(broken, 'language-write', new RangeError('third')));
+});
+
+test('handled errors: the sent event is a handled warning and passes the scrubbing (KAN-345)', async () => {
+  const core = require('@sentry/core');
+  const fresh = freshReporting();
+  const sent = [];
+  const client = new core.ServerRuntimeClient({
+    dsn: DSN, integrations: [], beforeSend: scrub.scrubEvent,
+    stackParser: core.createStackParser(),
+    transport: () => ({ send: async envelope => { sent.push(...envelope[1].filter(([head]) => head.type === 'event').map(([, body]) => body)); return {}; }, flush: async () => true }),
+  });
+  core.setCurrentClient(client);
+  client.init();
+  try {
+    fresh.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: DSN });
+    fresh.reportHandledError(core, 'language-write', new Error('failed for pf.test.alice@example.com'));
+    await client.flush(2000);
+    assert.equal(sent.length, 1);
+    const [event] = sent;
+    assert.equal(event.level, 'warning');
+    assert.deepEqual(event.exception.values[0].mechanism, { type: 'generic', handled: true });
+    assert.equal(event.tags.handled_site, 'language-write');
+    assert.equal(event.exception.values[0].value, 'failed for [email]');
+    assert.doesNotMatch(JSON.stringify(event), /alice/);
+  } finally {
+    await client.close(2000);
+    core.setCurrentClient(undefined);
+  }
+});
+
 test('the verification trigger exists only with the build flag, and fires only for its own links', async () => {
   const listeners = [];
   const linking = { addEventListener: (type, cb) => { listeners.push(cb); return { remove() {} }; }, getInitialURL: async () => null };

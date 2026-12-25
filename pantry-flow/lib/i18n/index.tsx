@@ -9,10 +9,12 @@ import React, {
   ReactNode,
 } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Sentry from '@sentry/react-native';
 import { en, TranslationKey } from './en';
 import { de } from './de';
 import * as Localization from 'expo-localization';
 import { defaultLocale, isLocale, type Locale } from '../language';
+import { reportHandledError } from '../crash-reporting';
 
 const STORAGE_KEY = 'user_language';
 
@@ -35,17 +37,21 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const explicit = useRef(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY).then((saved) => {
-      if (isLocale(saved) && !explicit.current) {
-        setLocaleState(saved);
-      }
-    });
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((saved) => {
+        if (isLocale(saved) && !explicit.current) {
+          setLocaleState(saved);
+        }
+      })
+      // KAN-345: the default locale stays, as when nothing is stored.
+      .catch((error: unknown) => reportHandledError(Sentry, 'language-read', error));
   }, []);
 
   const setLocale = useCallback((next: Locale) => {
     explicit.current = true;
     setLocaleState(next);
-    AsyncStorage.setItem(STORAGE_KEY, next);
+    // KAN-345: the chosen language stays for this run; only keeping it over a restart failed.
+    AsyncStorage.setItem(STORAGE_KEY, next).catch((error: unknown) => reportHandledError(Sentry, 'language-write', error));
   }, []);
 
   const t = useCallback(
