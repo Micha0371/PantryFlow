@@ -983,6 +983,14 @@ An error boundary around the screens and one around the whole app (`app/_layout.
 | --- | --- | --- | --- |
 | OPS-05 | A render error in a screen or a provider shows an error screen (German or English by the phone language, a title, one sentence, Try again; heading role, labelled button, announced; no error details). Try again renders once more, and a lasting error brings the screen back without a loop. A failing screen leaves the providers mounted. With a DSN the error is reported once per session as `fatal` and unhandled, through `beforeSend` | `tests/components/screen-error-boundary.test.tsx` (texts, no technical text, no providers, accessibility props, retry, repeat, report once), `tests/components/root-error-boundary.test.tsx` (the real root layout and navigator: screen error, provider error), `tests/crash-reporting.test.cjs` (no DSN, once per error, the sent event's level, mechanism and scrubbing), `tests/navigation.test.cjs` (placement) | The language saved in the app is not used, only the phone's. The component stack is dropped by the scrubbing. No run on a device or emulator, no live Sentry event and no alert (KAN-336 rule) is shown by these tests |
 
+## KAN-345 coverage — unhandled promises in app code (CI-05)
+
+A failed read or write of the saved language and a rejected start or stop of the token refresh are handled. The lint rule `@typescript-eslint/no-floating-promises` keeps new unhandled promises out of app code.
+
+| ID | Behaviour | Evidence | Limits |
+| --- | --- | --- | --- |
+| CI-05 | A failed language read keeps the default language; a failed write keeps the chosen language for the run; no message to the user. With a DSN each is reported once per session and error name as a handled `warning`, through `beforeSend`. The token refresh starts and stops on the same app-state changes, and a rejection is ignored. A floating promise in `app/`, `components/`, `hooks/` or `lib/` fails `test:sonar` | `tests/i18n.test.cjs` (read and write failure, one report, nothing unhandled), `tests/crash-reporting.test.cjs` (no DSN, once, level, mechanism, scrubbing), `tests/lifecycle.test.cjs` (start and stop, rejections), `tests/sonar-check.test.cjs` (where the rule applies) | No device check: a storage failure cannot be provoked there without a debug build. The rule accepts `void`, and does not cover promises passed where a callback returns nothing |
+
 ## B5 coverage — in-app links to the privacy policy and account deletion (Google Play)
 
 Owner decision 2026-11-30: the release candidate links the privacy policy and the account-deletion page from Settings. Google Play requires an in-app privacy link and an in-app deletion path for apps with accounts; a link to the deletion web page counts (B5 readiness record (MWSoftworks `PantryFlow/docs/release-readiness/2026-11-30-b5-website-legal-readiness.md`)).
@@ -1311,6 +1319,14 @@ No P rows: the password-policy rows P08 to P17 belong to the reset screen and `N
 | Verify | After the flow the old password is rejected, the new one works, Alice's data and Bob's password are unchanged, and only reserved accounts were touched; Alice's password is restored | `verify:recovery` in `scripts/e2e-fixtures.ts`; pins in `tests/run-e2e-flows.test.cjs`, `tests/e2e-fixtures-lock.test.cjs` | Local reserved accounts only |
 | TalkBack | Names and announcements of the new screens and controls | Not done: phone pass | Not done until H2 or the phone pass |
 | OD-A5 to OD-A9 | Decision rows (legacy-password hint, compromised-password check, CAPTCHA, token lifetime window, sign-up reveals accounts) | Documented: the overview's decision table carries the dated owner lines (2026-12-03). Not done: hosted settings read-back in H2 | Hosted read-back not done until H2 |
+
+## KAN-344 coverage — sign-up and password-reset screen states (TEST-23)
+
+| ID | Observable outcome | Automated coverage | Limit |
+| --- | --- | --- | --- |
+| AUTH-SCREEN-01 | Sign-up: after a failure the button is usable and not busy; without a name (or with spaces only) it stays disabled and nothing is sent; an email message from the server is gone when the next attempt fails for another reason | `tests/components/register-enter-submit.test.tsx` (KAN-344) | Component level; no Maestro step |
+| AUTH-SCREEN-02 | Forgot password: a successful retry shows no old failure; the countdown starts at 60 s however long the screen was open; a failed request is announced, also when the retry fails | `tests/components/forgot-password.test.tsx` (KAN-344) | Component level; the announcement is the call, TalkBack is not checked |
+| AUTH-SCREEN-03 | Reset screen: a cleanup finished in phase `complete` leads to the pantry; in ReauthRequired, a recovery session that goes away after the exchange answered, while the marker is still being re-read, does not exchange the link a second time, and the first answer stays on screen | `tests/components/reset-screen.test.tsx` (KAN-344) | Component level with a mocked provider and library |
 
 ## KAN-56 coverage — hosted recovery on the phone (package H3)
 

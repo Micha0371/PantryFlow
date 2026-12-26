@@ -1,6 +1,7 @@
 // KAN-104: Sentry crash and error reporting (owner decisions 2026-11-29: Sentry with EU event storage,
-// project "pantryflow", crashes and unhandled errors only). The SDK is passed in, so this module stays
-// testable without the native module.
+// project "pantryflow", crashes and unhandled errors only). KAN-345 (owner decision 2026-12-25) adds one
+// handled case: a failed read or write of the saved language, sent as a warning. The SDK is passed in,
+// so this module stays testable without the native module.
 import { scrubBreadcrumb, scrubEvent } from './crash-scrub';
 
 export type CrashEnv = {
@@ -80,5 +81,27 @@ export function reportRenderError(
     } as never);
   } catch {
     // Nothing to do: the screen is what the user needs.
+  }
+}
+
+// KAN-345: a failure the app handles and carries on from. Reported as a warning, not as a crash, once per call site, error name and
+// session, and never without a DSN. It passes beforeSend like every event.
+export function reportHandledError(
+  sdk: { captureException: (error: unknown, hint: never) => unknown },
+  site: 'language-read' | 'language-write',
+  error: unknown,
+): void {
+  if (!initialized) return;
+  // The caller is already handling a failure: reporting it must never add one.
+  try {
+    const key = ['handled', site, error instanceof Error ? error.name : typeof error].join('\n');
+    if (reported.has(key)) return;
+    reported.add(key);
+    sdk.captureException(error, {
+      captureContext: { level: 'warning', tags: { handled_site: site } },
+      mechanism: { type: 'generic', handled: true },
+    } as never);
+  } catch {
+    // Nothing to do: the app carries on without the report.
   }
 }

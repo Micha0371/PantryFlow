@@ -1,6 +1,6 @@
 'use strict';
 // Which mandatory fields a PR description lacks (docs/process/risk-tiers.md, "Mandatory PR description
-// fields", and the B1 line of experiment B1). It checks that each is there and not empty, never whether it is true.
+// fields"). It checks that each is there and not empty, never whether it is true.
 // Problems name the field only: echoing body text would let a description inject workflow commands.
 // It requires node: modules only: the CI `pr-description` job runs it without npm ci.
 //   node scripts/pr-description.cjs < body.md   -> exit 0, or ::error:: lines and exit 1
@@ -11,8 +11,6 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t](.*))?$/;
 // List and quote markers: a comment after them still starts the line.
 const MARKERS_ONLY = /^[\s>*+-]*(?:\d{1,9}[.)])?$/;
-const UTC_TIME = /^(\d{4}-\d\d-\d\dT\d\d:\d\d)(:\d\d)?Z(?![A-Za-z0-9])/;
-const OPEN_PRS = '; open PRs at opening:';
 
 // The end of the inline code span that starts at `from`, or just past the backtick run when nothing closes it.
 function codeSpanEnd(line, from) {
@@ -100,29 +98,6 @@ function visibleLines(body) {
   return lines;
 }
 
-// What follows `B1:` on a line that starts with it (after a list dash, bold or backticks), else null.
-function admission(line) {
-  const start = line.trimStart().replace(/^[-*+][ \t]+/, '').replace(/^[*_`]+/, '');
-  const match = /^B1[*_`]{0,3}:/.exec(start);
-  return match ? start.slice(match[0].length) : null;
-}
-
-function isRealTime(minutes, seconds) {
-  const written = `${minutes}${seconds || ':00'}`;
-  const date = new Date(`${written}Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(written);
-}
-
-function isAdmitted(rest) {
-  const ready = rest.replace(/^[*_`]*[ \t]+/, '');
-  if (!ready.startsWith('ready ')) return false;
-  const after = ready.slice('ready '.length).replace(/^[ \t*_`]+/, '');
-  const time = UTC_TIME.exec(after);
-  if (!time || !isRealTime(time[1], time[2])) return false;
-  const at = after.indexOf(OPEN_PRS, time[0].length);
-  return at >= 0 && after.slice(at + OPEN_PRS.length).replace(/[*_`.]/g, '').trim() !== '';
-}
-
 function headingOf(line) {
   const match = line.fenced ? null : HEADING.exec(line.text);
   return match ? { level: match[1].length, title: (match[2] || '').trim().toLowerCase() } : null;
@@ -141,7 +116,7 @@ function isContent(line) {
   if (text === '' || line.fenced) return text !== '';
   // Letters or digits in any script: a bare list marker, checkbox or rule says nothing.
   if (!/[\p{L}\p{N}]/u.test(text.replace(/^(?:[-*+]|\d{1,9}[.)])(?:[ \t]+\[[ xX]\])?/, ''))) return false;
-  return admission(text) === null && !FOOTER.some(pattern => pattern.test(text));
+  return !FOOTER.some(pattern => pattern.test(text));
 }
 
 // 'missing', 'empty' or null. A section runs to the next heading of the same or a higher level.
@@ -171,10 +146,6 @@ function checkDescription(body) {
     if (state === 'missing') problems.push(`PR description: the section "${section}" is missing`);
     if (state === 'empty') problems.push(`PR description: the section "${section}" is empty`);
   }
-  const admissions = lines.filter(line => !line.fenced).map(line => admission(line.text)).filter(rest => rest !== null);
-  if (admissions.length === 0) problems.push('PR description: the B1 line is missing');
-  else if (!admissions.some(isAdmitted))
-    problems.push(`PR description: the B1 line is malformed (expected "B1: ready YYYY-MM-DDTHH:MMZ${OPEN_PRS} ...")`);
   return problems;
 }
 

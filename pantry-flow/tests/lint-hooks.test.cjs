@@ -7,7 +7,12 @@ const { ESLint } = require('eslint');
 // KAN-143: the two React Hooks rules of the project lint, and the accepted findings in eslint-suppressions.json.
 // The Node API applies no suppressions (`applySuppressions` is false by default), so the probes see every message.
 const root = path.join(__dirname, '..');
-const eslint = new ESLint({ cwd: root, overrideConfigFile: path.join(root, 'eslint.config.cjs') });
+// The probe files do not exist on disk, so the typed lint of app code (KAN-345) is switched off for them.
+const eslint = new ESLint({ cwd: root, overrideConfigFile: path.join(root, 'eslint.config.cjs'), overrideConfig: {
+  files: ['**/__lint_probe__.tsx'],
+  languageOptions: { parserOptions: { projectService: false } },
+  rules: { '@typescript-eslint/no-floating-promises': 'off' },
+} });
 // One probe path per source folder, so an override that turns a rule off for one folder fails too.
 const PROBE_DIRS = ['app', 'components', 'hooks', 'lib'];
 // Each Hooks message as "rule:severity"; 2 is error. `test:sonar` runs with --quiet, so a warning would not fail it.

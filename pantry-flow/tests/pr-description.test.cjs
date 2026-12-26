@@ -16,19 +16,16 @@ const run = input => spawnSync(process.execPath, [script], { input, encoding: 'u
 
 const HEADINGS = ['Why and what changes', 'Behavior and coverage', 'Validation', 'Checks not run', 'Reviews',
   'Residual risks and open questions'];
-const B1 = 'B1: ready 2026-12-22T05:58Z; open PRs at opening: none';
 const missing = name => `PR description: the section "${name}" is missing`;
 const empty = name => `PR description: the section "${name}" is empty`;
-const B1_MISSING = 'PR description: the B1 line is missing';
-const B1_MALFORMED = 'PR description: the B1 line is malformed (expected "B1: ready YYYY-MM-DDTHH:MMZ; open PRs at opening: ...")';
 
 // A complete body; `sections` replaces the content of a heading (null drops the whole section).
-function body({ sections = {}, b1 = B1 } = {}) {
+function body({ sections = {} } = {}) {
   const parts = HEADINGS.map(heading => {
     const content = heading in sections ? sections[heading] : `Text for ${heading}.`;
     return content === null ? '' : `## ${heading}\n\n${content}\n`;
   });
-  return `${parts.filter(Boolean).join('\n')}\n${b1}\n`;
+  return `${parts.filter(Boolean).join('\n')}\n`;
 }
 
 test('a complete body passes', () => {
@@ -47,8 +44,8 @@ test('each empty field is reported alone', () => {
   });
 });
 
-test('comments, a lone subheading, the B1 line or an empty code block are not content', () => {
-  for (const content of ['<!-- guidance -->', '<!--\nmore\n## Hidden\nmore\n-->', '<!--> <!-- a --> <!-- b -->', '### Detail', B1, '```\n```'])
+test('comments, a lone subheading or an empty code block are not content', () => {
+  for (const content of ['<!-- guidance -->', '<!--\nmore\n## Hidden\nmore\n-->', '<!--> <!-- a --> <!-- b -->', '### Detail', '```\n```'])
     assert.deepEqual(checkDescription(body({ sections: { Reviews: content } })), [empty('Reviews')], content);
 });
 
@@ -71,22 +68,22 @@ test('text, a reasoned None, a code block or text under a subheading is content'
 
 test('an unterminated comment hides the rest', () => {
   assert.deepEqual(checkDescription(body({ sections: { 'Checks not run': 'None: all ran.\n<!-- open' } })),
-    [...['Reviews', 'Residual risks'].map(missing), B1_MISSING]);
+    ['Reviews', 'Residual risks'].map(missing));
 });
 
 test('a comment marker after other text hides nothing unless its paragraph closes it', () => {
   for (const content of ['The template uses <!-- comments.', String.raw`Escaped \<!-- marker.`])
     assert.deepEqual(checkDescription(body({ sections: { Validation: content } })), [], content);
-  const spanning = `Text <!-- a\n${B1}\nb --> end.`;
-  assert.deepEqual(checkDescription(body({ sections: { Validation: spanning }, b1: '' })), [B1_MISSING]);
+  const spanning = '| <!-- a\nHidden text.\nb -->';
+  assert.deepEqual(checkDescription(body({ sections: { Validation: spanning } })), [empty('Validation')]);
   const heading = body({ sections: { Validation: 'Text <!-- a\n## Reviews\nb --> end.', Reviews: null } });
   assert.deepEqual(checkDescription(heading), [], 'a heading ends the paragraph');
 });
 
 test('an unclosed comment after a list or quote marker is not content', () => {
   for (const marker of ['- ', '1. ', '> ']) {
-    const hidden = body({ sections: { 'Residual risks and open questions': `${marker}<!-- guidance` }, b1: '' });
-    assert.deepEqual(checkDescription(hidden), [empty('Residual risks'), B1_MISSING], marker);
+    const hidden = body({ sections: { 'Residual risks and open questions': `${marker}<!-- guidance` } });
+    assert.deepEqual(checkDescription(hidden), [empty('Residual risks')], marker);
   }
 });
 
@@ -108,10 +105,10 @@ test('a duplicate heading passes when one of them has content', () => {
   assert.deepEqual(checkDescription(`${body()}\n## Reviews\n`), []);
 });
 
-test('headings and B1 lines inside fenced code do not count', () => {
+test('headings inside fenced code do not count', () => {
   for (const fence of ['```', '~~~']) {
-    const hidden = body({ sections: { Reviews: null, Validation: `${fence}\n## Reviews\n\ntext\n${fence}` }, b1: `${fence}\n${B1}\n${fence}` });
-    assert.deepEqual(checkDescription(hidden), [missing('Reviews'), B1_MISSING], fence);
+    const hidden = body({ sections: { Reviews: null, Validation: `${fence}\n## Reviews\n\ntext\n${fence}` } });
+    assert.deepEqual(checkDescription(hidden), [missing('Reviews')], fence);
   }
 });
 
@@ -120,58 +117,36 @@ test('CRLF line endings are read like LF', () => {
   assert.deepEqual(checkDescription(body({ sections: { Reviews: '<!-- x\ny -->' } }).replaceAll('\n', '\r\n')), [empty('Reviews')]);
 });
 
-test('accepted forms of the B1 line', () => {
-  for (const b1 of [B1, `- ${B1}`, `\`${B1}\``, '**B1**: ready 2026-12-22T05:58Z; open PRs at opening: none',
-    `**B1:** ready 2026-12-22T05:58:09Z; open PRs at opening: #12, owner exception`,
-    'B1: ready 2026-12-20T12:13Z (re-review finished); open PRs at opening: none.'])
-    assert.deepEqual(checkDescription(body({ b1 })), [], b1);
-});
-
-test('a missing, placeholder or malformed B1 line fails', () => {
-  assert.deepEqual(checkDescription(body({ b1: '' })), [B1_MISSING]);
-  assert.deepEqual(checkDescription(body({ b1: `Opened under ${B1}` })), [B1_MISSING]);
-  for (const b1 of ['B1: ready <UTC time>; open PRs at opening: none', '`B1: ready <UTC time>; open PRs at opening: none`',
-    'B1: ready 2026-12-22 05:58; open PRs at opening: none', 'B1: ready 2026-12-22T05:58+01:00; open PRs at opening: none',
-    'B1: ready 2026-12-22T05:58Z', 'B1: ready 2026-12-22T05:58Z; open PRs at opening:', 'B1: done'])
-    assert.deepEqual(checkDescription(body({ b1 })), [B1_MALFORMED], b1);
-});
-
-test('an impossible date or time fails', () => {
-  for (const time of ['2026-02-30T10:00Z', '2026-13-01T10:00Z', '2026-12-22T24:00Z', '2026-12-22T10:61Z', '2026-12-22T10:00:60Z'])
-    assert.deepEqual(checkDescription(body({ b1: `B1: ready ${time}; open PRs at opening: none` })), [B1_MALFORMED], time);
-});
-
-test('the unmodified PR template fails on every field and on B1', () => {
-  assert.deepEqual(checkDescription(read('.github/pull_request_template.md')), [...SECTIONS.map(empty), B1_MALFORMED]);
+test('the unmodified PR template fails on every field', () => {
+  assert.deepEqual(checkDescription(read('.github/pull_request_template.md')), SECTIONS.map(empty));
 });
 
 test('the PR template has the six headings in order, and filled in it passes', () => {
   const template = read('.github/pull_request_template.md');
   assert.deepEqual([...template.matchAll(/^## (.+)$/gm)].map(match => match[1]), HEADINGS);
-  const filled = template.replace(/^## .+$/gm, '$&\n\nFilled in.')
-    .replace('(UTC time the last required review finished)', '2026-12-22T05:58Z');
+  const filled = template.replace(/^## .+$/gm, '$&\n\nFilled in.');
   assert.deepEqual(checkDescription(filled), []);
 });
 
 test('bodies shaped like earlier gaps fail on what they lack', () => {
   assert.deepEqual(checkDescription(body().replace('## Why and what changes', '## Why and what')), [missing('Why and what changes')]);
   assert.deepEqual(checkDescription('## Why and what changes\n\nDocs only.\n\n## Evidence\n\nRun.\n\n## Checks\n\nGate.\n'),
-    [...SECTIONS.slice(1).map(missing), B1_MISSING]);
-  assert.deepEqual(checkDescription(''), [...SECTIONS.map(missing), B1_MISSING]);
+    SECTIONS.slice(1).map(missing));
+  assert.deepEqual(checkDescription(''), SECTIONS.map(missing));
 });
 
 test('the CLI exits 0 for a complete body and 1 with one error line per problem', () => {
   const passed = run(body());
   assert.equal(passed.status, 0);
   assert.match(passed.stdout, /^OK: [^\n]+\n$/);
-  const failed = run(body({ sections: { Reviews: null }, b1: '' }));
+  const failed = run(body({ sections: { Reviews: null } }));
   assert.equal(failed.status, 1);
-  assert.equal(failed.stdout, `::error::${missing('Reviews')}\n::error::${B1_MISSING}\n`);
+  assert.equal(failed.stdout, `::error::${missing('Reviews')}\n`);
 });
 
 test('the output never repeats body text', () => {
   const injected = '::add-mask::injected';
-  const result = run(`## Why and what changes ${injected}\n\nB1: ${injected}\n## Reviews\n\n${injected}\n`);
+  const result = run(`## Why and what changes ${injected}\n\n## Reviews\n\n${injected}\n`);
   assert.equal(result.status, 1);
   assert.doesNotMatch(result.stdout + result.stderr, /injected|add-mask/);
 });

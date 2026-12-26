@@ -64,6 +64,73 @@ test('the i18n context value is stable across a parent re-render and changes wit
   } finally { if (view) act(() => view.unmount()); }
 });
 
+// KAN-345: a storage that rejects. The real reporting module, initialized with a fake DSN, over a capturing SDK stand-in.
+function providerWithBrokenStorage(storage) {
+  const { en } = load('lib/i18n/en.ts');
+  const { de } = load('lib/i18n/de.ts');
+  const reporting = load('lib/crash-reporting.ts');
+  reporting.initCrashReporting({ init() {} }, { EXPO_PUBLIC_SENTRY_DSN: 'https://key@example.invalid/1' });
+  const captured = [];
+  const { I18nProvider, useTranslation } = load('lib/i18n/index.tsx', {
+    './en': { en }, './de': { de }, '../language': language, 'expo-localization': localization,
+    '../crash-reporting': reporting,
+    '@sentry/react-native': { captureException: (error, hint) => captured.push([hint.captureContext.tags.handled_site, error.message]) },
+    '@react-native-async-storage/async-storage': storage,
+  });
+  const seen = {};
+  function Probe() { seen.current = useTranslation(); return React.createElement('Text', null, seen.current.t('nav_shopping')); }
+  const tree = () => React.createElement(I18nProvider, null, React.createElement(Probe));
+  return { tree, seen, captured, en, de };
+}
+
+// Runs the body and returns the rejections nothing handled while it ran.
+async function unhandledDuring(body) {
+  const unhandled = [];
+  const onUnhandled = reason => unhandled.push(reason.message);
+  process.on('unhandledRejection', onUnhandled);
+  try {
+    await body();
+    await new Promise(resolve => setImmediate(resolve));
+  } finally { process.off('unhandledRejection', onUnhandled); }
+  return unhandled;
+}
+
+test('a failed language read keeps the default locale, renders, and is reported once (KAN-345)', async () => {
+  const { tree, seen, captured, en } = providerWithBrokenStorage({
+    getItem: async () => { throw new Error('read failed'); }, setItem: async () => {},
+  });
+  const views = [];
+  try {
+    const unhandled = await unhandledDuring(async () => {
+      await act(async () => { views.push(create(tree())); });
+      await act(async () => { views.push(create(tree())); });
+    });
+    assert.deepEqual(unhandled, []);
+    assert.equal(seen.current.locale, 'en');
+    assert.equal(views[0].toJSON().children[0], en.nav_shopping);
+    assert.deepEqual(captured, [['language-read', 'read failed']]);
+  } finally { for (const view of views) act(() => view.unmount()); }
+});
+
+test('a failed language write keeps the chosen locale for the run and is reported once (KAN-345)', async () => {
+  const { tree, seen, captured, de } = providerWithBrokenStorage({
+    getItem: async () => null, setItem: async () => { throw new Error('write failed'); },
+  });
+  let view;
+  try {
+    const unhandled = await unhandledDuring(async () => {
+      await act(async () => { view = create(tree()); });
+      await act(async () => seen.current.setLocale('de'));
+      await act(async () => seen.current.setLocale('en'));
+      await act(async () => seen.current.setLocale('de'));
+    });
+    assert.deepEqual(unhandled, []);
+    assert.equal(seen.current.locale, 'de');
+    assert.equal(view.toJSON().children[0], de.nav_shopping);
+    assert.deepEqual(captured, [['language-write', 'write failed']]);
+  } finally { if (view) act(() => view.unmount()); }
+});
+
 // KAN-60: German is complete today; a key missing from a future German catalogue still
 // falls back to English instead of showing its internal name.
 test('a key missing from the German catalogue falls back to English', async () => {
