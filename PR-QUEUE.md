@@ -4,3 +4,4 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| `claude/kan-347-encoded-email` | KAN-347 | 2026-12-26 15:03 | Waits for KAN-97 (`feat/kan97-settings-resend`) to merge first; until then later entries may take the slot |
