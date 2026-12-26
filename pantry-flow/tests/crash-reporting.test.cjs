@@ -46,6 +46,27 @@ test('breadcrumbs: only navigation and lifecycle survive, scrubbed; console, HTT
     { category: 'app.lifecycle', message: 'foreground' });
 });
 
+// KAN-347: a URL query carries an address percent-encoded.
+test('breadcrumbs: a path in the message loses its query and fragment, so an encoded address is not kept (KAN-347)', () => {
+  const message = text => scrub.scrubBreadcrumb({ category: 'navigation', message: text }).message;
+  const out = message('to /confirm-email?email=a%40example.com');
+  assert.equal(out, 'to /confirm-email');
+  assert.doesNotMatch(out, /example|a%40/i);
+  assert.equal(message('/confirm-email#email=a%40example.com'), '/confirm-email');
+  assert.equal(message('from /a?x=1 to /b?email=a%40example.com'), 'from /a to /b');
+  assert.equal(message('/pantry'), '/pantry');
+  assert.equal(message(`/edit-item/${ITEM_ID}`), '/edit-item/:id');
+  assert.equal(message('foreground?'), 'foreground?');
+});
+
+test('text: percent-encoded e-mail addresses are masked, also double-encoded and inside a query (KAN-347)', () => {
+  assert.equal(scrub.scrubText('resend failed for a%40example.com'), 'resend failed for [email]');
+  assert.equal(scrub.scrubText('resend failed for A%2540EXAMPLE.COM'), 'resend failed for [email]');
+  assert.equal(scrub.scrubText('GET https://x.supabase.co/auth?email=a%40example.com failed'), 'GET https://x.supabase.co/auth failed');
+  assert.equal(scrub.scrubText('open confirm-email?email=pf.test.alice%40example.com&x=1'), 'open confirm-email?email=[email]&x=1');
+  for (const kept of ['Oat%20milk', '100%20off', '50% off', '50% of users', 'what? no']) assert.equal(scrub.scrubText(kept), kept);
+});
+
 test('events: no user, request body, cookies, headers, query, extra data or unknown contexts; texts scrubbed', () => {
   const event = {
     message: 'failed for pf.test.alice@example.com',
@@ -478,7 +499,7 @@ test('TQ-2: secret fields are removed whole, escaped and multiword values includ
 // Text over 8 KB is cut before any pattern runs, which bounds the slow shapes the second re-review found (`a://`, nested `Key (`).
 test('the scrubber stays fast on 100 KB runs of letters, dotted letters, URL schemes, nested keys and repeated field names', () => {
   for (const text of ['a'.repeat(100000), 'a.'.repeat(50000), 'password'.repeat(12500), 'secret_'.repeat(14000),
-    'a://'.repeat(25000), 'http://a'.repeat(12500), `Key (${'('.repeat(50000)})=(`]) {
+    'a://'.repeat(25000), 'http://a'.repeat(12500), `Key (${'('.repeat(50000)})=(`, 'a%40'.repeat(25000), '%25'.repeat(33000)]) {
     const started = Date.now();
     scrub.scrubText(`${text} done`);
     assert.ok(Date.now() - started < 1000, `scrubText took more than 1 s on 100 KB of ${JSON.stringify(text.slice(0, 16))}`);

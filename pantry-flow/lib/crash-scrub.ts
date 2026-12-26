@@ -8,6 +8,8 @@ type Dict = Record<string, unknown>;
 
 // The local part is bounded (64, the RFC limit): unbounded, a long run of letters made this quadratic (about 10 s at 100 KB).
 const EMAIL = /[A-Z0-9._%+-]{1,64}@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+// KAN-347: the same address as a URL query carries it, `%40` for the `@`, also encoded again (`%2540`). Local part bounded as above.
+const ENCODED_EMAIL = /[A-Z0-9._%+-]{1,64}%(?:25)*40[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const JWT = /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g;
 const SUPABASE_KEY = /\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+/g;
 // Postgres quotes the offending values in constraint errors: Key (columns)=(values).
@@ -37,6 +39,8 @@ const QUOTED_CODE = /(\bcode\\?["']?\s*:\s*)(\\?["'])((?:[^"'\\\r\n]|\\.)*?)\2/g
 // A number of up to 5 digits, or up to 8 letters and digits with at least one letter: a 6-digit one-time code is not kept.
 const READABLE_CODE = /^(?:[a-z][a-z0-9_]{0,63}|\d{1,5}|(?=[0-9a-z]*[a-z])[0-9a-z]{1,8})$/i;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+// KAN-347: a path without a scheme in a breadcrumb message (`to /x?email=...`): a `/` at the start or after a space, then its query or fragment.
+const PATH_WITH_DATA = /(^|\s)(\/[^\s?#"'<>]*)[?#][^\s"'<>]*/g;
 
 // Text is cut before any pattern runs: it bounds every pattern's worst case on long input (the re-review measured seconds on 100 KB
 // for `a://` runs and nested `Key (((`), and a crash report needs no more than this.
@@ -52,7 +56,8 @@ export function scrubText(text: string): string {
     .replace(QUOTED_CODE, (match, name: string, quote: string, value: string) => (READABLE_CODE.test(value) ? match : `${name}${quote}[redacted]${quote}`))
     .replace(JWT, '[jwt]')
     .replace(SUPABASE_KEY, '[key]')
-    .replace(EMAIL, '[email]');
+    .replace(EMAIL, '[email]')
+    .replace(ENCODED_EMAIL, '[email]');
 }
 
 // Origin and path only; query and fragment can hold item names and filters. Item ids become :id.
@@ -69,7 +74,8 @@ export function scrubBreadcrumb<T extends Dict>(breadcrumb: T): T | null {
   const category = typeof breadcrumb.category === 'string' ? breadcrumb.category : '';
   if (!KEPT_BREADCRUMBS.has(category)) return null;
   const out: Dict = { ...breadcrumb };
-  if (typeof out.message === 'string') out.message = scrubText(out.message).replace(UUID, ':id');
+  // KAN-347: a path in the message loses its query and fragment, as data.from and data.to do.
+  if (typeof out.message === 'string') out.message = scrubText(out.message).replace(PATH_WITH_DATA, '$1$2').replace(UUID, ':id');
   if (out.data && typeof out.data === 'object') {
     const data = out.data as Dict;
     const kept: Dict = {};
