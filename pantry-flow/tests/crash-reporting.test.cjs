@@ -461,3 +461,13 @@ test('RT-4: a JSON or object-style code and a multiword passphrase do not surviv
   assert.equal(scrub.scrubText('{"code":"23505"}'), '{"code":"23505"}');
   assert.equal(scrub.scrubText('error_code=otp_expired'), 'error_code=otp_expired');
 });
+
+// KAN-97 F2: registration passes the address to confirm-email as a route param; a navigation breadcrumb for that route
+// keeps from/to as paths only and drops other data. The message text is not covered: scrubText does not mask a
+// percent-encoded address (a%40example.com); no code emits such a breadcrumb today (ReactNavigation excluded, no addBreadcrumb).
+test('breadcrumbs: a navigation to confirm-email with an email param keeps from/to as paths and drops the params', () => {
+  const nav = scrub.scrubBreadcrumb({ category: 'navigation', message: 'to /confirm-email?email=a%40example.com',
+    data: { from: '/register', to: '/confirm-email?email=a%40example.com', params: { email: 'a@example.com' } } });
+  assert.deepEqual(nav.data, { from: '/register', to: '/confirm-email' });
+  assert.doesNotMatch(JSON.stringify(nav.data), /example\.com|a%40/);
+});
