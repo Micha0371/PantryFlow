@@ -57,11 +57,16 @@ test('breadcrumbs: a path in the message loses its query and fragment, so an enc
   assert.equal(message('/pantry'), '/pantry');
   assert.equal(message(`/edit-item/${ITEM_ID}`), '/edit-item/:id');
   assert.equal(message('foreground?'), 'foreground?');
+  // Final reviews: a quote inside the query, a path after a quote or a bracket.
+  assert.equal(message("to /add?item=Ben's%20milk"), 'to /add');
+  assert.equal(message('to "/x?item=milk"'), 'to "/x');
+  assert.equal(message('(/x?item=milk)'), '(/x');
 });
 
 test('text: percent-encoded e-mail addresses are masked, also double-encoded and inside a query (KAN-347)', () => {
   assert.equal(scrub.scrubText('resend failed for a%40example.com'), 'resend failed for [email]');
   assert.equal(scrub.scrubText('resend failed for A%2540EXAMPLE.COM'), 'resend failed for [email]');
+  assert.equal(scrub.scrubText('resend failed for a%252540example.com'), 'resend failed for [email]');
   assert.equal(scrub.scrubText('GET https://x.supabase.co/auth?email=a%40example.com failed'), 'GET https://x.supabase.co/auth failed');
   assert.equal(scrub.scrubText('open confirm-email?email=pf.test.alice%40example.com&x=1'), 'open confirm-email?email=[email]&x=1');
   for (const kept of ['Oat%20milk', '100%20off', '50% off', '50% of users', 'what? no']) assert.equal(scrub.scrubText(kept), kept);
@@ -503,6 +508,12 @@ test('the scrubber stays fast on 100 KB runs of letters, dotted letters, URL sch
     const started = Date.now();
     scrub.scrubText(`${text} done`);
     assert.ok(Date.now() - started < 1000, `scrubText took more than 1 s on 100 KB of ${JSON.stringify(text.slice(0, 16))}`);
+  }
+  // KAN-347: the path rule of breadcrumb messages.
+  for (const text of [' /'.repeat(50000), '(/'.repeat(50000), '/a?'.repeat(33000), '%40a'.repeat(25000)]) {
+    const started = Date.now();
+    scrub.scrubBreadcrumb({ category: 'navigation', message: `${text} done` });
+    assert.ok(Date.now() - started < 1000, `scrubBreadcrumb took more than 1 s on 100 KB of ${JSON.stringify(text.slice(0, 16))}`);
   }
   const long = scrub.scrubText(`${'x'.repeat(10000)} password=secret`);
   assert.equal(long.length, 8192 + ' [truncated]'.length);
