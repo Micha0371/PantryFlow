@@ -16,7 +16,7 @@ const SettingsSection = load('components/SettingsSection.tsx', { 'react-native':
 const catalogue = {
   settings_privacy: 'Privacy',
   settings_privacy_policy: 'Privacy policy',
-  settings_delete_account: 'Delete account',
+  settings_delete_account: 'Account deletion (website)',
   settings_opens_browser: 'Opens in your browser',
   err_open_link: 'Could not open the page.',
 };
@@ -57,7 +57,7 @@ function fixture({ locale = 'en', open = async () => {} } = {}) {
 test('Settings shows a privacy section with two links that TalkBack announces as links opening the browser', async () => {
   const f = fixture();
   await f.mount();
-  for (const [id, label] of [['legal-privacy-policy', 'Privacy policy'], ['legal-delete-account', 'Delete account']]) {
+  for (const [id, label] of [['legal-privacy-policy', 'Privacy policy'], ['legal-delete-account', 'Account deletion (website)']]) {
     const link = f.link(id);
     assert.ok(link, id);
     assert.equal(link.props.accessibilityRole, 'link');
