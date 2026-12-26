@@ -175,3 +175,20 @@ for (const [file, id] of [['app/(auth)/login.tsx', 'go-register'], ['app/(auth)/
     } finally { act(() => r.unmount()); }
   });
 }
+
+// KAN-97 F2: Resend on the check-email view carries the address just registered, so the confirm-email form does not ask for it again.
+test('the post-registration Resend opens confirm-email with the registered address (trimmed)', async () => {
+  const routes = [];
+  const base = stubs('ios', 0);
+  const { default: Screen } = load('app/(auth)/register.tsx', { ...base,
+    'expo-router': { ...base['expo-router'], useRouter: () => ({ replace: route => routes.push(route) }) } });
+  let r;
+  act(() => { r = create(React.createElement(Screen)); });
+  try {
+    const inputs = r.root.findAllByType('Input');
+    act(() => { inputs[0].props.onChangeText('Alice'); inputs[1].props.onChangeText('  a@example.com '); inputs[2].props.onChangeText('milk and eggs on tuesday'); inputs[3].props.onChangeText('milk and eggs on tuesday'); });
+    await act(async () => r.root.findByType('Button').props.onPress());
+    act(() => r.root.findByProps({ testID: 'register-resend-confirmation' }).props.onPress());
+    assert.deepEqual(routes, [{ pathname: '/(auth)/confirm-email', params: { email: 'a@example.com' } }]);
+  } finally { act(() => r.unmount()); }
+});

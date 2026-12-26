@@ -6,7 +6,7 @@ export const en = {
   settings_language: 'Language',
   settings_privacy: 'Privacy',
   settings_privacy_policy: 'Privacy policy',
-  settings_delete_account: 'Delete account',
+  settings_delete_account: 'Account deletion (website)',
   settings_opens_browser: 'Opens in your browser',
   settings_account: 'Account',
   settings_signed_in_as: 'Signed in as',

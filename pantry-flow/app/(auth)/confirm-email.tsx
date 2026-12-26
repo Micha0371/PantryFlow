@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '@/components/Button';
 import { Input } from '@/components/Input';
 import { resendConfirmation } from '@/lib/email-confirmation';
@@ -11,7 +11,10 @@ import { colors, formLayout, typography } from '@/lib/theme';
 export default function ConfirmEmailScreen() {
   const { t } = useTranslation();
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  // KAN-97: registration passes the address it just sent, so Resend does not ask for it again; the field stays editable.
+  const params = useLocalSearchParams<{ email?: string | string[] }>();
+  const prefill = Array.isArray(params.email) ? params.email[0] : params.email;
+  const [email, setEmail] = useState(prefill ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
   const [cooldown, setCooldown] = useState(false);

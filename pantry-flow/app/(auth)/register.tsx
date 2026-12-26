@@ -103,7 +103,7 @@ export default function RegisterScreen() {
     <View style={styles.confirmContainer}>
       <Text style={styles.confirmTitle} accessibilityRole="header">{t('auth_check_email_title')}</Text>
       <Text style={styles.message}>{t('auth_check_email_message')}</Text>
-      <Button testID="register-resend-confirmation" label={t('auth_resend_confirmation')} onPress={() => router.replace('/(auth)/confirm-email')} />
+      <Button testID="register-resend-confirmation" label={t('auth_resend_confirmation')} onPress={() => router.replace({ pathname: '/(auth)/confirm-email', params: { email: email.trim() } })} />
       <Button variant="secondary" label={t('auth_go_to_login')} onPress={() => router.replace('/(auth)/login')} />
     </View>
   </SafeAreaView>;

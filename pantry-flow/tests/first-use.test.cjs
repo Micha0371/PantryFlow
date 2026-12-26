@@ -26,6 +26,8 @@ const APPROVED = {
   empty_pantry_subtitle: ['Add what you have at home, or start with your shopping list.', 'Füge hinzu, was du zu Hause hast, oder fang mit deiner Einkaufsliste an.'],
   empty_pantry_shopping_cta: ['Go to shopping list', 'Zur Einkaufsliste'],
   item_optional_hint: ['Category and location are optional.', 'Kategorie und Lagerort sind optional.'],
+  // KAN-97 F1 (owner wording A, 2026-12-25): the web deletion link no longer reads like the in-app "Delete account in the app".
+  settings_delete_account: ['Account deletion (website)', 'Kontolöschung (Website)'],
 };
 
 test('the approved first-use texts are pinned in English and German', () => {
