@@ -4,3 +4,4 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| feat/kan319-shopping-tiles | KAN-319 | 2026-12-27 10:51 | tier M; app code; Android runs |
