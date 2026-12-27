@@ -4,3 +4,4 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| chore/release-0.1.6-8 | KAN-267 | 2026-12-27 ~03:48 | version bump 0.1.6 (8) for the study build; owner go to open given |
