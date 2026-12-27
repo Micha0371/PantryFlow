@@ -9,6 +9,7 @@ const en = load('lib/i18n/en.ts');
 const de = load('lib/i18n/de.ts');
 const enStrings = en.en || en.default || en;
 const deStrings = de.de || de.default || de;
+const { colors } = load('lib/theme.ts');
 const mocks = {
   'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s } },
   '@expo/vector-icons': { Ionicons: 'Icon' },
@@ -29,6 +30,10 @@ function withRender(element, fn) {
   act(() => { r = create(element); });
   try { fn(r.root); } finally { act(() => r.unmount()); }
 }
+const visibleText = root => {
+  const walk = n => (typeof n === 'string' ? n : n.children.map(walk).join(''));
+  return walk(root.findAllByType('Text')[0]);
+};
 const tile = (props, fn) => withRender(React.createElement(ShoppingTile, props), fn);
 
 test('tile is one checkbox with name and note', () => {
@@ -37,10 +42,25 @@ test('tile is one checkbox with name and note', () => {
     assert.equal(t.props.accessibilityRole, 'checkbox');
     assert.equal(t.props.accessibilityLabel, 'Milk, 2 L');
     assert.deepEqual(t.props.accessibilityState, { checked: false, disabled: false });
-    const texts = root.findAllByType('Text');
-    assert.equal(texts.length, 1);
-    assert.equal(texts[0].props.children.join ? texts[0].props.children.join('') : texts[0].props.children, 'Milk · 2 L');
+    assert.equal(visibleText(root), 'Milk · 2 L');
     assert.equal(root.findByType('Icon').props.name, 'ellipse-outline');
+  });
+});
+
+test('open tile note is textMuted, name is text', () => {
+  tile({ item: item({ note: '2 L' }), onToggle: () => {} }, root => {
+    const [outer, note] = root.findAllByType('Text');
+    assert.equal(flat(outer.props.style).color, colors.text);
+    assert.equal(flat(note.props.style).color, colors.textMuted);
+    assert.equal(visibleText(root), 'Milk · 2 L');
+  });
+});
+
+test('tile pressed state uses the screen background, no opacity', () => {
+  tile({ item: item(), onToggle: () => {} }, root => {
+    const s = flat(root.findByProps({ testID: 'shopping-tile-i1' }).props.style({ pressed: true }));
+    assert.equal(s.backgroundColor, colors.bg);
+    assert.equal(s.opacity, undefined);
   });
 });
 
@@ -48,7 +68,8 @@ test('tile without note is labelled by the name', () => {
   tile({ item: item(), onToggle: () => {} }, root => {
     const t = root.findByProps({ testID: 'shopping-tile-i1' });
     assert.equal(t.props.accessibilityLabel, 'Milk');
-    assert.equal([root.findByType('Text').props.children].flat().join(''), 'Milk');
+    assert.equal(visibleText(root), 'Milk');
+    assert.equal(root.findAllByType('Text').length, 1);
   });
 });
 
@@ -75,7 +96,7 @@ test('checked tile shows the checkmark and stays opaque', () => {
       const s = flat(t.props.style({ pressed }));
       assert.ok(s.opacity === undefined || s.opacity >= 1, `opacity ${s.opacity} (pressed ${pressed})`);
     }
-    const textStyle = flat(root.findByType('Text').props.style);
+    const textStyle = flat(root.findAllByType('Text')[0].props.style);
     assert.equal(textStyle.opacity, undefined);
   });
 });

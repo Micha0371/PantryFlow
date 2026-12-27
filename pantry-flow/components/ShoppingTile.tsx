@@ -14,7 +14,6 @@ interface Props {
 export function ShoppingTile({ item, onToggle, pending }: Props) {
   const checked = item.is_checked;
   const disabled = !onToggle || !!pending;
-  const text = item.note ? `${item.name} · ${item.note}` : item.name;
   return (
     <Pressable
       onPress={onToggle}
@@ -30,7 +29,10 @@ export function ShoppingTile({ item, onToggle, pending }: Props) {
         size={22}
         color={checked ? colors.primary : colors.textMuted}
       />
-      <Text style={[styles.text, checked && styles.textDone]}>{text}</Text>
+      <Text style={[styles.text, checked && styles.textDone]}>
+        {item.name}
+        {item.note ? <Text style={styles.note}>{` · ${item.note}`}</Text> : null}
+      </Text>
     </Pressable>
   );
 }
@@ -53,7 +55,8 @@ const styles = StyleSheet.create({
     // fieldBorder is the boundary token that reaches 3:1 on the screen background; border does not.
     borderColor: colors.fieldBorder,
   },
-  pressed: { backgroundColor: colors.statusBg.in_stock },
+  pressed: { backgroundColor: colors.bg },
   text: { ...typography.body, color: colors.text, flexShrink: 1 },
+  note: { color: colors.textMuted },
   textDone: { textDecorationLine: 'line-through', color: colors.textMuted },
 });

@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
   },
   segmentIdle: { backgroundColor: colors.surface, borderColor: colors.fieldBorder },
   segmentSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
-  pressed: { backgroundColor: colors.statusBg.in_stock },
+  pressed: { backgroundColor: colors.bg },
   text: { ...typography.label, textAlign: 'center' },
   textIdle: { color: colors.text },
   textSelected: { color: colors.primaryOn, fontWeight: '600' },
