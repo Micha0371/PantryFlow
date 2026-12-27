@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/lib/auth';
 import { useHouseholdScope } from './household-scope';
@@ -14,7 +15,7 @@ export const REFRESH_THROTTLE_MS = 30_000;
 export type RefreshReason = 'pull' | 'focus' | 'foreground';
 
 export function useHouseholdList<T extends { id: string; household_id: string }>(
-  load: (client: SupabaseClient, householdId: string) => Promise<T[]>, loadError: string,
+  load: (client: SupabaseClient<Database>, householdId: string) => Promise<T[]>, loadError: string,
 ) {
   const { user } = useAuth();
   const { householdId, loading: householdLoading, error: householdError, refreshHousehold } = useHouseholdScope();

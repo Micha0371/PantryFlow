@@ -3,6 +3,7 @@ import './native-auth-crypto';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
+import type { Database } from './database.types';
 import { withRequestTimeouts } from './auth-timeout';
 import { supabaseConfig } from './supabase-config';
 
@@ -10,7 +11,7 @@ const { url: supabaseUrl, anonKey: supabaseAnonKey } = supabaseConfig();
 // The raw logout request reads the same settings (lib/auth-lifecycle.ts).
 export { supabaseConfig };
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   // Read fetch at call time, so the platform's fetch (and any polyfill) is the one used.
   global: { fetch: withRequestTimeouts((input, init) => fetch(input, init)) },
   auth: {
