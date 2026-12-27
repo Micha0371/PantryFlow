@@ -4,4 +4,3 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| `claude/kan-347-encoded-email` | KAN-347 | 2026-12-26 15:03 | PR #359 |
