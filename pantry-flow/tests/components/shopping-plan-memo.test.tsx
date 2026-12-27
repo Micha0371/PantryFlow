@@ -16,6 +16,9 @@ jest.mock('@/hooks/usePantryItems', () => ({
   usePantryItems: () => ({ items: mockPantryList, loading: false, error: null, refreshError: null }),
 }));
 jest.mock('expo-router', () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ push: jest.fn() }) }));
+// KAN-319: the screen reads the remembered view; the signed-in user and the view are fixed (List).
+jest.mock('@/lib/auth', () => ({ useAuth: () => ({ user: { id: 'u1' } }) }));
+jest.mock('@/hooks/useShoppingView', () => ({ useShoppingView: () => ({ view: 'list', setView: jest.fn() }) }));
 jest.mock('@/lib/i18n', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 import ShoppingScreen from '../../app/(tabs)/shopping';

@@ -6,6 +6,8 @@ const { load, deferred } = require('./helpers.cjs');
 const theme = load('lib/theme.ts');
 const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
+const shoppingViewLib = load('lib/shopping-view.ts');
+const fakeStorage = () => { const store = new Map(); return { getItem: async k => (store.has(k) ? store.get(k) : null), setItem: async (k, v) => { store.set(k, v); } }; };
 const makeShared = (announced, pushes, alerts = []) => {
 const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
   Pressable: 'Pressable', Modal: 'Modal', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles, absoluteFill: {} }, AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
@@ -28,6 +30,13 @@ return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
   '@/hooks/useFormError': load('hooks/useFormError.ts'), '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/i18n': i18n, '@/components/Button': { Button: 'Button' }, '@/components/Input': { Input: 'Input' },
   '@/components/EmptyState': { EmptyState: 'EmptyState' }, '@/components/FilterControls': filterControls, '@/components/FilterSheet': load('components/FilterSheet.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n, '@expo/vector-icons': { Ionicons: 'Icon' }, 'react-native-safe-area-context': { SafeAreaInsetsContext: React.createContext(null) } }), '@/components/ShoppingItem': { ShoppingItem: 'Row' },
+  // KAN-319: the real view hook (fake storage), tile and switch run; the signed-in user is fixed.
+  '@/lib/auth': { useAuth: () => ({ user: { id: 'u1' } }) },
+  '@/lib/shopping-view': shoppingViewLib,
+  '@/hooks/useShoppingView': load('hooks/useShoppingView.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: fakeStorage() },
+    '@/lib/shopping-view': shoppingViewLib, '@/lib/crash-reporting': { reportHandledError: () => {} } }),
+  '@/components/ShoppingTile': load('components/ShoppingTile.tsx', { 'react-native': native, '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' } }),
+  '@/components/ShoppingViewSwitch': load('components/ShoppingViewSwitch.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n }),
   '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
@@ -1668,7 +1677,7 @@ test('the sheet offers All and the present categories in category order, titled 
   try {
     assert.equal(has(r, 'pantry-filter-sheet'), false);
     assert.equal(r.root.findByProps({ testID: 'shopping-filter-title' }).findByType('Text').props.children, 'shopping_filter_title');
-    const radios = r.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID);
+    const radios = r.root.findAll(n => n.props.accessibilityRole === 'radio' && n.props.testID.startsWith('shopping-filter')).map(n => n.props.testID);
     assert.deepEqual(radios, ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
     assert.equal(has(r, 'shopping-filter-not-on-list'), false);
     assert.equal(has(r, 'shopping-filter-clear-all'), true);
@@ -1746,7 +1755,7 @@ test('a linked entry is filed under its pantry item category', () => {
   const r = render({ items: [withCategory('a', 'bakery', { pantry_item_id: 'p' }), withCategory('b', 'bakery')], pantry: [{ id: 'p', name: 'Milk', status: 'in_stock', category: 'dairy' }] });
   try {
     fTap(r, 'shopping-filter-open');
-    assert.deepEqual(r.root.findAll(n => n.props.accessibilityRole === 'radio').map(n => n.props.testID), ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
+    assert.deepEqual(r.root.findAll(n => n.props.accessibilityRole === 'radio' && n.props.testID.startsWith('shopping-filter')).map(n => n.props.testID), ['shopping-filter-all', 'shopping-filter-dairy', 'shopping-filter-bakery']);
   } finally { act(() => r.unmount()); }
 });
 
@@ -2473,4 +2482,181 @@ test('a successful save selects nothing', async () => {
     assert.equal(input().props.value, '');
     assert.equal(input().props.selection, undefined);
   } finally { act(() => renderer.unmount()); }
+});
+
+// ---- KAN-319: List / Tiles view ----
+const pickView = (r, view) => act(() => r.root.findByProps({ testID: `shopping-view-${view}` }).props.onPress());
+const hasSwitch = r => r.root.findAllByProps({ testID: 'shopping-view-switch' }).length > 0;
+// Tiles mode: each section holds one group; the group renders one tile per entry.
+const groupsOf = r => r.root.findByType('SectionList').props.sections.map(s => ({ key: s.key, ids: s.data.flatMap(g => g.items.map(i => i.id)), data: s.data }));
+const tileIds = r => groupsOf(r).map(g => g.ids);
+const tileFor = (r, id) => {
+  const list = r.root.findByType('SectionList').props;
+  const group = list.sections.flatMap(s => s.data).find(g => g.items?.some(i => i.id === id));
+  return mount(list.renderItem({ item: group })).root.findByProps({ testID: `shopping-tile-${id}` });
+};
+const tapTile = async (r, id) => { const tile = tileFor(r, id); await act(async () => { tile.props.onPress(); }); };
+
+test('the view switch is hidden on the empty list and shown with entries (KAN-319)', () => {
+  const empty = render({});
+  try { assert.equal(hasSwitch(empty), false); } finally { act(() => empty.unmount()); }
+  const full = render({ items: [row('a')] });
+  try {
+    assert.equal(hasSwitch(full), true);
+    assert.equal(full.root.findByType('SectionList').props.sections[0].data[0].id, 'a', 'List is the default');
+  } finally { act(() => full.unmount()); }
+});
+
+test('the switch stays when the active filter shows no entry (KAN-319)', () => {
+  const state = { items: [withCategory('a', 'dairy'), withCategory('b', 'bakery')] };
+  const r = render(state);
+  try {
+    const sheet = r.root.findAll(n => typeof n.props.onCategoryChange === 'function')[0];
+    act(() => sheet.props.onCategoryChange('dairy'));
+    update(r, state, { items: [withCategory('b', 'bakery'), withCategory('c', 'bakery')] });
+    assert.equal(hasSwitch(r), true);
+  } finally { act(() => r.unmount()); }
+});
+
+test('tiles and list show the same entries in the same order for All and for a category filter (KAN-319)', () => {
+  const state = { items: [withCategory('a', 'dairy'), withCategory('b', 'bakery'), done('d1', '2026-01-02'), withCategory('c', 'dairy'), done('d2', '2026-01-03')] };
+  const r = render(state);
+  try {
+    const listIds = shownIds(r);
+    pickView(r, 'tiles');
+    assert.deepEqual(r.root.findByType('SectionList').props.sections.map(s => s.key), ['open', 'completed']);
+    assert.deepEqual(tileIds(r), listIds);
+    assert.equal(r.root.findByType('SectionList').props.sections[0].data[0].id, 'tiles-open');
+    const sheet = r.root.findAll(n => typeof n.props.onCategoryChange === 'function')[0];
+    act(() => sheet.props.onCategoryChange('dairy'));
+    const filteredTiles = tileIds(r);
+    pickView(r, 'list');
+    assert.deepEqual(shownIds(r), filteredTiles);
+    assert.deepEqual(filteredTiles, [['a', 'c']]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('tiles: the group renders tiles in a wrapping row with its own testID (KAN-319)', () => {
+  const r = render({ items: [row('a'), done('d', '2026-01-02')] });
+  try {
+    pickView(r, 'tiles');
+    const list = r.root.findByType('SectionList').props;
+    const open = mount(list.renderItem({ item: list.sections[0].data[0] }));
+    const group = open.root.findByProps({ testID: 'shopping-tiles-open' });
+    assert.equal(group.props.style.flexDirection, 'row');
+    assert.equal(group.props.style.flexWrap, 'wrap');
+    assert.ok(mount(list.renderItem({ item: list.sections[1].data[0] })).root.findByProps({ testID: 'shopping-tiles-completed' }));
+    assert.equal(list.keyExtractor(list.sections[0].data[0]), 'tiles-open');
+  } finally { act(() => r.unmount()); }
+});
+
+test('tile tap ticks and reopens through completeItem / reopenItem (KAN-319)', async () => {
+  const calls = [];
+  const state = settlingState({ items: [row('a'), done('z', TICKED_AT)], completeItem: async id => { calls.push(['complete', id]); }, reopenItem: async id => { calls.push(['reopen', id]); } });
+  const r = render(state);
+  try {
+    pickView(r, 'tiles');
+    await tapTile(r, 'a');
+    await tapTile(r, 'z');
+    assert.deepEqual(calls, [['complete', 'a'], ['reopen', 'z']]);
+  } finally { act(() => r.unmount()); }
+});
+
+test('duplicate tile taps while pending send one write (KAN-319)', async () => {
+  const d = deferred();
+  let writes = 0;
+  const state = settlingState({ completeItem: () => { writes += 1; return d.promise; } });
+  const r = render(state);
+  try {
+    pickView(r, 'tiles');
+    const tile = tileFor(r, 'a');
+    act(() => { tile.props.onPress(); });
+    act(() => { tile.props.onPress(); });
+    assert.equal(writes, 1);
+    assert.equal(tileFor(r, 'a').props.accessibilityState.disabled, true, 'the tile is pending');
+    await act(async () => { d.resolve(); await d.promise; });
+  } finally { act(() => r.unmount()); }
+});
+
+test('tiles: two quick ticks settle together, 1.5 s after the last write answers (KAN-319)', async () => {
+  const state = settlingState();
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    pickView(r, 'tiles');
+    await tapTile(r, 'a');
+    tickFor(1000);
+    await tapTile(r, 'b');
+    tickFor(1000);
+    assert.deepEqual(tileIds(r), [['a', 'b', 'c']], 'a would have settled alone by now');
+    tickFor(500);
+    assert.deepEqual(tileIds(r), [['c'], ['b', 'a']]);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('a switch during a pending tick keeps it pending in both views and does not restart settling (KAN-319)', async () => {
+  const d = deferred();
+  const state = settlingState({ completeItem: id => { if (id === 'b') return d.promise; state.items = state.items.map(i => i.id === id ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); return Promise.resolve(); } });
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    await tickRow(r, 'a');
+    tickFor(1000);
+    act(() => { r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, 'b') }).props.onToggle(); });
+    pickView(r, 'tiles');
+    assert.equal(tileFor(r, 'b').props.accessibilityState.disabled, true, 'b stays pending in Tiles');
+    pickView(r, 'list');
+    assert.equal(r.root.findByType('SectionList').props.renderItem({ item: sectionItem(r, 'b') }).props.pending, true, 'b stays pending in List');
+    await act(async () => { state.items = state.items.map(i => i.id === 'b' ? { ...i, is_checked: true, completed_at: TICKED_AT } : i); d.resolve(); await d.promise; });
+    pickView(r, 'tiles');
+    tickFor(1499);
+    assert.deepEqual(tileIds(r), [['a', 'b', 'c']]);
+    pickView(r, 'list');
+    tickFor(1);
+    assert.deepEqual(shownTwo(r), [['c'], ['b', 'a']], 'switching restarted nothing: the wait ran from the last answer');
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+});
+
+test('switching keeps the filter, the add-field text and a visible error (KAN-319)', async () => {
+  const shared = makeShared([], []);
+  const state = { householdId: 'h', items: [withCategory('a', 'dairy'), withCategory('b', 'bakery')], completeItem: async () => { throw Object.assign(new Error('x'), { code: '42501' }); } };
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...shared,
+    '@/hooks/usePantryItems': { usePantryItems: () => ({ items: [], loading: false, error: null, refresh: () => {}, retry: () => {} }) },
+    '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: () => {}, refreshing: false, refreshError: null, ...state }) } });
+  let r;
+  act(() => { r = create(React.createElement(Screen)); });
+  try {
+    act(() => r.root.findByProps({ testID: 'shopping-add-input' }).props.onChangeText('Oat'));
+    act(() => r.root.findAll(n => typeof n.props.onCategoryChange === 'function')[0].props.onCategoryChange('dairy'));
+    await act(async () => { r.root.findByType('SectionList').props.renderItem({ item: r.root.findByType('SectionList').props.sections[0].data[0] }).props.onToggle(); });
+    const error = () => r.root.findByProps({ testID: 'shopping-action-error' }).props.message;
+    const before = error();
+    assert.ok(before, 'a failed tick shows its error');
+    pickView(r, 'tiles');
+    assert.equal(r.root.findByProps({ testID: 'shopping-add-input' }).props.value, 'Oat');
+    assert.deepEqual(tileIds(r), [['a']]);
+    assert.equal(error(), before);
+    pickView(r, 'list');
+    assert.equal(r.root.findByProps({ testID: 'shopping-add-input' }).props.value, 'Oat');
+    assert.deepEqual(shownIds(r), [['a']]);
+    assert.equal(error(), before);
+  } finally { act(() => r.unmount()); }
+});
+
+test('the Completed header and its bulk buttons render the same in tiles (KAN-319)', () => {
+  const r = render({ items: [row('a'), done('d', '2026-01-02')] });
+  try {
+    const headerIds = () => {
+      const list = r.root.findByType('SectionList').props;
+      const header = mount(list.renderSectionHeader({ section: list.sections[1] }));
+      return header.root.findAll(n => typeof n.props.testID === 'string').map(n => n.props.testID);
+    };
+    const inList = headerIds();
+    pickView(r, 'tiles');
+    assert.deepEqual(headerIds(), inList);
+    assert.ok(inList.includes('shopping-section-completed-header'));
+    assert.equal(r.root.findByType('SectionList').props.stickySectionHeadersEnabled, undefined);
+  } finally { act(() => r.unmount()); }
 });
