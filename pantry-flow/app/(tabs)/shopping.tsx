@@ -133,6 +133,8 @@ function HouseholdShoppingScreen() {
     return CATEGORIES.filter(key => present.has(key));
   }, [items, pantryById]);
   const showFilter = presentCategories.length >= 2;
+  // KAN-319: below the large-font range (KAN-45) the view switch shares the Filters row, to leave the list its height.
+  const switchInFilterRow = showFilter && fontScale < 1.3;
   // KAN-195: the categories live in a Filters sheet like the pantry's; it closes when the choice goes away (D-5).
   const [sheetOpen, setSheetOpen] = useState(false);
   const filterButton = useRef<React.ComponentRef<typeof View>>(null);
@@ -549,6 +551,7 @@ function HouseholdShoppingScreen() {
             {activeFilter !== 'all' ? (
               <ActiveFilterChip testID="shopping-filter-active-category" label={t(`cat_${activeFilter}`)} onRemove={() => changeFilter('all')} />
             ) : null}
+            {switchInFilterRow ? <ShoppingViewSwitch value={view} onChange={setView} compact /> : null}
           </View>
           <FilterSheet
             open={sheetOpen}
@@ -564,7 +567,7 @@ function HouseholdShoppingScreen() {
           />
         </>
       ) : null}
-      {items.length > 0 ? (
+      {items.length > 0 && !switchInFilterRow ? (
         <View style={styles.viewSwitch}>
           <ShoppingViewSwitch value={view} onChange={setView} />
         </View>

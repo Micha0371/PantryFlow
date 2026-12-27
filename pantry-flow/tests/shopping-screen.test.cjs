@@ -8,9 +8,9 @@ const dismissOnly = r => r.filter(x => x !== 'keyboard-dismiss');
 const t = key => key;
 const shoppingViewLib = load('lib/shopping-view.ts');
 const fakeStorage = () => { const store = new Map(); return { getItem: async k => (store.has(k) ? store.get(k) : null), setItem: async (k, v) => { store.set(k, v); } }; };
-const makeShared = (announced, pushes, alerts = []) => {
+const makeShared = (announced, pushes, alerts = [], fontScale = 1) => {
 const native = { Text: 'Text', View: 'View', ActivityIndicator: 'Spinner', SectionList: 'SectionList', RefreshControl: 'RefreshControl', ScrollView: 'ScrollView',
-  Pressable: 'Pressable', Modal: 'Modal', useWindowDimensions: () => ({ fontScale: 1 }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles, absoluteFill: {} }, AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
+  Pressable: 'Pressable', Modal: 'Modal', useWindowDimensions: () => ({ fontScale }), Alert: { alert: (...args) => { alerts.push(args); } }, StyleSheet: { create: styles => styles, absoluteFill: {} }, AccessibilityInfo: { setAccessibilityFocus: () => {} }, findNodeHandle: () => null,
   Keyboard: { dismiss: () => { pushes.push('keyboard-dismiss'); } },
   AppState: { addEventListener: () => ({ remove: () => {} }) } };
 // The real single-open hook runs with the same router stub; the list stays focused.
@@ -47,7 +47,7 @@ const done = (id, at) => row(id, { is_checked: true, completed_at: at });
 
 const mount = element => { let renderer; act(() => { renderer = create(element); }); return renderer; };
 function render(state, announced = [], alerts = []) {
-  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, [], alerts),
+  const { default: Screen } = load('app/(tabs)/shopping.tsx', { ...makeShared(announced, [], alerts, state.fontScale),
     '@/hooks/usePantryItems': { usePantryItems: () => ({ items: state.pantry ?? [], loading: false, error: null, refresh: () => {}, retry: () => {}, setItemStatus: state.setItemStatus, ...state.pantryState }) },
     '@/hooks/useShoppingItems': { useShoppingItems: () => ({ items: [], loading: false, error: null, retry: () => {}, refresh: reason => { (state.refreshes ?? []).push(reason); }, refreshing: false, refreshError: null, ...state }) } });
   let renderer;
@@ -2515,6 +2515,38 @@ test('the switch stays when the active filter shows no entry (KAN-319)', () => {
     act(() => sheet.props.onCategoryChange('dairy'));
     update(r, state, { items: [withCategory('b', 'bakery'), withCategory('c', 'bakery')] });
     assert.equal(hasSwitch(r), true);
+  } finally { act(() => r.unmount()); }
+});
+
+const twoCategories = () => [withCategory('a', 'dairy'), withCategory('b', 'bakery')];
+const switchInFilterRow = r => host(r, 'shopping-filter-row').findAllByProps({ testID: 'shopping-view-switch' }).length > 0;
+
+test('switch shares the Filters row below font scale 1.3 (KAN-319)', () => {
+  for (const fontScale of [1, 1.29]) {
+    const r = render({ fontScale, items: twoCategories() });
+    try {
+      assert.equal(switchInFilterRow(r), true, `at ${fontScale}`);
+      assert.equal(host(r, 'shopping-filter-row').findAllByProps({ testID: 'shopping-filter-open' }).length > 0, true);
+      host(r, 'shopping-view-switch');
+    } finally { act(() => r.unmount()); }
+  }
+});
+
+test('switch takes its own row from font scale 1.3 (KAN-319)', () => {
+  for (const fontScale of [1.3, 2]) {
+    const r = render({ fontScale, items: twoCategories() });
+    try {
+      assert.equal(switchInFilterRow(r), false, `at ${fontScale}`);
+      host(r, 'shopping-view-switch');
+    } finally { act(() => r.unmount()); }
+  }
+});
+
+test('without a Filters row the switch still renders (KAN-319)', () => {
+  const r = render({ items: [withCategory('a', 'dairy')] });
+  try {
+    assert.equal(has(r, 'shopping-filter-row'), false);
+    host(r, 'shopping-view-switch');
   } finally { act(() => r.unmount()); }
 });
 
