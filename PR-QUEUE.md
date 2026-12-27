@@ -4,4 +4,3 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
-| docs/kan348-matrix-kan111-status | KAN-348 (coverage matrix: KAN-111 status in the Hardening row) | 2026-12-27 01:23 | docs only; one sonnet review, no findings |
