@@ -4,3 +4,4 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| `docs/kan97-first-use-phone` | KAN-97 | 2026-12-27 00:30 | docs only; the owner gave the go to open |
