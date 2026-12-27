@@ -6,7 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { edgeEnvText, sinkHost, sinkBindHost, issuer, redact, publishServeLog, waitForExit, processAlive, teardown, stopSteps, stopDeps, repauseAdmission, withEdgeFunction, runSession, signalGuard, spawnServe } = require('../scripts/run-edge-local.cjs');
 const { EventEmitter } = require('node:events');
-const { edgeTests, runIntegration } = require('../scripts/run-local-db.cjs');
+const { edgeTests, runIntegration, runLocal } = require('../scripts/run-local-db.cjs');
 const { load } = require('./helpers.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -359,6 +359,17 @@ test('the function is served when only the race file is selected', () => {
   assert.deepEqual(calls, ['served']);
   assert.equal(runIntegration(['tests/integration/behavior.integration.ts'], {}, { withEdgeFunction, runChild: () => 0 }), 0);
   assert.deepEqual(calls, ['served']);
+});
+
+test('local runs the database types check after reset and before the SQL tests, and stops on its status', () => {
+  const calls = [];
+  const database = command => { calls.push(command); return 0; };
+  const integration = () => { calls.push('integration'); return 0; };
+  assert.equal(runLocal({}, { database, checkTypes: () => { calls.push('types'); return 0; }, integration }), 0);
+  assert.deepEqual(calls, ['reset', 'types', 'test', 'integration']);
+  calls.length = 0;
+  assert.equal(runLocal({}, { database, checkTypes: () => { calls.push('types'); return 1; }, integration }), 1);
+  assert.deepEqual(calls, ['reset', 'types']);
 });
 
 test('a sink park released later than 4 000 ms after the intent arrived fails the test', async () => {

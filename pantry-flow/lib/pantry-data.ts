@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
 import { CATEGORIES, LOCATIONS, STATUSES } from './constants';
 import { awaitSession, awaitSessionBeforeWrite } from './auth-timeout';
 import { fetchAllPages, PAGE_SIZE } from './pagination';
@@ -68,7 +69,7 @@ export type StatusWriteResult =
 // is re-read once and retried against the database status (design 5.11). A status this build does not know,
 // set elsewhere since the caller looked, is not retried against: that is a conflict (KAN-338).
 export async function writeItemStatus(
-  client: SupabaseClient, householdId: string, id: string, previous: string, next: StatusKey,
+  client: SupabaseClient<Database>, householdId: string, id: string, previous: string, next: StatusKey,
 ): Promise<StatusWriteResult> {
   // `previous` is the stored value and may be unknown to this build (KAN-338); only the new one must be known.
   if (!(STATUSES as readonly string[]).includes(next)) throw new Error('Invalid pantry item');
@@ -158,7 +159,7 @@ export function parseItem(value: unknown): PantryItem {
 }
 
 // The wait for the session is bounded once, before the first page (KAN-137); each page keeps its own request timeout.
-export async function fetchAllItems(client: SupabaseClient, householdId: string) {
+export async function fetchAllItems(client: SupabaseClient<Database>, householdId: string) {
   await awaitSession(client);
   return fetchAllPages(
     (from, to) => client.from('pantry_items')

@@ -33,6 +33,7 @@ function usePantryState() {
   // While the list is not loaded for this scope the discarded read is re-run
   // after the write settles, and a load error stays visible, so a write before
   // the first load never leaves a partial list or a permanent spinner (KAN-32).
+  // beginMutation() throws while householdId is null, so the non-null assertions below are safe.
   const beginMutation = () => {
     if (!householdId || !user || !isCurrent(scope)) throw new Error('No active household');
     const unloaded = loadedScope !== scope;
@@ -81,7 +82,7 @@ function usePantryState() {
     try {
       await awaitSessionBeforeWrite(supabase);
       const { data, error: err } = await supabase.from('pantry_items')
-        .insert({ ...validated, household_id: householdId, status: 'in_stock', created_by: user!.id })
+        .insert({ ...validated, household_id: householdId!, status: 'in_stock', created_by: user!.id })
         .select().single();
       if (err) throw err;
       const item = parseItem(data);
@@ -102,7 +103,7 @@ function usePantryState() {
     try {
       await awaitSessionBeforeWrite(supabase);
       const { data, error: err } = await supabase.from('pantry_items')
-        .update(validated).eq('id', id).eq('household_id', householdId).select().single();
+        .update(validated).eq('id', id).eq('household_id', householdId!).select().single();
       if (err) throw err;
       const item = parseItem(data);
       if (isCurrent(scope)) { generation.current++; setLoading(false); setItems(prev => prev.map(it => it.id === id ? item : it)); }
@@ -120,7 +121,7 @@ function usePantryState() {
     try {
       await awaitSessionBeforeWrite(supabase);
       const { data, error: err } = await supabase.from('pantry_items')
-        .delete().eq('id', id).eq('household_id', householdId).select('id');
+        .delete().eq('id', id).eq('household_id', householdId!).select('id');
       if (err) throw err;
       if (!data?.length) throw Object.assign(new Error('Item was not deleted'), { code: PANTRY_MISSING });
       if (isCurrent(scope)) { generation.current++; setLoading(false); setItems(prev => prev.filter(it => it.id !== id)); }

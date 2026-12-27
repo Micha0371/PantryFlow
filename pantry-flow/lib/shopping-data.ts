@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@/lib/database.types';
 import { awaitSession, awaitSessionBeforeWrite } from './auth-timeout';
 import { fetchAllPages } from './pagination';
 import { WRITE_UNCONFIRMED } from './write-outcome';
@@ -123,7 +124,7 @@ export function shoppingErrorKey(error: unknown): ShoppingErrorKey {
 }
 
 // The wait for the session is bounded once, before the first page (KAN-137); each page keeps its own request timeout.
-export async function fetchAllShoppingItems(client: SupabaseClient, householdId: string) {
+export async function fetchAllShoppingItems(client: SupabaseClient<Database>, householdId: string) {
   await awaitSession(client);
   return fetchAllPages(
     (from, to) => client.from(TABLE)
@@ -135,7 +136,7 @@ export async function fetchAllShoppingItems(client: SupabaseClient, householdId:
 }
 
 export async function insertShoppingItem(
-  client: SupabaseClient, householdId: string, userId: string, input: NewShoppingItemInput, storedName?: string,
+  client: SupabaseClient<Database>, householdId: string, userId: string, input: NewShoppingItemInput, storedName?: string,
 ): Promise<ShoppingItem> {
   const name = validateShoppingName(input.name, storedName);
   const details: { category?: string | null; note?: string | null } = {};
@@ -150,7 +151,7 @@ export async function insertShoppingItem(
 }
 
 async function updateShoppingItem(
-  client: SupabaseClient, householdId: string, id: string, patch: { name: string } | { is_checked: boolean } | ShoppingDetails,
+  client: SupabaseClient<Database>, householdId: string, id: string, patch: { name: string } | { is_checked: boolean } | ShoppingDetails,
 ): Promise<ShoppingItem> {
   await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).update(patch)
@@ -159,13 +160,13 @@ async function updateShoppingItem(
   return parseShoppingItem(data);
 }
 
-export async function renameShoppingItem(client: SupabaseClient, householdId: string, id: string, name: string) {
+export async function renameShoppingItem(client: SupabaseClient<Database>, householdId: string, id: string, name: string) {
   return updateShoppingItem(client, householdId, id, { name: validateShoppingName(name) });
 }
 
 // One update for name, category and note together, so a partial save cannot happen.
 export async function updateShoppingDetails(
-  client: SupabaseClient, householdId: string, id: string, details: ShoppingDetails, storedName?: string,
+  client: SupabaseClient<Database>, householdId: string, id: string, details: ShoppingDetails, storedName?: string,
 ) {
   return updateShoppingItem(client, householdId, id, {
     name: validateShoppingName(details.name, storedName), category: details.category, note: validateShoppingNote(details.note),
@@ -173,13 +174,13 @@ export async function updateShoppingDetails(
 }
 
 export async function setShoppingItemChecked(
-  client: SupabaseClient, householdId: string, id: string, checked: boolean,
+  client: SupabaseClient<Database>, householdId: string, id: string, checked: boolean,
 ) {
   return updateShoppingItem(client, householdId, id, { is_checked: checked });
 }
 
 export async function deleteShoppingItem(
-  client: SupabaseClient, householdId: string, id: string,
+  client: SupabaseClient<Database>, householdId: string, id: string,
 ): Promise<void> {
   await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).delete()
@@ -190,7 +191,7 @@ export async function deleteShoppingItem(
 
 // Deletes the given completed entries of the household and returns the deleted ids (KAN-136). Only the
 // ids the user saw: an entry completed elsewhere in the meantime is not in `ids` and stays.
-export async function deleteCompletedShoppingItems(client: SupabaseClient, householdId: string, ids: string[]): Promise<string[]> {
+export async function deleteCompletedShoppingItems(client: SupabaseClient<Database>, householdId: string, ids: string[]): Promise<string[]> {
   await awaitSessionBeforeWrite(client);
   const { data, error } = await client.from(TABLE).delete()
     .eq('household_id', householdId).eq('is_checked', true).in('id', ids).select('id');
