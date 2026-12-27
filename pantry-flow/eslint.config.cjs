@@ -14,7 +14,8 @@ const HOOK_FILES = [`**/*.${EXT}`];
 const APP_CODE = ['app', 'components', 'hooks', 'lib'].map(dir => `${dir}/**/*.{ts,tsx}`);
 
 module.exports = [
-  { ignores: ['node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**', 'coverage/**'] },
+  // lib/database.types.ts is generated (npm run db:types); it mirrors the Sonar exclusion in .sonarcloud.properties (KAN-346).
+  { ignores: ['lib/database.types.ts', 'node_modules/**', '.verification/**', 'android/**', 'ios/**', '.expo/**', 'dist/**', 'coverage/**'] },
   // Sonar ignores eslint comments, so the local check does too.
   { linterOptions: { noInlineConfig: true } },
   { files: ['**/*.{js,cjs,mjs}'], languageOptions: { sourceType: 'commonjs', globals: sourceGlobals } },
