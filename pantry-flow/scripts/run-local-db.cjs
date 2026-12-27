@@ -53,6 +53,19 @@ function runIntegration(files, env, { withEdgeFunction = run => require('./run-e
   return files.some(file => edgeTests.includes(file)) ? withEdgeFunction(run) : run();
 }
 
+// reset, then the database types check (KAN-346), then the SQL tests, then the integration run; the first non-zero status stops the sequence.
+// The injected functions exist for the unit test.
+function runLocal(env, { database = runDatabase, checkTypes = () => require('./db-types.cjs').main(['check']), integration = runIntegration } = {}) {
+  const reset = database('reset', env);
+  if (reset) return reset;
+  const types = checkTypes();
+  if (types) return types;
+  const sql = database('test', env);
+  if (sql) return sql;
+  const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+  return integration(scripts['test:integration'].split(/\s+/).slice(3), env);
+}
+
 function main() {
   const command = process.argv[2];
   if (!['reset', 'test', 'integration', 'local'].includes(command)) throw new Error('Expected reset, test, integration or local');
@@ -60,16 +73,11 @@ function main() {
   process.exitCode = withLocalRunLock(env => {
     if (command === 'integration') return runIntegration(process.argv.slice(3), env);
     if (command !== 'local') return runDatabase(command, env);
-    const reset = runDatabase('reset', env);
-    if (reset) return reset;
-    const sql = runDatabase('test', env);
-    if (sql) return sql;
-    const { scripts } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-    return runIntegration(scripts['test:integration'].split(/\s+/).slice(3), env);
+    return runLocal(env);
   });
 }
 
-module.exports = { assertLocalRunAllowed, withLocalRunLock, edgeTests, runIntegration };
+module.exports = { assertLocalRunAllowed, withLocalRunLock, edgeTests, runIntegration, runLocal };
 if (require.main === module) {
   try { main(); } catch {
     // An exception may carry process/environment details; child command diagnostics

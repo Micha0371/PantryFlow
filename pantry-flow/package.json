@@ -20,6 +20,8 @@
     "db:start": "supabase start -x realtime,storage-api,imgproxy,edge-runtime,studio,logflare,vector,supavisor",
     "db:reset": "node scripts/run-local-db.cjs reset",
     "test:db": "node scripts/run-local-db.cjs test",
+    "db:types": "node scripts/db-types.cjs write",
+    "test:db-types": "node scripts/db-types.cjs check",
     "test:rls-mutations": "node scripts/check-rls-mutations.cjs",
     "test:edge-freshness": "node scripts/run-edge-local.cjs freshness",
     "test:deletion-fence": "node scripts/check-deletion-fence.cjs",
