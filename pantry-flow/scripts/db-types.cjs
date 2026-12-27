@@ -13,7 +13,7 @@ const lf = text => text.replace(/\r\n/g, '\n');
 // stderr is piped and dropped: it may carry connection details. The reason is a fixed phrase, never child output.
 function generate({ spawn = spawnSync, root = defaultRoot } = {}) {
   const cli = path.join(root, 'node_modules/supabase/dist/supabase.js');
-  const result = spawn(process.execPath, [cli, ...GEN_ARGS], { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const result = spawn(process.execPath, [cli, ...GEN_ARGS], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
   if (result.error) return { ok: false, reason: 'the Supabase CLI could not be started' };
   if (result.status !== 0) return { ok: false, reason: 'type generation failed; is the local stack running (npm run db:start)?' };
   const text = typeof result.stdout === 'string' ? result.stdout : '';
