@@ -7,7 +7,7 @@ import type { ShoppingView } from '@/lib/shopping-view';
 interface Props {
   value: ShoppingView;
   onChange: (next: ShoppingView) => void;
-  // Shares a row with the Filters button: takes the width left of it instead of a row of its own.
+  // Shares the Filters row: as wide as its labels, and wraps to the next line as a whole when the row is full.
   compact?: boolean;
 }
 
@@ -16,7 +16,8 @@ const OPTIONS: { key: ShoppingView; label: 'shopping_view_list' | 'shopping_view
   { key: 'tiles', label: 'shopping_view_tiles' },
 ];
 
-// KAN-319: the List / Tiles switch, beside the Filters button or in its own full-width row. Segments grow with the font scale.
+// KAN-319: the List / Tiles switch, one joined control (unlike the separate filter chips), beside the Filters button
+// or in its own full-width row. Segments grow with the font scale.
 export function ShoppingViewSwitch({ value, onChange, compact = false }: Props) {
   const { t } = useTranslation();
   return (
@@ -36,7 +37,7 @@ export function ShoppingViewSwitch({ value, onChange, compact = false }: Props) 
             accessibilityState={{ selected, checked: selected }}
             style={({ pressed }) => [
               styles.segment,
-              compact && styles.segmentCompact,
+              compact ? styles.segmentCompact : styles.segmentFill,
               selected ? styles.segmentSelected : styles.segmentIdle,
               pressed && !selected && styles.pressed,
             ]}
@@ -51,22 +52,32 @@ export function ShoppingViewSwitch({ value, onChange, compact = false }: Props) 
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignSelf: 'stretch', gap: spacing.sm, marginBottom: spacing.sm },
-  // In the Filters row the segments measure by their label, so the row wraps the switch before a label gets squeezed.
-  rowCompact: { flexGrow: 1, flexShrink: 1, alignSelf: 'auto', marginBottom: 0, marginLeft: spacing.sm },
-  segmentCompact: { flexBasis: 'auto', flexGrow: 1 },
+  // One outline around both segments; overflow clips the selected fill to it.
+  row: {
+    flexDirection: 'row',
+    alignSelf: 'stretch',
+    overflow: 'hidden',
+    marginBottom: spacing.sm,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.fieldBorder,
+    backgroundColor: colors.surface,
+  },
+  // Never shrinks: the Filters row wraps the whole switch before a label can break.
+  rowCompact: { flexGrow: 0, flexShrink: 0, alignSelf: 'auto', marginBottom: 0, marginLeft: 'auto' },
+  // No `flex` here: `flex: 1` gives a zero basis on native, so the label would not set the width.
+  segmentCompact: { flexGrow: 0, flexShrink: 0 },
+  segmentFill: { flex: 1 },
   segment: {
-    flex: 1,
+    minWidth: 48,
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: radii.pill,
-    borderWidth: 1,
   },
-  segmentIdle: { backgroundColor: colors.surface, borderColor: colors.fieldBorder },
-  segmentSelected: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
+  segmentIdle: { backgroundColor: colors.surface },
+  segmentSelected: { backgroundColor: colors.primaryDark },
   pressed: { backgroundColor: colors.bg },
   text: { ...typography.label, textAlign: 'center' },
   textIdle: { color: colors.text },

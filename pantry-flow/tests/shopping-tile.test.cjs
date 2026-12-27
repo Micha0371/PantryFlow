@@ -144,6 +144,60 @@ test('switch marks exactly one segment selected and reports the other on press',
   });
 });
 
+const segmentsOf = root => ['list', 'tiles'].map(key => root.findByProps({ testID: `shopping-view-${key}` }));
+const switchWith = (props, fn) => withRender(React.createElement(ShoppingViewSwitch, { value: 'list', onChange: () => {}, ...props }), fn);
+
+test('compact switch never shrinks', () => {
+  switchWith({ compact: true }, root => {
+    const group = flat(root.findByProps({ testID: 'shopping-view-switch' }).props.style);
+    for (const s of [group, ...segmentsOf(root).map(styleOf)]) {
+      assert.equal(s.flexShrink, 0);
+      // `flex: 1` would give a basis of 0 on native, whatever flexShrink says.
+      assert.equal(s.flex, undefined);
+      assert.ok(s.flexBasis === undefined || s.flexBasis === 'auto', `flexBasis ${s.flexBasis}`);
+    }
+    for (const s of segmentsOf(root).map(styleOf)) {
+      assert.ok(s.minWidth >= 48);
+      assert.ok(s.minHeight >= 48);
+    }
+  });
+});
+
+test('full-width switch shares its row between the two segments', () => {
+  switchWith({}, root => {
+    assert.equal(flat(root.findByProps({ testID: 'shopping-view-switch' }).props.style).alignSelf, 'stretch');
+    for (const s of segmentsOf(root).map(styleOf)) {
+      assert.equal(s.flex, 1);
+      assert.ok(s.minWidth >= 48);
+      assert.ok(s.minHeight >= 48);
+    }
+  });
+});
+
+test('switch is one joined control', () => {
+  for (const compact of [false, true]) {
+    switchWith({ compact }, root => {
+      const group = flat(root.findByProps({ testID: 'shopping-view-switch' }).props.style);
+      assert.ok(group.borderWidth > 0);
+      assert.equal(group.borderColor, colors.fieldBorder);
+      assert.ok(!group.gap, `gap ${group.gap}`);
+      const [list, tiles] = segmentsOf(root).map(styleOf);
+      assert.ok(!list.borderWidth && !tiles.borderWidth);
+      assert.equal(list.backgroundColor, colors.primaryDark);
+      assert.equal(tiles.backgroundColor, colors.surface);
+    });
+  }
+});
+
+test('only the unselected segment changes its background when pressed', () => {
+  switchWith({}, root => {
+    const [list, tiles] = segmentsOf(root).map(n => flat(n.props.style({ pressed: true })));
+    assert.equal(list.backgroundColor, colors.primaryDark);
+    assert.equal(tiles.backgroundColor, colors.bg);
+    assert.equal(tiles.opacity, undefined);
+  });
+});
+
 test('strings exist in EN and DE', () => {
   assert.deepEqual(
     [enStrings.shopping_view_label, enStrings.shopping_view_list, enStrings.shopping_view_tiles],
