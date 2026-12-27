@@ -9,6 +9,8 @@ const FLOWS = [
   { name: 'slice-3-entry', file: 'slice-3-entry', xml: 'slice-3-entry.xml', debug: 'slice-3-entry' },
   { name: 'pantry-cart-toggle', file: 'pantry-cart-toggle', xml: 'pantry-cart-toggle.xml', debug: 'pantry-cart-toggle' },
   { name: 'slice-3-categories', file: 'slice-3-categories', xml: 'slice-3-categories.xml', debug: 'slice-3-categories' },
+  // KAN-319: the Shopping tab's List / Tiles switch and the remembered choice.
+  { name: 'shopping-tiles', file: 'shopping-tiles', xml: 'shopping-tiles.xml', debug: 'shopping-tiles' },
   // One test: the PKCE link only opens in the app that registered, so it cannot be split.
   { name: 'confirmation', file: 'confirmation-register', xml: 'confirmation-register.xml', debug: 'confirmation-register' },
   // One test: the reset link is a PKCE link and only opens in the app that requested it (KAN-55).

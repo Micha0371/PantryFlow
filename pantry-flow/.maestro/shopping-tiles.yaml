@@ -1,0 +1,112 @@
+appId: com.pantryflow.test
+name: Shopping tiles view and the remembered choice
+---
+# Seed: seed:shopping-tiles. Starting state: Alice's pantry is empty and her shopping list has two open free entries,
+# Bread and Eggs (KAN-319). The flow switches to Tiles, ticks Bread (it moves to Completed after the settling delay), reopens it,
+# restarts the app without clearing its state (Tiles is still selected), then switches back to List.
+# verify:shopping-tiles reads the final rows back afterwards: both entries open again.
+- runScript: helpers/restore.js
+- launchApp:
+    clearState: true
+- runFlow:
+    file: helpers/login.yaml
+    env:
+      EMAIL: pf.test.alice@example.com
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-view-switch
+    timeout: 15000
+
+# A cleared app starts in List: both entries are rows and no tile exists. Select List explicitly all the same.
+- tapOn:
+    id: shopping-view-list
+- extendedWaitUntil:
+    visible:
+      id: shopping-toggle-.*
+      text: Bread
+    timeout: 15000
+- assertVisible:
+    id: shopping-toggle-.*
+    text: Eggs
+- assertNotVisible:
+    id: shopping-tiles-open
+
+# Tiles: the same two entries as tiles in the open container, no rows.
+- tapOn:
+    id: shopping-view-tiles
+- extendedWaitUntil:
+    visible:
+      id: shopping-tiles-open
+    timeout: 15000
+- assertVisible:
+    id: shopping-tile-.*
+    text: Bread
+- assertVisible:
+    id: shopping-tile-.*
+    text: Eggs
+- assertNotVisible:
+    id: shopping-toggle-.*
+- assertNotVisible:
+    id: shopping-tiles-completed
+
+# Tick Bread: it moves to Completed about 1.5 s after the write answers (KAN-203 settling), so wait for the container.
+- tapOn:
+    id: shopping-tile-.*
+    text: Bread
+- extendedWaitUntil:
+    visible:
+      id: shopping-tiles-completed
+    timeout: 15000
+- assertVisible:
+    id: shopping-tile-.*
+    text: Eggs
+- assertVisible:
+    id: shopping-section-completed-header
+
+# Reopen Bread: the Completed section goes away again after settling.
+- tapOn:
+    id: shopping-tile-.*
+    text: Bread
+- extendedWaitUntil:
+    notVisible:
+      id: shopping-tiles-completed
+    timeout: 15000
+- assertVisible:
+    id: shopping-tile-.*
+    text: Bread
+- assertVisible:
+    id: shopping-tile-.*
+    text: Eggs
+
+# Restart without clearing the state: the choice is stored per account on the device. The app opens on the Pantry tab.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: pantry-screen
+    timeout: 30000
+- tapOn: Shopping
+- extendedWaitUntil:
+    visible:
+      id: shopping-tiles-open
+    timeout: 15000
+- assertVisible:
+    id: shopping-tile-.*
+    text: Bread
+- assertNotVisible:
+    id: shopping-toggle-.*
+
+# Back to List: the same entries as rows.
+- tapOn:
+    id: shopping-view-list
+- extendedWaitUntil:
+    visible:
+      id: shopping-toggle-.*
+      text: Bread
+    timeout: 15000
+- assertVisible:
+    id: shopping-toggle-.*
+    text: Eggs
+- assertNotVisible:
+    id: shopping-tiles-open
