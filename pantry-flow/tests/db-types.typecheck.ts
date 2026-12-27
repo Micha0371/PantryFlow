@@ -12,7 +12,7 @@ export async function typedClientCases() {
   // @ts-expect-error unknown table
   await supabase.from('pantry_itemz');
   // @ts-expect-error unknown column in insert
-  await supabase.from('pantry_items').insert({ household_id: 'h', nam: 'x' });
+  await supabase.from('pantry_items').insert({ household_id: 'h', name: 'x', nam: 'x' });
   // @ts-expect-error unknown column in update
   await supabase.from('pantry_items').update({ nam: 'x' });
   // @ts-expect-error unknown column in a filter
