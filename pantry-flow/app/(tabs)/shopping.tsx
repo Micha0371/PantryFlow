@@ -250,6 +250,8 @@ function HouseholdShoppingScreen() {
       if (ticks && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
       if (mounted.current) {
         setActionError({ itemId: item.id, name: item.name, updatedAt: item.updated_at, key: shoppingErrorKey(e) });
+        // The tile did not move, so a later change from elsewhere must not take TalkBack focus (KAN-319 F1).
+        setFocusRequest(request => (request?.id === item.id ? null : request));
       }
     } finally {
       toggling.current.delete(item.id);

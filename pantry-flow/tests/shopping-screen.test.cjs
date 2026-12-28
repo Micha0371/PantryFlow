@@ -2771,8 +2771,18 @@ test('a failed tick never asks for focus (KAN-319 F1)', async () => {
   });
 });
 
+test('a failed tick drops the request, so a later tick from elsewhere takes no focus (KAN-319 F1)', async () => {
+  const state = settlingState({ completeItem: async () => { throw new Error('offline'); } });
+  await onTiles(state, async r => {
+    await tapTile(r, 'b');
+    update(r, state, { items: state.items.map(i => i.id === 'b' ? { ...i, is_checked: true, completed_at: TICKED_AT } : i) });
+    tickFor(1500);
+    assert.equal(sectionOf(r, 'b'), 'completed');
+    assert.equal(asksFocus(r, 'b'), false);
+  });
+});
+
 test('a blur, a filter change, a bulk start or a view switch drops the focus request (KAN-319 F1)', async () => {
-  mock.timers.enable({ apis: ['setTimeout'] });
   const tickB = async r => {
     pickView(r, 'tiles');
     await tapTile(r, 'b');
@@ -2782,6 +2792,7 @@ test('a blur, a filter change, a bulk start or a view switch drops the focus req
     assert.equal(sectionOf(r, 'b'), 'completed');
     assert.equal(asksFocus(r, 'b'), false);
   };
+  mock.timers.enable({ apis: ['setTimeout'] });
   try {
     // Blur.
     const b = renderBlurrable(settlingState());
@@ -2808,6 +2819,27 @@ test('a blur, a filter change, a bulk start or a view switch drops the focus req
       await act(async () => { alerts.at(-1)[2][1].onPress(); });
       landedWithout(k);
     } finally { act(() => k.unmount()); }
+    const completedButton = (r, testID) => mount(r.root.findByType('SectionList').props.renderSectionHeader({ section: { key: 'completed' } }))
+      .root.findAllByProps({ testID }).filter(n => n.type === 'Button')[0];
+    // A bulk action: Put all back (runs without asking).
+    const p = render(settlingState({ items: [row('a'), row('b'), done('z', TICKED_AT)], reopenCompleted: async () => {} }));
+    try {
+      await tickB(p);
+      const putBack = completedButton(p, 'shopping-reopen-completed');
+      await act(async () => { putBack.props.onPress(); });
+      landedWithout(p);
+    } finally { act(() => p.unmount()); }
+    // A bulk action: the Mark In Stock run (asks, then runs).
+    const markAlerts = [];
+    const m = render(settlingState({ items: [row('a'), row('b'), linkedDone('c1', 'p1')], pantry: [stock('p1', 'Milk', 'low')],
+      setItemStatus: async id => inStock(id, id) }), [], markAlerts);
+    try {
+      await tickB(m);
+      const markButton = completedButton(m, 'shopping-mark-in-stock');
+      act(() => markButton.props.onPress());
+      await act(async () => { markAlerts.at(-1)[2][1].onPress(); });
+      landedWithout(m);
+    } finally { act(() => m.unmount()); }
     // A view switch.
     const v = render(settlingState());
     try {

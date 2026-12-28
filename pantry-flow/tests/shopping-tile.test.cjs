@@ -10,18 +10,22 @@ const de = load('lib/i18n/de.ts');
 const enStrings = en.en || en.default || en;
 const deStrings = de.de || de.default || de;
 const { colors } = load('lib/theme.ts');
-let fontScale = 1;
-const focused = [];
-const mocks = {
-  'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s },
-    useWindowDimensions: () => ({ fontScale }),
-    AccessibilityInfo: { setAccessibilityFocus: h => focused.push(h) }, findNodeHandle: n => n?.id ?? null },
-  '@expo/vector-icons': { Ionicons: 'Icon' },
-  '@/lib/theme': load('lib/theme.ts'),
-  '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
-};
-const { ShoppingTile } = load('components/ShoppingTile.tsx', mocks);
-const { ShoppingViewSwitch } = load('components/ShoppingViewSwitch.tsx', mocks);
+// Each call has its own mocks, so a test that needs a font scale or records focus calls shares no state.
+function loadComponents(fontScale = 1) {
+  const focused = [];
+  const mocks = {
+    'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s },
+      useWindowDimensions: () => ({ fontScale }),
+      AccessibilityInfo: { setAccessibilityFocus: h => focused.push(h) }, findNodeHandle: n => n?.id ?? null },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@/lib/theme': load('lib/theme.ts'),
+    '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
+  };
+  return { focused,
+    ShoppingTile: load('components/ShoppingTile.tsx', mocks).ShoppingTile,
+    ShoppingViewSwitch: load('components/ShoppingViewSwitch.tsx', mocks).ShoppingViewSwitch };
+}
+const { ShoppingTile, ShoppingViewSwitch } = loadComponents();
 
 const item = (over = {}) => ({ id: 'i1', household_id: 'h', pantry_item_id: null, name: 'Milk', note: null,
   is_checked: false, completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
@@ -127,16 +131,16 @@ test('tile meets 48 dp', () => {
 
 // KAN-319 F1: a moved tile asks for TalkBack focus when it mounts where it lands.
 function mountFocusTile(focusOnMount) {
-  focused.length = 0;
+  const { ShoppingTile: Tile, focused } = loadComponents();
   const calls = [];
-  const element = on => React.createElement(ShoppingTile, { item: item(), onToggle: () => {}, focusOnMount: on, onFocused: () => calls.push('focused') });
+  const element = on => React.createElement(Tile, { item: item(), onToggle: () => {}, focusOnMount: on, onFocused: () => calls.push('focused') });
   let r;
   act(() => { r = create(element(focusOnMount), { createNodeMock: () => ({ id: 'tile-node' }) }); });
-  return { r, calls, update: on => act(() => r.update(element(on))) };
+  return { r, calls, focused, update: on => act(() => r.update(element(on))) };
 }
 
 test('tile asks for focus once when it mounts with focusOnMount', () => {
-  const { r, calls, update } = mountFocusTile(true);
+  const { r, calls, focused, update } = mountFocusTile(true);
   try {
     update(true);
     assert.deepEqual(focused, ['tile-node']);
@@ -145,7 +149,7 @@ test('tile asks for focus once when it mounts with focusOnMount', () => {
 });
 
 test('tile without focusOnMount never asks for focus', () => {
-  const { r, calls } = mountFocusTile(false);
+  const { r, calls, focused } = mountFocusTile(false);
   try {
     assert.deepEqual(focused, []);
     assert.equal(calls.length, 0);
@@ -153,7 +157,7 @@ test('tile without focusOnMount never asks for focus', () => {
 });
 
 test('focusOnMount turning true after mount does nothing', () => {
-  const { r, calls, update } = mountFocusTile(false);
+  const { r, calls, focused, update } = mountFocusTile(false);
   try {
     update(true);
     assert.deepEqual(focused, []);
@@ -185,7 +189,7 @@ test('switch marks exactly one segment selected and reports the other on press',
 });
 
 const segmentsOf = root => ['list', 'tiles'].map(key => root.findByProps({ testID: `shopping-view-${key}` }));
-const switchWith = (props, fn) => withRender(React.createElement(ShoppingViewSwitch, { value: 'list', onChange: () => {}, ...props }), fn);
+const switchWith = (props, fn, Switch = ShoppingViewSwitch) => withRender(React.createElement(Switch, { value: 'list', onChange: () => {}, ...props }), fn);
 
 test('compact switch never shrinks', () => {
   switchWith({ compact: true }, root => {
@@ -252,17 +256,14 @@ test('switch segments are icons with spoken labels (KAN-319 option C)', () => {
 });
 
 test('switch icons follow the font scale', () => {
-  try {
-    for (const [scale, size] of [[0.9, 20], [1, 22], [2, 44]]) {
-      fontScale = scale;
-      switchWith({ compact: scale < 1.3 }, root => {
-        for (const seg of segmentsOf(root)) {
-          assert.equal(seg.findByType('Icon').props.size, size, `at ${scale}`);
-          assert.ok(styleOf(seg).minWidth >= 48 && styleOf(seg).minHeight >= 48);
-        }
-      });
-    }
-  } finally { fontScale = 1; }
+  for (const [scale, size] of [[0.9, 20], [1, 22], [2, 44]]) {
+    switchWith({ compact: scale < 1.3 }, root => {
+      for (const seg of segmentsOf(root)) {
+        assert.equal(seg.findByType('Icon').props.size, size, `at ${scale}`);
+        assert.ok(styleOf(seg).minWidth >= 48 && styleOf(seg).minHeight >= 48);
+      }
+    }, loadComponents(scale).ShoppingViewSwitch);
+  }
 });
 
 test('strings exist in EN and DE', () => {
