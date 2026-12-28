@@ -4,3 +4,4 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| fix/kan319-tile-focus-icon-switch | KAN-319 | 2026-12-28T08:19Z | TalkBack focus follows a moved tile, icon switch; tier M |
