@@ -88,7 +88,7 @@ export function reportRenderError(
 // session, and never without a DSN. It passes beforeSend like every event.
 export function reportHandledError(
   sdk: { captureException: (error: unknown, hint: never) => unknown },
-  site: 'language-read' | 'language-write',
+  site: 'language-read' | 'language-write' | 'shopping-view-write',
   error: unknown,
 ): void {
   if (!initialized) return;

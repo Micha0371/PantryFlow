@@ -102,6 +102,12 @@ const seeds: Record<string, (stack: ReturnType<typeof localStack>, alice: Alice)
         ...cheeses.map(name => ({ name, category: 'dairy', status: 'in_stock' }))].sort((a, b) => (a.name < b.name ? -1 : 1)),
       shopping: [{ name: 'Eggs', linked: false, checked: false }] });
   },
+  // KAN-319: two open free entries; the flow ticks and reopens Bread in the Tiles view and never changes the pantry.
+  'shopping-tiles': async (stack, alice) => {
+    await addShopping(alice, [{ name: 'Bread' }, { name: 'Eggs' }]);
+    await assertSeeded(stack, alice, { pantry: [],
+      shopping: [{ name: 'Bread', linked: false, checked: false }, { name: 'Eggs', linked: false, checked: false }] });
+  },
   // Password recovery (KAN-55) is one test too. Alice (reserved) is the account whose password is reset; her one Milk row is what
   // the signed-in tabs show after the reset, and Bob's untouched password is what verify:recovery checks.
   recovery: async (stack, alice) => {
@@ -351,6 +357,25 @@ async function verifyPantryCartToggle(stack: Stack) {
     'Expected exactly one open linked Milk entry, re-created by Undo');
   await alice.auth.signOut();
   console.log('Verified the cart toggle: one open linked Milk entry after Undo, pantry status unchanged.');
+}
+
+async function verifyShoppingTiles(stack: Stack) {
+  // Ordinary clients only: Bread was ticked and reopened in the Tiles view, so both entries are open again; the pantry is untouched.
+  const alice = stack.client();
+  assert.equal((await alice.auth.signInWithPassword({ email: emails[0], password })).error, null);
+  const shopping = await alice.from('pantry_shopping_items').select('name, is_checked, completed_at, pantry_item_id').order('name');
+  assert.equal(shopping.error, null);
+  assert.deepEqual(shopping.data?.map(row => row.name), ['Bread', 'Eggs'], 'The tiles journey must leave exactly Bread and Eggs');
+  for (const row of shopping.data!) {
+    assert.equal(row.is_checked, false, `${row.name} must be open: Bread was reopened and Eggs was never ticked`);
+    assert.equal(row.completed_at, null, `${row.name} must have no completion time`);
+    assert.equal(row.pantry_item_id, null, 'A free entry has no pantry link');
+  }
+  const pantry = await alice.from('pantry_items').select('id');
+  assert.equal(pantry.error, null);
+  assert.deepEqual(pantry.data, [], 'The tiles journey must not add pantry items');
+  await alice.auth.signOut();
+  console.log('Verified the tiles journey: Bread and Eggs open again, pantry unchanged.');
 }
 
 async function verifySlice3Categories(stack: Stack) {
@@ -636,6 +661,7 @@ const handlers: Record<string, (stack: Stack) => Promise<void>> = {
   'verify:slice-3-entry': verifySlice3Entry,
   'verify:pantry-cart-toggle': verifyPantryCartToggle,
   'verify:slice-3-categories': verifySlice3Categories,
+  'verify:shopping-tiles': verifyShoppingTiles,
   'confirmation-first': confirmationFirst,
   'confirmation-reset': confirmationReset,
   'confirmation-expired': confirmationExpired,

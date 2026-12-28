@@ -8,7 +8,7 @@ const names = FLOWS.map(flow => flow.name);
 
 test('no --flow selects every flow in the fixed order', () => {
   assert.deepEqual(selectFlows([]).map(flow => flow.name),
-    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'change-password', 'large-font', 'font-scale-change']);
+    ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry', 'pantry-cart-toggle', 'slice-3-categories', 'shopping-tiles', 'confirmation', 'recovery', 'account-deletion', 'account-deletion-paused', 'change-password', 'large-font', 'font-scale-change']);
 });
 
 test('--flow <name> and --flow=<name> select exactly that flow', () => {
@@ -85,7 +85,7 @@ test('every flow has a seed and a verify command in e2e-fixtures', () => {
 
 test('flowFiles names every Maestro file the runner starts, each once', () => {
   assert.deepEqual(flowFiles(), ['slice-1-1', 'slice-2-shopping', 'slice-3-status', 'slice-3-search', 'slice-3-entry',
-    'pantry-cart-toggle', 'slice-3-categories', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'change-password', 'large-font', 'font-scale-change-open', 'confirmation-complete', 'confirmation-resend', 'recovery-reset', 'font-scale-change-check']);
+    'pantry-cart-toggle', 'slice-3-categories', 'shopping-tiles', 'confirmation-register', 'recovery-request', 'account-deletion', 'account-deletion-paused', 'change-password', 'large-font', 'font-scale-change-open', 'confirmation-complete', 'confirmation-resend', 'recovery-reset', 'font-scale-change-check']);
 });
 
 // Source-text pins for the wiring between the recovery files. Each check is a function of the three texts, so the tests below also

@@ -3,6 +3,8 @@ import { ActivityIndicator, Alert, AppState, Keyboard, TextInput, RefreshControl
 import { useFocusEffect } from 'expo-router';
 import { EmptyState } from '@/components/EmptyState';
 import { ShoppingItem } from '@/components/ShoppingItem';
+import { ShoppingTile } from '@/components/ShoppingTile';
+import { ShoppingViewSwitch } from '@/components/ShoppingViewSwitch';
 import { Button } from '@/components/Button';
 import { ActiveFilterChip, FilterButton, filterRowStyle } from '@/components/FilterControls';
 import { FilterSheet } from '@/components/FilterSheet';
@@ -12,6 +14,8 @@ import { StillSavingHint } from '@/components/StillSavingHint';
 import { useStillSaving } from '@/hooks/useStillSaving';
 import { usePantryItems, type PantryItem } from '@/hooks/usePantryItems';
 import { useShoppingItems } from '@/hooks/useShoppingItems';
+import { useShoppingView } from '@/hooks/useShoppingView';
+import { useAuth } from '@/lib/auth';
 import { useSingleOpen } from '@/hooks/useSingleOpen';
 import { useRestoredName } from '@/hooks/useRestoredName';
 import { useFocusedErrorAnnouncement } from '@/hooks/useErrorAnnouncement';
@@ -25,6 +29,8 @@ import { CATEGORIES } from '@/lib/constants';
 import { shoppingCategoryOf } from '@/lib/shopping-category';
 
 type ToggleFailure = { itemId: string; name: string; updatedAt: string; key: string };
+// KAN-319: in Tiles each section holds one group that wraps its entries.
+type TileGroup = { id: string; items: ShoppingItemData[] };
 
 const ADD_FIELD_MIN_WIDTH = 160;
 const SETTLE_MS = 1500;
@@ -42,6 +48,8 @@ function HouseholdShoppingScreen() {
   // The field's minimum width grows with the font, so the button wraps under it before the placeholder is cut.
   const { fontScale } = useWindowDimensions();
   const openEditor = useSingleOpen();
+  const { user } = useAuth();
+  const { view, setView } = useShoppingView(user?.id);
   const { householdId, items, loading, error, retry, addItem, completeItem, reopenItem, deleteItem, clearCompleted, reopenCompleted, refresh, refreshing, refreshError } = useShoppingItems();
   const { items: pantryItems, loading: pantryLoading, error: pantryError, refreshError: pantryRefreshError, setItemStatus, refresh: refreshPantry, retry: retryPantry } = usePantryItems();
   const [name, setName] = useState('');
@@ -125,6 +133,8 @@ function HouseholdShoppingScreen() {
     return CATEGORIES.filter(key => present.has(key));
   }, [items, pantryById]);
   const showFilter = presentCategories.length >= 2;
+  // KAN-319: below the large-font range (KAN-45) the view switch shares the Filters row, to leave the list its height.
+  const switchInFilterRow = showFilter && fontScale < 1.3;
   // KAN-195: the categories live in a Filters sheet like the pantry's; it closes when the choice goes away (D-5).
   const [sheetOpen, setSheetOpen] = useState(false);
   const filterButton = useRef<React.ComponentRef<typeof View>>(null);
@@ -448,10 +458,11 @@ function HouseholdShoppingScreen() {
   const failedItem = actionError ? items.find(it => it.id === actionError.itemId) : undefined;
   const visibleActionError = actionError && (actionError.key === 'err_shopping_missing'
     || failedItem?.updated_at === actionError.updatedAt) ? actionError : null;
-  const sections = [
+  const sections: { key: string; title: string; data: (ShoppingItemData | TileGroup)[] }[] = [
     { key: 'open', title: t('shopping_section_open'), data: open },
     { key: 'completed', title: t('shopping_section_completed'), data: completed },
-  ].filter(section => section.data.length > 0);
+  ].filter(section => section.data.length > 0)
+    .map(section => view === 'tiles' ? { ...section, data: [{ id: `tiles-${section.key}`, items: section.data }] } : section);
 
   const refreshControl = <RefreshControl refreshing={refreshing} onRefresh={() => { void refresh('pull'); pantryRead.current('pull'); }} />;
 
@@ -540,6 +551,7 @@ function HouseholdShoppingScreen() {
             {activeFilter !== 'all' ? (
               <ActiveFilterChip testID="shopping-filter-active-category" label={t(`cat_${activeFilter}`)} onRemove={() => changeFilter('all')} />
             ) : null}
+            {switchInFilterRow ? <ShoppingViewSwitch value={view} onChange={setView} compact /> : null}
           </View>
           <FilterSheet
             open={sheetOpen}
@@ -555,6 +567,11 @@ function HouseholdShoppingScreen() {
           />
         </>
       ) : null}
+      {items.length > 0 && !switchInFilterRow ? (
+        <View style={styles.viewSwitch}>
+          <ShoppingViewSwitch value={view} onChange={setView} />
+        </View>
+      ) : null}
       {items.length === 0 ? (
         // Scrollable only so an empty list can be pulled to refresh; the empty state stays centred.
         <ScrollView testID="shopping-list" contentContainerStyle={styles.emptyScroll} refreshControl={refreshControl}>
@@ -562,11 +579,19 @@ function HouseholdShoppingScreen() {
         </ScrollView>
       ) : (
         <SectionList
+          // A switch starts the new view at the top: the two views have different heights, so a kept offset would land elsewhere.
+          key={view}
           testID="shopping-list"
           refreshControl={refreshControl}
           sections={sections}
           keyExtractor={(it) => it.id}
-          renderItem={({ item }) => (
+          renderItem={({ item }) => 'items' in item ? (
+            <View style={styles.tiles} testID={`shopping-${item.id}`}>
+              {item.items.map(entry => (
+                <ShoppingTile key={entry.id} item={entry} onToggle={() => { void toggle(entry); }} pending={pendingIds.has(entry.id)} />
+              ))}
+            </View>
+          ) : (
             <ShoppingItem
               item={item}
               onToggle={() => { void toggle(item); }}
@@ -576,7 +601,7 @@ function HouseholdShoppingScreen() {
               removeBusy={removingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter]}
+          extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter, view]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} accessibilityRole="header" testID="shopping-section-completed">{section.title}</Text>
@@ -641,6 +666,8 @@ const styles = StyleSheet.create({
   addHint: { paddingHorizontal: spacing.lg },
   addButton: { minWidth: 72 },
   list: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  viewSwitch: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap' },
   emptyScroll: { flexGrow: 1 },
   restockButton: { marginHorizontal: spacing.lg, marginTop: spacing.sm },
   completedHeader: { backgroundColor: colors.bg },
