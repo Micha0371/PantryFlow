@@ -1,5 +1,5 @@
-import React from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { AccessibilityInfo, findNodeHandle, Pressable, StyleSheet, Text, type View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, radii, spacing, typography } from '@/lib/theme';
 import type { ShoppingItem } from '@/lib/shopping-data';
@@ -8,14 +8,28 @@ interface Props {
   item: ShoppingItem;
   onToggle?: () => void;
   pending?: boolean;
+  // Read once, at mount: ask for accessibility focus, then report it.
+  focusOnMount?: boolean;
+  onFocused?: () => void;
 }
 
 // KAN-319: one tile in the Tiles view. The whole tile is the checkbox; name and note are never cut off.
-export function ShoppingTile({ item, onToggle, pending }: Props) {
+export function ShoppingTile({ item, onToggle, pending, focusOnMount, onFocused }: Props) {
+  const ref = useRef<React.ComponentRef<typeof View>>(null);
+  const focusOnMountRef = useRef(focusOnMount);
+  const onFocusedRef = useRef(onFocused);
+  // KAN-319 F1: a tile that moves to the other section is a new view, so TalkBack loses the focused node.
+  useEffect(() => {
+    if (!focusOnMountRef.current) return;
+    const handle = ref.current ? findNodeHandle(ref.current) : null;
+    if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
+    onFocusedRef.current?.();
+  }, []);
   const checked = item.is_checked;
   const disabled = !onToggle || !!pending;
   return (
     <Pressable
+      ref={ref}
       onPress={onToggle}
       disabled={disabled}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}

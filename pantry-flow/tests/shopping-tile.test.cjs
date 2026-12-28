@@ -11,9 +11,11 @@ const enStrings = en.en || en.default || en;
 const deStrings = de.de || de.default || de;
 const { colors } = load('lib/theme.ts');
 let fontScale = 1;
+const focused = [];
 const mocks = {
   'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s },
-    useWindowDimensions: () => ({ fontScale }) },
+    useWindowDimensions: () => ({ fontScale }),
+    AccessibilityInfo: { setAccessibilityFocus: h => focused.push(h) }, findNodeHandle: n => n?.id ?? null },
   '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/theme': load('lib/theme.ts'),
   '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
@@ -123,6 +125,42 @@ test('tile meets 48 dp', () => {
   });
 });
 
+// KAN-319 F1: a moved tile asks for TalkBack focus when it mounts where it lands.
+function mountFocusTile(focusOnMount) {
+  focused.length = 0;
+  const calls = [];
+  const element = on => React.createElement(ShoppingTile, { item: item(), onToggle: () => {}, focusOnMount: on, onFocused: () => calls.push('focused') });
+  let r;
+  act(() => { r = create(element(focusOnMount), { createNodeMock: () => ({ id: 'tile-node' }) }); });
+  return { r, calls, update: on => act(() => r.update(element(on))) };
+}
+
+test('tile asks for focus once when it mounts with focusOnMount', () => {
+  const { r, calls, update } = mountFocusTile(true);
+  try {
+    update(true);
+    assert.deepEqual(focused, ['tile-node']);
+    assert.equal(calls.length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('tile without focusOnMount never asks for focus', () => {
+  const { r, calls } = mountFocusTile(false);
+  try {
+    assert.deepEqual(focused, []);
+    assert.equal(calls.length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('focusOnMount turning true after mount does nothing', () => {
+  const { r, calls, update } = mountFocusTile(false);
+  try {
+    update(true);
+    assert.deepEqual(focused, []);
+    assert.equal(calls.length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
 test('switch marks exactly one segment selected and reports the other on press', () => {
   const seen = [];
   withRender(React.createElement(ShoppingViewSwitch, { value: 'list', onChange: v => seen.push(v) }), root => {
@@ -214,16 +252,17 @@ test('switch segments are icons with spoken labels (KAN-319 option C)', () => {
 });
 
 test('switch icons follow the font scale', () => {
-  for (const [scale, size] of [[0.9, 20], [1, 22], [2, 44]]) {
-    fontScale = scale;
-    switchWith({ compact: scale < 1.3 }, root => {
-      for (const seg of segmentsOf(root)) {
-        assert.equal(seg.findByType('Icon').props.size, size, `at ${scale}`);
-        assert.ok(styleOf(seg).minWidth >= 48 && styleOf(seg).minHeight >= 48);
-      }
-    });
-  }
-  fontScale = 1;
+  try {
+    for (const [scale, size] of [[0.9, 20], [1, 22], [2, 44]]) {
+      fontScale = scale;
+      switchWith({ compact: scale < 1.3 }, root => {
+        for (const seg of segmentsOf(root)) {
+          assert.equal(seg.findByType('Icon').props.size, size, `at ${scale}`);
+          assert.ok(styleOf(seg).minWidth >= 48 && styleOf(seg).minHeight >= 48);
+        }
+      });
+    }
+  } finally { fontScale = 1; }
 });
 
 test('strings exist in EN and DE', () => {

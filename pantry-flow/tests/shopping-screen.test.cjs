@@ -2692,3 +2692,143 @@ test('the Completed header and its bulk buttons render the same in tiles (KAN-31
     assert.equal(r.root.findByType('SectionList').props.stickySectionHeadersEnabled, undefined);
   } finally { act(() => r.unmount()); }
 });
+
+// ---- KAN-319 F1: TalkBack focus follows a moved tile ----
+// The tile element the group renders, without mounting it: a mounted tile with focusOnMount would clear the request.
+const tileElement = (r, id) => {
+  const list = r.root.findByType('SectionList').props;
+  const group = list.sections.flatMap(s => s.data).find(g => g.items?.some(i => i.id === id));
+  return React.Children.toArray(list.renderItem({ item: group }).props.children).find(el => el.props.item.id === id);
+};
+const asksFocus = (r, id) => tileElement(r, id).props.focusOnMount;
+const sectionOf = (r, id) => groupsOf(r).find(g => g.ids.includes(id)).key;
+const reopening = state => async id => { state.items = state.items.map(i => i.id === id ? { ...i, is_checked: false, completed_at: null } : i); };
+
+// Runs `fn` on a Tiles screen with mocked timers.
+async function onTiles(state, fn) {
+  let r;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    r = render(state);
+    pickView(r, 'tiles');
+    await fn(r);
+  } finally { if (r) act(() => r.unmount()); mock.timers.reset(); }
+}
+
+test('a ticked tile asks for focus where it lands after settling (KAN-319 F1)', async () => {
+  await onTiles(settlingState(), async r => {
+    await tapTile(r, 'b');
+    assert.equal(sectionOf(r, 'b'), 'open');
+    assert.equal(asksFocus(r, 'b'), true);
+    tickFor(1500);
+    assert.equal(sectionOf(r, 'b'), 'completed');
+    assert.equal(asksFocus(r, 'b'), true);
+    assert.equal(asksFocus(r, 'a'), false);
+    assert.equal(asksFocus(r, 'c'), false);
+    act(() => tileElement(r, 'b').props.onFocused());
+    assert.equal(asksFocus(r, 'b'), false);
+  });
+});
+
+test('the last open tile asks for focus in Completed (KAN-319 F1)', async () => {
+  await onTiles(settlingState({ items: [row('a'), done('d1', TICKED_AT)] }), async r => {
+    await tapTile(r, 'a');
+    tickFor(1500);
+    assert.deepEqual(groupsOf(r).map(g => g.key), ['completed']);
+    assert.equal(asksFocus(r, 'a'), true);
+  });
+});
+
+test('a reopened tile asks for focus in To buy (KAN-319 F1)', async () => {
+  const state = settlingState({ items: [row('a'), done('d1', TICKED_AT)] });
+  state.reopenItem = reopening(state);
+  await onTiles(state, async r => {
+    await tapTile(r, 'd1');
+    assert.equal(sectionOf(r, 'd1'), 'open');
+    assert.equal(asksFocus(r, 'd1'), true);
+  });
+});
+
+test('a reopen inside the settle time leaves no request behind (KAN-319 F1)', async () => {
+  const state = settlingState();
+  state.reopenItem = reopening(state);
+  await onTiles(state, async r => {
+    await tapTile(r, 'b');
+    await tapTile(r, 'b');
+    assert.equal(asksFocus(r, 'b'), false);
+    tickFor(1500);
+    assert.equal(sectionOf(r, 'b'), 'open');
+    assert.equal(asksFocus(r, 'b'), false);
+  });
+});
+
+test('a failed tick never asks for focus (KAN-319 F1)', async () => {
+  await onTiles(settlingState({ completeItem: async () => { throw new Error('offline'); } }), async r => {
+    await tapTile(r, 'b');
+    tickFor(1500);
+    assert.equal(sectionOf(r, 'b'), 'open');
+    assert.equal(asksFocus(r, 'b'), false);
+  });
+});
+
+test('a blur, a filter change, a bulk start or a view switch drops the focus request (KAN-319 F1)', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const tickB = async r => {
+    pickView(r, 'tiles');
+    await tapTile(r, 'b');
+    assert.equal(asksFocus(r, 'b'), true);
+  };
+  const landedWithout = r => {
+    assert.equal(sectionOf(r, 'b'), 'completed');
+    assert.equal(asksFocus(r, 'b'), false);
+  };
+  try {
+    // Blur.
+    const b = renderBlurrable(settlingState());
+    try {
+      await tickB(b.r);
+      b.blur();
+      landedWithout(b.r);
+    } finally { act(() => b.r.unmount()); }
+    // Filter change.
+    const f = render(settlingState({ items: [withCategory('a', 'dairy'), withCategory('b', 'bakery'), withCategory('c', 'dairy')] }));
+    try {
+      await tickB(f);
+      pick(f, 'bakery');
+      pick(f, 'all');
+      landedWithout(f);
+    } finally { act(() => f.unmount()); }
+    // A bulk action: the restock run starts.
+    const alerts = [];
+    const k = render(settlingState({ pantry: [stock('p9', 'Rice')], addItem: async () => row('n'), reopenItem: async () => {} }), [], alerts);
+    try {
+      await tickB(k);
+      const button = k.root.findAllByProps({ testID: 'shopping-add-from-pantry' }).filter(n => n.type === 'Button')[0];
+      act(() => button.props.onPress());
+      await act(async () => { alerts.at(-1)[2][1].onPress(); });
+      landedWithout(k);
+    } finally { act(() => k.unmount()); }
+    // A view switch.
+    const v = render(settlingState());
+    try {
+      await tickB(v);
+      pickView(v, 'list');
+      pickView(v, 'tiles');
+      tickFor(1500);
+      landedWithout(v);
+    } finally { act(() => v.unmount()); }
+  } finally { mock.timers.reset(); }
+});
+
+test('the list view passes no focus props (KAN-319 F1)', async () => {
+  const r = render(settlingState());
+  try {
+    await tickRow(r, 'a');
+    const list = r.root.findByType('SectionList').props;
+    for (const item of list.sections.flatMap(s => s.data)) {
+      const props = list.renderItem({ item }).props;
+      assert.equal('focusOnMount' in props, false);
+      assert.equal('onFocused' in props, false);
+    }
+  } finally { act(() => r.unmount()); }
+});
