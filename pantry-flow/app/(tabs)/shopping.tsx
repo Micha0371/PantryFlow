@@ -117,16 +117,20 @@ function HouseholdShoppingScreen() {
     settleTimer.current = setTimeout(flushSettling, SETTLE_MS);
   }, [clearSettleTimer, flushSettling]);
   useEffect(() => clearSettleTimer, [clearSettleTimer]);
+  // KAN-319 F1: the tile the user just toggled, and the state it moves with; it takes TalkBack focus where it lands.
+  const [focusRequest, setFocusRequest] = useState<{ id: string; checked: boolean } | null>(null);
+  // Leaving the settle early (blur, filter, bulk run) is not the user following that tile, so the request goes too.
+  const stopSettling = useCallback(() => { setFocusRequest(null); flushSettling(); }, [flushSettling]);
   useFocusEffect(useCallback(() => {
     void refreshRef.current('focus'); pantryRead.current('focus');
-    return flushSettling;
-  }, [flushSettling]));
+    return stopSettling;
+  }, [stopSettling]));
 
   // KAN-153: the category filter. A selected category that no entry has any more, or a list with fewer
   // than two categories, filters nothing and shows no row. The screen is remounted per household, so a
   // household change starts at All.
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const changeFilter = useCallback((key: string) => { flushSettling(); setCategoryFilter(key); }, [flushSettling]);
+  const changeFilter = useCallback((key: string) => { stopSettling(); setCategoryFilter(key); }, [stopSettling]);
   const pantryById = useMemo(() => new Map(pantryItems.map(it => [it.id, it])), [pantryItems]);
   const presentCategories = useMemo(() => {
     const present = new Set(items.map(it => shoppingCategoryOf(it, pantryById)));
@@ -246,6 +250,8 @@ function HouseholdShoppingScreen() {
       if (ticks && settlingRef.current.delete(item.id) && mounted.current) setSettling(new Set(settlingRef.current));
       if (mounted.current) {
         setActionError({ itemId: item.id, name: item.name, updatedAt: item.updated_at, key: shoppingErrorKey(e) });
+        // The tile did not move, so a later change from elsewhere must not take TalkBack focus (KAN-319 F1).
+        setFocusRequest(request => (request?.id === item.id ? null : request));
       }
     } finally {
       toggling.current.delete(item.id);
@@ -304,7 +310,7 @@ function HouseholdShoppingScreen() {
   const runBulk = useCallback(async (work: () => Promise<void>, failureKey: (key: string) => string) => {
     if (bulking.current) return;
     bulking.current = true;
-    flushSettling();
+    stopSettling();
     setBulkBusy(true);
     setBulkError(null);
     try {
@@ -315,7 +321,7 @@ function HouseholdShoppingScreen() {
       bulking.current = false;
       if (mounted.current) setBulkBusy(false);
     }
-  }, [flushSettling]);
+  }, [stopSettling]);
   const confirmClear = useCallback(() => {
     if (bulking.current) return;
     Alert.alert(
@@ -342,7 +348,7 @@ function HouseholdShoppingScreen() {
   const runRestock = useCallback(async (plan: ReturnType<typeof planRestock>) => {
     if (bulking.current) return;
     bulking.current = true;
-    flushSettling();
+    stopSettling();
     setBulkBusy(true);
     setRestockBusy(true);
     // Item names per outcome, in run order (KAN-172); the pre-skipped ones come first.
@@ -370,7 +376,7 @@ function HouseholdShoppingScreen() {
     ], t('result_names_more'));
     Alert.alert(names.failed.length > 0 ? t('err_shopping_add_from_pantry') : t('shopping_restock_result_title'), message,
       [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
-  }, [addItem, flushSettling, reopenItem, t]);
+  }, [addItem, reopenItem, stopSettling, t]);
   const askRestock = useCallback(() => {
     if (bulking.current) return;
     const plan = planRestock(pantryItems, items);
@@ -388,7 +394,7 @@ function HouseholdShoppingScreen() {
   const runMark = useCallback(async (mark: PantryItem[]) => {
     if (bulking.current) return;
     bulking.current = true;
-    flushSettling();
+    stopSettling();
     setBulkBusy(true);
     setMarkBusy(true);
     const names: Record<MarkOutcome, string[]> = { done: [], already: [], missing: [], failed: [] };
@@ -420,7 +426,7 @@ function HouseholdShoppingScreen() {
         { text: t('common_done') },
         { text: t('shopping_clear_completed'), onPress: () => { void runBulk(() => clearCompleted(shownCompleted), key => key === 'err_change_unconfirmed' ? key : 'err_shopping_clear_completed'); } },
       ] : [{ text: t('common_done') }], { cancelable: true }); // KAN-204: Back is Done
-  }, [clearCompleted, flushSettling, items, runBulk, setItemStatus, t]);
+  }, [clearCompleted, items, runBulk, setItemStatus, stopSettling, t]);
   const askMark = useCallback((mark: PantryItem[]) => {
     if (bulking.current || mark.length === 0) return;
     Alert.alert(t('shopping_mark_in_stock_title'), mark.map(it => it.name).join(', '), [
@@ -433,6 +439,8 @@ function HouseholdShoppingScreen() {
   // Planned only when a list or that state changes, not on every render (KAN-339).
   const stale = Boolean(loading || pantryLoading || pantryError || refreshError || pantryRefreshError);
   const { showRestock, itemsToMark } = useMemo(() => bulkActionPlans(pantryItems, items, stale), [pantryItems, items, stale]);
+
+  const changeView = useCallback((next: typeof view) => { setFocusRequest(null); setView(next); }, [setView]);
 
   const showLoading = loading && items.length === 0;
   useFocusedErrorAnnouncement(error ? t(error) : null);
@@ -551,7 +559,7 @@ function HouseholdShoppingScreen() {
             {activeFilter !== 'all' ? (
               <ActiveFilterChip testID="shopping-filter-active-category" label={t(`cat_${activeFilter}`)} onRemove={() => changeFilter('all')} />
             ) : null}
-            {switchInFilterRow ? <ShoppingViewSwitch value={view} onChange={setView} compact /> : null}
+            {switchInFilterRow ? <ShoppingViewSwitch value={view} onChange={changeView} compact /> : null}
           </View>
           <FilterSheet
             open={sheetOpen}
@@ -569,7 +577,7 @@ function HouseholdShoppingScreen() {
       ) : null}
       {items.length > 0 && !switchInFilterRow ? (
         <View style={styles.viewSwitch}>
-          <ShoppingViewSwitch value={view} onChange={setView} />
+          <ShoppingViewSwitch value={view} onChange={changeView} />
         </View>
       ) : null}
       {items.length === 0 ? (
@@ -588,7 +596,15 @@ function HouseholdShoppingScreen() {
           renderItem={({ item }) => 'items' in item ? (
             <View style={styles.tiles} testID={`shopping-${item.id}`}>
               {item.items.map(entry => (
-                <ShoppingTile key={entry.id} item={entry} onToggle={() => { void toggle(entry); }} pending={pendingIds.has(entry.id)} />
+                <ShoppingTile
+                  key={entry.id}
+                  item={entry}
+                  // Unticking a tile that is still settling never moves it, so it asks for nothing.
+                  onToggle={() => { setFocusRequest(settling.has(entry.id) ? null : { id: entry.id, checked: !entry.is_checked }); void toggle(entry); }}
+                  pending={pendingIds.has(entry.id)}
+                  focusOnMount={focusRequest?.id === entry.id && focusRequest.checked === entry.is_checked}
+                  onFocused={() => setFocusRequest(null)}
+                />
               ))}
             </View>
           ) : (
@@ -601,7 +617,7 @@ function HouseholdShoppingScreen() {
               removeBusy={removingIds.has(item.id)}
             />
           )}
-          extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter, view]}
+          extraData={[pendingIds, settling, removingIds, bulkBusy, bulkStillSaving, markBusy, restockBusy, itemsToMark, activeFilter, view, focusRequest]}
           renderSectionHeader={({ section }) => section.key === 'completed' ? (
             <View style={styles.completedHeader} testID="shopping-section-completed-header">
               <Text style={styles.sectionHeader} accessibilityRole="header" testID="shopping-section-completed">{section.title}</Text>

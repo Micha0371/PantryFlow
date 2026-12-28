@@ -10,14 +10,22 @@ const de = load('lib/i18n/de.ts');
 const enStrings = en.en || en.default || en;
 const deStrings = de.de || de.default || de;
 const { colors } = load('lib/theme.ts');
-const mocks = {
-  'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s } },
-  '@expo/vector-icons': { Ionicons: 'Icon' },
-  '@/lib/theme': load('lib/theme.ts'),
-  '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
-};
-const { ShoppingTile } = load('components/ShoppingTile.tsx', mocks);
-const { ShoppingViewSwitch } = load('components/ShoppingViewSwitch.tsx', mocks);
+// Each call has its own mocks, so a test that needs a font scale or records focus calls shares no state.
+function loadComponents(fontScale = 1) {
+  const focused = [];
+  const mocks = {
+    'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s },
+      useWindowDimensions: () => ({ fontScale }),
+      AccessibilityInfo: { setAccessibilityFocus: h => focused.push(h) }, findNodeHandle: n => n?.id ?? null },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '@/lib/theme': load('lib/theme.ts'),
+    '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
+  };
+  return { focused,
+    ShoppingTile: load('components/ShoppingTile.tsx', mocks).ShoppingTile,
+    ShoppingViewSwitch: load('components/ShoppingViewSwitch.tsx', mocks).ShoppingViewSwitch };
+}
+const { ShoppingTile, ShoppingViewSwitch } = loadComponents();
 
 const item = (over = {}) => ({ id: 'i1', household_id: 'h', pantry_item_id: null, name: 'Milk', note: null,
   is_checked: false, completed_at: null, created_by: 'u', created_at: '2026-01-01', updated_at: '2026-01-01', ...over });
@@ -121,6 +129,42 @@ test('tile meets 48 dp', () => {
   });
 });
 
+// KAN-319 F1: a moved tile asks for TalkBack focus when it mounts where it lands.
+function mountFocusTile(focusOnMount) {
+  const { ShoppingTile: Tile, focused } = loadComponents();
+  const calls = [];
+  const element = on => React.createElement(Tile, { item: item(), onToggle: () => {}, focusOnMount: on, onFocused: () => calls.push('focused') });
+  let r;
+  act(() => { r = create(element(focusOnMount), { createNodeMock: () => ({ id: 'tile-node' }) }); });
+  return { r, calls, focused, update: on => act(() => r.update(element(on))) };
+}
+
+test('tile asks for focus once when it mounts with focusOnMount', () => {
+  const { r, calls, focused, update } = mountFocusTile(true);
+  try {
+    update(true);
+    assert.deepEqual(focused, ['tile-node']);
+    assert.equal(calls.length, 1);
+  } finally { act(() => r.unmount()); }
+});
+
+test('tile without focusOnMount never asks for focus', () => {
+  const { r, calls, focused } = mountFocusTile(false);
+  try {
+    assert.deepEqual(focused, []);
+    assert.equal(calls.length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
+test('focusOnMount turning true after mount does nothing', () => {
+  const { r, calls, focused, update } = mountFocusTile(false);
+  try {
+    update(true);
+    assert.deepEqual(focused, []);
+    assert.equal(calls.length, 0);
+  } finally { act(() => r.unmount()); }
+});
+
 test('switch marks exactly one segment selected and reports the other on press', () => {
   const seen = [];
   withRender(React.createElement(ShoppingViewSwitch, { value: 'list', onChange: v => seen.push(v) }), root => {
@@ -130,8 +174,8 @@ test('switch marks exactly one segment selected and reports the other on press',
     const list = root.findByProps({ testID: 'shopping-view-list' });
     const tiles = root.findByProps({ testID: 'shopping-view-tiles' });
     assert.equal(list.props.accessibilityRole, 'radio');
-    assert.deepEqual(list.props.accessibilityState, { selected: true, checked: true });
-    assert.deepEqual(tiles.props.accessibilityState, { selected: false, checked: false });
+    assert.deepEqual(list.props.accessibilityState, { selected: true });
+    assert.deepEqual(tiles.props.accessibilityState, { selected: false });
     assert.ok(styleOf(list).minHeight >= 48 && styleOf(tiles).minHeight >= 48);
     act(() => { tiles.props.onPress(); });
     assert.deepEqual(seen, ['tiles']);
@@ -145,7 +189,7 @@ test('switch marks exactly one segment selected and reports the other on press',
 });
 
 const segmentsOf = root => ['list', 'tiles'].map(key => root.findByProps({ testID: `shopping-view-${key}` }));
-const switchWith = (props, fn) => withRender(React.createElement(ShoppingViewSwitch, { value: 'list', onChange: () => {}, ...props }), fn);
+const switchWith = (props, fn, Switch = ShoppingViewSwitch) => withRender(React.createElement(Switch, { value: 'list', onChange: () => {}, ...props }), fn);
 
 test('compact switch never shrinks', () => {
   switchWith({ compact: true }, root => {
@@ -196,6 +240,30 @@ test('only the unselected segment changes its background when pressed', () => {
     assert.equal(tiles.backgroundColor, colors.bg);
     assert.equal(tiles.opacity, undefined);
   });
+});
+
+test('switch segments are icons with spoken labels (KAN-319 option C)', () => {
+  switchWith({ value: 'list' }, root => {
+    const [list, tiles] = segmentsOf(root);
+    assert.equal(list.props.accessibilityLabel, 'shopping_view_list');
+    assert.equal(tiles.props.accessibilityLabel, 'shopping_view_tiles');
+    assert.equal(root.findByProps({ testID: 'shopping-view-switch' }).findAllByType('Text').length, 0);
+    assert.equal(list.findByType('Icon').props.name, 'list-outline');
+    assert.equal(tiles.findByType('Icon').props.name, 'grid-outline');
+    assert.equal(list.findByType('Icon').props.color, colors.primaryOn);
+    assert.equal(tiles.findByType('Icon').props.color, colors.text);
+  });
+});
+
+test('switch icons follow the font scale', () => {
+  for (const [scale, size] of [[0.9, 20], [1, 22], [2, 44]]) {
+    switchWith({ compact: scale < 1.3 }, root => {
+      for (const seg of segmentsOf(root)) {
+        assert.equal(seg.findByType('Icon').props.size, size, `at ${scale}`);
+        assert.ok(styleOf(seg).minWidth >= 48 && styleOf(seg).minHeight >= 48);
+      }
+    }, loadComponents(scale).ShoppingViewSwitch);
+  }
 });
 
 test('strings exist in EN and DE', () => {
