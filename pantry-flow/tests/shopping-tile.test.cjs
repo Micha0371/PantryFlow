@@ -10,8 +10,10 @@ const de = load('lib/i18n/de.ts');
 const enStrings = en.en || en.default || en;
 const deStrings = de.de || de.default || de;
 const { colors } = load('lib/theme.ts');
+let fontScale = 1;
 const mocks = {
-  'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s } },
+  'react-native': { Pressable: 'Pressable', Text: 'Text', View: 'View', StyleSheet: { create: s => s },
+    useWindowDimensions: () => ({ fontScale }) },
   '@expo/vector-icons': { Ionicons: 'Icon' },
   '@/lib/theme': load('lib/theme.ts'),
   '@/lib/i18n': { useTranslation: () => ({ t: key => key }) },
@@ -130,8 +132,8 @@ test('switch marks exactly one segment selected and reports the other on press',
     const list = root.findByProps({ testID: 'shopping-view-list' });
     const tiles = root.findByProps({ testID: 'shopping-view-tiles' });
     assert.equal(list.props.accessibilityRole, 'radio');
-    assert.deepEqual(list.props.accessibilityState, { selected: true, checked: true });
-    assert.deepEqual(tiles.props.accessibilityState, { selected: false, checked: false });
+    assert.deepEqual(list.props.accessibilityState, { selected: true });
+    assert.deepEqual(tiles.props.accessibilityState, { selected: false });
     assert.ok(styleOf(list).minHeight >= 48 && styleOf(tiles).minHeight >= 48);
     act(() => { tiles.props.onPress(); });
     assert.deepEqual(seen, ['tiles']);
@@ -196,6 +198,32 @@ test('only the unselected segment changes its background when pressed', () => {
     assert.equal(tiles.backgroundColor, colors.bg);
     assert.equal(tiles.opacity, undefined);
   });
+});
+
+test('switch segments are icons with spoken labels (KAN-319 option C)', () => {
+  switchWith({ value: 'list' }, root => {
+    const [list, tiles] = segmentsOf(root);
+    assert.equal(list.props.accessibilityLabel, 'shopping_view_list');
+    assert.equal(tiles.props.accessibilityLabel, 'shopping_view_tiles');
+    assert.equal(root.findByProps({ testID: 'shopping-view-switch' }).findAllByType('Text').length, 0);
+    assert.equal(list.findByType('Icon').props.name, 'list-outline');
+    assert.equal(tiles.findByType('Icon').props.name, 'grid-outline');
+    assert.equal(list.findByType('Icon').props.color, colors.primaryOn);
+    assert.equal(tiles.findByType('Icon').props.color, colors.text);
+  });
+});
+
+test('switch icons follow the font scale', () => {
+  for (const [scale, size] of [[0.9, 20], [1, 22], [2, 44]]) {
+    fontScale = scale;
+    switchWith({ compact: scale < 1.3 }, root => {
+      for (const seg of segmentsOf(root)) {
+        assert.equal(seg.findByType('Icon').props.size, size, `at ${scale}`);
+        assert.ok(styleOf(seg).minWidth >= 48 && styleOf(seg).minHeight >= 48);
+      }
+    });
+  }
+  fontScale = 1;
 });
 
 test('strings exist in EN and DE', () => {

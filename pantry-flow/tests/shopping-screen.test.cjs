@@ -36,7 +36,7 @@ return { ...routerStubs(route => pushes.push(route)), 'react-native': native,
   '@/hooks/useShoppingView': load('hooks/useShoppingView.ts', { '@react-native-async-storage/async-storage': { __esModule: true, default: fakeStorage() },
     '@/lib/shopping-view': shoppingViewLib, '@/lib/crash-reporting': { reportHandledError: () => {} } }),
   '@/components/ShoppingTile': load('components/ShoppingTile.tsx', { 'react-native': native, '@/lib/theme': theme, '@expo/vector-icons': { Ionicons: 'Icon' } }),
-  '@/components/ShoppingViewSwitch': load('components/ShoppingViewSwitch.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n }),
+  '@/components/ShoppingViewSwitch': load('components/ShoppingViewSwitch.tsx', { 'react-native': native, '@/lib/theme': theme, '@/lib/i18n': i18n, '@expo/vector-icons': { Ionicons: 'Icon' } }),
   '@/lib/shopping-data': load('lib/shopping-data.ts', { './write-outcome': load('lib/write-outcome.ts'), './pagination': load('lib/pagination.ts') }),
   '@/lib/pantry-shopping': load('lib/pantry-shopping.ts') };
 };
