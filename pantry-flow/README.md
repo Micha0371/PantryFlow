@@ -7,6 +7,8 @@ Pantry rows can add items to shopping regardless of stock status. Shopping also
 supports adding all Low/Out pantry items, reopening completed entries, clearing
 completed entries, and marking purchased linked pantry items In Stock. Restocking
 reuses a matching completed entry where possible and skips items already listed.
+The Shopping tab shows its entries as List (the default) or Tiles; the choice is
+remembered per account on the device.
 Settings includes account details, Change password (it asks for the current
 password), language selection with save/retry feedback,
 privacy and account-deletion request links, support email, and the app version.
@@ -192,11 +194,15 @@ Smoke test on a device against a disposable account:
 - `hooks/household-list.ts`: shared read side (household-scoped list, stale-read guards) for PantryProvider and ShoppingProvider.
 - `lib/pagination.ts`: shared complete-read pagination.
 - `lib/pantry-data.ts`: validation, response parsing, and paged inventory reads.
+- `lib/database.types.ts`: database types generated from the local schema; do not edit it
+  by hand, run `npm run db:types` after a migration.
 - `lib/shopping-data.ts`: shopping validation, parsing, error mapping and Supabase operations.
 - `hooks/useShoppingItems.tsx`: ShoppingProvider shared state; mounted at the root inside the household scope; used by the Shopping tab, its edit modal and the pantry edit screen's low/out prompt.
 - `lib/pantry-shopping.ts`: pantry-to-shopping prompt rules, single/bulk restock
   planning, and plans/outcomes for marking purchased items In Stock.
 - `hooks/useShoppingPrompt.ts`: shopping prompts after stock changes.
+- `hooks/useShoppingView.ts` and `lib/shopping-view.ts`: the List or Tiles choice, kept
+  per account in AsyncStorage and removed by the account-deletion cleanup.
 - `lib/profile-language.ts` and `components/LanguageSync.tsx`: account language
   persistence, pending choices, and synchronization with the UI locale.
 - `lib/crash-reporting.ts` and `lib/crash-scrub.ts`: optional Sentry initialization
