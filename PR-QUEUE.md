@@ -4,3 +4,4 @@ Order for the single PR slot. Rules: "PR queue" in `docs/process/risk-tiers.md` 
 
 | Branch | Ticket | Last required review finished (UTC) | Note |
 | --- | --- | --- | --- |
+| `claude/project-thread-bkutup` | none (weekly documentation run) | 2027-01-02 07:52 | docs only, no ticket |
